@@ -13,7 +13,7 @@ export const kyruneProvider: TextProvider = {
     try {
       response = await fetch('https://kyrune.com/api/v1/chat/completions', {
         method: 'POST',
-        signal: AbortSignal.timeout(25_000),
+        signal: AbortSignal.timeout(55_000),
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model,
