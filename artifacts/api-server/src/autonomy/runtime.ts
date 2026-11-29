@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isApartment4BKyruneEnabled, isApartment4BKyruneUniverse } from "../ai-engine/kyrune";
 import { GeminiDmProvider } from "../ai-engine/gemini";
 import { MeteredTextProvider } from "../lib/metered-ai";
 import { executeAutonomyDecision } from "./executor";
@@ -167,12 +168,22 @@ async function recoverPersistedDmOnce(): Promise<void> {
 
 export function startAutonomyBackgroundWorker() {
   let lastRecoverySlotAttempted = -1;
+  let configuredRetryAttempted = false;
   let lastSocialSlotAttempted = -1;
   let lastGroupSlotAttempted = -1;
   let lastCollaborationSlotAttempted = -1;
   return startAutonomyWorker({
     enabled: AUTONOMY_LIVE_EXECUTION_ENABLED,
     tick: async () => {
+      const configuredRetry = process.env.ECHO_APARTMENT_4B_DM_RETRY;
+      if (configuredRetry && !configuredRetryAttempted && isApartment4BKyruneEnabled()) {
+        const [ownerId, universeId, characterId, messageId] = configuredRetry.split(":");
+        if (ownerId && universeId && characterId && messageId && isApartment4BKyruneUniverse(ownerId, universeId)) {
+          configuredRetryAttempted = true;
+          await triggerImmediateDmReply(ownerId, universeId, characterId, messageId, true).catch(error =>
+            logger.warn({ code: error instanceof Error ? error.name : "UNKNOWN" }, "Apartment 4B DM retry failed"));
+        }
+      }
       // Run only on the periodic slot; never fan out on every worker heartbeat.
       const recoverySlot = Math.floor(Date.now() / (5 * 60_000));
       if (recoverySlot !== lastRecoverySlotAttempted) {
