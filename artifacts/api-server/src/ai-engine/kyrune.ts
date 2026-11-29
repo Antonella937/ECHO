@@ -9,6 +9,11 @@ export const kyruneProvider: TextProvider = {
     const key = process.env.KYRUNE_API_KEY?.trim();
     if (!key) throw new EngineError('KYRUNE_NOT_CONFIGURED', 503);
 
+    const isDm = input.conversationMode !== undefined;
+    const system = input.system + (isDm
+      ? '\nFor this DM only, use the compact output format {"text":"your in-character reply"} or {"text":null} for silence. This replaces only the output shape above. Do not add any other fields.'
+      : '\nReturn only the requested JSON object.');
+
     let response: Response;
     try {
       response = await fetch('https://kyrune.com/api/v1/chat/completions', {
@@ -21,7 +26,7 @@ export const kyruneProvider: TextProvider = {
           response_format: { type: 'json_object' },
           max_tokens: 1200,
           messages: [
-            { role: 'system', content: input.system + '\nReturn only the requested JSON object.' },
+            { role: 'system', content: system },
             { role: 'user', content: input.context },
           ],
         }),
@@ -54,7 +59,26 @@ export const kyruneProvider: TextProvider = {
 
     const content = choice.message.content.trim();
     const fenced = content.match(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i);
-    return { text: fenced?.[1].trim() ?? content, model, usage: extractUsage(body) };
+    let text = fenced?.[1].trim() ?? content;
+    if (isDm) {
+      let compact: unknown;
+      try { compact = JSON.parse(text); } catch { /* The engine reports invalid JSON. */ }
+      if (compact && typeof compact === 'object' && !Array.isArray(compact) &&
+          Object.keys(compact).length === 1 && 'text' in compact &&
+          (typeof compact.text === 'string' || compact.text === null)) {
+        text = JSON.stringify({
+          action: compact.text === null ? 'none' : 'draft',
+          situation: 'dm',
+          text: compact.text,
+          reaction: null,
+          galleryPhotoId: null,
+          reason: 'Character DM decision.',
+          suggestedDelayMinutes: 0,
+          contextSections: [],
+        });
+      }
+    }
+    return { text, model, usage: extractUsage(body) };
   },
 };
 
