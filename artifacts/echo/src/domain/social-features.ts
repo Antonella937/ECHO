@@ -1,8 +1,9 @@
+import { validatePostMedia } from './post-media';
 import type { Character, Notification, Post, SocialReaction, SocialState, Story, StoryHighlight } from './types';
 import { getOrderedPinnedPosts, applyPinnedOrder, getOrderedHighlights, applyHighlightOrder } from './social-ordering';
 export { getOrderedPinnedPosts, movePinnedPost, getOrderedHighlights, moveHighlight, highlightCover } from './social-ordering';
 
-export type PostEdit = Pick<Post, 'caption' | 'location'> & Pick<Partial<Post>, 'taggedAccountIds' | 'commentsEnabled'>;
+export type PostEdit = Pick<Post, 'caption' | 'location'> & Pick<Partial<Post>, 'taggedAccountIds' | 'commentsEnabled' | 'media'>;
 export const isStoryActive = (s: Story, now = Date.now()) => {
   const age = now - Date.parse(s.createdAt);
   return age >= 0 && age < 24 * 60 * 60 * 1000;
@@ -44,19 +45,27 @@ export function mentionNotifications(state: SocialState, text: string, actorId: 
   });
   return entries.length ? { ...state, notifications: [...entries, ...state.notifications] } : state;
 }
-export function editSocialPost(state: SocialState, id: string, actor: string, patch: Partial<PostEdit>, expected?: Partial<PostEdit>): SocialState {
+export function editSocialPost(state: SocialState, id: string, actor: string, patch: Partial<PostEdit>, expected?: Partial<PostEdit> & Pick<Partial<Post>, 'image'>): SocialState {
   const post = state.posts.find(p => p.id === id);
   if (!post || post.authorId !== actor) throw new Error('Cambiá a la identidad autora para editar esta publicación.');
+  if (patch.media) {
+    validatePostMedia(patch.media);
+    if (expected?.image !== undefined && post.image !== expected.image && post.image !== patch.media[0].url)
+      throw new Error('La foto de portada cambió en otro dispositivo. Volvé a abrir la publicación.');
+  }
+  const serialize = (key: keyof PostEdit, value: Partial<PostEdit>) => JSON.stringify(key === 'media'
+    ? value.media?.map(item => Object.entries(item).sort(([a], [b]) => a.localeCompare(b)))
+    : value[key]);
   const keys = Object.keys(patch) as (keyof PostEdit)[];
   for (const key of keys) {
-    if (expected && JSON.stringify(post[key]) !== JSON.stringify(expected[key]) &&
-      JSON.stringify(post[key]) !== JSON.stringify(patch[key]))
+    if (expected && serialize(key, post) !== serialize(key, expected) &&
+      serialize(key, post) !== serialize(key, patch))
       throw new Error('La publicación cambió en otro dispositivo. Conservá tu borrador y volvé a abrirla.');
   }
   if (patch.caption !== undefined && patch.caption.length > 5000) throw new Error('El pie de foto admite hasta 5000 caracteres.');
   if (patch.location !== undefined && patch.location.length > 80) throw new Error('La ubicación admite hasta 80 caracteres.');
   if (patch.taggedAccountIds?.some(id => !state.characters.some(c => c.id === id))) throw new Error('La cuenta etiquetada no existe.');
-  const edited = { ...post, ...patch, editedAt: new Date().toISOString() };
+  const edited = { ...post, ...patch, image: patch.media?.[0]?.url ?? post.image, editedAt: new Date().toISOString() };
   return mentionNotifications({ ...state, posts: state.posts.map(p => p.id === id ? edited : p) }, edited.caption, actor, { postId: id }, edited.taggedAccountIds);
 }
 export function setPinnedPost(state: SocialState, id: string, actor: string, pinned: boolean): SocialState {
