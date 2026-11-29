@@ -18,6 +18,7 @@ export const kyruneProvider: TextProvider = {
         body: JSON.stringify({
           model,
           stream: false,
+          response_format: { type: 'json_object' },
           max_tokens: 1200,
           messages: [
             { role: 'system', content: input.system + '\nReturn only the requested JSON object.' },
@@ -51,7 +52,9 @@ export const kyruneProvider: TextProvider = {
       throw new ProviderFailure('KYRUNE_INCOMPLETE_RESPONSE', 502, true);
     }
 
-    return { text: choice.message.content.trim(), model, usage: extractUsage(body) };
+    const content = choice.message.content.trim();
+    const fenced = content.match(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i);
+    return { text: fenced?.[1].trim() ?? content, model, usage: extractUsage(body) };
   },
 };
 
