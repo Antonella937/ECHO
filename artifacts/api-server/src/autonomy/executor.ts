@@ -330,7 +330,9 @@ export async function executeAutonomyDecision(input: {
       eq(echoAutonomyCharactersTable.universeId, universeId),
       eq(echoAutonomyCharactersTable.characterId, input.characterId),
     )).for("update").limit(1);
-    if ((owner?.killSwitchEngaged ?? true) || !(characterControl?.enabled ?? false)) {
+    const incomingDmReplyEnabled = input.opportunity.situation === "dm" &&
+      Boolean(input.opportunity.messageId) && characterControl?.dmEnabled === true;
+    if ((owner?.killSwitchEngaged ?? true) || !(characterControl?.enabled || incomingDmReplyEnabled)) {
       await tx.update(echoAutonomyRunsTable).set({
         status: "blocked", lastErrorCode: "OPT_IN_OR_KILL_SWITCH", finishedAt: now, updatedAt: now,
       }).where(and(
