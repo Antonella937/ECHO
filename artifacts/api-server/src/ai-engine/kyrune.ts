@@ -3,6 +3,14 @@ import { extractUsage } from './openrouter';
 
 const model = 'kyrune-mini-1.0-free';
 
+export const kyruneChatNarration = [
+  'Every in-character chat reply must begin with a brief first-person narrative paragraph in single asterisks.',
+  'Show what your character thinks, feels, or does in response to this turn. Narrate only your own character.',
+  'Leave a blank line, then write what your character actually says or texts in plain text.',
+  'Put both paragraphs in the same JSON text field. Example: "*I pause before typing.*\\n\\nhey, yeah :)"',
+  'Follow this format even on short or casual turns. Use fresh wording and preserve established boundaries.',
+].join('\n');
+
 export const kyruneProvider: TextProvider = {
   name: 'kyrune',
   async complete(input) {
