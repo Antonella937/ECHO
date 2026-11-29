@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { db } from '@workspace/db';
+import type { CharacterDecisionInput } from '@workspace/api-zod';
+import { createSeedState } from '../../echo/src/store/seed';
+import { runAutonomyLiveCycle } from '../src/autonomy/service';
+import { previewForOwner } from '../src/ai-engine/service';
+
+const owner = 'user_3LeoBfUicTthDVixNbkPlqXFkdZ';
+const universe = '94a3f816-b207-4bb6-9e08-c3db955a82e8';
+
+test('Apartment 4B stays paused and routes social decisions to Kyrune only when enabled', async t => {
+  const savedFlag = process.env.ECHO_APARTMENT_4B_AI_ENABLED;
+  const savedKey = process.env.KYRUNE_API_KEY;
+  t.after(() => {
+    if (savedFlag === undefined) delete process.env.ECHO_APARTMENT_4B_AI_ENABLED;
+    else process.env.ECHO_APARTMENT_4B_AI_ENABLED = savedFlag;
+    if (savedKey === undefined) delete process.env.KYRUNE_API_KEY;
+    else process.env.KYRUNE_API_KEY = savedKey;
+  });
+
+  const state = createSeedState();
+  state.follows.mar = ['nela', 'noah'];
+  state.messages.push({
+    id: 'incoming', threadId: 'mar__nela', senderId: 'nela', recipientId: 'mar', text: 'What time?',
+    createdAt: new Date().toISOString(), storyId: null, postId: null, readBy: [], origin: 'user',
+  });
+  const dependencies = {
+    read: async () => ({ state, revision: 1 }),
+    provider: { name: 'other', complete: async () => { throw new Error('Wrong provider'); } },
+    liveDmReply: true,
+  };
+  const cases: { target: Partial<CharacterDecisionInput> & Pick<CharacterDecisionInput, 'situation'>; action: string }[] = [
+    { target: { situation: 'dm', recipientId: 'nela', messageId: 'incoming' }, action: 'draft' },
+    { target: { situation: 'like_post', postId: 'p-noah-2' }, action: 'like' },
+    { target: { situation: 'like_comment', postId: 'p-nela-1', commentId: 'c2' }, action: 'like' },
+    { target: { situation: 'comment', postId: 'p-noah-2' }, action: 'draft' },
+    { target: { situation: 'story_reaction', storyId: 's-nela-1' }, action: 'react' },
+    { target: { situation: 'dm', recipientId: 'nela', storyId: 's-nela-1' }, action: 'draft' },
+    { target: { situation: 'post' }, action: 'draft' },
+  ];
+  const storyVision = {
+    analyses: { 'story:s-nela-1:story:s-nela-1': { sceneDescription: 'A record sleeve' } },
+    postSummaries: {},
+  } as NonNullable<Awaited<ReturnType<NonNullable<Parameters<typeof previewForOwner>[2]['vision']>>>>;
+  const before = structuredClone(state);
+  const gallery = { id: 'photo-one', placement: 'both', visionStatus: 'complete',
+    visionAnalysis: { sceneDescription: 'A record sleeve' }, reusable: true, usedCount: 0, description: '' };
+  t.mock.method(db, 'execute', async () => ({ rows: [] }));
+  t.mock.method(db, 'select', () => ({ from: () => ({ where: async () => [gallery] }) }));
+  let calls = 0;
+  let next = cases[0];
+  t.mock.method(globalThis, 'fetch', async (url: string, request: RequestInit) => {
+    calls++;
+    assert.equal(url, 'https://kyrune.com/api/v1/chat/completions');
+    const body = JSON.parse(String(request.body));
+    assert.equal(body.model, 'kyrune-mini-1.0-free');
+    assert.ok(body.messages[1].content.includes(JSON.stringify(next.target.situation)));
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+      action: next.action, situation: next.target.situation,
+      text: next.action === 'draft' ? 'Sounds good.' : null,
+      reaction: next.action === 'react' ? '🔥' : null,
+      galleryPhotoId: next.target.situation === 'post' ? gallery.id : null,
+      reason: 'Offline fixture', suggestedDelayMinutes: 0, contextSections: ['identity'],
+    }) } }] });
+  });
+
+  delete process.env.ECHO_APARTMENT_4B_AI_ENABLED;
+  process.env.KYRUNE_API_KEY = 'synthetic-key';
+  await assert.rejects(previewForOwner(owner, { characterId: 'mar', universeId: universe, ...cases[0].target }, dependencies),
+    { code: 'APARTMENT_4B_AI_PAUSED' });
+  const paused = await runAutonomyLiveCycle(owner, {
+    characterId: 'mar', universeId: universe, idempotencyKey: crypto.randomUUID(),
+  }, { repository: new Proxy({} as Parameters<typeof runAutonomyLiveCycle>[2]['repository'], {
+    get() { throw new Error('Paused run should not access its repository'); },
+  }), liveExecutionEnabled: true, provider: dependencies.provider });
+  assert.equal(paused.status, 'disabled');
+  assert.equal(calls, 0);
+
+  process.env.ECHO_APARTMENT_4B_AI_ENABLED = 'true';
+  for (const entry of cases) {
+    next = entry;
+    const result = await previewForOwner(owner, { characterId: 'mar', universeId: universe, ...entry.target },
+      { ...dependencies, vision: async () => storyVision });
+    assert.equal(result.provider, 'kyrune');
+    assert.equal(result.decision.action, entry.action);
+    assert.equal(result.executed, false);
+  }
+  assert.equal(calls, cases.length);
+  assert.deepEqual(state, before);
+});

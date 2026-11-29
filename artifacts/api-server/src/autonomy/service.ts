@@ -1,3 +1,4 @@
+import { isApartment4BKyruneEnabled, isApartment4BKyruneUniverse } from '../ai-engine/kyrune';
 import { deliverNarratedDmPhoto } from "./dm-camera-delivery";
 import { narratedCameraShot } from "./dm-camera-policy";
 import {
@@ -329,6 +330,9 @@ export async function runAutonomyLiveCycle(
   if (!RunAutonomyDryRunBody.strict().safeParse(input).success) throw new EngineError("INVALID_AUTONOMY_DRY_RUN_INPUT", 400);
   const now = dependencies.now ?? new Date();
   const universeId = input.universeId ?? "primary";
+  if (isApartment4BKyruneUniverse(ownerId, universeId) && !isApartment4BKyruneEnabled()) {
+    return { status: "disabled", reasonCode: "APARTMENT_4B_AI_PAUSED", characterId: input.characterId, runId: null, model: null };
+  }
   const snapshot = await dependencies.repository.read(ownerId, universeId);
   if (!snapshot.state) throw new EngineError("UNIVERSE_NOT_FOUND", 404);
   const stored = SaveUniverseBody.safeParse({ state: snapshot.state, expectedRevision: snapshot.revision });

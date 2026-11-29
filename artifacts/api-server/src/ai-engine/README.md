@@ -99,3 +99,10 @@ Tests cover structured output, context/DM isolation, free-only selection,
 fallback/cooldown/budgets/usage, and real PostgreSQL reads of isolated synthetic
 test owners. The latter are persisted integration fixtures with mocked inference:
 they do NOT qualify as real-character or live OpenRouter results.
+
+## Apartment 4B
+
+Apartment 4B uses Kyrune Mini for text decisions (DMs, feed, stories,
+likes, comments, group chats and Scenes). Existing ECHO controls determine
+which actions a character may take. Configure `KYRUNE_API_KEY` as a server
+secret. Generation is paused unless `ECHO_APARTMENT_4B_AI_ENABLED=true`.
