@@ -1,3 +1,4 @@
+import { isApartment4BKyruneEnabled, isApartment4BKyruneUniverse, kyruneProvider } from '../ai-engine/kyrune';
 import { narrateSceneTurn } from "../autonomy/voice-adapter";
 import { describeGroupAttachment } from "../vision/service";
 import { sceneCanonCandidates } from "../lib/canon-event-candidates";
@@ -288,7 +289,7 @@ scenesRouter.post("/scenes/events", async (req, res) => {
     }
     const groupId = (scene.turn_settings as { kindroidGroupId?: unknown } | null)?.kindroidGroupId;
     const shared = visibility === "public" || (visibility === "participants" && audienceIds.length === 0);
-    const linkedGroup = shared && typeof groupId === "string" && /^[a-zA-Z0-9_-]{10,120}$/.test(groupId) ? groupId : null;
+    const linkedGroup = !isApartment4BKyruneUniverse(req.userId!, universeId) && shared && typeof groupId === "string" && /^[a-zA-Z0-9_-]{10,120}$/.test(groupId) ? groupId : null;
     if (linkedGroup && text.length > 1500) {
       res.status(400).json({ error: "SCENE_KINDROID_MESSAGE_TOO_LONG", maxLength: 1500 });
       return;
@@ -462,6 +463,10 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
   if (!parsed.success || !sceneId.success) { res.status(400).json({ error: "INVALID_SCENE_REPLY" }); return; }
   const { universeId, characterId } = parsed.data;
   const ownerId = req.userId!;
+  const useKyrune = isApartment4BKyruneUniverse(ownerId, universeId);
+  if (useKyrune && !isApartment4BKyruneEnabled()) {
+    res.status(503).json({ error: "APARTMENT_4B_AI_PAUSED" }); return;
+  }
   let reservedId: string | null = null;
   try {
     const [universe] = await db.select({ state: echoUniversesTable.state }).from(echoUniversesTable)
@@ -526,7 +531,7 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
       ON CONFLICT DO NOTHING RETURNING event_id`);
     if (!reservation.rows.length) { res.status(409).json({ error: "SCENE_REPLY_ALREADY_REQUESTED" }); return; }
     reservedId = eventId;
-    const provider = new MeteredTextProvider(ownerId, "brain_text", new FreeModelProvider());
+    const provider = useKyrune ? kyruneProvider : new MeteredTextProvider(ownerId, "brain_text", new FreeModelProvider());
     const people = (state?.characters ?? []).filter(c => participants.includes(c.id)).map(c => ({ id: c.id, name: c.name }));
     const system = [
       "You write ONE in-character reply inside a fictional collaborative ECHO Scene. Return JSON only: {text:string}.",
@@ -547,10 +552,10 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
       visibleEvents: visible.slice(-20).map(e => ({ actorId: e.actor_id, text: e.text, photoDescription: e.photo_description })) }).slice(0,18000);
     // Linked Kindroid characters use their existing voice for scene dialogue.
     // Do not silently fall back to another model if the external provider fails.
-    const links = await db.execute(sql`SELECT kin_id FROM echo_kindroid_character_links
+    const links = useKyrune ? null : await db.execute(sql`SELECT kin_id FROM echo_kindroid_character_links
       WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId}
         AND enabled=true LIMIT 1`);
-    const kinId = typeof links.rows[0]?.kin_id === "string" ? links.rows[0].kin_id : null;
+    const kinId = typeof links?.rows[0]?.kin_id === "string" ? links?.rows[0].kin_id : null;
     let replyText: string;
     if (kinId) {
       // Scene narration belongs to a dedicated Kindroid group, NEVER the Kin's private DM.

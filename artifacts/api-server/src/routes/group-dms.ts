@@ -1,3 +1,4 @@
+import { isApartment4BKyruneUniverse } from "../ai-engine/kyrune";
 import { describeGroupAttachment } from "../vision/service";
 import { sendKindroidSocialGroupContext } from "../ai-engine/kindroid-social-group";
 import { notifyNewGroupMessage } from "../lib/group-push-dispatch";
@@ -382,7 +383,7 @@ router.post("/group-dms/:groupId/messages", async (req, res) => {
   await db.execute(sql`UPDATE echo_group_conversations SET updated_at = now()
     WHERE owner_id = ${req.userId!} AND universe_id = ${universeId} AND id = ${groupId}`);
   let kindroidDelivery: "not_linked" | "sent" | "failed" | "too_long" = "not_linked";
-  if (req.userId! === "user_3LeoBfUicTthDVixNbkPlqXFkdZ") {
+  if (req.userId! === "user_3LeoBfUicTthDVixNbkPlqXFkdZ" && !isApartment4BKyruneUniverse(req.userId!, universeId)) {
     const linked = await db.execute(sql`SELECT kindroid_group_id FROM echo_group_conversations
       WHERE owner_id = ${req.userId!} AND universe_id = ${universeId} AND id = ${groupId}`);
     const target = linked.rows[0]?.kindroid_group_id;
