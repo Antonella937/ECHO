@@ -50,7 +50,6 @@ function CallPortrait({ person }: { person: Participant }) {
 
 export function DmVideoCall({ storageScope, universeId, me, peer, messages, onSend, onClose }: VideoCallProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const composerRef = useAutosizeComposer(dialogue);
   const seen = useRef(new Set(messages.map(message => message.id)));
   const player = useRef<HTMLAudioElement>(null);
   const voiceRun = useRef(new AbortController());
@@ -62,6 +61,7 @@ export function DmVideoCall({ storageScope, universeId, me, peer, messages, onSe
   const [replies, setReplies] = useState(() => messages.filter(message => message.senderId === peer.id && message.text.trim()).slice(-1));
   const [copyStatus, setCopyStatus] = useState<{ id: string; copied: boolean }>();
   const [dialogue, setDialogue] = useState('');
+  const composerRef = useAutosizeComposer(dialogue);
   const [speaker, setSpeaker] = useState<string>();
   const [muted, setMuted] = useState(true);
   const [error, setError] = useState('');

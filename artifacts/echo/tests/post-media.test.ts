@@ -1,3 +1,4 @@
+import { editSocialPost } from '../src/domain/social-features';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SaveUniverseBody } from '@workspace/api-zod';
@@ -85,4 +86,23 @@ test('crear carrete es un único post, su comentario referencia el post y el bor
   state = applyEvent(state, makeEvent({ type: 'post.deleted', postId: post.id, actorId: post.authorId }));
   assert.equal(state.posts.some(p => p.id === post.id), false);
   assert.equal(state.comments.some(c => c.postId === post.id), false);
+});
+
+test('reemplazar fotos conserva el post y sincroniza la portada de un carrusel o una foto antigua', () => {
+  for (const state of [fixture(), createSeedState()]) {
+    const post = state.posts[0];
+    const media = postMedia(post);
+    const replacement = { ...media[0], url: 'asset:replacement' };
+    const updated = editSocialPost(state, post.id, post.authorId,
+      { media: [replacement, ...media.slice(1)] }, { image: post.image, media: post.media });
+    const result = updated.posts[0];
+    assert.equal(result.image, replacement.url);
+    assert.deepEqual(result.media, [replacement, ...media.slice(1)]);
+    const { image, media: updatedMedia, editedAt, ...preserved } = result;
+    const { image: oldImage, media: oldMedia, editedAt: oldEditedAt, ...original } = post;
+    assert.deepEqual(preserved, original);
+    assert.deepEqual(updated.comments, state.comments);
+    assert.throws(() => editSocialPost(updated, post.id, post.authorId,
+      { media: [{ ...replacement, url: 'asset:other' }] }, { image: post.image, media: post.media }), /otro dispositivo/);
+  }
 });

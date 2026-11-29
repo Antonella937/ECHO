@@ -6,15 +6,19 @@ import { Sheet } from './sheet';
 import { AccountPicker } from './account-picker';
 import { Switch } from '@/components/ui/switch';
 import { toast } from '@/hooks/use-toast';
-import type { Post } from '@/domain/types';
+import { postMedia } from '@/domain/post-media';
+import { compressImage, uploadPrivateImage, uploadPublicationImage, useMediaResolver } from '@/lib/media';
+import type { Post, PostMedia } from '@/domain/types';
 import type { PostEdit } from '@/domain/social-features';
 
-type Draft = { caption: string; location: string; taggedAccountIds: string[]; commentsEnabled: boolean };
-const snap = (p: Post) => ({ caption: p.caption, location: p.location, taggedAccountIds: p.taggedAccountIds, commentsEnabled: p.commentsEnabled });
+type Draft = { caption: string; location: string; taggedAccountIds: string[]; commentsEnabled: boolean; media: PostMedia[] };
+const snap = (p: Post) => ({ caption: p.caption, location: p.location, taggedAccountIds: p.taggedAccountIds, commentsEnabled: p.commentsEnabled, media: p.media, image: p.image });
 
 export function EditPostSheet({ post, open, onClose }: { post: Post; open: boolean; onClose(): void }) {
   const t = usePostComposeText();
   const { actions, me } = useSocial();
+  const resolveMedia = useMediaResolver();
+  const [uploading, setUploading] = useState(false);
   const original = useRef<ReturnType<typeof snap> | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -22,18 +26,45 @@ export function EditPostSheet({ post, open, onClose }: { post: Post; open: boole
   useEffect(() => {
     if (open && !draft) {
       original.current = snap(post);
-      setDraft({ caption: post.caption, location: post.location, taggedAccountIds: post.taggedAccountIds ?? [], commentsEnabled: post.commentsEnabled !== false });
+      setDraft({ caption: post.caption, location: post.location, taggedAccountIds: post.taggedAccountIds ?? [], commentsEnabled: post.commentsEnabled !== false, media: postMedia(post) });
       setError(null);
     }
   }, [open, draft, post]);
 
   if (!draft) return null;
-  const close = () => { setDraft(null); setError(null); onClose(); };
+  const close = () => { if (uploading) return; setDraft(null); setError(null); onClose(); };
+
+  const replacePhoto = async (file: File, index: number) => {
+    setUploading(true);
+    setError(null);
+    try {
+      const isGif = file.type === 'image/gif';
+      const url = isGif
+        ? await uploadPublicationImage(file)
+        : await uploadPrivateImage(await compressImage(file));
+      setDraft(current => current && {
+        ...current,
+        media: current.media.map((item, position) => position === index
+          ? { id: item.id, type: 'image', url, ...(isGif ? { mimeType: 'image/gif' } : {}) }
+          : item),
+      });
+    } catch (e) {
+      setError((e as Error).message || t('No se pudo guardar. Tu borrador sigue aquí.'));
+    } finally {
+      setUploading(false);
+    }
+  };
 
   const save = () => {
+    if (uploading) return;
     const o = original.current!;
     const patch: Partial<PostEdit> = {};
-    const expected: Partial<PostEdit> = {};
+    const expected: Partial<PostEdit> & Pick<Partial<Post>, 'image'> = {};
+    if (draft.media.some((item, index) => item.url !== (o.media?.length ? o.media[index]?.url : o.image))) {
+      patch.media = draft.media;
+      expected.media = o.media;
+      expected.image = o.image;
+    }
     if (draft.caption !== o.caption) { patch.caption = draft.caption; expected.caption = o.caption; }
     if (draft.location !== o.location) { patch.location = draft.location; expected.location = o.location; }
     const tagsSame = JSON.stringify([...(o.taggedAccountIds ?? [])].sort()) === JSON.stringify([...draft.taggedAccountIds].sort());
@@ -51,8 +82,19 @@ export function EditPostSheet({ post, open, onClose }: { post: Post; open: boole
 
   return (
     <Sheet open={open} onClose={close} title={t("Editar publicación")} testId="sheet-edit-post"
-      footer={<button onClick={save} className="tap h-12 w-full rounded-2xl bg-primary text-[15px] font-semibold text-primary-foreground" data-testid="button-edit-post-save">{t("Guardar cambios")}</button>}>
+      footer={<button onClick={save} disabled={uploading} className="tap h-12 w-full rounded-2xl bg-primary text-[15px] font-semibold text-primary-foreground" data-testid="button-edit-post-save">{t("Guardar cambios")}</button>}>
       <div className="pb-2">
+        {draft.media.map((item, index) => item.type === 'image' && (
+          <label key={item.id} className="mb-3 flex cursor-pointer items-center gap-3 rounded-2xl border border-border p-2">
+            <img src={resolveMedia(item.url, { sourceType: 'post', sourceContentId: post.id }) || undefined} alt="" className="h-12 w-12 rounded-lg bg-secondary object-cover" />
+            <span className="text-sm font-medium">{t(uploading ? 'Procesando…' : 'Cambiar foto')}{draft.media.length > 1 ? ` ${index + 1}` : ''}</span>
+            <input type="file" accept="image/*,.heic,.heif" disabled={uploading} className="sr-only" onChange={event => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = '';
+              if (file) void replacePhoto(file, index);
+            }} />
+          </label>
+        ))}
         <textarea value={draft.caption} onChange={(e) => setDraft({ ...draft, caption: e.target.value.slice(0, 5000) })} rows={3} aria-label={t("Pie de foto")}
           className="min-h-[88px] w-full resize-none rounded-2xl border border-input bg-card px-4 py-3 text-[15px] leading-relaxed focus:border-primary/60 focus:outline-none" data-testid="input-edit-caption" />
         <p className="mt-1 text-right text-xs text-muted-foreground">{draft.caption.length}/5000</p>

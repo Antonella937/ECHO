@@ -8,7 +8,7 @@ import { SyncNotices } from './sync-notices';
 import { archiveAccount, editAccount, editPostMetrics, editStoryMetrics, validateAccount, type AccountInput, type PostMetrics, type StoryMetrics } from '@/domain/accounts';
 import { deleteUnusedAccount, duplicateCharacter } from '@/domain/character-core';
 import { validatePostMedia } from '@/domain/post-media';
-import type { PostMedia } from '@/domain/types';
+import type { Post, PostMedia } from '@/domain/types';
 import type { Appearance, MessageAttachment, StoryHighlight } from '@/domain/types';
 import { editSocialPost, setPinnedPost, movePinnedPost, toggleReaction, saveHighlight, mentionNotifications, isStoryActive, canViewStory, canRepostMentionedStory, type PostEdit } from '@/domain/social-features';
 import { getActiveUniverseId } from './persistence';
@@ -16,7 +16,7 @@ import { MediaScopeContext } from '@/lib/media';
 import { playMessageSound } from '@/lib/message-sounds';
 
 export interface SocialActions {
-  editPost(id: string, patch: Partial<PostEdit>, expected?: Partial<PostEdit>): void;
+  editPost(id: string, patch: Partial<PostEdit>, expected?: Partial<PostEdit> & Pick<Partial<Post>, 'image'>): void;
   recoverLegacyMedia(oldPath: string, newPath: string): void;
   pinPost(id: string, pinned: boolean): void;
   movePinnedPost(id: string, direction: -1 | 1): void;
