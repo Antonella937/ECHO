@@ -146,6 +146,25 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
   // The founder's linked characters use Kindroid for live DMs and social decisions;
   // ECHO only schedules opportunities and enforces visibility/permission checks.
   let selectedProvider = useKyrune ? kyruneProvider : dependencies.provider;
+  if (useKyrune && input.situation === 'dm' && actor.id === 'logan-pierce' &&
+      input.recipientId === parsed.data.state.primaryCharacterId) {
+    selectedProvider = {
+      ...kyruneProvider,
+      complete: request => kyruneProvider.complete({
+        ...request,
+        conversationMode: 'narrative',
+        system: request.system + [
+          '',
+          'Required writing format for every non-null Logan DM reply to Nix:',
+          'Begin with one brief first-person paragraph in single asterisks, in Logan’s voice,',
+          'showing what he privately thinks, feels, or does as he reads and types. Describe only Logan.',
+          'Then insert a blank line and write the actual DM in plain text, in the same text field.',
+          'Example layout (use original wording for this turn): *I glance back at the message, smiling before I can help it.*\\n\\nhey, yeah :)',
+          'Use this two-part format even for casual questions or short replies. Do not put the actual DM in asterisks.',
+        ].join('\n'),
+      }),
+    };
+  }
   if (founderSocial && isolatedSocial) {
     const groupId = verifiedSocialGroupForActor(input.universeId ?? 'primary', input.characterId);
     if (!groupId) throw new EngineError('KINDROID_SOCIAL_GROUP_NOT_VERIFIED', 503);
