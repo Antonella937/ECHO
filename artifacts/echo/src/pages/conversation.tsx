@@ -170,27 +170,6 @@ export default function ConversationPage() {
       setKindroidRecoveryNotice('No se pudo solicitar el reintento.');
     } finally { setRecoveringKindroidReply(false); }
   };
-  const recoverKindroidReply = async () => {
-    if (!user?.id || !id || recoveringKindroidReply) return;
-    const latest = [...messages].sort((a,b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
-    if (!latest || latest.senderId !== identityId || latest.recipientId !== id) {
-      setKindroidRecoveryNotice('El chat cambió. No se importó nada.'); return;
-    }
-    setRecoveringKindroidReply(true); setKindroidRecoveryNotice(null);
-    try {
-      const result = await customFetch('/api/autonomy/recover-kindroid-reply', {
-        method: 'POST', responseType: 'json',
-        body: JSON.stringify({ universeId: getActiveUniverseId(user.id), characterId: id, messageId: latest.id }),
-      }) as {status?: string};
-      setKindroidRecoveryNotice(result.status === 'recovered'
-        ? 'Respuesta original recuperada en ECHO. Actualizá el chat si todavía no aparece.'
-        : 'No se confirmó la recuperación. No se envió ningún mensaje a Kindroid.');
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
-      const knownCode = detail.match(/(KINDROID_[A-Z_]+|RECOVERY_[A-Z_]+|DM_ALREADY_ADVANCED|RECOVERED_MESSAGE_INVALID)/)?.[1];
-      setKindroidRecoveryNotice(`No se importó la respuesta. ${knownCode ? `Motivo: ${knownCode}.` : 'La solicitud fue rechazada; revisaremos el motivo en el servidor.'} No se envió nada a Kindroid.`);
-    } finally { setRecoveringKindroidReply(false); }
-  };
   useEffect(() => {
     if (!id || !user?.id) { setKindroidFailure(null); return; }
     let active = true;
@@ -483,14 +462,6 @@ export default function ConversationPage() {
             {kindroidFailure}
             <button type="button" disabled={recoveringKindroidReply} onClick={() => void retryKindroidReply()} className="mt-2 block font-semibold underline disabled:opacity-50">Reintentar mensaje original</button>
           </div>
-        )}
-        {messages.length > 0 && (() => {
-          const latest = [...messages].sort((a,b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
-          return latest?.senderId === identityId && latest?.recipientId === id;
-        })() && (
-          <button type="button" disabled={recoveringKindroidReply} onClick={() => void recoverKindroidReply()}
-            className="mb-2 w-full rounded-xl border border-border px-3 py-2 text-xs font-semibold text-foreground disabled:opacity-50"
-            data-testid="button-recover-kindroid-reply">{recoveringKindroidReply ? 'Recuperando respuesta…' : 'Recuperar respuesta de Kindroid (sin reenviar)'}</button>
         )}
         {kindroidRecoveryNotice && <div role="status" className="mb-2 rounded-xl bg-secondary px-3 py-2 text-xs">{kindroidRecoveryNotice}</div>}
 
