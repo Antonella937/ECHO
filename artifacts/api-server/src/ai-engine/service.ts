@@ -87,6 +87,21 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
       }
     }
   }
+  // Kyrune is a text provider: supply real visual observations of incoming DM
+  // attachments using the existing owner-scoped, metered, content-hash vision cache.
+  if (useKyrune && input.situation === 'dm' && input.messageId && input.recipientId) {
+    const incoming = parsed.data.state.messages.find(message =>
+      message.id === input.messageId && message.senderId === input.recipientId &&
+      message.recipientId === input.characterId && !message.hiddenForIds?.includes(input.characterId));
+    for (const attachment of (incoming?.attachments ?? []).filter(item => item.type === 'image').slice(0, 2)) {
+      try {
+        const analysis = await visionService.analyzeDmPhoto(ownerId, input.universeId ?? 'primary', incoming!.id, attachment);
+        vision.analyses[`dm:${incoming!.id}:${attachment.id}`] = analysis;
+      } catch (error) {
+        console.warn('ECHO_KYRUNE_DM_PHOTO_VISION_UNAVAILABLE', { code: error instanceof Error ? error.message : 'unknown' });
+      }
+    }
+  }
   const describePhoto = (analysis: VisionAnalysis) => [
     analysis.sceneDescription.slice(0, 330),
     analysis.notableDetails.slice(0, 4).join('; ').slice(0, 260),
