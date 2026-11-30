@@ -305,7 +305,7 @@ export function buildCharacterContext(state: SocialState, input: CharacterDecisi
       messages: messages.map(m => ({ id: m.id, from: identityOf(m.senderId), to: identityOf(m.recipientId), text: m.text,
         createdAt: m.createdAt, quoteMessageId: m.quoteMessageId ?? null,
         reactions: (m.reactions ?? []).map(reaction => ({ author: identityOf(reaction.actorId), value: reaction.value })),
-        attachments: m.attachments?.map(a => ({ type: a.type, contentNotAnalyzed: true })) ?? [] })),
+        attachments: m.attachments?.map(a => { const analysis = vision.analyses[`dm:${m.id}:${a.id}`]; return { type: a.type, visionAnalysis: analysis ?? null, contentNotAnalyzed: !analysis }; }) ?? [] })),
     },
   };
   if (!c) warnings.push('CHARACTER_CONFIGURATION_MISSING: only real profile and available social context supplied');
@@ -319,7 +319,8 @@ export function buildCharacterContext(state: SocialState, input: CharacterDecisi
       : message ? { message: { id: message.id, from: identityOf(message.senderId), text: message.text,
         createdAt: message.createdAt,
         reactions: (message.reactions ?? []).map(reaction => ({ author: identityOf(reaction.actorId), value: reaction.value })),
-        attachmentsNotAnalyzed: (message.attachments ?? []).map(a => a.type) } }
+        attachments: (message.attachments ?? []).map((a, index) => { const analysis = vision.analyses[`dm:${message.id}:${a.id}`]; return { position: index + 1, type: a.type, visionAnalysis: analysis ?? null, contentNotAnalyzed: !analysis }; }),
+        attachmentsNotAnalyzed: (message.attachments ?? []).filter(a => !vision.analyses[`dm:${message.id}:${a.id}`]).map(a => a.type) } }
         : recipient ? identityOf(recipient.id) : null;
   const context = bounded({ now: now.toISOString(), situation: input.situation, target,
     ...data }) as Record<string, any>;
