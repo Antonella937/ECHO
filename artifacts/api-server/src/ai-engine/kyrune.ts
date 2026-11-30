@@ -4,10 +4,10 @@ import { extractUsage } from './openrouter';
 const model = 'kyrune-mini-1.0-free';
 
 export const kyruneChatNarration = [
-  'Every in-character chat reply must begin with a brief first-person narrative paragraph in single asterisks.',
+  'Begin in-character chat replies with a first-person narrative paragraph in single asterisks. Narrative paragraphs may be detailed when the moment calls for it.',
   'Show what your character thinks, feels, or does in response to this turn. Narrate only your own character.',
-  'Leave a blank line, then write what your character actually says or texts in plain text.',
-  'Put both paragraphs in the same JSON text field. Example: "*I pause before typing.*\\n\\nhey, yeah :)"',
+  'Alternate narration and plain-text dialogue naturally, separated by blank lines. You may use multiple pairs of narration and dialogue in one reply: narration, dialogue, narration, dialogue, and so on. Read and respond to all of the incoming narrative and dialogue, including the final question.',
+  'Put every paragraph in ONE JSON text field, with escaped newline characters and no separate action or dialogue fields. Example: "*I pause before typing.*\\n\\nhey, yeah :)\\n\\n*I grin.*\\n\\nwhat do you think?"',
   'Follow this format even on short or casual turns. Use fresh wording and preserve established boundaries.',
 ].join('\n');
 
@@ -17,11 +17,14 @@ export const kyruneProvider: TextProvider = {
     const key = process.env.KYRUNE_API_KEY?.trim();
     if (!key) throw new EngineError('KYRUNE_NOT_CONFIGURED', 503);
 
-    const isDm = input.conversationMode !== undefined;
+    const isDm = input.conversationMode !== undefined && Boolean((input.outputSchema.properties as Record<string, unknown> | undefined)?.situation);
+    const narrative = input.conversationMode === 'narrative' || input.system.includes(kyruneChatNarration);
     const system = input.system + (isDm
       ? '\nFor this DM only, use the compact output format {"text":"your in-character reply"} or {"text":null} for silence. This replaces only the output shape above. Do not add any other fields.'
       : '\nReturn only the requested JSON object.');
 
+    // Retry once on malformed model output, never on a rejected safety decision.
+    for (let attempt = 0; attempt < 2; attempt++) {
     let response: Response;
     try {
       response = await fetch('https://kyrune.com/api/v1/chat/completions', {
@@ -32,9 +35,9 @@ export const kyruneProvider: TextProvider = {
           model,
           stream: false,
           response_format: { type: 'json_object' },
-          max_tokens: 1200,
+          max_tokens: narrative ? 2400 : 1200,
           messages: [
-            { role: 'system', content: system },
+            { role: 'system', content: system + (attempt ? '\nYour previous response did not match the output format. Return valid JSON only, with all narrative and dialogue in the text field. Escape line breaks inside strings as \\n. Follow the requested schema.' : '') },
             { role: 'user', content: input.context },
           ],
         }),
@@ -86,7 +89,16 @@ export const kyruneProvider: TextProvider = {
         });
       }
     }
+    try {
+      input.validate?.(text);
+    } catch (error) {
+      const code = error instanceof EngineError ? error.code : error instanceof Error ? error.message : '';
+      if (attempt === 0 && ['INVALID_MODEL_JSON', 'INVALID_MODEL_DECISION', 'INVALID_GROUP_REPLY'].includes(code)) continue;
+      throw error;
+    }
     return { text, model, usage: extractUsage(body) };
+    }
+    throw new EngineError('INVALID_MODEL_DECISION', 502);
   },
 };
 
