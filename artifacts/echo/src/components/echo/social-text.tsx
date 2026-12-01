@@ -8,7 +8,7 @@ const TOKEN = /(@[a-zA-Z0-9_][a-zA-Z0-9_.]{0,29}|#[\p{L}\p{N}_]{1,80})/gu;
  * Supports ***bold italic***, **bold**, *italic*, __underline__, and <u>underline</u>.
  * User text is never inserted as HTML. */
 function formatInline(source: string, renderPlain: (text: string, key: string) => ReactNode, prefix = 'f'): ReactNode[] {
-  const pattern = /(\*\*\*[\s\S]+?\*\*\*|\*\*[\s\S]+?\*\*|\*[\s\S]+?\*|__[\s\S]+?__|<u>[\s\S]+?<\/u>)/g;
+  const pattern = /(\*\*\*[\s\S]+?\*\*\*|\*\*[\s\S]+?\*\*|(?<!\*)\*(?![\s*])[^*]+?(?<!\s)\*(?!\*)|__[\s\S]+?__|<u>[\s\S]+?<\/u>)/g;
   const output: ReactNode[] = [];
   let last = 0;
   for (const match of source.matchAll(pattern)) {
@@ -62,6 +62,6 @@ export function SocialText({ text, className, onNavigate }: { text: string; clas
     })}</Fragment>;
   };
   return (
-    <span className={className}>{formatInline(text, renderPlain)}</span>
+    <span className={className}>{text.split(/(\n[ \t]*\n+)/).map((part,i)=><Fragment key={i}>{/^\n[ \t]*\n/.test(part)?part:formatInline(part,renderPlain,`p-${i}`)}</Fragment>)}</span>
   );
 }

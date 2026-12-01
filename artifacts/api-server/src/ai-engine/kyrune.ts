@@ -1,5 +1,6 @@
 import { EngineError, ProviderFailure, type TextProvider } from './contracts';
 import { extractUsage } from './openrouter';
+import { renderNarrativeBlocks, validateLegacyNarration } from './narrative-format';
 
 const model = 'kyrune-mini-1.0-free';
 
@@ -18,11 +19,10 @@ export function landonEarlyRoommateGuidance(speakerId: string, relationship: unk
 }
 
 export const kyruneChatNarration = [
-  'Begin in-character chat replies with a first-person narrative paragraph in single asterisks. Narrative paragraphs may be detailed when the moment calls for it.',
-  'Show what your character thinks, feels, or does in response to this turn. Narrate only your own character.',
-  'Alternate narration and plain-text dialogue naturally, separated by blank lines. You may use multiple pairs of narration and dialogue in one reply: narration, dialogue, narration, dialogue, and so on. Read and respond to all of the incoming narrative and dialogue, including the final question.',
-  'Put every paragraph in ONE JSON text field, with escaped newline characters and no separate action or dialogue fields. Example: "*I pause before typing.*\\n\\nhey, yeah :)\\n\\n*I grin.*\\n\\nwhat do you think?"',
-  'Follow this format even on short or casual turns. Use fresh wording and preserve established boundaries.',
+  'Write in-character first-person actions, thoughts and spoken or typed dialogue. Narrate only your own character.',
+  'Choose the natural number and order of blocks. You may write several consecutive narrative paragraphs, a long monologue, a dialogue-only response, a narration-only response, or any mixture. Never force an alternating pattern, a smile, or a closing question.',
+  'In a physical scene, develop actions and thoughts with as much detail as the moment deserves; do not rush or pad. For casual texting and story replies prefer brevity, but expand when the conversation warrants it. Read and respond to the complete incoming turn.',
+  'For structured blocks, mark every action or thought as type narration and every spoken or typed message as type dialogue. Do not include formatting asterisks in block text; ECHO will add them. For legacy text output independently enclose every narration paragraph in exactly one asterisk at each end; leave dialogue outside. Do not put asterisks across blank paragraph boundaries.',
 ].join('\n');
 
 export const kyruneProvider: TextProvider = {
@@ -33,8 +33,11 @@ export const kyruneProvider: TextProvider = {
 
     const isDm = input.conversationMode === 'narrative' && Boolean((input.outputSchema.properties as Record<string, unknown> | undefined)?.situation);
     const narrative = input.conversationMode === 'narrative' || input.system.includes(kyruneChatNarration);
-    const system = input.system + '\n' + kyruneCharacterFidelity + (isDm
-      ? '\nFor this DM only, use the compact output format {"text":"your in-character reply"} or {"text":null} for silence. This replaces only the output shape above. Do not add any other fields.'
+    const structured = narrative && (isDm || !('situation' in ((input.outputSchema.properties ?? {}) as Record<string,unknown>)) && 'text' in ((input.outputSchema.properties ?? {}) as Record<string,unknown>));
+    const scene = narrative && input.system.includes('inside a fictional collaborative ECHO Scene');
+    const story = isDm && input.system.includes('CURRENT TURN IS A NEW STORY REPLY');
+    const system = input.system + '\n' + kyruneCharacterFidelity + (structured
+      ? '\nOUTPUT FORMAT OVERRIDE: return only {"blocks":[{"type":"narration","text":"I set my mug down."},{"type":"dialogue","text":"morning."}]}. Use as many blocks as appropriate, including consecutive blocks of the same type. Each text is plain, no formatting asterisks. ' + (isDm?'For silence return {"blocks":null}.':'At least one block is required.') + ' ECHO renders narration with asterisks and dialogue as plain text. ' + (scene?'Scene turn: up to 5000 characters, full paragraphs are welcome.':story?'Story reply: normally brief; longer when specific content merits it.':'Chat: up to 5000 characters when warranted.')
       : '\nReturn only the requested JSON object.');
 
     // Retry once on malformed model output, never on a rejected safety decision.
@@ -49,7 +52,7 @@ export const kyruneProvider: TextProvider = {
             model,
             stream: false,
             response_format: { type: 'json_object' },
-            max_tokens: narrative ? 2400 : 1200,
+            max_tokens: narrative ? (scene ? 3200 : story ? 1800 : 2800) : 1400,
             messages: [
               { role: 'system', content: system + (attempt ? '\nYour previous response did not match the output format. Return valid JSON only. Follow the requested schema and escape any line breaks inside JSON strings as \\n.' : '') },
               { role: 'user', content: input.context },
@@ -86,6 +89,18 @@ export const kyruneProvider: TextProvider = {
       const content = choice.message.content.trim();
       const fenced = content.match(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i);
       let text = fenced?.[1].trim() ?? content;
+      if(structured){
+        try{
+          const raw=JSON.parse(text);
+          if(raw&&typeof raw==='object'&&!Array.isArray(raw)&&Object.keys(raw).length===1&&'blocks' in raw){
+            const normalized=renderNarrativeBlocks(raw.blocks);
+            if(normalized===null&&!isDm)throw Error('INVALID_NARRATIVE_FORMAT');
+            text=JSON.stringify({text:normalized});
+          }else if(raw&&typeof raw.text==='string'){
+            raw.text=validateLegacyNarration(raw.text);text=JSON.stringify(raw);
+          }
+        }catch(error){if(attempt===0)continue;throw new EngineError('INVALID_NARRATIVE_FORMAT',502);}
+      }
       if (isDm) {
         let compact: unknown;
         try { compact = JSON.parse(text); } catch { /* The engine reports invalid JSON. */ }
@@ -108,7 +123,7 @@ export const kyruneProvider: TextProvider = {
         input.validate?.(text);
       } catch (error) {
         const code = error instanceof EngineError ? error.code : error instanceof Error ? error.message : '';
-        if (attempt === 0 && ['INVALID_MODEL_JSON', 'INVALID_MODEL_DECISION', 'INVALID_GROUP_REPLY'].includes(code)) continue;
+        if (attempt === 0 && ['INVALID_MODEL_JSON', 'INVALID_MODEL_DECISION', 'INVALID_GROUP_REPLY', 'INVALID_NARRATIVE_FORMAT'].includes(code)) continue;
         throw error;
       }
       return { text, model, usage: extractUsage(body) };

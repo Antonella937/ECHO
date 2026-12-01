@@ -775,7 +775,7 @@ components:
       properties:
         action: { type: string, enum: [none, draft, like, react] }
         situation: { type: string, enum: [post, comment, dm, like_post, like_comment, story_reaction, dm_reaction] }
-        text: { type: [string, "null"], maxLength: 2000 }
+        text: { type: [string, "null"], maxLength: 5000 }
         reason: { type: string, minLength: 1, maxLength: 400, description: Brief explanation, not hidden reasoning }
         suggestedDelayMinutes: { type: integer, minimum: 0, maximum: 10080 }
         galleryPhotoId: { type: [string, 'null'], maxLength: 120, description: Optional explicitly selected eligible gallery photo for autonomous posts }

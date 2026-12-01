@@ -79,7 +79,7 @@ export const PreviewCharacterDecisionBody = zod.object({
 
 export const previewCharacterDecisionResponseSourceRevisionMin = 0;
 
-export const previewCharacterDecisionResponseDecisionTextMax = 2000;
+export const previewCharacterDecisionResponseDecisionTextMax = 5000;
 
 export const previewCharacterDecisionResponseDecisionReasonMax = 400;
 
@@ -459,7 +459,7 @@ export const runAutonomyDryRunResponseReasonMax = 300;
 
 export const runAutonomyDryRunResponsePreviewOneSourceRevisionMin = 0;
 
-export const runAutonomyDryRunResponsePreviewOneDecisionTextMax = 2000;
+export const runAutonomyDryRunResponsePreviewOneDecisionTextMax = 5000;
 
 export const runAutonomyDryRunResponsePreviewOneDecisionReasonMax = 400;
 

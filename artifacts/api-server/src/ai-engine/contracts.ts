@@ -57,7 +57,7 @@ export const decisionSchema: Record<string, unknown> = {
   properties: {
     action: { type: 'string', enum: ['none', 'draft', 'like', 'react'] },
     situation: { type: 'string', enum: ['post', 'comment', 'dm', 'like_post', 'like_comment', 'story_reaction', 'dm_reaction'] },
-    text: { anyOf: [{ type: 'string', maxLength: 2000 }, { type: 'null' }] },
+    text: { anyOf: [{ type: 'string', maxLength: 5000 }, { type: 'null' }] },
     reason: { type: 'string', minLength: 1, maxLength: 400 },
     suggestedDelayMinutes: { type: 'integer', minimum: 0, maximum: 10080 },
     galleryPhotoId: { anyOf: [{ type: 'string', maxLength: 120 }, { type: 'null' }] },
