@@ -13,9 +13,9 @@ export function pushEventKey(ownerId:string,eventId:string,category:string){
   const h=createHash("sha256").update(`${ownerId}:${category}:${eventId}`).digest("hex");
   return `${h.slice(0,8)}-${h.slice(8,12)}-5${h.slice(13,16)}-a${h.slice(17,20)}-${h.slice(20,32)}`;
 }
-async function badgeData(ownerId:string){return ownerMessageBadge(ownerId).then(b=>({badge_count:b.count,badge_as_of:b.asOf})).catch(()=>({}));}
+async function badgeData(ownerId:string,universeId?:string){if(!universeId)return {};return ownerMessageBadge(ownerId,universeId).then(b=>({badge_count:b.count,badge_as_of:b.asOf,badge_universe:universeId})).catch(()=>({}));}
 /** Only new notifications addressed to the account's active human character are eligible. */
-export async function sendNewOwnerPush(ownerId: string, previous: SocialSnapshot, next: SocialSnapshot): Promise<void> {
+export async function sendNewOwnerPush(ownerId: string, previous: SocialSnapshot, next: SocialSnapshot, universeId?:string): Promise<void> {
   const key = process.env.ECHO_ONESIGNAL_REST_API_KEY;
   if (!key || !ownerId) return;
   const seen = new Set(previous.notifications.map(n => n.id));
@@ -24,7 +24,7 @@ export async function sendNewOwnerPush(ownerId: string, previous: SocialSnapshot
   if(!added.length)return;
   const preferences=await (async()=>{try{const {clerkClient}=await import("@clerk/express");const owner=await clerkClient.users.getUser(ownerId);return owner.privateMetadata?.echoSocialPush as {enabled?:boolean;categories?:Partial<Record<PushCategory,boolean>>}|undefined;}catch{return undefined;}})();
   if(preferences?.enabled===false)return;
-  const badge=await badgeData(ownerId);
+  const badge=await badgeData(ownerId,universeId);
   for (const notice of added.slice(0, 10)) {
     const category = categoryFor(notice.kind);
     if(preferences?.categories?.[category]===false)continue;
@@ -106,7 +106,7 @@ export async function sendCreatorHubDmPush(input: {
 
 /** Send one push for a newly committed group message. Historical backfills must not alert. */
 export async function sendGroupMessagePush(input: {
-  ownerId: string; groupId: string; groupName: string; senderName: string; messageId: string;
+  ownerId: string; universeId?:string; groupId: string; groupName: string; senderName: string; messageId: string;
 }): Promise<void> {
   const key = process.env.ECHO_ONESIGNAL_REST_API_KEY;
   if (!key) return;
@@ -123,7 +123,7 @@ export async function sendGroupMessagePush(input: {
         headings: { en: input.groupName },
         contents: { en: `${input.senderName} envió un mensaje al grupo` },
         url: `https://echo-3o2.pages.dev/messages/group/${encodeURIComponent(input.groupId)}?from=messages`,
-        data: { event_id: input.messageId, category: "groups", group_id: input.groupId, ...await badgeData(input.ownerId) },
+        data: { event_id: input.messageId, category: "groups", group_id: input.groupId, ...await badgeData(input.ownerId,input.universeId) },
         idempotency_key: pushEventKey(input.ownerId,input.messageId,"groups"),
       }),
       signal: AbortSignal.timeout(7000),

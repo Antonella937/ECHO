@@ -5,7 +5,7 @@ import { useSocial } from '@/store/social-store';
 
 /** Server-authoritative count of unread DMs and groups across active universes. */
 export function AppIconBadge() {
-  const { state } = useSocial();
+  const { state, universeId } = useSocial();
   const { user }=useUser();
   const ownerId=user?.id;
   useEffect(() => {
@@ -17,11 +17,12 @@ export function AppIconBadge() {
       if(disposed||busy||document.visibilityState==='hidden')return;
       busy=true;
       try{
-        const result=await customFetch<{count:number;asOf:number}>('/api/universe/push-badge',{method:'GET',responseType:'json'});
+        const result=await customFetch<{count:number;asOf:number}>('/api/universe/push-badge?universeId='+encodeURIComponent(universeId),{method:'GET',responseType:'json'});
         if(disposed||!Number.isSafeInteger(result.count)||result.count<0)return;
-        await nav.setAppBadge?.(result.count);
+        if(result.count===0&&nav.clearAppBadge)await nav.clearAppBadge();else await nav.setAppBadge?.(result.count);
         const registration=await navigator.serviceWorker?.getRegistration('/onesignal/');
-        registration?.active?.postMessage({type:'ECHO_BADGE_SYNC',count:result.count,asOf:result.asOf});
+        await registration?.update().catch(()=>{});
+        registration?.active?.postMessage({type:'ECHO_BADGE_SYNC',count:result.count,asOf:result.asOf,universeId});
       }catch{/* Retain last known count during offline or authorization failures. */}
       finally{busy=false;}
     };
@@ -29,6 +30,6 @@ export function AppIconBadge() {
     const timer=window.setInterval(update,15000);
     document.addEventListener('visibilitychange',update);
     return()=>{disposed=true;window.clearInterval(timer);document.removeEventListener('visibilitychange',update);};
-  },[ownerId,state.messages]);
+  },[ownerId,universeId,state.messages]);
   return null;
 }

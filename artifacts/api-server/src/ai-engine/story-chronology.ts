@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 // Only explicitly established story/event associations, not similarity or timestamp guesses.
 const welcomeNightStories = new Set(['s_mx41os0r5dqy0','s_mx42crfu3ndf4','s_mx43vd891qrj2','s_mx4b9wymeiz2d','s_mx4bbss5574k1']);
 export const storyChronologyRule = "STORY CHRONOLOGY: publication time is not necessarily capture time. Treat the image as a recorded moment, not a live view. If the linked event is finished, it has ALREADY happened; use retrospective language (last night, earlier, at the party), never anticipate its arrival or repeat pre-event plans. Current event status overrides stale profile plans or old dialogue. A still photo is not a video. Do not infer a capture date for unlinked photos.";
+export function isWelcomeNightStory(storyId:string){return welcomeNightStories.has(storyId);}
 export async function loadStoryChronology(ownerId: string, universeId: string, storyId: string, publishedAt: Date, now = new Date()) {
   const base = { now: now.toISOString(), publishedAt: publishedAt.toISOString(), captureTimeKnown: false };
   if (!welcomeNightStories.has(storyId)) return base;

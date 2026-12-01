@@ -32,7 +32,7 @@ import { ownerMessageBadge } from "../lib/push-badge";
 const router: IRouter = Router();
 
 router.use("/universe", requireAuth);
-router.get("/universe/push-badge",async(req,res)=>{try{res.set("Cache-Control","no-store");res.json(await ownerMessageBadge(req.userId!));}catch{res.status(503).json({error:"PUSH_BADGE_UNAVAILABLE"});}});
+router.get("/universe/push-badge",async(req,res)=>{try{res.set("Cache-Control","no-store");res.json(await ownerMessageBadge(req.userId!,typeof req.query.universeId==="string"?req.query.universeId:undefined));}catch{res.status(503).json({error:"PUSH_BADGE_UNAVAILABLE"});}});
 router.put("/universe/push-preferences",async(req,res)=>{try{const categories=req.body?.categories;const enabled=req.body?.enabled;if(typeof enabled!=="boolean"||!categories||!["messages","likes","comments","mentions"].every(k=>typeof categories[k]==="boolean")){res.status(400).json({error:"INVALID_PUSH_PREFERENCES"});return;}const {clerkClient}=await import("@clerk/express");await clerkClient.users.updateUserMetadata(req.userId!,{privateMetadata:{echoSocialPush:{enabled,categories:Object.fromEntries(["messages","likes","comments","mentions"].map(k=>[k,categories[k]]))}}});res.json({ok:true});}catch{res.status(503).json({error:"PUSH_PREFERENCES_UNAVAILABLE"});}});
 
 // Lightweight owner-scoped revision probe. Never returns the universe JSON payload.

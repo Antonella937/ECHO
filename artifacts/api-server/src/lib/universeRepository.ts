@@ -180,7 +180,7 @@ export async function writeUniverse(ownerId: string, state: Record<string, unkno
     }
     return saved;
   });
-  if(result&&pushCommit.snapshots)void sendNewOwnerPush(ownerId,...pushCommit.snapshots).catch(()=>console.warn("Committed universe push failed"));
+  if(result&&pushCommit.snapshots)void sendNewOwnerPush(ownerId,...pushCommit.snapshots,universeId).catch(()=>console.warn("Committed universe push failed"));
   return result;
 }
 

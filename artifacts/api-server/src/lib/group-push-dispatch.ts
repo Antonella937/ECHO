@@ -21,7 +21,7 @@ export async function notifyNewGroupMessage(input: {
     WHERE u.owner_id=${input.ownerId} AND u.universe_id=${input.universeId}
       AND c->>'id'=${input.senderId} LIMIT 1`);
   await sendGroupMessagePush({
-    ownerId: input.ownerId, groupId: input.groupId,
+    ownerId: input.ownerId, universeId:input.universeId, groupId: input.groupId,
     groupName: String(group.rows[0].name ?? "ECHO"),
     senderName: String(character.rows[0]?.name ?? "Alguien"),
     messageId: input.messageId,

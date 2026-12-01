@@ -313,7 +313,7 @@ export async function executeAutonomyDecision(input: {
   if (!input.ownerId || !isAutonomyOwnerAuthorized(input.ownerId)) return { status: "disabled", reasonCode: "OWNER_NOT_AUTHORIZED" };
   const now = input.now ?? new Date();
   const universeId = input.universeId ?? "primary";
-  const pushCommit: { snapshots?: Parameters<typeof sendNewOwnerPush> extends [string,infer A,infer B] ? [A,B] : never } = {};
+  const pushCommit: { snapshots?: [Parameters<typeof sendNewOwnerPush>[1],Parameters<typeof sendNewOwnerPush>[2]] } = {};
   const outcome = await db.transaction(async (tx): Promise<LiveExecutionOutcome> => {
     const [run] = await tx.select().from(echoAutonomyRunsTable).where(and(
       eq(echoAutonomyRunsTable.ownerId, input.ownerId),
@@ -607,6 +607,6 @@ export async function executeAutonomyDecision(input: {
       revision: saved.revision,
     };
   });
-  if(outcome.status==="executed"&&pushCommit.snapshots)void sendNewOwnerPush(input.ownerId,...pushCommit.snapshots).catch(()=>console.warn("Autonomy push dispatch failed"));
+  if(outcome.status==="executed"&&pushCommit.snapshots)void sendNewOwnerPush(input.ownerId,...pushCommit.snapshots,universeId).catch(()=>console.warn("Autonomy push dispatch failed"));
   return outcome;
 }
