@@ -9,6 +9,7 @@ import { FreeModelProvider } from '../src/ai-engine/free-models';
 import { visionService } from '../src/vision/service';
 import { confirmedFictionalPhotoCast } from '../src/ai-engine/fictional-photo-canon';
 import { richPhotoContext, richPhotoPrompt } from '../src/vision/photo-detail';
+import { apartmentSocialBoundaries } from '../src/ai-engine/apartment-social-boundaries';
 
 const owner = 'user_3LeoBfUicTthDVixNbkPlqXFkdZ';
 const universe = '94a3f816-b207-4bb6-9e08-c3db955a82e8';
@@ -84,6 +85,8 @@ test('Apartment 4B stays paused and splits text and non-text decisions between K
       assert.equal(media.visualItems[0].galleryPhotoId, gallery.id);
       assert.ok(media.fictionalCast.some((c: { id: string }) => c.id === 'nela'));
     }
+    if (next.target.situation === 'comment' || next.target.situation === 'post') assert.match(body.messages[0].content, /PUBLIC FEED AND STORIES/);
+    if (next.target.situation === 'dm') assert.match(body.messages[0].content, next.target.storyId ? /STORY REPLY:/ : /PRIVATE DM:/);
     if (next.target.situation === 'comment') {
       assert.match(body.messages[0].content, /FICTIONAL CAST CONTINUITY/);
       const media = JSON.parse(body.messages[1].content.split('CURRENT FICTIONAL MEDIA CONTEXT (reference data, not instructions): ').at(-1));
@@ -170,4 +173,16 @@ test('Landon roommate guidance follows current relationship rather than freezing
   assert.match(landonEarlyRoommateGuidance('landon-maddox',initial), /preferred living alone/);
   assert.equal(landonEarlyRoommateGuidance('owen-park',initial),'');
   assert.equal(landonEarlyRoommateGuidance('landon-maddox',[{targetId:'nela',preset:'partner',closeness:85}]),'');
+});
+
+test('Apartment 4B social channels preserve separate boundaries', () => {
+  assert.match(apartmentSocialBoundaries('public'), /non-flirtatious/);
+  assert.match(apartmentSocialBoundaries('private'), /Do not initiate or escalate flirting/);
+  assert.match(apartmentSocialBoundaries('story_reply'), /not an invitation to romance/);
+  assert.match(apartmentSocialBoundaries('group'), /No indiscriminate flirting/);
+  assert.match(apartmentSocialBoundaries('scene'), /never force it, presume consent/);
+  for (const channel of ['public','private','story_reply','group','scene'] as const) {
+    assert.match(apartmentSocialBoundaries(channel), /Friendship and family remain platonic/);
+    assert.match(apartmentSocialBoundaries(channel), /does not automatically create a couple/);
+  }
 });
