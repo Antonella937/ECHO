@@ -95,17 +95,20 @@ export class CloudflareFallbackVisionProvider implements VisionProvider {
     try {
       return await this.primary.analyze(input);
     } catch (error) {
-      if (!(error instanceof VisionError)) throw error;
+      // Unexpected transport/format failures also activate the backup; explicit
+      // safety rejection remains fail-closed and never triggers a bypass.
+      const primaryError=error instanceof VisionError?error:new VisionError("VISION_PRIMARY_UNAVAILABLE",503);
+      if(primaryError.code==="SENSITIVE_OUTPUT_REJECTED")throw primaryError;
       const accountId = process.env.CLOUDFLARE_WORKERS_AI_ACCOUNT_ID ?? process.env.CLOUDFLARE_R2_ACCOUNT_ID;
       const token = process.env.CLOUDFLARE_WORKERS_AI_TOKEN;
-      if (!accountId || !token) throw error;
+      if (!accountId || !token) throw primaryError;
 
       try {
         const result = await new CloudflareVisionProvider(accountId, token, this.request).analyze(input);
-        return { ...result, attempts: [...error.attempts, ...result.attempts] };
+        return { ...result, attempts: [...primaryError.attempts, ...result.attempts] };
       } catch (fallbackError) {
         const code = fallbackError instanceof VisionError ? fallbackError.code : "CLOUDFLARE_VISION_INVALID_RESPONSE";
-        throw new VisionError(code, 503, [...error.attempts, {
+        throw new VisionError(code, 503, [...primaryError.attempts, {
           model,
           outcome: "rejected",
           errorCode: code,

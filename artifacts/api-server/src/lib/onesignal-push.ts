@@ -1,19 +1,28 @@
+import { createHash } from "node:crypto";
+import { ownerMessageBadge } from "./push-badge";
 /** Server-only OneSignal delivery. Never expose the REST API key to the browser. */
 const APP_ID = "96bd4106-2422-40f1-a5dd-238b511758d8";
 type PushCategory = "messages" | "likes" | "comments" | "mentions";
 type SocialNotification = { id: string; recipientId: string; actorId: string; kind: string };
-type SocialSnapshot = { currentCharacterId: string; notifications: SocialNotification[]; characters: Array<{ id: string; name: string }> };
+type SocialSnapshot = { currentCharacterId: string; primaryCharacterId?: string; notifications: SocialNotification[]; characters: Array<{ id: string; name: string }> };
 const categoryFor = (kind: string): PushCategory =>
-  kind === "message" ? "messages" : kind === "like" ? "likes" :
+  kind === "message" || kind === "story_reply" ? "messages" : kind === "like" ? "likes" :
   kind === "comment" || kind === "reply" ? "comments" : "mentions";
 
+export function pushEventKey(ownerId:string,eventId:string,category:string){
+  const h=createHash("sha256").update(`${ownerId}:${category}:${eventId}`).digest("hex");
+  return `${h.slice(0,8)}-${h.slice(8,12)}-5${h.slice(13,16)}-a${h.slice(17,20)}-${h.slice(20,32)}`;
+}
+async function badgeData(ownerId:string){return ownerMessageBadge(ownerId).then(b=>({badge_count:b.count,badge_as_of:b.asOf})).catch(()=>({}));}
 /** Only new notifications addressed to the account's active human character are eligible. */
 export async function sendNewOwnerPush(ownerId: string, previous: SocialSnapshot, next: SocialSnapshot): Promise<void> {
   const key = process.env.ECHO_ONESIGNAL_REST_API_KEY;
   if (!key || !ownerId) return;
   const seen = new Set(previous.notifications.map(n => n.id));
-  const added = next.notifications.filter(n => !seen.has(n.id) &&
-    n.recipientId === 'nela' && n.actorId !== 'nela');
+  const human=next.primaryCharacterId??'nela';
+  const added = next.notifications.filter(n => !seen.has(n.id) && n.recipientId === human && n.actorId !== human);
+  if(!added.length)return;
+  const badge=await badgeData(ownerId);
   for (const notice of added.slice(0, 10)) {
     const category = categoryFor(notice.kind);
     const actor = next.characters.find(c => c.id === notice.actorId);
@@ -32,7 +41,8 @@ export async function sendNewOwnerPush(ownerId: string, previous: SocialSnapshot
           headings: { es: title, en: title },
           contents: { es: body, en: body },
           url: category === "messages" ? "https://echo-3o2.pages.dev/messages" : "https://echo-3o2.pages.dev/notifications",
-          data: { event_id: notice.id, category },
+          idempotency_key: pushEventKey(ownerId,notice.id,category),
+          data: { event_id: notice.id, category, ...badge },
         }),
         signal: AbortSignal.timeout(7000),
       });
@@ -80,6 +90,7 @@ export async function sendCreatorHubDmPush(input: {
         headings: { en: input.senderName },
         contents: { en: body },
         url: "https://echo-3o2.pages.dev/creator-hub",
+        idempotency_key: pushEventKey(input.recipientOwnerId,input.messageId,"creatorHub"),
         data: { event_id: input.messageId, category: "creatorHub" },
       }),
       signal: AbortSignal.timeout(7000),
@@ -109,8 +120,8 @@ export async function sendGroupMessagePush(input: {
         headings: { en: input.groupName },
         contents: { en: `${input.senderName} envió un mensaje al grupo` },
         url: `https://echo-3o2.pages.dev/messages/group/${encodeURIComponent(input.groupId)}?from=messages`,
-        data: { event_id: input.messageId, category: "groups", group_id: input.groupId },
-        idempotency_key: input.messageId.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i) ? input.messageId : undefined,
+        data: { event_id: input.messageId, category: "groups", group_id: input.groupId, ...await badgeData(input.ownerId) },
+        idempotency_key: pushEventKey(input.ownerId,input.messageId,"groups"),
       }),
       signal: AbortSignal.timeout(7000),
     });

@@ -4,7 +4,6 @@ import { useUser } from '@clerk/react';
 import { useSocial } from '@/store/social-store';
 import { getActiveUniverseId } from '@/store/persistence';
 import { playMessageSound, unlockMessageAudio } from '@/lib/message-sounds';
-import { readPushPreferences, type PushCategory } from './push-notification-settings';
 
 /** Watch newly synchronized messages, never play historical messages on mount. */
 export function MessageSoundObserver() {
@@ -36,22 +35,11 @@ export function MessageSoundObserver() {
     const newMessages = state.messages.filter(m => !old.ids.has(m.id) && m.recipientId === identity && m.senderId !== identity);
     const newNotices = state.notifications.filter(n => !old.notificationIds.has(n.id) && n.recipientId === identity);
     // Avoid two overlapping chimes when the same incoming DM also creates a notice.
-    if (newMessages.length) playMessageSound('incoming');
-    else if (newNotices.length) playMessageSound('notification');
-    const prefs = ownerId ? readPushPreferences(ownerId) : null;
-    if (!prefs?.enabled || !('Notification' in window) || Notification.permission !== 'granted' || document.visibilityState === 'visible') return;
-    const show = (category: PushCategory, title: string, body: string, tag: string) => {
-      if (!prefs.categories[category]) return;
-      try { new Notification(title, { body, tag }); } catch { /* Unsupported browser notification context. */ }
-    };
-    for (const message of newMessages) {
-      const sender = state.characters.find(c => c.id === message.senderId);
-      show('messages', sender?.name ?? 'Nuevo mensaje', 'Te envió un mensaje en ECHO', 'echo-dm-' + message.id);
+    if(document.visibilityState==='visible'){
+      if (newMessages.length) playMessageSound('incoming');
+      else if (newNotices.some(n=>n.kind!=='message'&&n.kind!=='story_reply')) playMessageSound('notification');
     }
-    for (const notice of newNotices) {
-      const category: PushCategory = notice.kind === 'like' ? 'likes' : notice.kind === 'comment' || notice.kind === 'reply' ? 'comments' : 'mentions';
-      show(category, 'Nueva actividad en ECHO', 'Tenés una nueva notificación', 'echo-activity-' + notice.id);
-    }
+    // OneSignal is the sole OS notification channel. This observer only plays foreground sound.
   }, [state.messages, state.notifications, state.characters, universe, identity, ownerId]);
   // Group messages live in a separate API table, not state.messages. Polling
   // keeps foreground sound notifications working without relying on page mounts.

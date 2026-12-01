@@ -1,27 +1,34 @@
 import { useEffect } from 'react';
+import { useUser } from '@clerk/react';
+import { customFetch } from '@workspace/api-client-react';
 import { useSocial } from '@/store/social-store';
 
-/** iOS Home Screen PWA badge: the OS chooses its color. */
+/** Server-authoritative count of unread DMs and groups across active universes. */
 export function AppIconBadge() {
-  const { state, me } = useSocial();
-  const unread = state.notifications.filter(n => n.recipientId === me.id && !n.read).length;
+  const { state } = useSocial();
+  const { user }=useUser();
+  const ownerId=user?.id;
   useEffect(() => {
-    const navigatorWithBadge = navigator as Navigator & {
-      setAppBadge?: (count?: number) => Promise<void>;
-      clearAppBadge?: () => Promise<void>;
-    };
-    const update = async () => {
-      try {
-        if (unread > 0) await navigatorWithBadge.setAppBadge?.(unread);
-        else if (navigatorWithBadge.clearAppBadge) await navigatorWithBadge.clearAppBadge();
-        else await navigatorWithBadge.setAppBadge?.(0);
-      } catch {
-        // Unsupported or not yet permitted on this device.
-      }
+    if(!ownerId)return;
+    const nav=navigator as Navigator & {setAppBadge?:(count?:number)=>Promise<void>;clearAppBadge?:()=>Promise<void>};
+    if(!nav.setAppBadge)return;
+    let disposed=false,busy=false;
+    const update=async()=>{
+      if(disposed||busy||document.visibilityState==='hidden')return;
+      busy=true;
+      try{
+        const result=await customFetch<{count:number;asOf:number}>('/api/universe/push-badge',{method:'GET',responseType:'json'});
+        if(disposed||!Number.isSafeInteger(result.count)||result.count<0)return;
+        await nav.setAppBadge?.(result.count);
+        const registration=await navigator.serviceWorker?.getRegistration('/onesignal/');
+        registration?.active?.postMessage({type:'ECHO_BADGE_SYNC',count:result.count,asOf:result.asOf});
+      }catch{/* Retain last known count during offline or authorization failures. */}
+      finally{busy=false;}
     };
     void update();
-    document.addEventListener('visibilitychange', update);
-    return () => document.removeEventListener('visibilitychange', update);
-  }, [unread]);
+    const timer=window.setInterval(update,15000);
+    document.addEventListener('visibilitychange',update);
+    return()=>{disposed=true;window.clearInterval(timer);document.removeEventListener('visibilitychange',update);};
+  },[ownerId,state.messages]);
   return null;
 }

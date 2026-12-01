@@ -46,3 +46,14 @@ test("rich fallback preserves multiple actual visual observations without requir
   assert.equal(result.analysis.notableDetails.length, 3);
   assert.match(result.analysis.notableDetails[1], /silver hardware/);
 });
+
+
+test("unexpected primary transport failure still reaches Cloudflare; primary success does not call backup",async t=>{
+  const before=process.env;process.env={...before,CLOUDFLARE_WORKERS_AI_ACCOUNT_ID:"test",CLOUDFLARE_WORKERS_AI_TOKEN:"test"};t.after(()=>{process.env=before});
+  const {CloudflareFallbackVisionProvider}=await import("../src/vision/cloudflare");
+  let calls=0;const fallbackFetch:typeof fetch=async()=>{calls++;return Response.json({choices:[{message:{content:"A blue chair beside a window."}}]});};
+  const input={image:{mimeType:"image/png",base64:"aW1hZ2U="},prompt:"Describe photo",validate:(text:string)=>VisionAnalysisSchema.parse(JSON.parse(text))};
+  const fallback=new CloudflareFallbackVisionProvider({name:"primary",async analyze(){throw new TypeError("network");}},fallbackFetch);
+  const result=await fallback.analyze(input);assert.equal(calls,1);assert.equal(result.provider,"cloudflare-workers-ai");
+  const success=new CloudflareFallbackVisionProvider({name:"primary",async analyze(){return {...result,provider:"openrouter"};}},fallbackFetch);assert.equal((await success.analyze(input)).provider,"openrouter");assert.equal(calls,1);
+});

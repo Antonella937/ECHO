@@ -160,7 +160,7 @@ async function claimAnalysis(ownerId: string, universeId: string, input: {
   }
   // Recover abandoned work after the maximum provider budget has safely elapsed.
   // The timestamp is also a write fence: a late result cannot overwrite a newer attempt.
-  if (row?.status === "pending" && isApartment4BKyruneUniverse(ownerId, universeId)) {
+  if (row?.status === "pending") {
     await db.update(echoVisionAnalysesTable)
       .set({ status: "failed", errorCode: "STALE_VISION_CLAIM", updatedAt: new Date() })
       .where(and(

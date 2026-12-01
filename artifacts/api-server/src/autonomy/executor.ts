@@ -23,6 +23,7 @@ import { DEFAULT_CHARACTER_CONTROL, isAutonomyLiveExecutionEnabled, isAutonomyOw
 import { AUTONOMOUS_STORIES_PER_DAY, type Opportunity } from "./policy";
 import { recordAutonomyEvent } from "./event-memory";
 import { displacedMemories } from "../lib/memoryArchive";
+import { sendNewOwnerPush } from "../lib/onesignal-push";
 import { resolveExactPublicMediaCast } from "../ai-engine/visual-narrative-context";
 import { canCharacterViewCloseFriendsStory } from "../lib/storySharePolicy";
 
@@ -310,7 +311,8 @@ export async function executeAutonomyDecision(input: {
   if (!input.ownerId || !isAutonomyOwnerAuthorized(input.ownerId)) return { status: "disabled", reasonCode: "OWNER_NOT_AUTHORIZED" };
   const now = input.now ?? new Date();
   const universeId = input.universeId ?? "primary";
-  return db.transaction(async (tx) => {
+  const pushCommit: { snapshots?: Parameters<typeof sendNewOwnerPush> extends [string,infer A,infer B] ? [A,B] : never } = {};
+  const outcome = await db.transaction(async (tx): Promise<LiveExecutionOutcome> => {
     const [run] = await tx.select().from(echoAutonomyRunsTable).where(and(
       eq(echoAutonomyRunsTable.ownerId, input.ownerId),
       eq(echoAutonomyRunsTable.universeId, universeId),
@@ -584,6 +586,7 @@ export async function executeAutonomyDecision(input: {
       eq(echoAutonomyRunsTable.id, run.id),
       eq(echoAutonomyRunsTable.status, "running"),
     ));
+    pushCommit.snapshots=[state,mutation.state];
     return {
       status: "executed",
       action: input.decision.action,
@@ -593,4 +596,6 @@ export async function executeAutonomyDecision(input: {
       revision: saved.revision,
     };
   });
+  if(outcome.status==="executed"&&pushCommit.snapshots)void sendNewOwnerPush(input.ownerId,...pushCommit.snapshots).catch(()=>console.warn("Autonomy push dispatch failed"));
+  return outcome;
 }

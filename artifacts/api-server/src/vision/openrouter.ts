@@ -21,7 +21,7 @@ interface ProviderResult {
 
 const OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models";
 const OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions";
-const TOTAL_BUDGET_MS = 75_000;
+const TOTAL_BUDGET_MS = 40_000;
 const MAX_MODELS = 3;
 const MODEL_COOLDOWN = new Map<string, number>();
 
@@ -123,7 +123,7 @@ async function requestModel(
   try {
     response = await request(OPENROUTER_CHAT_URL, {
       method: "POST",
-      signal: AbortSignal.timeout(25_000),
+      signal: AbortSignal.timeout(15_000),
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         model: model.id,

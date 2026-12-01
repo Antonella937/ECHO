@@ -28,10 +28,12 @@ import { suggestTrustCandidates } from "../lib/relationshipTrustCandidates";
 import { echoRelationshipLedgerTable } from "@workspace/db";
 import type { TrustEventKind } from "../lib/relationshipTrust";
 import { sendNewOwnerPush } from "../lib/onesignal-push";
+import { ownerMessageBadge } from "../lib/push-badge";
 
 const router: IRouter = Router();
 
 router.use("/universe", requireAuth);
+router.get("/universe/push-badge",async(req,res)=>{try{res.set("Cache-Control","no-store");res.json(await ownerMessageBadge(req.userId!));}catch{res.status(503).json({error:"PUSH_BADGE_UNAVAILABLE"});}});
 
 // Lightweight owner-scoped revision probe. Never returns the universe JSON payload.
 router.get("/universe/revision", async (req, res): Promise<void> => {
