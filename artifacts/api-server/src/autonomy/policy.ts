@@ -271,7 +271,7 @@ export function chooseAutonomyOpportunity(input: {
     const sentAt = asTime(message.createdAt) ?? 0;
     const latestOwnReply = state.messages
       .filter((item) => item.threadId === message.threadId &&
-        item.senderId === character.id && item.recipientId === message.senderId)
+        item.senderId === character.id && item.recipientId === message.senderId && (!input.preferNewestStories || !item.storyId))
       .reduce((latest, item) => Math.max(latest, asTime(item.createdAt) ?? 0), 0);
     return latestOwnReply < sentAt;
   });

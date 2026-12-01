@@ -447,6 +447,7 @@ export async function runAutonomyLiveCycle(
         message.threadId === target.threadId &&
         message.senderId === character.id &&
         message.recipientId === target.senderId &&
+        (!apartment4B || !message.storyId) &&
         new Date(message.createdAt).getTime() > targetTime);
       // Never redirect a targeted incoming-DM trigger to another conversation.
       if (!target || target.recipientId !== character.id ||

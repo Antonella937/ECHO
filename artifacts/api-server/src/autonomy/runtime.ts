@@ -131,6 +131,7 @@ export async function triggerImmediateDmReply(ownerId: string, universeId: strin
     message.threadId === incoming.threadId &&
     message.senderId === characterId &&
     message.recipientId === incoming.senderId &&
+    (!isApartment4BKyruneUniverse(ownerId, universeId) || !message.storyId) &&
     new Date(message.createdAt).getTime() > incomingAt
   )) return;
   const hash = createHash("sha256").update(`incoming-dm:${ownerId}:${universeId}:${characterId}:${messageId}${recovery ? (isApartment4BKyruneUniverse(ownerId, universeId) ? ":kyrune-recovery-v3" : ":recovery-v1") : ""}`).digest("hex");
@@ -163,10 +164,12 @@ async function recoverPersistedDmOnce(): Promise<void> {
     const [ownerId, universeId, characterId] = key.split(":");
     if (!ownerId || !universeId || !characterId) continue;
     const target = { ownerId, universeId, characterId };
-    const link = await db.execute(sql`SELECT 1 FROM echo_kindroid_character_links
-      WHERE owner_id = ${ownerId} AND universe_id = ${universeId}
-        AND character_id = ${characterId} AND enabled = true LIMIT 1`);
-    if (!link.rows.length) continue;
+    if (!isApartment4BKyruneUniverse(ownerId, universeId)) {
+      const link = await db.execute(sql`SELECT 1 FROM echo_kindroid_character_links
+        WHERE owner_id = ${ownerId} AND universe_id = ${universeId}
+          AND character_id = ${characterId} AND enabled = true LIMIT 1`);
+      if (!link.rows.length) continue;
+    }
     const snapshot = await readUniverse(target.ownerId, target.universeId);
     const parsed = SaveUniverseBody.shape.state.safeParse(snapshot.state);
     if (!parsed.success) continue;
@@ -185,6 +188,7 @@ async function recoverPersistedDmOnce(): Promise<void> {
         new Date(other.createdAt).getTime() > sentAt);
       const answered = messages.some(other => other.threadId === message.threadId &&
         other.senderId === target.characterId && other.recipientId === message.senderId &&
+        (!isApartment4BKyruneUniverse(ownerId, universeId) || !other.storyId) &&
         new Date(other.createdAt).getTime() > sentAt);
       if (newerIncoming || answered) continue;
       await triggerImmediateDmReply(target.ownerId, target.universeId, target.characterId, message.id, true);
