@@ -3,6 +3,7 @@ import { extractUsage } from './openrouter';
 import { renderNarrativeBlocks, validateLegacyNarration } from './narrative-format';
 
 const model = 'kyrune-mini-1.0-free';
+const dmTimeoutMs = 110_000;
 // Shared by the Kyrune text callers in this server process. Respect upstream
 // throttling instead of letting autonomous actions consume repeated requests.
 let rateLimitedUntil = 0;
@@ -54,6 +55,9 @@ export const kyruneProvider: TextProvider = {
       ? '\nReturn exactly the requested blocks JSON. Use a separate block per paragraph and plain text without asterisks.'
       : '\nReturn valid JSON matching the requested schema.';
 
+    // Share the DM deadline with format retries so the run stays within its reservation window.
+    const dmSignal = isDm ? AbortSignal.timeout(dmTimeoutMs) : undefined;
+
     // Retry once on malformed model output, never on a rejected safety decision.
     for (let attempt = 0; attempt < 2; attempt++) {
       if (rateLimitedUntil > Date.now()) throw new ProviderFailure('KYRUNE_RATE_LIMITED', 429, true, rateLimitedUntil - Date.now());
@@ -61,7 +65,7 @@ export const kyruneProvider: TextProvider = {
       try {
         response = await fetch('https://kyrune.red/api/v1/chat/completions', {
           method: 'POST',
-          signal: AbortSignal.timeout(isDm ? 75_000 : 55_000),
+          signal: dmSignal ?? AbortSignal.timeout(55_000),
           headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({
             model,
@@ -93,6 +97,7 @@ export const kyruneProvider: TextProvider = {
       try {
         body = await response.json();
       } catch {
+        if (dmSignal?.aborted) throw new ProviderFailure('KYRUNE_TIMEOUT', 504, true);
         throw new ProviderFailure('KYRUNE_INVALID_RESPONSE', 502, true);
       }
       const envelope = body as {
