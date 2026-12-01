@@ -14,6 +14,7 @@ import { db, echoMemoryArchiveTable, echoCharacterGalleryTable } from '@workspac
 import { kindroidDmProvider, kindroidStoryDecisionProvider, kindroidLikeDecisionProvider, kindroidPeerGroupProvider } from './kindroid';
 import { canCharacterViewCloseFriendsStory } from '../lib/storySharePolicy';
 import { buildCharacterContext } from './context';
+import { confirmedFictionalPhotoCast } from './fictional-photo-canon';
 import { visibleSeenStoriesForKindroid, kindroidMemoryAllowed } from '../lib/kindroidSocialPrivacy';
 import { describeSharedMusic } from '../lib/musicListening';
 import { relevantWorldJournals } from '../lib/worldJournalRecall';
@@ -204,10 +205,11 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
         const state = parsed.data.state;
         const authorId = activeVisualPost?.authorId ?? kyruneStory?.authorId ?? activeVisualDm?.senderId ?? (publishingGallery ? input.characterId : undefined);
         const tagged = activeVisualPost?.taggedAccountIds ?? kyruneStory?.mentionedAccountIds ?? [];
+        const confirmed = confirmedFictionalPhotoCast(activeVisualPost?.id ?? kyruneStory?.id, input.characterId);
         const author = state.characters.find(c => c.id === authorId);
         const brandOwnerId = author?.id === 'account_mx0r40art9drt' ? 'jules-vega'
           : author?.id === 'account_mx0realwa7505' ? 'nela' : undefined;
-        const candidates = [...new Set([input.characterId, ...tagged, authorId, brandOwnerId,
+        const candidates = [...new Set([input.characterId, ...confirmed.depictedCharacterIds, ...tagged, authorId, brandOwnerId,
           ...(actor.configuration?.relationships ?? []).map(r => r.targetId),
           ...(state.follows[input.characterId] ?? []), ...(publishingGallery ? state.characters.map(c => c.id) : [])].filter((id): id is string => typeof id === 'string'))].slice(0, 24);
         const fictionalCast = candidates.flatMap(id => {
@@ -230,6 +232,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
           targetId: activeVisualPost?.id ?? kyruneStory?.id ?? activeVisualDm?.id,
           publicationAccount: author ? { id: author.id, name: author.name, handle: author.handle, type: author.accountType ?? 'personal', brandOwnerId } : null,
           taggedAccountIds: tagged, speakerIsTagged: tagged.includes(input.characterId),
+          ...confirmed, depictedCharacters: confirmed.depictedCharacterIds.map(id => ({ id, name: state.characters.find(c => c.id === id)?.name ?? id })),
           captionOrMessage: activeVisualPost?.caption ?? kyruneStory?.caption ?? activeVisualDm?.text ?? '',
           fictionalCast, visualItems, publicationPlacement: publishingGallery ? galleryPlacement : undefined };
       })() : null;
@@ -240,7 +243,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
         ...request,
         conversationMode: input.situation === 'dm' ? 'narrative' : request.conversationMode,
         system: request.system + (input.situation === 'dm' ? '\n' + kyruneChatNarration : '') + (fictionalVisualContext
-          ? '\nFICTIONAL CAST CONTINUITY: use the current media context below to distinguish your own character, the account posting or sending the image, the designer, and the tagged fictional characters. Creator-authored tags and explicit narrative or caption attribution can establish who is depicted in the fictional story; tags can also be credits and do not alone prove presence. Visual descriptions are non-identifying story context, never biometric identity evidence. Do not identify an untagged or uncertain person by appearance alone. Never assume the user or Nix is the model simply because the account is user-controlled or clothing matches her style. If the post depicts you, speak about yourself in first person, not as if another person wore your outfit. A brand is not a person. Clothing can be borrowed and does not establish identity. Where attribution is uncertain, comment on the outfit or composition without assigning a person. Ground comments in the current post, not earlier private chats.'
+          ? '\nFICTIONAL CAST CONTINUITY: use the current media context below to distinguish your own character, the account posting or sending the image, the designer, and the tagged fictional characters. Creator-authored tags and explicit narrative or caption attribution can establish who is depicted in the fictional story; tags can also be credits and do not alone prove presence. Visual descriptions are non-identifying story context, never biometric identity evidence. Do not identify an untagged or uncertain person by appearance alone. Never assume the user or Nix is the model simply because the account is user-controlled or clothing matches her style. If speakerDepicted is true, this is established fictional canon: you are one of the people shown. Use first-person singular or plural naturally, including in narration. Never address the entire depicted group as you all or the three of you; you are part of that group. If speakerDepicted is false, do not claim you are in the picture. If null, use only explicit narrative attribution, not appearance, to determine participation. A photo may depict a past event; do not infer current physical presence or location. If the post depicts you, speak about yourself in first person, not as if another person wore your outfit. A brand is not a person. Clothing can be borrowed and does not establish identity. Where attribution is uncertain, comment on the outfit or composition without assigning a person. Ground comments in the current post, not earlier private chats.'
           : '') + (publishingGallery
           ? '\nPUBLIC CAPTION: write only a short public-facing caption grounded in the selected galleryPhotoId and its own creator note and visual observations. Distinguish the account publishing from anyone explicitly depicted. Do not assume that the gallery owner is pictured; do not expose private conversations or private narrative events, or imply a relationship that has not been established.'
           : '') + (kyruneStory
@@ -253,6 +256,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
               id: kyruneStory.id, authorId: kyruneStory.authorId, caption: kyruneStory.caption,
               mediaType: kyruneStory.image ? 'visual' : 'text-only',
               taggedAccounts: (kyruneStory.mentionedAccountIds ?? []).map(id => ({ id, name: parsed.data.state.characters.find(c => c.id === id)?.name ?? null })),
+              ...confirmedFictionalPhotoCast(kyruneStory.id, input.characterId),
               visualObservations: kyruneStoryVision ?? null,
             })
           : ''),

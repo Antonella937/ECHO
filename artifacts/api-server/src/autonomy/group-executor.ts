@@ -101,7 +101,7 @@ export async function runGroupAutonomyOnce(ownerId: string, universeId: string, 
       return { status: "skipped", reason: "GROUP_PHOTO_VISION_REQUIRED" };
     }
     const fictionalCast = useKyrune && groupPhotos.size
-      ? ((universe?.state as SocialState | undefined)?.characters ?? [])
+      ? ((universe?.state as unknown as SocialState | undefined)?.characters ?? [])
           .filter(c => !c.archived && c.accountType !== 'business')
           .slice(0, 24).map(c => ({ id: c.id, name: c.name, handle: c.handle,
             alias: c.id === 'nela' ? 'Nix' : undefined,

@@ -7,6 +7,7 @@ import { runAutonomyLiveCycle } from '../src/autonomy/service';
 import { previewForOwner } from '../src/ai-engine/service';
 import { FreeModelProvider } from '../src/ai-engine/free-models';
 import { visionService } from '../src/vision/service';
+import { confirmedFictionalPhotoCast } from '../src/ai-engine/fictional-photo-canon';
 
 const owner = 'user_3LeoBfUicTthDVixNbkPlqXFkdZ';
 const universe = '94a3f816-b207-4bb6-9e08-c3db955a82e8';
@@ -136,4 +137,13 @@ test('Apartment 4B stays paused and splits text and non-text decisions between K
     { ...dependencies, vision: async () => missingCurrentVision }), { code: 'STORY_REPLY_VISION_REQUIRED' });
   assert.equal(calls, cases.length);
   assert.deepEqual(state, before);
+});
+
+test('confirmed fictional cast explicitly includes Jules and Tess in the welcome selfie', () => {
+  const story = 's_mx43vd891qrj2';
+  assert.equal(confirmedFictionalPhotoCast(story, 'jules-vega').speakerDepicted, true);
+  assert.equal(confirmedFictionalPhotoCast(story, 'tess-okafor').speakerDepicted, true);
+  assert.equal(confirmedFictionalPhotoCast(story, 'nela').speakerDepicted, true);
+  assert.equal(confirmedFictionalPhotoCast(story, 'logan-pierce').speakerDepicted, false);
+  assert.equal(confirmedFictionalPhotoCast('unconfirmed-photo', 'jules-vega').speakerDepicted, null);
 });
