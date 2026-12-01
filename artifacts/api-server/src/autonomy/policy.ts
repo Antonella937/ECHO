@@ -9,6 +9,7 @@ import type {
   SocialState,
 } from "@workspace/api-zod";
 import { canCharacterViewCloseFriendsStory } from "../lib/storySharePolicy";
+import { recentEncounter } from "../ai-engine/conversation-continuity";
 
 export type AutonomySituation = CharacterDecisionInput["situation"];
 export type ExecutedAutonomyAction = {
@@ -308,6 +309,9 @@ export function chooseAutonomyOpportunity(input: {
     const following = new Set(state.follows[character.id] ?? []);
     const candidate = prioritizeHumanAccount(input.preferNewestStories ? [...state.stories].sort((a, b) => (asTime(b.createdAt) ?? 0) - (asTime(a.createdAt) ?? 0)) : [...state.stories].reverse(), state, story => story.authorId, random).find(story =>
       story.authorId !== character.id && following.has(story.authorId) &&
+      // In-person narrative DMs have priority over a separate online story reply.
+      // Keep passive views and reactions independent. Unknown mode does not block.
+      (!input.preferNewestStories || story.authorId !== state.primaryCharacterId || recentEncounter(state,character.id,story.authorId,now).mode!=='in_person') &&
       (!input.allowedDmRecipientIds || input.allowedDmRecipientIds.has(story.authorId) || (input.allowOwnerStoryReplies && story.authorId === state.primaryCharacterId)) &&
       (character.configuration?.relationships?.some(relation => relation.targetId === story.authorId) ||
         hasDmThread(state, character.id, story.authorId)) &&
