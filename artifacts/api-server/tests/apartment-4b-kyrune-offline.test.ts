@@ -10,6 +10,7 @@ import { visionService } from '../src/vision/service';
 import { confirmedFictionalPhotoCast } from '../src/ai-engine/fictional-photo-canon';
 import { richPhotoContext, richPhotoPrompt } from '../src/vision/photo-detail';
 import { apartmentSocialBoundaries } from '../src/ai-engine/apartment-social-boundaries';
+import { buildApartmentSceneContext, sceneIdentityRule } from '../src/ai-engine/scene-context';
 
 const owner = 'user_3LeoBfUicTthDVixNbkPlqXFkdZ';
 const universe = '94a3f816-b207-4bb6-9e08-c3db955a82e8';
@@ -185,4 +186,32 @@ test('Apartment 4B social channels preserve separate boundaries', () => {
     assert.match(apartmentSocialBoundaries(channel), /Friendship and family remain platonic/);
     assert.match(apartmentSocialBoundaries(channel), /does not automatically create a couple/);
   }
+});
+
+test('scene context preserves speaker perspective and complete recent human/current events under pressure', () => {
+  const humanText = 'a'.repeat(4900) + ' FINAL HUMAN QUESTION?';
+  const latestText = 'b'.repeat(1900) + ' FINAL ACTOR QUESTION?';
+  const photo = 'c'.repeat(3400) + ' FINAL PHOTO DETAIL';
+  const participants = [{id:'nela',name:'Nicole Kane'},{id:'jules-vega',name:'Jules Vega'},{id:'owen-park',name:'Owen Park'}];
+  const visible = [
+    ...Array.from({length:25},(_,i)=>({event_id:'old-'+i,actor_id:'owen-park',text:'old '.repeat(800),photo_description:null})),
+    {event_id:'human',actor_id:'nela',text:humanText,photo_description:photo},
+    {event_id:'jules-old',actor_id:'jules-vega',text:'I wave at Owen',photo_description:null},
+    {event_id:'latest',actor_id:'owen-park',text:latestText,photo_description:null}
+  ];
+  const raw = buildApartmentSceneContext({
+    scene:{sceneId:'scene',title:'Party',premise:'Party premise',canon:'main'},
+    character:{id:'jules-vega',name:'Jules Vega',configuration:{memory:{recent:['PRIVATE GLOBAL MEMORY'.repeat(10000)]},personality:{description:'fashion student'},relationships:[{targetId:'nela',preset:'friend',description:'best friends'}]}},
+    participants,sceneCast:[],previousSummary:'scene summary'.repeat(3000),visible,humanId:'nela'
+  });
+  const context = JSON.parse(raw);
+  assert.equal(context.speaker.id,'jules-vega');
+  assert.equal(context.currentEvent.actorName,'Owen Park');
+  assert.equal(context.currentEvent.text,latestText);
+  assert.equal(context.latestHumanEvent.text,humanText);
+  assert.equal(context.latestHumanEvent.photoDescription,photo);
+  assert.equal(context.recentEvents.at(-1).perspective,'self');
+  assert.ok(!raw.includes('PRIVATE GLOBAL MEMORY'));
+  assert.ok(raw.length <= 18000);
+  assert.match(sceneIdentityRule,/Never treat yourself as a separate character/);
 });
