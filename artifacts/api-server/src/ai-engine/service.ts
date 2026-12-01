@@ -270,7 +270,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
       if(!blocks.rows.length){
         for(const story of recentKnownStories(state,actor.id,focusedIncoming.senderId,continuityNow)){
           const key=`story:${story.id}:story:${story.id}`;
-          const cached=vision.analyses[key]??(await (dependencies.vision ? dependencies.vision(ownerId,state,{characterId:actor.id,universeId:input.universeId,situation:'dm',recipientId:focusedIncoming.senderId,storyId:story.id}) : visionService.loadContext(ownerId,state,{characterId:actor.id,universeId:input.universeId,situation:'dm',recipientId:focusedIncoming.senderId,storyId:story.id}))).analyses[key];
+          const cached=vision.analyses[key]??(await visionService.loadContext(ownerId,state,{characterId:actor.id,universeId:input.universeId,situation:'dm',recipientId:focusedIncoming.senderId,storyId:story.id}).catch(()=>({analyses:{} as VisionContext['analyses'],postSummaries:{}}))).analyses[key];
           const cast=resolveMediaCast(state,actor.id,story);
           const ownReply=state.messages.filter(m=>m.senderId===actor.id&&m.recipientId===focusedIncoming.senderId&&m.storyId===story.id&&!m.hiddenForIds?.includes(actor.id)).sort((a,b)=>new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime())[0];
           knownStoryContext.push({id:story.id,author:fictionalDisplayName(state,story.authorId),caption:story.caption?.slice(0,300),publishedAt:story.createdAt,knowledge:'actual view or interaction; exact view time unknown',perspective:mediaPerspective(state,actor.id,story.authorId,cast),visualObservations:cached?richPhotoContext(cached,1600):null,alreadyReplied:Boolean(ownReply),priorReply:ownReply?.text.slice(0,800)});

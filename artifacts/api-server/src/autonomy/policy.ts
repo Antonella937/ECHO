@@ -360,6 +360,7 @@ export function chooseAutonomyOpportunity(input: {
     const recipients = availableTargets(state, character).filter(candidate =>
       (!input.allowedDmRecipientIds || input.allowedDmRecipientIds.has(candidate.id)) &&
       (candidate.id !== state.primaryCharacterId || input.allowOwnerSpontaneousDm !== false) &&
+      (!input.preferNewestStories || candidate.id!==state.primaryCharacterId || recentEncounter(state,character.id,candidate.id,now).mode!=='in_person') &&
       !history.some(item => item.situation === "dm" && item.targetId === candidate.id &&
         now.getTime() - item.createdAt.getTime() < (input.minCooldownMinutes ?? 360) * 60_000));
     // Only roll for spontaneous outreach when an eligible contact exists.
