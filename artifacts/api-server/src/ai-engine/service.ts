@@ -8,6 +8,7 @@ import { FreeModelProvider } from './free-models';
 import { MeteredTextProvider } from '../lib/metered-ai';
 import type { VisionAnalysis, VisionContext } from '../vision/contracts';
 import { visionService } from '../vision/service';
+import { richPhotoContext } from '../vision/photo-detail';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { parseDmConversationPreferences, type DmConversationPreferences } from './dm-conversation-preferences';
 import { db, echoMemoryArchiveTable, echoCharacterGalleryTable } from '@workspace/db';
@@ -152,6 +153,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
         id: photo.id,
         note: photo.description.slice(0,240),
         scene: typeof analysis?.sceneDescription === 'string' ? analysis.sceneDescription.slice(0,360) : '',
+        richObservations: useKyrune && analysis ? richPhotoContext(analysis as Partial<VisionAnalysis>, 1600) : undefined,
         setting: typeof analysis?.setting === 'string' ? analysis.setting.slice(0,140) : '',
         activities: Array.isArray(analysis?.activities) ? analysis.activities.slice(0,6) : [],
       };
@@ -222,12 +224,12 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
             build: c.identity?.bodyDescription?.slice(0, 240),
             usualStyle: c.identity?.styleNotes?.slice(0, 240) }];
         });
-        const visualItems = publishingGallery ? galleryContext.map(photo => ({ galleryPhotoId: photo.id, observations: photo.scene, creatorNote: photo.note })) : activeVisualPost
+        const visualItems = publishingGallery ? galleryContext.map(photo => ({ galleryPhotoId: photo.id, observations: photo.richObservations || photo.scene, creatorNote: photo.note })) : activeVisualPost
           ? (activeVisualPost.media?.length ? activeVisualPost.media : [{ id: activeVisualPost.id + ':legacy', type: 'image' }])
-              .map((m, position) => ({ position: position + 1, observations: vision.analyses[`post:${activeVisualPost.id}:${m.id}`]?.sceneDescription ?? null }))
-          : kyruneStory ? [{ position: 1, observations: kyruneStoryVision?.sceneDescription ?? null }]
+              .map((m, position) => ({ position: position + 1, observations: richPhotoContext(vision.analyses[`post:${activeVisualPost.id}:${m.id}`]) || null }))
+          : kyruneStory ? [{ position: 1, observations: richPhotoContext(kyruneStoryVision) || null }]
           : (activeVisualDm?.attachments ?? []).filter(a => a.type === 'image').map((a, position) => ({
-              position: position + 1, observations: vision.analyses[`dm:${activeVisualDm!.id}:${a.id}`]?.sceneDescription ?? null }));
+              position: position + 1, observations: richPhotoContext(vision.analyses[`dm:${activeVisualDm!.id}:${a.id}`]) || null }));
         return { speakerId: input.characterId, speakerName: actor.name,
           targetId: activeVisualPost?.id ?? kyruneStory?.id ?? activeVisualDm?.id,
           publicationAccount: author ? { id: author.id, name: author.name, handle: author.handle, type: author.accountType ?? 'personal', brandOwnerId } : null,
@@ -243,7 +245,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
         ...request,
         conversationMode: input.situation === 'dm' ? 'narrative' : request.conversationMode,
         system: request.system + (input.situation === 'dm' ? '\n' + kyruneChatNarration : '') + (fictionalVisualContext
-          ? '\nFICTIONAL CAST CONTINUITY: use the current media context below to distinguish your own character, the account posting or sending the image, the designer, and the tagged fictional characters. Creator-authored tags and explicit narrative or caption attribution can establish who is depicted in the fictional story; tags can also be credits and do not alone prove presence. Visual descriptions are non-identifying story context, never biometric identity evidence. Do not identify an untagged or uncertain person by appearance alone. Never assume the user or Nix is the model simply because the account is user-controlled or clothing matches her style. If speakerDepicted is true, this is established fictional canon: you are one of the people shown. Use first-person singular or plural naturally, including in narration. Never address the entire depicted group as you all or the three of you; you are part of that group. If speakerDepicted is false, do not claim you are in the picture. If null, use only explicit narrative attribution, not appearance, to determine participation. A photo may depict a past event; do not infer current physical presence or location. If the post depicts you, speak about yourself in first person, not as if another person wore your outfit. A brand is not a person. Clothing can be borrowed and does not establish identity. Where attribution is uncertain, comment on the outfit or composition without assigning a person. Ground comments in the current post, not earlier private chats.'
+          ? '\nFICTIONAL CAST CONTINUITY: use the current media context below to distinguish your own character, the account posting or sending the image, the designer, and the tagged fictional characters. Creator-authored tags and explicit narrative or caption attribution can establish who is depicted in the fictional story; tags can also be credits and do not alone prove presence. Visual descriptions are non-identifying story context, never biometric identity evidence. Do not identify an untagged or uncertain person by appearance alone. Never assume the user or Nix is the model simply because the account is user-controlled or clothing matches her style. If speakerDepicted is true, this is established fictional canon: you are one of the people shown. Use first-person singular or plural naturally, including in narration. Never address the entire depicted group as you all or the three of you; you are part of that group. If speakerDepicted is false, do not claim you are in the picture. If null, use only explicit narrative attribution, not appearance, to determine participation. A photo may depict a past event; do not infer current physical presence or location. If the post depicts you, speak about yourself in first person, not as if another person wore your outfit. A brand is not a person. Clothing can be borrowed and does not establish identity. Where attribution is uncertain, comment on the outfit or composition without assigning a person. Ground comments in the current post, not earlier private chats. Use concrete visual observations from the current media: individual outfits, construction and texture, hair and makeup, accessories, actions and surroundings when relevant. Never assign a visible person's identity by appearance alone. Use confirmed fictional cast or explicit narrative attribution for names and participation. Respond naturally; do not recite a checklist or invent unseen details.'
           : '') + (publishingGallery
           ? '\nPUBLIC CAPTION: write only a short public-facing caption grounded in the selected galleryPhotoId and its own creator note and visual observations. Distinguish the account publishing from anyone explicitly depicted. Do not assume that the gallery owner is pictured; do not expose private conversations or private narrative events, or imply a relationship that has not been established.'
           : '') + (kyruneStory

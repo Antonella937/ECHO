@@ -1,6 +1,7 @@
 import { isApartment4BKyruneEnabled, isApartment4BKyruneUniverse, kyruneChatNarration, kyruneProvider } from '../ai-engine/kyrune';
 import { narrateSceneTurn } from "../autonomy/voice-adapter";
 import { describeGroupAttachment, visionService } from "../vision/service";
+import { richPhotoContext } from "../vision/photo-detail";
 import type { SocialState } from "@workspace/api-zod";
 import { sceneCanonCandidates } from "../lib/canon-event-candidates";
 import { Router, type IRouter } from "express";
@@ -299,7 +300,7 @@ scenesRouter.post("/scenes/events", async (req, res) => {
     const audience = JSON.stringify(audienceIds);
     const description = photo ? await (isApartment4BKyruneUniverse(req.userId!, universeId)
       ? visionService.analyzeDmPhoto(req.userId!, universeId, eventId, photo).then(a =>
-          [a.sceneDescription, ...a.notableDetails.slice(0, 8), ...(a.visibleText.length ? ["Visible text: " + a.visibleText.join("; ")] : [])].join("; ").slice(0, 1800))
+          richPhotoContext(a, 3500))
       : describeGroupAttachment(req.userId!, photo)).catch(error => {
       console.warn("[scene] vision failed", { code: error instanceof Error ? error.message : "UNKNOWN" });
       return null;

@@ -8,6 +8,7 @@ import { previewForOwner } from '../src/ai-engine/service';
 import { FreeModelProvider } from '../src/ai-engine/free-models';
 import { visionService } from '../src/vision/service';
 import { confirmedFictionalPhotoCast } from '../src/ai-engine/fictional-photo-canon';
+import { richPhotoContext, richPhotoPrompt } from '../src/vision/photo-detail';
 
 const owner = 'user_3LeoBfUicTthDVixNbkPlqXFkdZ';
 const universe = '94a3f816-b207-4bb6-9e08-c3db955a82e8';
@@ -146,4 +147,19 @@ test('confirmed fictional cast explicitly includes Jules and Tess in the welcome
   assert.equal(confirmedFictionalPhotoCast(story, 'nela').speakerDepicted, true);
   assert.equal(confirmedFictionalPhotoCast(story, 'logan-pierce').speakerDepicted, false);
   assert.equal(confirmedFictionalPhotoCast('unconfirmed-photo', 'jules-vega').speakerDepicted, null);
+});
+
+test('rich photo handoff preserves styling, setting and separate visible details', () => {
+  const context = richPhotoContext({
+    sceneDescription: 'Three friends pose in a mirror',
+    setting: 'Black marble bathroom with gold lighting',
+    people: { count: 3, nonIdentifyingDetails: ['Left: burgundy sequins and high bun', 'Center: champagne satin', 'Right: pink floral dress and twin buns'] },
+    objects: [{ label: 'dress', category: 'object', position: 'right', confidence: 0.9, attributes: ['organza flowers', 'metallic draping'] }],
+    notableDetails: ['silver chain trim', 'graphic pink eyeliner'],
+    uncertainty: ['fabric composition uncertain'],
+  });
+  for (const detail of ['burgundy sequins','champagne satin','twin buns','Black marble','organza flowers','graphic pink eyeliner','fabric composition uncertain']) assert.ok(context.includes(detail), detail);
+  assert.match(richPhotoPrompt, /Do not infer identity/);
+  assert.equal(richPhotoContext(null), '');
+  assert.ok(richPhotoContext({sceneDescription: 'a'.repeat(1400)}, 120).length <= 120);
 });

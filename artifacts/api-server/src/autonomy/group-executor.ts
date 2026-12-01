@@ -11,6 +11,7 @@ import { MeteredTextProvider } from "../lib/metered-ai";
 import { evaluateGroupAutonomy } from "./group-evaluator";
 import { buildGroupConversationContext, groupImageAttachments, groupMessageWithPhotos } from "./group-context";
 import { visionService } from "../vision/service";
+import { richPhotoContext } from "../vision/photo-detail";
 import type { SocialState } from "@workspace/api-zod";
 import { cleanGroupSpeakerPrefix } from "./group-message-format";
 
@@ -87,7 +88,7 @@ export async function runGroupAutonomyOnce(ownerId: string, universeId: string, 
           photoBudget--;
           try {
             const result = await visionService.analyzeDmPhoto(ownerId, universeId, String(row.id), item);
-            description = [result.sceneDescription, ...result.notableDetails.slice(0, 4)].join('; ').slice(0, 1000);
+            description = richPhotoContext(result, 3200);
           } catch (error) {
             console.warn('[group-autonomy] photo analysis unavailable', { groupId, code: error instanceof Error ? error.name : 'UNKNOWN' });
           }
