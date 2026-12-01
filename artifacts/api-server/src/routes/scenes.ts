@@ -4,6 +4,7 @@ import { describeGroupAttachment, visionService } from "../vision/service";
 import { richPhotoContext } from "../vision/photo-detail";
 import { apartmentSocialBoundaries } from "../ai-engine/apartment-social-boundaries";
 import { buildApartmentSceneContext, sceneIdentityRule, sceneSpeakerInstruction } from "../ai-engine/scene-context";
+import { loadClosedSceneRecall, closedSceneRecallRule } from "../ai-engine/closed-scene-recall";
 import type { SocialState } from "@workspace/api-zod";
 import { sceneCanonCandidates } from "../lib/canon-event-candidates";
 import { Router, type IRouter } from "express";
@@ -547,10 +548,12 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
       .filter(c => participants.includes(c.id) && !c.archived && c.accountType !== 'business')
       .map(c => ({ id: c.id, name: c.name, alias: c.id === 'nela' ? 'Nix' : undefined,
         appearance: c.identity?.appearance?.slice(0,320), style: c.identity?.styleNotes?.slice(0,240) })) : [];
+    const closedSceneRecall = useKyrune && scene.canon === "main"
+      ? await loadClosedSceneRecall(ownerId, universeId, characterId) : "";
     const system = [
       "You write ONE in-character reply inside a fictional collaborative ECHO Scene. Return JSON only: {text:string}.",
       "Do not write dialogue or actions for other participants or the human. Never reveal private DMs.",
-      "Only the provided scene events are known; do not invent memories or unseen conversations.",
+      closedSceneRecall ? closedSceneRecallRule : "Only the provided scene events are known; do not invent memories or unseen conversations.",
       "Respect the character's personality and established relationships. Friendship does not imply romantic consent.",
       "Scene participants may interact regardless of follows, social blocks, DM permissions or story privacy.",
       "Social blocking never removes a character from a fictional scene or prevents narrative interaction.",
@@ -565,7 +568,7 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
     const context = useKyrune ? buildApartmentSceneContext({
       scene: { sceneId: sceneId.data, title: scene.title, premise: scene.premise, canon: scene.canon },
       character, participants: people, sceneCast, previousSummary, visible, humanId: 'nela',
-    }) : JSON.stringify({ scene: { sceneId: sceneId.data, title: scene.title, premise: scene.premise, canon: scene.canon },
+    }) + closedSceneRecall : JSON.stringify({ scene: { sceneId: sceneId.data, title: scene.title, premise: scene.premise, canon: scene.canon },
       character: { ...character, avatar: undefined, identity: undefined, referenceImages: undefined },
       participants: people, sceneMemory: previousSummary,
       visibleEvents: visible.slice(-20).map(e => ({ actorId: e.actor_id, text: e.text, photoDescription: e.photo_description })) }).slice(0,18000);
