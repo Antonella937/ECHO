@@ -303,7 +303,7 @@ export function buildCharacterContext(state: SocialState, input: CharacterDecisi
           visionAnalysis: vision.analyses[visionKey('story', s.id, `story:${s.id}`)] ?? null,
           mediaNotAnalyzed: !vision.analyses[visionKey('story', s.id, `story:${s.id}`)] })),
       messages: messages.map(m => ({ id: m.id, from: identityOf(m.senderId), to: identityOf(m.recipientId), text: m.text,
-        createdAt: m.createdAt, quoteMessageId: m.quoteMessageId ?? null,
+        createdAt: m.createdAt, quoteMessageId: m.quoteMessageId ?? null, storyId: m.storyId ?? null,
         reactions: (m.reactions ?? []).map(reaction => ({ author: identityOf(reaction.actorId), value: reaction.value })),
         attachments: m.attachments?.map(a => { const analysis = vision.analyses[`dm:${m.id}:${a.id}`]; return { type: a.type, visionAnalysis: analysis ?? null, contentNotAnalyzed: !analysis }; }) ?? [] })),
     },
@@ -314,6 +314,7 @@ export function buildCharacterContext(state: SocialState, input: CharacterDecisi
     ? { post: postText(post), replyTo: comment ? { author: identityOf(comment.authorId), text: comment.text, parentId: comment.parentId } : null }
     : story ? { story: { id: story.id, author: identityOf(story.authorId), caption: story.caption, createdAt: story.createdAt,
       reactions: (story.reactions ?? []).map(reaction => ({ author: identityOf(reaction.actorId), value: reaction.value })),
+      mentionedAccounts: (story.mentionedAccountIds ?? []).map(identityOf),
       visionAnalysis: vision.analyses[visionKey('story', story.id, `story:${story.id}`)] ?? null,
       mediaNotAnalyzed: !vision.analyses[visionKey('story', story.id, `story:${story.id}`)] } }
       : message ? { message: { id: message.id, from: identityOf(message.senderId), text: message.text,
