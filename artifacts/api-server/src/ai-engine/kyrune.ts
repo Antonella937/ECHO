@@ -3,6 +3,15 @@ import { extractUsage } from './openrouter';
 import { renderNarrativeBlocks, validateLegacyNarration } from './narrative-format';
 
 const model = 'kyrune-mini-1.0-free';
+// Shared by the Kyrune text callers in this server process. Respect upstream
+// throttling instead of letting autonomous actions consume repeated requests.
+let rateLimitedUntil = 0;
+function retryDelay(header: string | null, now = Date.now()): number {
+  if (!header?.trim()) return 60_000;
+  const seconds = Number(header);
+  const delay = Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : Date.parse(header) - now;
+  return Number.isFinite(delay) ? Math.min(24 * 60 * 60_000, Math.max(1000, delay)) : 60_000;
+}
 
 export const kyruneCharacterFidelity = [
   'CHARACTER AND RELATIONSHIP FIDELITY: follow the individual personality, voice, goals and current relationship stage in the supplied profile. Do not default to agreeable, affectionate, flirtatious or therapeutic replies.',
@@ -43,6 +52,7 @@ export const kyruneProvider: TextProvider = {
 
     // Retry once on malformed model output, never on a rejected safety decision.
     for (let attempt = 0; attempt < 2; attempt++) {
+      if (rateLimitedUntil > Date.now()) throw new ProviderFailure('KYRUNE_RATE_LIMITED', 429, true, rateLimitedUntil - Date.now());
       let response: Response;
       try {
         response = await fetch('https://kyrune.red/api/v1/chat/completions', {
@@ -68,7 +78,9 @@ export const kyruneProvider: TextProvider = {
       if (!response.ok) {
         await response.body?.cancel().catch(() => undefined);
         if (response.status === 429) {
-          throw new ProviderFailure('KYRUNE_RATE_LIMITED', 429, true, 60_000);
+          const delay = retryDelay(response.headers.get('retry-after'));
+          rateLimitedUntil = Math.max(rateLimitedUntil, Date.now() + delay);
+          throw new ProviderFailure('KYRUNE_RATE_LIMITED', 429, true, delay);
         }
         throw new ProviderFailure('KYRUNE_REQUEST_FAILED', 502, response.status >= 500);
       }

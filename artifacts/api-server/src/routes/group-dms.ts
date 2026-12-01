@@ -1,4 +1,5 @@
 import { isApartment4BKyruneUniverse } from "../ai-engine/kyrune";
+import { ProviderFailure } from "../ai-engine/contracts";
 import { describeGroupAttachment } from "../vision/service";
 import { sendKindroidSocialGroupContext } from "../ai-engine/kindroid-social-group";
 import { notifyNewGroupMessage } from "../lib/group-push-dispatch";
@@ -679,6 +680,12 @@ router.post("/group-dms/:groupId/scene/next", async (req, res) => {
     const result = await runGroupAutonomyOnce(req.userId!, universeId, groupId, true, preferredSpeakerId);
     res.json(result);
   } catch (error) {
+    if (error instanceof ProviderFailure && error.code === "KYRUNE_RATE_LIMITED") {
+      // A deferred turn must never create a message or silently substitute speakers.
+      res.set("Cache-Control", "no-store");
+      res.json({ status: "deferred", reason: error.code, retryAfterMs: error.retryAfterMs });
+      return;
+    }
     req.log.error({ err: error }, "Group scene turn failed");
     res.status(503).json({ error: "SCENE_TURN_UNAVAILABLE" });
   }

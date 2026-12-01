@@ -201,12 +201,13 @@ export default function GroupConversationPage() {
     setError('');
     try {
       for (let turn = 0; turn < count && !stopSceneRef.current; turn++) {
-        const result = await customFetch<{ status: string; reason?: string }>(`/api/group-dms/${encodeURIComponent(id)}/scene/next`, {
+        const result = await customFetch<{ status: string; reason?: string; retryAfterMs?: number }>(`/api/group-dms/${encodeURIComponent(id)}/scene/next`, {
           method: 'POST', responseType: 'json', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ universeId: getActiveUniverseId(user?.id ?? ''), actorId: me.id, ...(turn === 0 && (preferredSpeakerOverride || firstSpeakerId) ? { preferredSpeakerId: preferredSpeakerOverride || firstSpeakerId } : {}) }),
         });
         if (result.status !== 'sent') {
-          if (turn === 0) setError(`No se generó el turno (${result.status}): ${result.reason ?? 'el servidor no indicó el motivo'}`);
+          if (result.reason === 'KYRUNE_RATE_LIMITED') setError('Kyrune alcanzó un límite de solicitudes. El turno no se generó; podés volver a elegir al mismo personaje cuando el servicio esté disponible.');
+          else if (turn === 0) setError(`No se generó el turno (${result.status}): ${result.reason ?? 'el servidor no indicó el motivo'}`);
           break;
         }
         const refreshed = await customFetch<{ messages: GroupMessage[] }>(`/api/group-dms/${encodeURIComponent(id)}/messages?${scope}`, { method: 'GET', responseType: 'json', cache: 'no-store' });
