@@ -89,6 +89,7 @@ export interface Post {
   collaboratorIds?: string[];
   musicClip?: MusicClip;
   taggedAccountIds?: string[];
+  depictedCharacterIds?: string[];
   commentsEnabled?: boolean;
   pinned?: boolean;
   pinOrder?: number;
@@ -137,6 +138,7 @@ export interface Story {
   allowedViewerIds?: string[];
   displayMetrics?: { views?: number | null };
   mentionedAccountIds?: string[];
+  depictedCharacterIds?: string[];
   reactions?: SocialReaction[];
   /** Story likes are separate from emoji reactions and never send a DM. */
   likes?: CharacterId[];

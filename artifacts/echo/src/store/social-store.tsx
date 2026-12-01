@@ -51,8 +51,8 @@ export interface SocialActions {
   addCommunityComment(postId: string, handle: string, text: string): void;
   respondCollaboration(postId: string, accept: boolean): void;
   votePoll(postId: string, optionId: string): void;
-  createPost(input: { image: string; media?: PostMedia[]; caption: string; location: string; taggedAccountIds?: string[]; collaborationInvites?: string[]; poll?: import('@/domain/types').Post['poll']; commentsEnabled?: boolean; musicClip?: import('@/domain/types').MusicClip }): string;
-  createStory(input: { image: string; mediaMimeType?: string; caption: string; mentionedAccountIds?: string[]; music?: import('@workspace/api-client-react').StoryMusic; closeFriendsOnly?: boolean; musicClip?: import('@/domain/types').MusicClip; repostOfPostId?: string }): string;
+  createPost(input: { image: string; media?: PostMedia[]; caption: string; location: string; taggedAccountIds?: string[]; depictedCharacterIds?: string[]; collaborationInvites?: string[]; poll?: import('@/domain/types').Post['poll']; commentsEnabled?: boolean; musicClip?: import('@/domain/types').MusicClip }): string;
+  createStory(input: { image: string; mediaMimeType?: string; caption: string; mentionedAccountIds?: string[]; depictedCharacterIds?: string[]; music?: import('@workspace/api-client-react').StoryMusic; closeFriendsOnly?: boolean; musicClip?: import('@/domain/types').MusicClip; repostOfPostId?: string }): string;
   repostMentionedStory(storyId: string, caption?: string): string;
   deletePost(postId: string): void;
   deleteStory(storyId: string): void;
@@ -446,7 +446,7 @@ export function SocialStoreProvider({ children, fallback, userId }: { children: 
       respondCollaboration(postId, accept) {
         dispatch({ type: 'post.collaboration.responded', postId, actorId: myId(), accept });
       },
-      createPost({ image, media, caption, location, taggedAccountIds, collaborationInvites, poll, commentsEnabled, musicClip }) {
+      createPost({ image, media, caption, location, taggedAccountIds, depictedCharacterIds, collaborationInvites, poll, commentsEnabled, musicClip }) {
         if (media) validatePostMedia(media);
         const id = uid('p');
         dispatch({
@@ -464,6 +464,7 @@ export function SocialStoreProvider({ children, fallback, userId }: { children: 
             origin: 'user',
             illustrative: false,
             ...(taggedAccountIds ? { taggedAccountIds } : {}),
+            ...(depictedCharacterIds ? { depictedCharacterIds: [...new Set(depictedCharacterIds)].slice(0,50) } : {}),
             ...(poll ? { poll } : {}),
             ...(collaborationInvites?.length ? { collaborationInvites: [...new Set(collaborationInvites)].filter(id => id !== myId()).slice(0, 10) } : {}),
             ...(commentsEnabled !== undefined ? { commentsEnabled } : {}),
@@ -473,7 +474,7 @@ export function SocialStoreProvider({ children, fallback, userId }: { children: 
         coordinator.current?.edit(s => mentionNotifications(s, caption, myId(), { postId: id }, taggedAccountIds));
         return id;
       },
-      createStory({ image, mediaMimeType, caption, mentionedAccountIds, music, closeFriendsOnly, musicClip, repostOfPostId }) {
+      createStory({ image, mediaMimeType, caption, mentionedAccountIds, depictedCharacterIds, music, closeFriendsOnly, musicClip, repostOfPostId }) {
         if (repostOfPostId) {
           const source = cur().posts.find(post => post.id === repostOfPostId);
           const author = source && cur().characters.find(account => account.id === source.authorId);
@@ -488,6 +489,7 @@ export function SocialStoreProvider({ children, fallback, userId }: { children: 
           type: 'story.created',
           story: { id, authorId: myId(), image, ...(mediaMimeType ? { mediaMimeType } : {}), caption: caption.trim(), createdAt: new Date().toISOString(), seenBy: [], origin: 'user',
             ...(mentionedAccountIds ? { mentionedAccountIds: mentionedAccountIds.filter(id => !closeFriendsOnly || allowedViewerIds.includes(id)) } : {}),
+            ...(depictedCharacterIds ? { depictedCharacterIds: [...new Set(depictedCharacterIds)].slice(0,50) } : {}),
             ...(closeFriendsOnly ? { closeFriendsOnly: true, allowedViewerIds } : {}), ...(music ? { music } : {}), ...(musicClip ? { musicClip } : {}), ...(repostOfPostId ? { repostOfPostId } : {}) },
         });
         coordinator.current?.edit(s => {

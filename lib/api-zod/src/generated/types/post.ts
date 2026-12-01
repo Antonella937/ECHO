@@ -12,6 +12,7 @@ export interface Post {
   musicClip?: { trackId: string; title: string; startSeconds: number; clipSeconds: 15 | 30 };
   /** @maxItems 50 */
   taggedAccountIds?: string[];
+  depictedCharacterIds?: string[];
   commentsEnabled?: boolean;
   pinned?: boolean;
   /**

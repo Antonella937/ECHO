@@ -73,6 +73,7 @@ export default function CreatePage() {
   const [pollDuration, setPollDuration] = useState('24');
   const [pollOptions, setPollOptions] = useState(['', '']);
   const [mentioned, setMentioned] = useState<string[]>([]);
+  const [depicted, setDepicted] = useState<string[]>([]);
   const [commentsEnabled, setCommentsEnabled] = useState(true);
   const [musicTitle, setMusicTitle] = useState('');
   const [musicArtist, setMusicArtist] = useState('');
@@ -261,7 +262,7 @@ export default function CreatePage() {
           setError('La canción figura solo como título y artista. Elegí un fragmento reproducible de ECHO Music antes de publicar la historia.');
           return;
         }
-        actions.createStory({ image, caption, closeFriendsOnly, mediaMimeType: items[0]?.mimeType, ...(musicClip ? { musicClip } : {}), ...(mentioned.length ? { mentionedAccountIds: mentioned } : {}),
+        actions.createStory({ image, caption, closeFriendsOnly, mediaMimeType: items[0]?.mimeType, ...(musicClip ? { musicClip } : {}), ...(mentioned.length ? { mentionedAccountIds: mentioned } : {}), ...(depicted.length ? { depictedCharacterIds: depicted } : {}),
           ...(musicTitle.trim() ? { music: { title: musicTitle.trim().slice(0, 160), artist: musicArtist.trim().slice(0, 160) } } : {}) });
         toast({ title: t('Historia publicada'), description: `${t('Como')} ${me.name}` });
         navigate('/');
@@ -272,7 +273,7 @@ export default function CreatePage() {
         setError(extra(7)); return;
       }
       const poll = pollEnabled ? { question: pollQuestion.trim().slice(0, 200), options: pollOptions.map((text, i) => ({ id: `option_${i}`, text: text.trim().slice(0, 100) })), votes: {} as Record<string, string>, closesAt: new Date(Date.now() + Number(pollDuration) * 60 * 60_000).toISOString() } : undefined;
-      const id = actions.createPost({ image, media: items, caption, location, ...(tagged.length ? { taggedAccountIds: tagged } : {}), ...(collaborators.length ? { collaborationInvites: collaborators } : {}), ...(poll ? { poll } : {}), commentsEnabled, ...(musicClip ? { musicClip } : {}) });
+      const id = actions.createPost({ image, media: items, caption, location, ...(tagged.length ? { taggedAccountIds: tagged } : {}), ...(depicted.length ? { depictedCharacterIds: depicted } : {}), ...(collaborators.length ? { collaborationInvites: collaborators } : {}), ...(poll ? { poll } : {}), commentsEnabled, ...(musicClip ? { musicClip } : {}) });
       const cover = items[0];
       if (alsoStory && cover) actions.createStory({ image: cover.url, mediaMimeType: cover.mimeType, caption: '' });
       toast({ title: t('Publicado'), description: `${t('Como')} ${me.name}` });
@@ -500,6 +501,7 @@ export default function CreatePage() {
         {mode === 'story' && (
           <div className="mt-3 grid gap-3">
             <AccountMultiPicker value={mentioned} onChange={setMentioned} label={t("Mencionar cuentas")} excludeId={me.id} max={50} testId="picker-story-mentions" />
+            {universeId === '94a3f816-b207-4bb6-9e08-c3db955a82e8' && <div><AccountMultiPicker value={depicted} onChange={setDepicted} label="Quién aparece en la foto / Who is pictured" peopleOnly max={50} testId="picker-story-depicted" /><p className="mt-1 text-xs text-muted-foreground">Incluí tu personaje si aparece. No es lo mismo que mencionar o dar créditos.</p></div>}
             <MusicSelectorPreview title={musicTitle} artist={musicArtist} onTitleChange={setMusicTitle} onArtistChange={setMusicArtist} story selectedTrack={selectedMusicTrack} onTrackChange={setSelectedMusicTrack} />
           </div>
         )}
@@ -520,6 +522,7 @@ export default function CreatePage() {
               />
             </label>
             <div className="mt-3"><AccountMultiPicker value={tagged} onChange={setTagged} label={t("Etiquetar cuentas")} excludeId={me.id} testId="picker-post-tags" /></div>
+            {universeId === '94a3f816-b207-4bb6-9e08-c3db955a82e8' && <div className="mt-3"><AccountMultiPicker value={depicted} onChange={setDepicted} label="Quién aparece en la publicación / Who is pictured" peopleOnly max={50} testId="picker-post-depicted" /><p className="mt-1 text-xs text-muted-foreground">Personajes que aparecen en al menos una foto, no créditos de diseño o fotografía.</p></div>}
             <div className="mt-3"><AccountMultiPicker value={collaborators} onChange={setCollaborators} label={extra(0)} excludeId={me.id} max={10} testId="picker-post-collaborators" />
               <p className="mt-1 text-xs text-muted-foreground">{extra(1)}</p>
             </div>

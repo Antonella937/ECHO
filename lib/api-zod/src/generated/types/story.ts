@@ -14,6 +14,7 @@ export interface Story {
   displayMetrics?: StoryDisplayMetrics;
   /** @maxItems 50 */
   mentionedAccountIds?: string[];
+  depictedCharacterIds?: string[];
   reactions?: SocialReaction[];
   likes?: string[];
   music?: StoryMusic;

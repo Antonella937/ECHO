@@ -5,14 +5,14 @@ import { useSocial } from '@/store/social-store';
 import { CharacterAvatar } from './avatar';
 
 /** Compact searchable multi-select of accounts (tags / story mentions). */
-export function AccountMultiPicker({ value, onChange, label, excludeId, max = 20, testId }: {
-  value: string[]; onChange(ids: string[]): void; label: string; excludeId?: string; max?: number; testId: string;
+export function AccountMultiPicker({ value, onChange, label, excludeId, max = 20, testId, peopleOnly = false }: {
+  value: string[]; onChange(ids: string[]): void; label: string; excludeId?: string; max?: number; testId: string; peopleOnly?: boolean;
 }) {
   const t = useAccountManagementText();
   const { state, character } = useSocial();
   const [q, setQ] = useState('');
   const query = q.trim().toLowerCase().replace(/^@/, '');
-  const options = state.characters.filter((c) => !c.archived && c.id !== excludeId && !value.includes(c.id) &&
+  const options = state.characters.filter((c) => !c.archived && (!peopleOnly || c.accountType !== 'business') && c.id !== excludeId && !value.includes(c.id) &&
     (query.length > 0 && (c.handle.toLowerCase().includes(query) || c.name.toLowerCase().includes(query)))).slice(0, 6);
   return (
     <div className="rounded-2xl border border-input bg-card px-3 py-2.5" data-testid={testId}>

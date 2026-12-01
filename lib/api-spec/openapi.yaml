@@ -1136,6 +1136,7 @@ components:
       type: object
       required: [id, authorId, image, caption, location, createdAt, likes, savedBy, origin, illustrative]
       properties:
+        depictedCharacterIds: { type: array, maxItems: 50, uniqueItems: true, items: { type: string }, description: "Creator-declared fictional characters actually pictured; distinct from tags and credits." }
         taggedAccountIds: { type: array, maxItems: 50, uniqueItems: true, items: { type: string } }
         commentsEnabled: { type: boolean }
         musicClip: { $ref: "#/components/schemas/MusicClip" }
@@ -1193,6 +1194,7 @@ components:
           type: object
           properties:
             views: { type: [integer, "null"], minimum: 0, maximum: 1000000000000, description: "Optional narrative base, added to unique real viewers. Absence/null means zero; never creates viewers." }
+        depictedCharacterIds: { type: array, maxItems: 50, uniqueItems: true, items: { type: string }, description: "Creator-declared fictional characters actually pictured; distinct from tags and credits." }
         mentionedAccountIds: { type: array, maxItems: 50, uniqueItems: true, items: { type: string } }
         closeFriendsOnly: { type: boolean }
         allowedViewerIds: { type: array, maxItems: 500, items: { type: string } }
@@ -1432,6 +1434,7 @@ components:
       type: object
       required: [id, authorId, image, caption, location, createdAt, likes, savedBy, origin, illustrative]
       properties:
+        depictedCharacterIds: { type: array, maxItems: 50, uniqueItems: true, items: { type: string }, description: "Creator-declared fictional characters actually pictured; distinct from tags and credits." }
         taggedAccountIds: { type: array, maxItems: 50, uniqueItems: true, items: { type: string } }
         commentsEnabled: { type: boolean }
         pinned: { type: boolean }
@@ -1480,6 +1483,7 @@ components:
           type: object
           properties:
             views: { type: [integer, "null"], minimum: 0, maximum: 1000000000000, description: "Optional narrative base, added to unique real viewers. Absence/null means zero; never creates viewers." }
+        depictedCharacterIds: { type: array, maxItems: 50, uniqueItems: true, items: { type: string }, description: "Creator-declared fictional characters actually pictured; distinct from tags and credits." }
         mentionedAccountIds: { type: array, maxItems: 50, uniqueItems: true, items: { type: string } }
         closeFriendsOnly: { type: boolean }
         allowedViewerIds: { type: array, maxItems: 500, items: { type: string } }
@@ -1579,6 +1583,7 @@ components:
           type: object
           properties:
             views: { type: [integer, "null"], minimum: 0, maximum: 1000000000000, description: "Optional narrative base, added to unique real viewers. Absence/null means zero; never creates viewers." }
+        depictedCharacterIds: { type: array, maxItems: 50, uniqueItems: true, items: { type: string }, description: "Creator-declared fictional characters actually pictured; distinct from tags and credits." }
         mentionedAccountIds: { type: array, maxItems: 50, uniqueItems: true, items: { type: string } }
         closeFriendsOnly: { type: boolean }
         allowedViewerIds: { type: array, maxItems: 500, items: { type: string } }
@@ -1818,6 +1823,7 @@ components:
       type: object
       required: [id, authorId, image, caption, location, createdAt, likes, savedBy, origin, illustrative]
       properties:
+        depictedCharacterIds: { type: array, maxItems: 50, uniqueItems: true, items: { type: string }, description: "Creator-declared fictional characters actually pictured; distinct from tags and credits." }
         taggedAccountIds: { type: array, maxItems: 50, uniqueItems: true, items: { type: string } }
         commentsEnabled: { type: boolean }
         pinned: { type: boolean }
@@ -1866,6 +1872,7 @@ components:
           type: object
           properties:
             views: { type: [integer, "null"], minimum: 0, maximum: 1000000000000, description: "Optional narrative base, added to unique real viewers. Absence/null means zero; never creates viewers." }
+        depictedCharacterIds: { type: array, maxItems: 50, uniqueItems: true, items: { type: string }, description: "Creator-declared fictional characters actually pictured; distinct from tags and credits." }
         mentionedAccountIds: { type: array, maxItems: 50, uniqueItems: true, items: { type: string } }
         closeFriendsOnly: { type: boolean }
         allowedViewerIds: { type: array, maxItems: 500, items: { type: string } }

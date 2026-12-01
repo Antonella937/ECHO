@@ -1304,6 +1304,8 @@ export const GetUniverseResponse = zod.object({
     "clipSeconds": zod.union([zod.literal(15), zod.literal(30)])
   }).optional(),
 
+  "depictedCharacterIds": zod.array(zod.string()).max(50).optional(),
+
   "taggedAccountIds": zod.array(zod.string()).max(getUniverseResponseStateOnePostsItemTaggedAccountIdsMax).optional(),
   "commentsEnabled": zod.boolean().optional(),
   "pinned": zod.boolean().optional(),
@@ -1360,6 +1362,7 @@ export const GetUniverseResponse = zod.object({
   "closeFriendsOnly": zod.boolean().optional(),
   "allowedViewerIds": zod.array(zod.string()).max(500).optional(),
   "likes": zod.array(zod.string()).max(500).optional(),
+  "depictedCharacterIds": zod.array(zod.string()).max(50).optional(),
   "mentionedAccountIds": zod.array(zod.string()).max(getUniverseResponseStateOneStoriesItemMentionedAccountIdsMax).optional(),
   "reactions": zod.array(zod.object({
   "id": zod.string(),
@@ -1857,6 +1860,8 @@ export const SaveUniverseBody = zod.object({
     "clipSeconds": zod.union([zod.literal(15), zod.literal(30)])
   }).optional(),
 
+  "depictedCharacterIds": zod.array(zod.string()).max(50).optional(),
+
   "taggedAccountIds": zod.array(zod.string()).max(saveUniverseBodyStatePostsItemTaggedAccountIdsMax).optional(),
   "commentsEnabled": zod.boolean().optional(),
   "pinned": zod.boolean().optional(),
@@ -1913,6 +1918,7 @@ export const SaveUniverseBody = zod.object({
   "closeFriendsOnly": zod.boolean().optional(),
   "allowedViewerIds": zod.array(zod.string()).max(500).optional(),
   "likes": zod.array(zod.string()).max(500).optional(),
+  "depictedCharacterIds": zod.array(zod.string()).max(50).optional(),
   "mentionedAccountIds": zod.array(zod.string()).max(saveUniverseBodyStateStoriesItemMentionedAccountIdsMax).optional(),
   "reactions": zod.array(zod.object({
   "id": zod.string(),
@@ -2400,6 +2406,8 @@ export const SaveUniverseResponse = zod.object({
     "clipSeconds": zod.union([zod.literal(15), zod.literal(30)])
   }).optional(),
 
+  "depictedCharacterIds": zod.array(zod.string()).max(50).optional(),
+
   "taggedAccountIds": zod.array(zod.string()).max(saveUniverseResponseStateOnePostsItemTaggedAccountIdsMax).optional(),
   "commentsEnabled": zod.boolean().optional(),
   "pinned": zod.boolean().optional(),
@@ -2456,6 +2464,7 @@ export const SaveUniverseResponse = zod.object({
   "closeFriendsOnly": zod.boolean().optional(),
   "allowedViewerIds": zod.array(zod.string()).max(500).optional(),
   "likes": zod.array(zod.string()).max(500).optional(),
+  "depictedCharacterIds": zod.array(zod.string()).max(50).optional(),
   "mentionedAccountIds": zod.array(zod.string()).max(saveUniverseResponseStateOneStoriesItemMentionedAccountIdsMax).optional(),
   "reactions": zod.array(zod.object({
   "id": zod.string(),
@@ -2991,6 +3000,8 @@ export const VerifyUniverseResponse = zod.object({
     "clipSeconds": zod.union([zod.literal(15), zod.literal(30)])
   }).optional(),
 
+  "depictedCharacterIds": zod.array(zod.string()).max(50).optional(),
+
   "taggedAccountIds": zod.array(zod.string()).max(verifyUniverseResponseOneStateOnePostsItemTaggedAccountIdsMax).optional(),
   "commentsEnabled": zod.boolean().optional(),
   "pinned": zod.boolean().optional(),
@@ -3047,6 +3058,7 @@ export const VerifyUniverseResponse = zod.object({
   "closeFriendsOnly": zod.boolean().optional(),
   "allowedViewerIds": zod.array(zod.string()).max(500).optional(),
   "likes": zod.array(zod.string()).max(500).optional(),
+  "depictedCharacterIds": zod.array(zod.string()).max(50).optional(),
   "mentionedAccountIds": zod.array(zod.string()).max(verifyUniverseResponseOneStateOneStoriesItemMentionedAccountIdsMax).optional(),
   "reactions": zod.array(zod.object({
   "id": zod.string(),
@@ -3855,6 +3867,8 @@ export const CreateCreatorUniverseBody = zod.object({
     "clipSeconds": zod.union([zod.literal(15), zod.literal(30)])
   }).optional(),
 
+  "depictedCharacterIds": zod.array(zod.string()).max(50).optional(),
+
   "taggedAccountIds": zod.array(zod.string()).max(createCreatorUniverseBodyStatePostsItemTaggedAccountIdsMax).optional(),
   "commentsEnabled": zod.boolean().optional(),
   "pinned": zod.boolean().optional(),
@@ -3911,6 +3925,7 @@ export const CreateCreatorUniverseBody = zod.object({
   "closeFriendsOnly": zod.boolean().optional(),
   "allowedViewerIds": zod.array(zod.string()).max(500).optional(),
   "likes": zod.array(zod.string()).max(500).optional(),
+  "depictedCharacterIds": zod.array(zod.string()).max(50).optional(),
   "mentionedAccountIds": zod.array(zod.string()).max(createCreatorUniverseBodyStateStoriesItemMentionedAccountIdsMax).optional(),
   "reactions": zod.array(zod.object({
   "id": zod.string(),
@@ -4396,6 +4411,8 @@ export const CreateCreatorUniverseResponse = zod.object({
     "clipSeconds": zod.union([zod.literal(15), zod.literal(30)])
   }).optional(),
 
+  "depictedCharacterIds": zod.array(zod.string()).max(50).optional(),
+
   "taggedAccountIds": zod.array(zod.string()).max(createCreatorUniverseResponseStatePostsItemTaggedAccountIdsMax).optional(),
   "commentsEnabled": zod.boolean().optional(),
   "pinned": zod.boolean().optional(),
@@ -4452,6 +4469,7 @@ export const CreateCreatorUniverseResponse = zod.object({
   "closeFriendsOnly": zod.boolean().optional(),
   "allowedViewerIds": zod.array(zod.string()).max(500).optional(),
   "likes": zod.array(zod.string()).max(500).optional(),
+  "depictedCharacterIds": zod.array(zod.string()).max(50).optional(),
   "mentionedAccountIds": zod.array(zod.string()).max(createCreatorUniverseResponseStateStoriesItemMentionedAccountIdsMax).optional(),
   "reactions": zod.array(zod.object({
   "id": zod.string(),
