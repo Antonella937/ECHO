@@ -628,8 +628,11 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
       try { await db.execute(sql`DELETE FROM echo_scene_events WHERE owner_id = ${ownerId} AND universe_id = ${universeId}
         AND scene_id = ${sceneId.data} AND event_id = ${reservedId} AND text = ''`); } catch { /* retryable reservation */ }
     }
-    // Preserve a safe, actionable Kindroid error code without exposing prompts or replies.
-    if (error instanceof EngineError && error.code.startsWith("KINDROID_")) {
+    // Preserve sanitized provider diagnostics, never the prompt or reply body.
+    if (useKyrune) {
+      req.log.warn({ code: error instanceof EngineError ? error.code : "SCENE_REPLY_FAILED", characterId }, "Apartment 4B scene generation failed");
+    }
+    if (error instanceof EngineError && (error.code.startsWith("KINDROID_") || (useKyrune && error.code.startsWith("KYRUNE_")))) {
       res.status(error.status >= 400 && error.status < 600 ? error.status : 502).json({ error: error.code });
       return;
     }

@@ -56,8 +56,9 @@ export const kyruneProvider: TextProvider = {
             ],
           }),
         });
-      } catch {
-        throw new ProviderFailure('KYRUNE_CONNECTION_FAILED', 502, true);
+      } catch (error) {
+        const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
+        throw new ProviderFailure(timedOut ? 'KYRUNE_TIMEOUT' : 'KYRUNE_CONNECTION_FAILED', timedOut ? 504 : 502, true);
       }
 
       if (!response.ok) {

@@ -54,7 +54,7 @@ export function buildApartmentSceneContext(input: {
     latestHumanEvent: latestHuman?.event_id === trigger?.event_id ? null : event(latestHuman),
     currentEvent: event(trigger),
   };
-  const budget = input.budget ?? 18000;
+  const budget = input.budget ?? 14000;
   const size = () => JSON.stringify(data).length;
   // Preserve the complete current and human turns even if they exceed the soft budget.
   // Add newest complete history entries first, never cut an event in the middle.
