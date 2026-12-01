@@ -1,6 +1,6 @@
 import { fetchStored } from "../routes/supabase-storage";
 import { createHash, randomUUID } from "node:crypto";
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray, lt, or } from "drizzle-orm";
 import { db, echoMediaTable, echoVisionAnalysesTable, echoVisionMediaRefsTable, echoVisionPostSummariesTable } from "@workspace/db";
 import type { CharacterDecisionInput, SocialState } from "@workspace/api-zod";
 import { clipContactSheet } from "./clip-frames";
@@ -132,7 +132,7 @@ async function ownedImage(ownerId: string, item: MediaItem): Promise<{ bytes: Bu
 
 async function claimAnalysis(ownerId: string, universeId: string, input: {
   contentHash: string; mimeType: string; byteSize: number;
-}): Promise<{ id: string; cache: VisionAnalysis | null; provider: string; model: string }> {
+}): Promise<{ id: string; cache: VisionAnalysis | null; provider: string; model: string; claimedAt?: Date }> {
   const read = async () => {
     const [row] = await db.select().from(echoVisionAnalysesTable)
       .where(and(
@@ -157,11 +157,30 @@ async function claimAnalysis(ownerId: string, universeId: string, input: {
       ));
     row = await read();
   }
+  // Recover abandoned work after the maximum provider budget has safely elapsed.
+  // The timestamp is also a write fence: a late result cannot overwrite a newer attempt.
+  if (row?.status === "pending" && isApartment4BKyruneUniverse(ownerId, universeId)) {
+    await db.update(echoVisionAnalysesTable)
+      .set({ status: "failed", errorCode: "STALE_VISION_CLAIM", updatedAt: new Date() })
+      .where(and(
+        eq(echoVisionAnalysesTable.id, row.id),
+        eq(echoVisionAnalysesTable.ownerId, ownerId),
+        eq(echoVisionAnalysesTable.universeId, universeId),
+        eq(echoVisionAnalysesTable.status, "pending"),
+        lt(echoVisionAnalysesTable.updatedAt, new Date(Date.now() - 5 * 60_000)),
+      ));
+    row = await read();
+    if (row?.status === "complete") {
+      const analysis = parseStoredAnalysis(row.analysis);
+      if (analysis) return { id: row.id, cache: analysis, provider: row.provider ?? "cached", model: row.model ?? "cached" };
+    }
+  }
   if (row?.status === "pending") throw new VisionError("VISION_ANALYSIS_IN_PROGRESS", 409);
 
   if (row?.status === "failed") {
+    const claimedAt = new Date();
     const claimed = await db.update(echoVisionAnalysesTable)
-      .set({ status: "pending", errorCode: null, provider: null, model: null, analysis: null, updatedAt: new Date() })
+      .set({ status: "pending", errorCode: null, provider: null, model: null, analysis: null, updatedAt: claimedAt })
       .where(and(
         eq(echoVisionAnalysesTable.id, row.id),
         eq(echoVisionAnalysesTable.ownerId, ownerId),
@@ -169,7 +188,7 @@ async function claimAnalysis(ownerId: string, universeId: string, input: {
         eq(echoVisionAnalysesTable.status, "failed"),
       ))
       .returning({ id: echoVisionAnalysesTable.id });
-    if (claimed[0]) return { id: row.id, cache: null, provider: "", model: "" };
+    if (claimed[0]) return { id: row.id, cache: null, provider: "", model: "", claimedAt };
     row = await read();
     if (row?.status === "complete") {
       const analysis = parseStoredAnalysis(row.analysis);
@@ -179,11 +198,12 @@ async function claimAnalysis(ownerId: string, universeId: string, input: {
   }
 
   const id = randomUUID();
+  const claimedAt = new Date();
   const inserted = await db.insert(echoVisionAnalysesTable).values({
     id, ownerId, universeId, contentHash: input.contentHash, mimeType: input.mimeType, byteSize: input.byteSize,
-    status: "pending", updatedAt: new Date(),
+    status: "pending", updatedAt: claimedAt,
   }).onConflictDoNothing().returning({ id: echoVisionAnalysesTable.id });
-  if (inserted[0]) return { id, cache: null, provider: "", model: "" };
+  if (inserted[0]) return { id, cache: null, provider: "", model: "", claimedAt };
   row = await read();
   if (row?.status === "complete") {
     const analysis = parseStoredAnalysis(row.analysis);
@@ -237,8 +257,8 @@ async function analyzeOne(
   const claim = await claimAnalysis(ownerId, universeId, {
     contentHash, mimeType: image.mimeType, byteSize: image.bytes.length,
   });
-  if (entityType !== "dm") await persistReference(ownerId, universeId, entityType, entityId, item, contentHash);
   if (claim.cache) {
+    if (entityType !== "dm") await persistReference(ownerId, universeId, entityType, entityId, item, contentHash);
     return {
       mediaId: item.id, position: item.position, analysisId: claim.id, analysis: claim.cache,
       provider: claim.provider, model: claim.model, cacheHit: true, attempts: [],
@@ -247,6 +267,7 @@ async function analyzeOne(
   }
 
   try {
+    if (entityType !== "dm") await persistReference(ownerId, universeId, entityType, entityId, item, contentHash);
     const visualBytes = clip ? await clipContactSheet(image.bytes, image.mimeType).catch(() => {
       throw new VisionError("VISION_CLIP_DECODE_FAILED", 422);
     }) : image.bytes;
@@ -273,6 +294,7 @@ async function analyzeOne(
       eq(echoVisionAnalysesTable.ownerId, ownerId),
       eq(echoVisionAnalysesTable.universeId, universeId),
       eq(echoVisionAnalysesTable.status, "pending"),
+      eq(echoVisionAnalysesTable.updatedAt, claim.claimedAt!),
     ));
     return {
       mediaId: item.id, position: item.position, analysisId: claim.id, analysis: outcome.analysis,
@@ -288,6 +310,7 @@ async function analyzeOne(
           eq(echoVisionAnalysesTable.ownerId, ownerId),
           eq(echoVisionAnalysesTable.universeId, universeId),
           eq(echoVisionAnalysesTable.status, "pending"),
+      eq(echoVisionAnalysesTable.updatedAt, claim.claimedAt!),
         ));
       throw visionError;
     }
@@ -299,6 +322,7 @@ async function analyzeOne(
         eq(echoVisionAnalysesTable.ownerId, ownerId),
         eq(echoVisionAnalysesTable.universeId, universeId),
         eq(echoVisionAnalysesTable.status, "pending"),
+      eq(echoVisionAnalysesTable.updatedAt, claim.claimedAt!),
       ));
     if (error instanceof VisionError) throw error;
     throw new VisionError("VISION_ANALYSIS_FAILED", 502);
@@ -436,6 +460,10 @@ export class VisionService {
       }
     }
     if (input.storyId) {
+      if (isApartment4BKyruneUniverse(ownerId, universeId)) {
+        const cached = await this.loadContext(ownerId, state, input, universeId);
+        if (cached.analyses[analysisKey("story", input.storyId, `story:${input.storyId}`)]) return cached;
+      }
       try { await this.analyzeStory(ownerId, state, input.storyId, universeId); }
       catch (error) {
         if (!(error instanceof VisionError) || error.code !== "VISION_MEDIA_NOT_PRIVATE_UPLOAD") throw error;

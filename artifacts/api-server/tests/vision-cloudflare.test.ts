@@ -32,3 +32,17 @@ test("Cloudflare receives image bytes inline and returns a validated analysis", 
   assert.equal(result.usage.promptTokens, 120);
   assert.equal(result.provider, "cloudflare-workers-ai");
 });
+
+
+test("rich fallback preserves multiple actual visual observations without requiring model JSON", async () => {
+  const { CloudflareVisionProvider } = await import("../src/vision/cloudflare");
+  const provider = new CloudflareVisionProvider("test-account", "test-token", async (_endpoint, request) => {
+    const body = JSON.parse(String(request?.body));
+    assert.match(body.messages[0].content[1].text, /plain-text observations/);
+    return Response.json({ choices: [{ message: { content: "Two people pose in a mirror.\\n- Left: layered black lace skirt.\\n- Right: pink satin top with silver hardware.\\n- Amber light and a tiled wall." .replaceAll("\\n", "\n") } }] });
+  });
+  const result = await provider.analyze({ image: { mimeType: "image/jpeg", base64: "aW1hZ2U=" }, prompt: "DETAILED SOCIAL PHOTO V3", validate: text => VisionAnalysisSchema.parse(JSON.parse(text)) });
+  assert.equal(result.analysis.sceneDescription, "Two people pose in a mirror.");
+  assert.equal(result.analysis.notableDetails.length, 3);
+  assert.match(result.analysis.notableDetails[1], /silver hardware/);
+});

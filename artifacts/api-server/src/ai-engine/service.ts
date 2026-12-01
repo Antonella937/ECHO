@@ -83,7 +83,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
   // A story reply needs the image, not merely its caption. Analyze once through
   // the owner-scoped, content-hash cache and existing metered vision safeguards.
   // Never charge for story views, likes or reactions.
-  if (input.storyId && !isNonTextSocial && !vision.analyses[`story:${input.storyId}:story:${input.storyId}`]) {
+  if (input.storyId && !isNonTextSocial && !vision.analyses[`story:${input.storyId}:story:${input.storyId}`] && (!useKyrune || !dependencies.vision)) {
     const target = parsed.data.state.stories.find(story => story.id === input.storyId);
     if (target && canCharacterViewCloseFriendsStory(parsed.data.state, target, input.characterId)) {
       try {
