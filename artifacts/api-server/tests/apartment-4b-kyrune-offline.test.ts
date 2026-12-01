@@ -10,7 +10,7 @@ import { visionService } from '../src/vision/service';
 import { confirmedFictionalPhotoCast } from '../src/ai-engine/fictional-photo-canon';
 import { richPhotoContext, richPhotoPrompt } from '../src/vision/photo-detail';
 import { apartmentSocialBoundaries } from '../src/ai-engine/apartment-social-boundaries';
-import { buildApartmentSceneContext, sceneIdentityRule } from '../src/ai-engine/scene-context';
+import { buildApartmentSceneContext, sceneIdentityRule, sceneSpeakerInstruction } from '../src/ai-engine/scene-context';
 
 const owner = 'user_3LeoBfUicTthDVixNbkPlqXFkdZ';
 const universe = '94a3f816-b207-4bb6-9e08-c3db955a82e8';
@@ -214,4 +214,21 @@ test('scene context preserves speaker perspective and complete recent human/curr
   assert.ok(!raw.includes('PRIVATE GLOBAL MEMORY'));
   assert.ok(raw.length <= 18000);
   assert.match(sceneIdentityRule,/Never treat yourself as a separate character/);
+});
+
+test('a selected scene actor does not inherit another actor’s role or direct question', () => {
+  const participants = [{id:'nela',name:'Nicole Kane'},{id:'jules-vega',name:'Jules Vega'},{id:'tess-okafor',name:'Tess Okafor'},{id:'logan-pierce',name:'Logan Pierce'}];
+  const instruction = sceneSpeakerInstruction(participants[2],participants,'nela');
+  assert.match(instruction,/You are Tess Okafor, and nobody else/);
+  assert.match(instruction,/Other people, NOT you: Nicole Kane \(Nix, user-controlled\), Jules Vega, Logan Pierce/);
+  assert.match(instruction,/A private question to Nix belongs to Nix/);
+  assert.match(instruction,/do not claim that experience as your own/);
+  const context = JSON.parse(buildApartmentSceneContext({scene:{sceneId:'s',title:'Party',premise:'Party',canon:'main'},character:participants[2],participants,sceneCast:[],previousSummary:'',humanId:'nela',visible:[
+    {event_id:'n',actor_id:'nela',text:'I bring Logan to the dance floor.'},
+    {event_id:'l',actor_id:'logan-pierce',text:'I hand out the cups. Nix, how much do you regret it?'},
+    {event_id:'j',actor_id:'jules-vega',text:'I dance with Tess.'}
+  ]}));
+  assert.equal(context.currentEvent.firstPersonRefersTo,'Jules Vega');
+  assert.equal(context.recentEvents[0].firstPersonRefersTo,'Logan Pierce');
+  assert.equal(context.latestHumanEvent.firstPersonRefersTo,'Nicole Kane');
 });
