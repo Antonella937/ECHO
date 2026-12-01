@@ -27,7 +27,7 @@ export const kyruneProvider: TextProvider = {
     for (let attempt = 0; attempt < 2; attempt++) {
       let response: Response;
       try {
-        response = await fetch('https://kyrune.com/api/v1/chat/completions', {
+        response = await fetch('https://kyrune.red/api/v1/chat/completions', {
           method: 'POST',
           signal: AbortSignal.timeout(55_000),
           headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },

@@ -70,7 +70,7 @@ test('Apartment 4B stays paused and splits text and non-text decisions between K
   t.mock.method(globalThis, 'fetch', async (url: string, request: RequestInit) => {
     calls++;
     const openRouter = expectedProvider() === 'openrouter';
-    assert.equal(url, openRouter ? 'https://openrouter.ai/api/v1/chat/completions' : 'https://kyrune.com/api/v1/chat/completions');
+    assert.equal(url, openRouter ? 'https://openrouter.ai/api/v1/chat/completions' : 'https://kyrune.red/api/v1/chat/completions');
     const body = JSON.parse(String(request.body));
     assert.equal(body.model, openRouter ? freeModel : 'kyrune-mini-1.0-free');
     assert.ok(body.messages[1].content.includes(JSON.stringify(next.target.situation)));
