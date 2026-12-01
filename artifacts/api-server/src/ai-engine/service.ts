@@ -4,6 +4,8 @@ import { kindroidSocialGroupProvider } from './kindroid-social-group';
 import { PreviewCharacterDecisionBody, SaveUniverseBody, type CharacterDecisionInput } from '@workspace/api-zod';
 import { EngineError, unknownUsage, type TextProvider } from './contracts';
 import { previewDecision } from './engine';
+import { FreeModelProvider } from './free-models';
+import { MeteredTextProvider } from '../lib/metered-ai';
 import type { VisionAnalysis, VisionContext } from '../vision/contracts';
 import { visionService } from '../vision/service';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
@@ -15,6 +17,9 @@ import { buildCharacterContext } from './context';
 import { visibleSeenStoriesForKindroid, kindroidMemoryAllowed } from '../lib/kindroidSocialPrivacy';
 import { describeSharedMusic } from '../lib/musicListening';
 import { relevantWorldJournals } from '../lib/worldJournalRecall';
+
+// Share catalog and cooldown state across Apartment 4B's lightweight decisions.
+const apartment4BSocialFreeProvider = new FreeModelProvider();
 
 /** Owner must come from verified server authentication, never from request JSON. */
 export async function previewForOwner(ownerId: string, input: CharacterDecisionInput, dependencies: {
@@ -160,7 +165,16 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
   // Linked Kin IDs are stored server-side, never exposed to the client.
   // The founder's linked characters use Kindroid for live DMs and social decisions;
   // ECHO only schedules opportunities and enforces visibility/permission checks.
-  let selectedProvider = useKyrune ? kyruneProvider : dependencies.provider;
+  // Apartment 4B is an isolated routing boundary, not a universal Kyrune lane.
+  // Story reactions cover views (none), hearts (like), and other emoji reactions.
+  // A written story reply is a DM and must remain on Kyrune.
+  const apartment4BNonText = useKyrune && ['like_post', 'like_comment', 'story_reaction'].includes(input.situation);
+  let selectedProvider = useKyrune
+    ? apartment4BNonText
+      ? (dependencies.provider.name === 'openrouter' ? dependencies.provider : new MeteredTextProvider(
+          ownerId, dependencies.liveDmReply ? 'autonomy' : 'brain_text', apartment4BSocialFreeProvider))
+      : kyruneProvider
+    : dependencies.provider;
   if (useKyrune && input.situation === 'dm') {
     selectedProvider = {
       ...kyruneProvider,

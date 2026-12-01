@@ -5,18 +5,22 @@ import type { CharacterDecisionInput } from '@workspace/api-zod';
 import { createSeedState } from '../../echo/src/store/seed';
 import { runAutonomyLiveCycle } from '../src/autonomy/service';
 import { previewForOwner } from '../src/ai-engine/service';
+import { FreeModelProvider } from '../src/ai-engine/free-models';
 
 const owner = 'user_3LeoBfUicTthDVixNbkPlqXFkdZ';
 const universe = '94a3f816-b207-4bb6-9e08-c3db955a82e8';
 
-test('Apartment 4B stays paused and routes social decisions to Kyrune only when enabled', async t => {
+test('Apartment 4B stays paused and splits text and non-text decisions between Kyrune and OpenRouter', async t => {
   const savedFlag = process.env.ECHO_APARTMENT_4B_AI_ENABLED;
   const savedKey = process.env.KYRUNE_API_KEY;
+  const savedOpenRouterKey = process.env.OPENROUTER_API_KEY;
   t.after(() => {
     if (savedFlag === undefined) delete process.env.ECHO_APARTMENT_4B_AI_ENABLED;
     else process.env.ECHO_APARTMENT_4B_AI_ENABLED = savedFlag;
     if (savedKey === undefined) delete process.env.KYRUNE_API_KEY;
     else process.env.KYRUNE_API_KEY = savedKey;
+    if (savedOpenRouterKey === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = savedOpenRouterKey;
   });
 
   const state = createSeedState();
@@ -25,19 +29,22 @@ test('Apartment 4B stays paused and routes social decisions to Kyrune only when 
     id: 'incoming', threadId: 'mar__nela', senderId: 'nela', recipientId: 'mar', text: 'What time?',
     createdAt: new Date().toISOString(), storyId: null, postId: null, readBy: [], origin: 'user',
   });
+  const freeModel = 'google/gemma-4-31b-it:free';
   const dependencies = {
     read: async () => ({ state, revision: 1 }),
-    provider: { name: 'other', complete: async () => { throw new Error('Wrong provider'); } },
+    provider: new FreeModelProvider({ discover: async () => [{ id: freeModel, jsonMode: true, disableReasoning: false }] }),
     liveDmReply: true,
   };
-  const cases: { target: Partial<CharacterDecisionInput> & Pick<CharacterDecisionInput, 'situation'>; action: string }[] = [
+  const cases: { target: Partial<CharacterDecisionInput> & Pick<CharacterDecisionInput, 'situation'>; action: string; publishStory?: boolean }[] = [
     { target: { situation: 'dm', recipientId: 'nela', messageId: 'incoming' }, action: 'draft' },
     { target: { situation: 'like_post', postId: 'p-noah-2' }, action: 'like' },
     { target: { situation: 'like_comment', postId: 'p-nela-1', commentId: 'c2' }, action: 'like' },
     { target: { situation: 'comment', postId: 'p-noah-2' }, action: 'draft' },
     { target: { situation: 'story_reaction', storyId: 's-nela-1' }, action: 'react' },
+    { target: { situation: 'story_reaction', storyId: 's-nela-1' }, action: 'none' },
     { target: { situation: 'dm', recipientId: 'nela', storyId: 's-nela-1' }, action: 'draft' },
     { target: { situation: 'post' }, action: 'draft' },
+    { target: { situation: 'post' }, action: 'draft', publishStory: true },
   ];
   const storyVision = {
     analyses: { 'story:s-nela-1:story:s-nela-1': { sceneDescription: 'A record sleeve' } },
@@ -50,13 +57,15 @@ test('Apartment 4B stays paused and routes social decisions to Kyrune only when 
   t.mock.method(db, 'select', () => ({ from: () => ({ where: async () => [gallery] }) }));
   let calls = 0;
   let next = cases[0];
+  const expectedProvider = () => ['like_post', 'like_comment', 'story_reaction'].includes(next.target.situation) ? 'openrouter' : 'kyrune';
   t.mock.method(globalThis, 'fetch', async (url: string, request: RequestInit) => {
     calls++;
-    assert.equal(url, 'https://kyrune.com/api/v1/chat/completions');
+    const openRouter = expectedProvider() === 'openrouter';
+    assert.equal(url, openRouter ? 'https://openrouter.ai/api/v1/chat/completions' : 'https://kyrune.com/api/v1/chat/completions');
     const body = JSON.parse(String(request.body));
-    assert.equal(body.model, 'kyrune-mini-1.0-free');
+    assert.equal(body.model, openRouter ? freeModel : 'kyrune-mini-1.0-free');
     assert.ok(body.messages[1].content.includes(JSON.stringify(next.target.situation)));
-    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+    return Response.json({ model: openRouter ? freeModel : 'kyrune-mini-1.0-free', choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
       action: next.action, situation: next.target.situation,
       text: next.action === 'draft' ? 'Sounds good.' : null,
       reaction: next.action === 'react' ? '🔥' : null,
@@ -67,6 +76,7 @@ test('Apartment 4B stays paused and routes social decisions to Kyrune only when 
 
   delete process.env.ECHO_APARTMENT_4B_AI_ENABLED;
   process.env.KYRUNE_API_KEY = 'synthetic-key';
+  process.env.OPENROUTER_API_KEY = 'synthetic-key';
   await assert.rejects(previewForOwner(owner, { characterId: 'mar', universeId: universe, ...cases[0].target }, dependencies),
     { code: 'APARTMENT_4B_AI_PAUSED' });
   const paused = await runAutonomyLiveCycle(owner, {
@@ -81,8 +91,8 @@ test('Apartment 4B stays paused and routes social decisions to Kyrune only when 
   for (const entry of cases) {
     next = entry;
     const result = await previewForOwner(owner, { characterId: 'mar', universeId: universe, ...entry.target },
-      { ...dependencies, vision: async () => storyVision });
-    assert.equal(result.provider, 'kyrune');
+      { ...dependencies, publishStory: entry.publishStory, vision: async () => storyVision });
+    assert.equal(result.provider, expectedProvider());
     assert.equal(result.decision.action, entry.action);
     assert.equal(result.executed, false);
   }
