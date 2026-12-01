@@ -217,6 +217,8 @@ export function chooseAutonomyOpportunity(input: {
   allowOwnerIncomingReplies?: boolean;
   /** Whether cold outreach to the owner is enabled. */
   allowOwnerSpontaneousDm?: boolean;
+  /** Apartment 4B stores newest stories first; prefer explicit chronological sorting. */
+  preferNewestStories?: boolean;
   /** Restrict an immediate reply to the exact incoming DM, never another thread. */
   targetIncomingMessageId?: string;
 }): Opportunity {
@@ -304,7 +306,7 @@ export function chooseAutonomyOpportunity(input: {
       history.length < (input.maxActionsPerDay ?? 2) &&
       random() < dmChance) {
     const following = new Set(state.follows[character.id] ?? []);
-    const candidate = prioritizeHumanAccount([...state.stories].reverse(), state, story => story.authorId, random).find(story =>
+    const candidate = prioritizeHumanAccount(input.preferNewestStories ? [...state.stories].sort((a, b) => (asTime(b.createdAt) ?? 0) - (asTime(a.createdAt) ?? 0)) : [...state.stories].reverse(), state, story => story.authorId, random).find(story =>
       story.authorId !== character.id && following.has(story.authorId) &&
       (!input.allowedDmRecipientIds || input.allowedDmRecipientIds.has(story.authorId) || (input.allowOwnerStoryReplies && story.authorId === state.primaryCharacterId)) &&
       (character.configuration?.relationships?.some(relation => relation.targetId === story.authorId) ||

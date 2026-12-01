@@ -346,8 +346,10 @@ export async function runAutonomyLiveCycle(
   // Answering an explicitly received DM is not autonomous outreach. A character
   // with an enabled Kindroid connection may reply even when unsolicited DM
   // autonomy is off. The global kill switch and bilateral DM permissions remain.
-  let linkedInboundReply = false;
-  if (dependencies.lane === "dm" && dependencies.targetIncomingMessageId && !control.dmEnabled) {
+  const apartment4B = isApartment4BKyruneUniverse(ownerId, universeId);
+  // A socially enabled Apartment 4B character can answer owner-initiated DMs without enabling cold outreach.
+  let linkedInboundReply = apartment4B && control.enabled && dependencies.lane === "dm";
+  if (!apartment4B && dependencies.lane === "dm" && dependencies.targetIncomingMessageId && !control.dmEnabled) {
     const link = await db.execute(sql`SELECT 1 FROM echo_kindroid_character_links
       WHERE owner_id = ${ownerId} AND universe_id = ${universeId}
         AND character_id = ${character.id} AND enabled = true LIMIT 1`);
@@ -434,6 +436,7 @@ export async function runAutonomyLiveCycle(
       allowSpontaneousOutreach: control.dmEnabled || peerDmEnabled,
       allowOwnerStoryReplies: allowStoryInteractions,
       allowOwnerIncomingReplies: linkedInboundReply || control.dmEnabled,
+      preferNewestStories: apartment4B,
       allowOwnerSpontaneousDm: control.dmEnabled,
       targetIncomingMessageId: dependencies.targetIncomingMessageId,
     });
