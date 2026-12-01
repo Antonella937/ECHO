@@ -228,6 +228,7 @@ export default function CreatePage() {
     if (!aiGeneratedPath) return;
     const media: PostMedia = { id: `ai_${Date.now().toString(36)}`, type: 'image', url: aiGeneratedPath };
     setItems([media]);
+    if (!aiEditSource) setDepicted([me.id,...aiCoStars]);
     setMediaSource('upload');
     setAiGeneratedPath(null);
     setError(null);
@@ -275,7 +276,7 @@ export default function CreatePage() {
       const poll = pollEnabled ? { question: pollQuestion.trim().slice(0, 200), options: pollOptions.map((text, i) => ({ id: `option_${i}`, text: text.trim().slice(0, 100) })), votes: {} as Record<string, string>, closesAt: new Date(Date.now() + Number(pollDuration) * 60 * 60_000).toISOString() } : undefined;
       const id = actions.createPost({ image, media: items, caption, location, ...(tagged.length ? { taggedAccountIds: tagged } : {}), ...(depicted.length ? { depictedCharacterIds: depicted } : {}), ...(collaborators.length ? { collaborationInvites: collaborators } : {}), ...(poll ? { poll } : {}), commentsEnabled, ...(musicClip ? { musicClip } : {}) });
       const cover = items[0];
-      if (alsoStory && cover) actions.createStory({ image: cover.url, mediaMimeType: cover.mimeType, caption: '' });
+      if (alsoStory && cover) actions.createStory({ image: cover.url, mediaMimeType: cover.mimeType, caption: '', ...(items.length === 1 && depicted.length ? { depictedCharacterIds: depicted } : {}) });
       toast({ title: t('Publicado'), description: `${t('Como')} ${me.name}` });
       navigate(`/p/${id}`, { replace: true });
     } catch (err) {

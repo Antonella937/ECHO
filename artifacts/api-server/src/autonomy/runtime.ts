@@ -26,6 +26,7 @@ import { db } from "@workspace/db";
 import { sql } from "drizzle-orm";
 import { dispatchAutonomousVoice, getVoiceOwnerControls, resolveAutonomousVoiceId } from "./voice-adapter";
 import { dispatchHyunPrivateSketch } from "./hyun-private-sketch-delivery";
+import { visionService } from "../vision/service";
 
 
 const repository: LiveAutonomyRepository = {
@@ -78,6 +79,31 @@ async function runPassiveStoryViews() {
   }
 }
 
+async function prewarmApartmentStoryVision() {
+  if (!isApartment4BKyruneEnabled()) return;
+  const targets = (await listLiveOptInTargets()).filter(t=>t.socialEnabled && isApartment4BKyruneUniverse(t.ownerId,t.universeId));
+  const seen = new Set<string>();
+  for(const target of targets) {
+    const key=target.ownerId+":"+target.universeId;
+    if(seen.has(key)) continue;
+    seen.add(key);
+    const snapshot=await readUniverse(target.ownerId,target.universeId);
+    const parsed=SaveUniverseBody.shape.state.safeParse(snapshot.state);
+    if(!parsed.success) continue;
+    const state=parsed.data;
+    const candidates=state.stories.filter(st=>st.image?.startsWith("/objects/") && Date.now()-new Date(st.createdAt).getTime()<24*60*60_000 && new Date(st.createdAt).getTime()<=Date.now())
+      .sort((a,b)=>new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime());
+    for(const story of candidates) {
+      const viewer=targets.find(t=>t.ownerId===target.ownerId && t.universeId===target.universeId && t.characterId!==story.authorId && (state.follows[t.characterId]??[]).includes(story.authorId) && canCharacterViewCloseFriendsStory(state,story,t.characterId));
+      if(!viewer) continue;
+      const input={universeId:target.universeId,characterId:viewer.characterId,situation:"dm" as const,storyId:story.id,recipientId:story.authorId};
+      const cached=await visionService.loadContext(target.ownerId,state,input,target.universeId);
+      if(cached.analyses["story:"+story.id+":story:"+story.id]) continue;
+      await visionService.analyzeStory(target.ownerId,state,story.id,target.universeId);
+      return;
+    }
+  }
+}
 /** Event-driven fast path for an incoming DM. Never scans unrelated characters. */
 export async function triggerImmediateDmReply(ownerId: string, universeId: string, characterId: string, messageId: string, recovery = false): Promise<void> {
   if (!AUTONOMY_LIVE_EXECUTION_ENABLED) return;
@@ -236,6 +262,8 @@ export function startAutonomyBackgroundWorker() {
         });
         if (secondaryClaimed) {
       if (true) {
+        // At most one eligible missing story analysis per secondary slot, under existing vision budget and cache.
+        await prewarmApartmentStoryVision().catch(error => logger.warn({code:error instanceof Error ? error.name : "UNKNOWN"},"Story vision prewarm skipped"));
         await runPassiveStoryViews().catch(error =>
           logger.warn({ code: error instanceof Error ? error.message.slice(0, 80) : "UNKNOWN" }, "Passive story view scan failed"));
       }

@@ -20,6 +20,7 @@ import { withMeteredVision } from "../lib/metered-ai";
 import { EngineError } from "../ai-engine/contracts";
 import { isApartment4BKyruneUniverse } from "../ai-engine/kyrune";
 import { richPhotoPrompt } from "./photo-detail";
+import { canCharacterViewCloseFriendsStory } from "../lib/storySharePolicy";
 
 const CLIP_MIMES = new Set(["image/gif", "video/mp4", "video/webm"]);
 const IMAGE_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -452,6 +453,12 @@ export class VisionService {
   async ensureForDecision(ownerId: string, state: SocialState, input: CharacterDecisionInput): Promise<VisionContext> {
     const universeId = input.universeId ?? "primary";
     if (input.postId) {
+      if (isApartment4BKyruneUniverse(ownerId, universeId)) {
+        const cached = await this.loadContext(ownerId,state,input,universeId);
+        const post = state.posts.find(p=>p.id===input.postId);
+        const items = post ? mediaItems(post) : [];
+        if (items.length && items.every(item=>cached.analyses[analysisKey("post",input.postId!,item.id)])) return cached;
+      }
       try { await this.analyzePost(ownerId, state, input.postId, universeId); }
       catch (error) {
         // Existing posts using bundled/legacy media remain usable by the Brain;
@@ -460,6 +467,8 @@ export class VisionService {
       }
     }
     if (input.storyId) {
+      const target = state.stories.find(story => story.id === input.storyId);
+      if (!target || !canCharacterViewCloseFriendsStory(state, target, input.characterId) || !target.image?.trim()) return this.loadContext(ownerId, state, input, universeId);
       if (isApartment4BKyruneUniverse(ownerId, universeId)) {
         const cached = await this.loadContext(ownerId, state, input, universeId);
         if (cached.analyses[analysisKey("story", input.storyId, `story:${input.storyId}`)]) return cached;
@@ -483,7 +492,8 @@ export class VisionService {
       .sort((a, b) => Number(b.id === input.postId) - Number(a.id === input.postId) ||
         b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 6);
     const relevantStories = state.stories.filter((story) =>
-      story.authorId === input.characterId || story.mentionedAccountIds?.includes(input.characterId) || story.id === input.storyId)
+      (story.authorId === input.characterId || (canCharacterViewCloseFriendsStory(state, story, input.characterId) && (state.follows[input.characterId] ?? []).includes(story.authorId))) &&
+      (story.authorId === input.characterId || story.mentionedAccountIds?.includes(input.characterId) || story.id === input.storyId))
       .sort((a, b) => Number(b.id === input.storyId) - Number(a.id === input.storyId)
         || b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 4);
     const postIds = relevantPosts.map((post) => post.id);
@@ -522,6 +532,25 @@ export class VisionService {
       if (sourcePaths.get(refKey) !== ref.sourcePath) continue;
       const result = analysesByHash.get(ref.contentHash);
       if (result) analyses[refKey] = result;
+    }
+    // Reuse observations only for the exact same stored object in this owner/universe.
+    // Narrative attribution and capture time remain separate from vision.
+    if (isApartment4BKyruneUniverse(ownerId, universeId)) {
+      const missing = [...sourcePaths.entries()].filter(([key,path]) => !analyses[key] && safeImagePath(path));
+      if (missing.length) {
+        const paths = [...new Set(missing.map(([,path]) => path))];
+        const shared = await db.select({ path: echoVisionMediaRefsTable.sourcePath, analysis: echoVisionAnalysesTable.analysis })
+          .from(echoVisionMediaRefsTable).innerJoin(echoVisionAnalysesTable, and(
+            eq(echoVisionMediaRefsTable.ownerId, echoVisionAnalysesTable.ownerId),
+            eq(echoVisionMediaRefsTable.universeId, echoVisionAnalysesTable.universeId),
+            eq(echoVisionMediaRefsTable.contentHash, echoVisionAnalysesTable.contentHash)))
+          .where(and(eq(echoVisionMediaRefsTable.ownerId, ownerId),eq(echoVisionMediaRefsTable.universeId, universeId),inArray(echoVisionMediaRefsTable.sourcePath,paths),eq(echoVisionAnalysesTable.status,"complete")));
+        for (const [key,path] of missing) {
+          const candidates = shared.filter(row => row.path === path).map(row=>parseStoredAnalysis(row.analysis)).filter((a): a is VisionAnalysis => !!a);
+          candidates.sort((a,b)=>JSON.stringify(b).length-JSON.stringify(a).length);
+          if (candidates[0]) analyses[key] = candidates[0];
+        }
+      }
     }
     const summaries = postIds.length
       ? await db.select().from(echoVisionPostSummariesTable).where(and(

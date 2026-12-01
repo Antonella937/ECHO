@@ -5,10 +5,13 @@ import type { Story } from '@/domain/types';
 import { useSocial } from '@/store/social-store';
 import { Field, inputCls, parseBase } from './field';
 import { toast } from '@/hooks/use-toast';
+import { AccountMultiPicker } from './account-multi-picker';
 
 /** Inline in the existing author footer: no additional overlay or viewer redesign. */
 export function StoryMetricsEditor({ story, onOpenChange }: { story: Story; onOpenChange(open: boolean): void }) {
-  const { actions } = useSocial();
+  const { actions, universeId } = useSocial();
+  const [cast,setCast] = useState<string[]>([]);
+  const [castEdited,setCastEdited] = useState(false);
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -18,6 +21,7 @@ export function StoryMetricsEditor({ story, onOpenChange }: { story: Story; onOp
   const start = () => {
     original.current = structuredClone(story.displayMetrics ?? {});
     setValue(story.displayMetrics?.views?.toString() ?? '');
+    setCast(story.depictedCharacterIds ?? []); setCastEdited(false);
     setError(null); setOpen(true); onOpenChange(true);
   };
   let preview = '—';
@@ -26,7 +30,8 @@ export function StoryMetricsEditor({ story, onOpenChange }: { story: Story; onOp
     event.preventDefault();
     try {
       actions.updateStoryMetrics(story.id, { views: parseBase(value) }, original.current);
-      close(); toast({ title: 'Cifras visuales guardadas' });
+      if (castEdited) actions.updateStoryCast(story.id,cast);
+      close(); toast({ title: 'Datos de la historia guardados' });
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo guardar.'); }
   };
   return (
@@ -42,6 +47,7 @@ export function StoryMetricsEditor({ story, onOpenChange }: { story: Story; onOp
             <input autoFocus id="story-metric-views" inputMode="numeric" value={value} onChange={e => setValue(e.target.value)}
               placeholder="Vacío" className={inputCls} data-testid="input-story-metric-views" />
           </Field>
+          {universeId === '94a3f816-b207-4bb6-9e08-c3db955a82e8' && <div className="mt-3"><AccountMultiPicker value={cast} onChange={ids=>{setCast(ids);setCastEdited(true);}} label="Quién aparece en la foto / Who is pictured" peopleOnly max={50} testId="edit-story-depicted" /><p className="mt-1 text-xs text-muted-foreground">Corregí los personajes que aparecen, incluyendo el tuyo si corresponde.</p></div>}
           {error && <p role="alert" className="mt-3 text-sm text-destructive" data-testid="text-story-metrics-error">{error}</p>}
           <div className="mt-3 flex gap-2">
             <button type="button" onClick={close} className="h-11 flex-1 rounded-2xl bg-secondary text-sm font-medium">Cancelar</button>
