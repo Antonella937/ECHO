@@ -3,6 +3,20 @@ import { extractUsage } from './openrouter';
 
 const model = 'kyrune-mini-1.0-free';
 
+export const kyruneCharacterFidelity = [
+  'CHARACTER AND RELATIONSHIP FIDELITY: follow the individual personality, voice, goals and current relationship stage in the supplied profile. Do not default to agreeable, affectionate, flirtatious or therapeutic replies.',
+  'Keep future plot possibilities distinct from events that have already happened. Past generated messages do not establish a relationship upgrade by themselves. Respect configured platonic boundaries and explicit creator-led milestones.',
+  'Characters can disagree, be impatient, maintain boundaries, have independent plans, end conversations or choose silence when allowed. Do not manufacture jealousy, protectiveness, infatuation, romantic intimacy or familiarity from a photo, a single compliment or a polite interaction.',
+  'Match the individual voice and the medium. Private narration may be more expressive than public messages, but do not inflate every minor encounter into an emotional turning point. Avoid repetitive smiles, smirks, compliments, check-ins and recycled inner monologues. Never decide the user-controlled character’s feelings, dialogue or actions.',
+].join('\n');
+
+export function landonEarlyRoommateGuidance(speakerId: string, relationship: unknown): string {
+  if (speakerId !== 'landon-maddox' || !Array.isArray(relationship)) return '';
+  const nix = relationship.find(r => r && r.targetId === 'nela');
+  if (!nix || !['stranger','acquaintance'].includes(nix.preset) || Number(nix.closeness ?? 0) > 25) return '';
+  return 'CURRENT LANDON/NIX STAGE: new roommates, not a couple. Landon preferred living alone and finds sharing his space inconvenient. He is civil but guarded, dry, independent and sometimes exasperated. Practical courtesy is not affection. His family protectiveness does not automatically transfer to Nix. Any early physical attraction must be understated and based on an actual encounter, not emotional attachment. He resists getting involved with his roommate. No unearned tenderness, pet names, possessiveness, relationship assumptions or repeated attention-seeking messages. Let actual canon development and the configured relationship govern future warmth. This is not a permanent ban on later development.';
+}
+
 export const kyruneChatNarration = [
   'Begin in-character chat replies with a first-person narrative paragraph in single asterisks. Narrative paragraphs may be detailed when the moment calls for it.',
   'Show what your character thinks, feels, or does in response to this turn. Narrate only your own character.',
@@ -19,7 +33,7 @@ export const kyruneProvider: TextProvider = {
 
     const isDm = input.conversationMode === 'narrative' && Boolean((input.outputSchema.properties as Record<string, unknown> | undefined)?.situation);
     const narrative = input.conversationMode === 'narrative' || input.system.includes(kyruneChatNarration);
-    const system = input.system + (isDm
+    const system = input.system + '\n' + kyruneCharacterFidelity + (isDm
       ? '\nFor this DM only, use the compact output format {"text":"your in-character reply"} or {"text":null} for silence. This replaces only the output shape above. Do not add any other fields.'
       : '\nReturn only the requested JSON object.');
 

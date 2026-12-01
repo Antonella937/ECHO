@@ -163,3 +163,11 @@ test('rich photo handoff preserves styling, setting and separate visible details
   assert.equal(richPhotoContext(null), '');
   assert.ok(richPhotoContext({sceneDescription: 'a'.repeat(1400)}, 120).length <= 120);
 });
+
+import { landonEarlyRoommateGuidance } from '../src/ai-engine/kyrune';
+test('Landon roommate guidance follows current relationship rather than freezing the arc', () => {
+  const initial = [{targetId:'nela',preset:'stranger',closeness:0}];
+  assert.match(landonEarlyRoommateGuidance('landon-maddox',initial), /preferred living alone/);
+  assert.equal(landonEarlyRoommateGuidance('owen-park',initial),'');
+  assert.equal(landonEarlyRoommateGuidance('landon-maddox',[{targetId:'nela',preset:'partner',closeness:85}]),'');
+});
