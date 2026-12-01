@@ -16,15 +16,26 @@ export function resolveMediaCast(state: SocialState, speakerId: string, target: 
   const direct = confirmedFictionalPhotoCast(target.id,speakerId,target.depictedCharacterIds,allowed);
   if (direct.castComplete || direct.depictedCharacterIds.length) return direct;
   if ("media" in target && (target.media?.length ?? 0)>1) return direct;
+  return resolveExactPublicMediaCast(state,speakerId,target.image,target.id);
+}
+/** Exact shared asset reference, not appearance similarity. Only public sources may contribute attribution across channels. */
+export function resolveExactPublicMediaCast(state: SocialState,speakerId:string,path:string,excludeId?:string) {
+  const allowed=new Set(state.characters.filter(c=>!c.archived && c.accountType!=="business").map(c=>c.id));
+  const direct=confirmedFictionalPhotoCast(undefined,speakerId,undefined,allowed);
+  if(!path?.startsWith("/objects/"))return direct;
   const publicAuthors = new Set(state.characters.filter(c=>!c.archived && !c.privateAccount).map(c=>c.id));
   const candidates = [
-    ...state.stories.filter(st=>st.id!==target.id && st.image===target.image && publicAuthors.has(st.authorId) && !(st as Story & {closeFriendsOnly?: boolean}).closeFriendsOnly && canCharacterViewCloseFriendsStory(state,st,speakerId)),
-    ...state.posts.filter(p=>p.id!==target.id && p.image===target.image && (p.media?.length??0)<=1 && publicAuthors.has(p.authorId)),
+    ...state.stories.filter(st=>st.id!==excludeId && st.image===path && publicAuthors.has(st.authorId) && !(st as Story & {closeFriendsOnly?: boolean}).closeFriendsOnly && canCharacterViewCloseFriendsStory(state,st,speakerId)),
+    ...state.posts.filter(p=>p.id!==excludeId && (p.media?.[0]?.url ?? p.image)===path && (p.media?.length??0)<=1 && publicAuthors.has(p.authorId)),
   ].map(item=>confirmedFictionalPhotoCast(item.id,speakerId,item.depictedCharacterIds,allowed)).filter(c=>c.castComplete);
-  if (!target.image || !candidates.length) return direct;
+  if (!candidates.length) return direct;
   const signature = (ids:string[])=>[...ids].sort().join("|");
   if (candidates.some(c=>signature(c.depictedCharacterIds)!==signature(candidates[0].depictedCharacterIds))) return direct;
   return {...candidates[0],source:"creator-declared cast of identical public media"};
+}
+export function sharedPhotoAttribution(state:SocialState,speakerId:string,path:string){
+  const cast=resolveExactPublicMediaCast(state,speakerId,path);
+  return cast.castComplete ? {depictedCharacters:cast.depictedCharacterIds.map(id=>({id,name:fictionalDisplayName(state,id)})),speakerDepicted:cast.speakerDepicted,source:cast.source} : null;
 }
 export function mediaPerspective(state: SocialState,speakerId:string,authorId:string|undefined,cast: ReturnType<typeof resolveMediaCast>) {
   const names=cast.depictedCharacterIds.map(id=>fictionalDisplayName(state,id));

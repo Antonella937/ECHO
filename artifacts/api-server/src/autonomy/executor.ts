@@ -23,6 +23,7 @@ import { DEFAULT_CHARACTER_CONTROL, isAutonomyLiveExecutionEnabled, isAutonomyOw
 import { AUTONOMOUS_STORIES_PER_DAY, type Opportunity } from "./policy";
 import { recordAutonomyEvent } from "./event-memory";
 import { displacedMemories } from "../lib/memoryArchive";
+import { resolveExactPublicMediaCast } from "../ai-engine/visual-narrative-context";
 import { canCharacterViewCloseFriendsStory } from "../lib/storySharePolicy";
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -535,6 +536,10 @@ export async function executeAutonomyDecision(input: {
         if (post || story) {
           if (post) post.image = selected.mediaRef;
           if (story) story.image = selected.mediaRef;
+          if(universeId==="94a3f816-b207-4bb6-9e08-c3db955a82e8"){
+            const cast=resolveExactPublicMediaCast(state,input.characterId,selected.mediaRef);
+            if(cast.castComplete){if(post)post.depictedCharacterIds=cast.depictedCharacterIds;if(story)story.depictedCharacterIds=cast.depictedCharacterIds;}
+          }
           await tx.update(echoCharacterGalleryTable).set({
             usedCount: sql`${echoCharacterGalleryTable.usedCount} + 1`, lastUsedAt: now,
           }).where(eq(echoCharacterGalleryTable.id,selected.id));

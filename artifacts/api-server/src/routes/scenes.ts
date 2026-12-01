@@ -2,6 +2,7 @@ import { isApartment4BKyruneEnabled, isApartment4BKyruneUniverse, kyruneChatNarr
 import { narrateSceneTurn } from "../autonomy/voice-adapter";
 import { describeGroupAttachment, visionService } from "../vision/service";
 import { richPhotoContext } from "../vision/photo-detail";
+import { resolveExactPublicMediaCast, fictionalDisplayName } from "../ai-engine/visual-narrative-context";
 import { apartmentSocialBoundaries } from "../ai-engine/apartment-social-boundaries";
 import { buildApartmentSceneContext, sceneIdentityRule, sceneSpeakerInstruction } from "../ai-engine/scene-context";
 import { loadClosedSceneRecall, closedSceneRecallRule } from "../ai-engine/closed-scene-recall";
@@ -302,8 +303,11 @@ scenesRouter.post("/scenes/events", async (req, res) => {
     const eventId = randomUUID();
     const audience = JSON.stringify(audienceIds);
     const description = photo ? await (isApartment4BKyruneUniverse(req.userId!, universeId)
-      ? visionService.analyzeDmPhoto(req.userId!, universeId, eventId, photo).then(a =>
-          richPhotoContext(a, 3500))
+      ? visionService.analyzeDmPhoto(req.userId!, universeId, eventId, photo).then(a => {
+          const state=universe?.state as unknown as SocialState | undefined;
+          const cast=state ? resolveExactPublicMediaCast(state,actorId,photo.url) : null;
+          return richPhotoContext(a,3500)+(state&&cast?.castComplete?"\nConfirmed fictional cast of this exact photo: "+cast.depictedCharacterIds.map(id=>fictionalDisplayName(state,id)).join(", "):"");
+        })
       : describeGroupAttachment(req.userId!, photo)).catch(error => {
       console.warn("[scene] vision failed", { code: error instanceof Error ? error.message : "UNKNOWN" });
       return null;

@@ -12,6 +12,7 @@ import { evaluateGroupAutonomy } from "./group-evaluator";
 import { buildGroupConversationContext, groupImageAttachments, groupMessageWithPhotos } from "./group-context";
 import { visionService } from "../vision/service";
 import { richPhotoContext } from "../vision/photo-detail";
+import { sharedPhotoAttribution } from "../ai-engine/visual-narrative-context";
 import { loadClosedSceneRecall, closedSceneRecallRule } from "../ai-engine/closed-scene-recall";
 import { apartmentSocialBoundaries } from '../ai-engine/apartment-social-boundaries';
 import type { SocialState } from "@workspace/api-zod";
@@ -92,7 +93,9 @@ export async function runGroupAutonomyOnce(ownerId: string, universeId: string, 
           photoBudget--;
           try {
             const result = await visionService.analyzeDmPhoto(ownerId, universeId, String(row.id), item);
-            description = richPhotoContext(result, 3200);
+            const source=universe?.state as unknown as SocialState | undefined;
+            const attribution=source ? sharedPhotoAttribution(source,speakerId,item.url) : null;
+            description = richPhotoContext(result, 3200) + (attribution ? "\nConfirmed fictional cast of this exact photo: "+JSON.stringify(attribution) : "");
           } catch (error) {
             console.warn('[group-autonomy] photo analysis unavailable', { groupId, code: error instanceof Error ? error.name : 'UNKNOWN' });
           }
@@ -110,9 +113,7 @@ export async function runGroupAutonomyOnce(ownerId: string, universeId: string, 
           .filter(c => !c.archived && c.accountType !== 'business')
           .slice(0, 24).map(c => ({ id: c.id, name: c.name, handle: c.handle,
             alias: c.id === 'nela' ? 'Nix' : undefined,
-            appearance: c.identity?.appearance?.slice(0, 320),
-            characterDesign: c.identity?.facialDescription?.slice(0, 320),
-            build: c.identity?.bodyDescription?.slice(0, 240),
+            
             usualStyle: c.identity?.styleNotes?.slice(0, 240) }))
       : [];
     const context = buildGroupConversationContext({

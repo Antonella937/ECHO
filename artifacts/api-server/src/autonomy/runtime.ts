@@ -102,6 +102,22 @@ async function prewarmApartmentStoryVision() {
       await visionService.analyzeStory(target.ownerId,state,story.id,target.universeId);
       return;
     }
+    // Recover one previously failed or missing recent feed photo per social slot.
+    // The existing metered provider and cache still enforce the same spending limits.
+    const failed=await db.execute(sql`SELECT DISTINCT r.entity_id FROM echo_vision_media_refs r JOIN echo_vision_analyses a ON a.owner_id=r.owner_id AND a.universe_id=r.universe_id AND a.content_hash=r.content_hash WHERE r.owner_id=${target.ownerId} AND r.universe_id=${target.universeId} AND r.entity_type='post' AND a.status='failed' AND a.updated_at<now()-interval '30 minutes' LIMIT 8`);
+    const retryIds=new Set(failed.rows.map(row=>String(row.entity_id)));
+    const posts=state.posts.filter(p=>p.image?.startsWith("/objects/") || p.media?.some(m=>m.url.startsWith("/objects/")))
+      .filter(p=>retryIds.has(p.id)||Date.now()-new Date(p.createdAt).getTime()<24*60*60_000)
+      .sort((a,b)=>Number(retryIds.has(b.id))-Number(retryIds.has(a.id))||new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime());
+    for(const post of posts.slice(0,12)){
+      const viewer=targets.find(t=>t.ownerId===target.ownerId&&t.universeId===target.universeId&&(t.characterId===post.authorId||(state.follows[t.characterId]??[]).includes(post.authorId)));
+      if(!viewer)continue;
+      const items=post.media?.length?post.media:[{id:post.id+":legacy",url:post.image}];
+      const cached=await visionService.loadContext(target.ownerId,state,{universeId:target.universeId,characterId:viewer.characterId,situation:"comment",postId:post.id},target.universeId);
+      if(items.filter(item=>item.url.startsWith("/objects/")).every(item=>cached.analyses["post:"+post.id+":"+item.id]))continue;
+      await visionService.analyzePost(target.ownerId,state,post.id,target.universeId);
+      return;
+    }
   }
 }
 function incomingDmKey(ownerId:string, universeId:string, characterId:string, messageId:string, recovery:boolean) {
