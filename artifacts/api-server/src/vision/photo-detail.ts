@@ -21,13 +21,22 @@ export function richPhotoContext(value: Partial<VisionAnalysis> | null | undefin
     ["People and visible styling",list(value.people?.nonIdentifyingDetails,8,250)],
     ["Setting and background",str(value.setting,320)],
     ["Garments, accessories and objects",objects],
-    ["Distinctive details",list(value.notableDetails,12,200)],
+    ["Distinctive details",list(value.notableDetails,24,320)],
     ["Actions",list(value.activities,8,120)],
     ["Colors",list(value.dominantColors,8,50)],
     ["Visible text",list(value.visibleText,6,120)],
     ["Uncertainty",list(value.uncertainty,6,120)],
   ].filter(([,content]) => !!content);
   if (!fields.length) return "";
-  const share = Math.max(80, Math.floor(budget / fields.length) - 32);
-  return fields.map(([label,content]) => label + ": " + content.slice(0,share)).join("\n").slice(0,budget);
+  // Short fields must not take space away from the detailed descriptions.
+  const overhead = fields.reduce((n,[label])=>n+label.length+3,0);
+  let remaining=Math.max(0,budget-overhead);
+  const allocations=fields.map(()=>0);
+  while(remaining>0){
+    const open=fields.map(([,value],i)=>value.length>allocations[i]?i:-1).filter(i=>i>=0);
+    if(!open.length) break;
+    const share=Math.max(1,Math.floor(remaining/open.length));
+    for(const i of open){const n=Math.min(share,remaining,fields[i][1].length-allocations[i]);allocations[i]+=n;remaining-=n;if(!remaining)break;}
+  }
+  return fields.map(([label,content],i)=>label+": "+content.slice(0,allocations[i])).join("\n").slice(0,budget);
 }

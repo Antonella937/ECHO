@@ -18,7 +18,7 @@ export function resolveMediaCast(state: SocialState, speakerId: string, target: 
   if ("media" in target && (target.media?.length ?? 0)>1) return direct;
   const publicAuthors = new Set(state.characters.filter(c=>!c.archived && !c.privateAccount).map(c=>c.id));
   const candidates = [
-    ...state.stories.filter(st=>st.id!==target.id && st.image===target.image && publicAuthors.has(st.authorId) && !st.closeFriendsOnly && canCharacterViewCloseFriendsStory(state,st,speakerId)),
+    ...state.stories.filter(st=>st.id!==target.id && st.image===target.image && publicAuthors.has(st.authorId) && !(st as Story & {closeFriendsOnly?: boolean}).closeFriendsOnly && canCharacterViewCloseFriendsStory(state,st,speakerId)),
     ...state.posts.filter(p=>p.id!==target.id && p.image===target.image && (p.media?.length??0)<=1 && publicAuthors.has(p.authorId)),
   ].map(item=>confirmedFictionalPhotoCast(item.id,speakerId,item.depictedCharacterIds,allowed)).filter(c=>c.castComplete);
   if (!target.image || !candidates.length) return direct;
