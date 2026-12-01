@@ -166,7 +166,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
         activities: Array.isArray(analysis?.activities) ? analysis.activities.slice(0,6) : [],
       };
     });
-  const chatPhotos=useKyrune&&input.situation==='dm'&&!input.storyId&&input.recipientId ? await loadChatPhotoChoices(ownerId,input.universeId??'primary',actor.id,parsed.data.state,new Set(parsed.data.state.messages.filter(m=>m.senderId===actor.id&&m.recipientId===input.recipientId).flatMap(m=>(m.attachments??[]).map(a=>a.url)))).catch(()=>[]) : [];
+  const chatPhotos=useKyrune&&input.situation==='dm'&&!input.storyId&&input.recipientId ? await loadChatPhotoChoices(ownerId,input.universeId??'primary',actor.id,parsed.data.state,[input.recipientId],new Set(parsed.data.state.messages.filter(m=>m.senderId===actor.id&&m.recipientId===input.recipientId).flatMap(m=>(m.attachments??[]).map(a=>a.url)))).catch(()=>[]) : [];
   let dmPreferences: DmConversationPreferences | undefined;
   if (input.situation === 'dm') {
     try {

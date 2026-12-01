@@ -555,7 +555,7 @@ export async function executeAutonomyDecision(input: {
       const message=mutation.state.messages.find(m=>m.id===mutation.messageId);
       if(message){
         const used=new Set(state.messages.filter(m=>m.senderId===input.characterId&&m.recipientId===message.recipientId).flatMap(m=>(m.attachments??[]).map(a=>a.url)));
-        const attachment=await claimChatPhoto(tx,input.ownerId,universeId,input.characterId,state,input.decision.galleryPhotoId,used);
+        const attachment=await claimChatPhoto(tx,input.ownerId,universeId,input.characterId,state,input.decision.galleryPhotoId,[message.recipientId],used);
         if(attachment)message.attachments=[...(message.attachments??[]),attachment];
         else throw new SocialExecutionError('CHAT_PHOTO_UNAVAILABLE');
       }

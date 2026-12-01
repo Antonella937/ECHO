@@ -26,6 +26,7 @@ router.post("/scheduled-posts",async(req,res):Promise<void>=>{
  if(!await allowed(req.userId!,universeId,characterId)){res.status(403).json({error:"PROFESSIONAL_ACCOUNT_REQUIRED"});return;}
  const [photo]=await db.select().from(echoCharacterGalleryTable).where(and(eq(echoCharacterGalleryTable.id,galleryPhotoId),eq(echoCharacterGalleryTable.ownerId,req.userId!),eq(echoCharacterGalleryTable.universeId,universeId),eq(echoCharacterGalleryTable.characterId,characterId))).limit(1);
  if(!photo){res.status(404).json({error:"GALLERY_PHOTO_NOT_FOUND"});return;}
+ if(photo.placement==="chat"){res.status(403).json({error:"CHAT_PHOTO_NOT_PUBLIC"});return;}
  const [post]=await db.insert(echoScheduledPostsTable).values({ownerId:req.userId!,universeId,characterId,galleryPhotoId,caption,scheduledAt:date}).returning();
  res.status(201).json({post});
 });

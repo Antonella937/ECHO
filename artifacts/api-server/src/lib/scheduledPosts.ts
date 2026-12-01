@@ -28,7 +28,7 @@ export async function publishDueScheduledPosts(now = new Date()) {
     const characters = state?.characters as Array<{id:string;accountType?:string;archived?:boolean}> | undefined;
     const valid = !universe?.archivedAt && !universe?.deletedAt && characters?.some(c=>c.id===job.characterId && !c.archived && professional.has(c.accountType ?? "personal"));
     const [photo] = await tx.select().from(echoCharacterGalleryTable).where(and(eq(echoCharacterGalleryTable.id,job.galleryPhotoId),eq(echoCharacterGalleryTable.ownerId,job.ownerId),eq(echoCharacterGalleryTable.universeId,job.universeId),eq(echoCharacterGalleryTable.characterId,job.characterId))).limit(1);
-    if (!valid || !photo || !state || !Array.isArray(state.posts)) {
+    if (!valid || !photo || photo.placement==='chat' || !state || !Array.isArray(state.posts)) {
      await tx.update(echoScheduledPostsTable).set({status:"failed"}).where(eq(echoScheduledPostsTable.id,job.id));return;
     }
     const postId=randomUUID();

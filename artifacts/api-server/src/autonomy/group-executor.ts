@@ -69,7 +69,7 @@ export async function runGroupAutonomyOnce(ownerId: string, universeId: string, 
     const speaker = characters.find(c => c.id === speakerId);
     if (!speaker) return { status: "skipped", reason: "CHARACTER_UNAVAILABLE" };
     const usedPhotoPaths=new Set(messages.rows.filter(row=>row.sender_id===speakerId).flatMap(row=>groupImageAttachments(row.attachments).map(a=>a.url)));
-    const chatPhotos=useKyrune&&state?await loadChatPhotoChoices(ownerId,universeId,speakerId,state as unknown as SocialState,usedPhotoPaths).catch(()=>[]):[];
+    const chatPhotos=useKyrune&&state?await loadChatPhotoChoices(ownerId,universeId,speakerId,state as unknown as SocialState,participantIds,usedPhotoPaths).catch(()=>[]):[];
     const closedSceneRecall = useKyrune ? await loadClosedSceneRecall(ownerId, universeId, speakerId) : "";
     const characterProfile = JSON.stringify({
       name: speaker.name,
@@ -238,7 +238,7 @@ export async function runGroupAutonomyOnce(ownerId: string, universeId: string, 
     const text = cleanGroupSpeakerPrefix(parsedCompletion.text, speaker.name ?? "");
     if (!text) return { status: "skipped", reason: "EMPTY_GROUP_REPLY" };
     const inserted = await db.transaction(async tx=>{
-      const attachment=useKyrune&&state&&typeof parsedCompletion.galleryPhotoId==="string"?await claimChatPhoto(tx,ownerId,universeId,speakerId,state as unknown as SocialState,parsedCompletion.galleryPhotoId,usedPhotoPaths):null;
+      const attachment=useKyrune&&state&&typeof parsedCompletion.galleryPhotoId==="string"?await claimChatPhoto(tx,ownerId,universeId,speakerId,state as unknown as SocialState,parsedCompletion.galleryPhotoId,participantIds,usedPhotoPaths):null;
       if(parsedCompletion.galleryPhotoId&&!attachment)throw Error("CHAT_PHOTO_UNAVAILABLE");
       const result=await tx.execute(sql`INSERT INTO echo_group_messages
       (owner_id, universe_id, id, group_id, sender_id, body, read_by, attachments)
