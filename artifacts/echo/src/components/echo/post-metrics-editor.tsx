@@ -6,9 +6,12 @@ import { Field, inputCls, parseBase } from './field';
 import { shownCount } from '@/domain/accounts';
 import { toast } from '@/hooks/use-toast';
 import type { Post } from '@/domain/types';
+import { AccountMultiPicker } from './account-multi-picker';
 
 export function PostMetricsEditor({ post, actualComments }: { post: Post; actualComments: number }) {
-  const { actions } = useSocial();
+  const { actions, universeId } = useSocial();
+  const [cast,setCast]=useState<string[]>([]);
+  const [castEdited,setCastEdited]=useState(false);
   const [open, setOpen] = useState(false);
   const [likes, setLikes] = useState('');
   const [comments, setComments] = useState('');
@@ -21,6 +24,7 @@ export function PostMetricsEditor({ post, actualComments }: { post: Post; actual
     setLikes(post.displayMetrics?.likes?.toString() ?? '');
     setComments(post.displayMetrics?.comments?.toString() ?? '');
     setError(null);
+    setCast(post.depictedCharacterIds??[]);setCastEdited(false);
     setOpen(true);
   };
 
@@ -29,7 +33,8 @@ export function PostMetricsEditor({ post, actualComments }: { post: Post; actual
     setSaving(true);
     try {
       actions.updatePostMetrics(post.id, { likes: parseBase(likes), comments: parseBase(comments) }, original.current);
-      toast({ title: 'Cifras visuales guardadas' });
+      if(castEdited)actions.updatePostCast(post.id,cast);
+      toast({ title: 'Datos de la publicación guardados' });
       setOpen(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo guardar.');
@@ -68,6 +73,7 @@ export function PostMetricsEditor({ post, actualComments }: { post: Post; actual
         <Field id="metric-comments" label="Base visual · comentarios" hint={`Reales: ${actualComments} · Se mostrará: ${preview(comments, actualComments)}`}>
           <input id="metric-comments" inputMode="numeric" value={comments} onChange={(e) => setComments(e.target.value)} placeholder="Vacío" className={inputCls} data-testid="input-metric-comments" />
         </Field>
+        {universeId==='94a3f816-b207-4bb6-9e08-c3db955a82e8' && <div className="mt-3"><AccountMultiPicker value={cast} onChange={ids=>{setCast(ids);setCastEdited(true);}} label="Quién aparece en la publicación / Who is pictured" peopleOnly max={50} testId="edit-post-depicted" /><p className="mt-1 text-xs text-muted-foreground">Personajes presentes en al menos una foto; no créditos.</p></div>}
         {error && <p role="alert" className="mt-4 text-sm text-destructive" data-testid="text-metrics-error">{error}</p>}
       </Sheet>
     </>

@@ -2,7 +2,7 @@
 export type ApartmentChannel = 'public' | 'private' | 'story_reply' | 'group' | 'scene';
 export function apartmentSocialBoundaries(channel: ApartmentChannel): string {
   const shared = [
-    'APARTMENT 4B SOCIAL BOUNDARIES: romance is not a default goal. Respect each specific relationship, established canon, individual personality, and current stage. Friendship and family remain platonic; unfamiliarity is not romantic interest.',
+    'APARTMENT 4B SOCIAL BOUNDARIES: romance is not a default goal. Respect each specific relationship, established canon, individual personality, and current stage. Friendship and family remain platonic, including the character’s internal narration. Unfamiliarity is not romantic interest. Do not invent a private crush, butterflies, romantic anticipation or a rush from an ordinary message when the relationship is platonic or unspecified.',
     'A compliment, attractive photo, outfit, emoji, friendly joke or party invitation does not establish flirting, consent, jealousy, attraction or a relationship milestone. Never infer the user-controlled character’s feelings or consent, or narrate their actions. Respect a refusal or lack of reciprocation immediately.',
     'Physical affection and emotional commitment are distinct. A mutually agreed kiss does not automatically create a couple, exclusivity, love, or a new relationship preset. Do not manufacture romantic subplots between unrelated characters or progress a relationship merely because time or message count increased.',
   ];

@@ -43,7 +43,7 @@ export const kyruneProvider: TextProvider = {
       try {
         response = await fetch('https://kyrune.red/api/v1/chat/completions', {
           method: 'POST',
-          signal: AbortSignal.timeout(55_000),
+          signal: AbortSignal.timeout(isDm ? 75_000 : 55_000),
           headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({
             model,

@@ -11,13 +11,13 @@ const backgroundFailureUntil = new Map<string, number>();
 // A stalled provider must not block all other characters indefinitely.
 // The original operation may still settle; reservation/idempotency protects
 // against duplicate actions when the next worker cycle retries.
-async function boundedCharacterRun<T>(run: () => Promise<T>): Promise<T> {
+async function boundedCharacterRun<T>(run: () => Promise<T>, timeoutMs = CHARACTER_TIMEOUT_MS): Promise<T> {
   let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       run(),
       new Promise<T>((_, reject) => {
-        timeout = setTimeout(() => reject(new Error("AUTONOMY_CHARACTER_TIMEOUT")), CHARACTER_TIMEOUT_MS);
+        timeout = setTimeout(() => reject(new Error("AUTONOMY_CHARACTER_TIMEOUT")), timeoutMs);
       }),
     ]);
   } finally {
@@ -92,7 +92,7 @@ export async function runAutonomyWorkerTick(input: {
       try {
         const result = await boundedCharacterRun(() => input.processCharacter(
           target.ownerId, { universeId: target.universeId, characterId: target.characterId, idempotencyKey, lane }, now,
-        ));
+        ), target.universeId==="94a3f816-b207-4bb6-9e08-c3db955a82e8"?100_000:CHARACTER_TIMEOUT_MS);
         if (result.status === "failed") backgroundFailureUntil.set(failureKey, now.getTime() + FAILED_CHARACTER_BACKOFF_MS);
         else backgroundFailureUntil.delete(failureKey);
         if (result.status === "executed") executed += 1;

@@ -104,6 +104,12 @@ async function prewarmApartmentStoryVision() {
     }
   }
 }
+function incomingDmKey(ownerId:string, universeId:string, characterId:string, messageId:string, recovery:boolean) {
+  // Kyrune is stateless; a single message reservation survives restarts and retries.
+  const suffix = isApartment4BKyruneUniverse(ownerId,universeId) ? "" : recovery ? ":recovery-v1" : "";
+  const hash=createHash("sha256").update(`incoming-dm:${ownerId}:${universeId}:${characterId}:${messageId}${suffix}`).digest("hex");
+  return `${hash.slice(0,8)}-${hash.slice(8,12)}-5${hash.slice(13,16)}-a${hash.slice(17,20)}-${hash.slice(20,32)}`;
+}
 /** Event-driven fast path for an incoming DM. Never scans unrelated characters. */
 export async function triggerImmediateDmReply(ownerId: string, universeId: string, characterId: string, messageId: string, recovery = false): Promise<void> {
   if (!AUTONOMY_LIVE_EXECUTION_ENABLED) return;
@@ -134,8 +140,7 @@ export async function triggerImmediateDmReply(ownerId: string, universeId: strin
     (!isApartment4BKyruneUniverse(ownerId, universeId) || !message.storyId) &&
     new Date(message.createdAt).getTime() > incomingAt
   )) return;
-  const hash = createHash("sha256").update(`incoming-dm:${ownerId}:${universeId}:${characterId}:${messageId}${recovery ? (isApartment4BKyruneUniverse(ownerId, universeId) ? ":kyrune-recovery-v3" : ":recovery-v1") : ""}`).digest("hex");
-  const idempotencyKey = `${hash.slice(0,8)}-${hash.slice(8,12)}-5${hash.slice(13,16)}-a${hash.slice(17,20)}-${hash.slice(20,32)}`;
+  const idempotencyKey = incomingDmKey(ownerId,universeId,characterId,messageId,recovery);
   const outcome = await runAutonomyLiveCycle(ownerId, { universeId, characterId, idempotencyKey }, {
     repository, provider: new MeteredTextProvider(ownerId, "autonomy", new GeminiDmProvider(undefined, fetch, ownerId)),
     liveExecutionEnabled: AUTONOMY_LIVE_EXECUTION_ENABLED, lane: "dm",
@@ -154,11 +159,12 @@ export async function triggerImmediateDmReply(ownerId: string, universeId: strin
  * The existing reservation key makes repeated scans idempotent.
  */
 async function recoverPersistedDmOnce(): Promise<void> {
-  if (process.env.ECHO_DM_RECOVERY_ENABLED !== "true") return;
-  // Explicit owner/character allowlist: never replay other people's conversations.
-  // Syntax: ownerId:universeId:characterId, separated by commas.
-  const allowlist = (process.env.ECHO_DM_RECOVERY_TARGETS ?? "").split(",").map(x => x.trim()).filter(Boolean);
-  if (!allowlist.length) return;
+  // Preserve the explicit legacy allowlist; Kyrune additionally recovers opted-in
+  // recent owner messages without requiring a Kindroid link or a per-DM env var.
+  const legacy = process.env.ECHO_DM_RECOVERY_ENABLED === "true" ? (process.env.ECHO_DM_RECOVERY_TARGETS ?? "").split(",").map(x=>x.trim()).filter(Boolean) : [];
+  const apartment = isApartment4BKyruneEnabled() ? (await listLiveOptInTargets()).filter(t=>(t.socialEnabled||t.dmEnabled)&&isApartment4BKyruneUniverse(t.ownerId,t.universeId)).map(t=>t.ownerId+":"+t.universeId+":"+t.characterId) : [];
+  const allowlist=[...new Set([...apartment,...legacy])];
+  if(!allowlist.length)return;
   const cutoff = Date.now() - 48 * 60 * 60_000;
   for (const key of allowlist) {
     const [ownerId, universeId, characterId] = key.split(":");
@@ -177,6 +183,7 @@ async function recoverPersistedDmOnce(): Promise<void> {
     const candidates = messages.filter(message =>
       message.recipientId === target.characterId &&
       message.senderId !== target.characterId &&
+      (!isApartment4BKyruneUniverse(ownerId,universeId) || (message.senderId===parsed.data.primaryCharacterId && message.origin==="user" && new Date(message.createdAt).getTime()>=Date.now()-2*60*60_000)) &&
       !message.hiddenForIds?.includes(target.characterId) &&
       (message.text.trim().length > 0 || (message.attachments?.length ?? 0) > 0 || Boolean(message.musicTrackId)) &&
       new Date(message.createdAt).getTime() >= cutoff)
@@ -191,6 +198,12 @@ async function recoverPersistedDmOnce(): Promise<void> {
         (!isApartment4BKyruneUniverse(ownerId, universeId) || !other.storyId) &&
         new Date(other.createdAt).getTime() > sentAt);
       if (newerIncoming || answered) continue;
+      if(isApartment4BKyruneUniverse(ownerId,universeId)){
+        const key=incomingDmKey(ownerId,universeId,characterId,message.id,true);
+        const previous=await db.execute(sql`SELECT status,attempt_count,updated_at FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId} AND idempotency_key=${key} LIMIT 1`);
+        const row=previous.rows[0];
+        if(row && (!["provider_failed","live_failed","stale_revision","running"].includes(String(row.status)) || Number(row.attempt_count)>=3 || Date.now()-new Date(String(row.updated_at)).getTime()<180_000))continue;
+      }
       await triggerImmediateDmReply(target.ownerId, target.universeId, target.characterId, message.id, true);
       return; // Bound provider calls and DB scans to one DM per recovery tick.
     }

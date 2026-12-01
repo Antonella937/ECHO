@@ -182,6 +182,11 @@ export async function reserveDryRun(
 ): Promise<Reservation> {
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${ownerId}), hashtext(${universeId}))`);
+    // Prevent a background scan and a direct trigger from spending two Kyrune calls at once.
+    if (lane === "dm" && universeId === "94a3f816-b207-4bb6-9e08-c3db955a82e8") {
+      const active=await tx.execute(sql`SELECT 1 FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND status='running' AND updated_at>now()-interval '120 seconds' AND idempotency_key<>${idempotencyKey} LIMIT 1`);
+      if(active.rows.length)return {kind:"rate_limited"};
+    }
     const [existing] = await tx.select({
       id: echoAutonomyRunsTable.id,
       status: echoAutonomyRunsTable.status,
@@ -199,7 +204,7 @@ export async function reserveDryRun(
       }
       // Retry a persisted failed DM reservation at most twice. A new attempt
       // still rechecks the saved conversation before contacting the provider.
-      if (lane === "dm" && (existing.status === "provider_failed" || existing.status === "live_failed") && existing.attemptCount < 3 &&
+      if (lane === "dm" && (existing.status === "provider_failed" || existing.status === "live_failed" || (universeId === "94a3f816-b207-4bb6-9e08-c3db955a82e8" && existing.status === "stale_revision")) && existing.attemptCount < 3 &&
           Date.now() - existing.updatedAt.getTime() >= 120_000) {
         const [reclaimed] = await tx.update(echoAutonomyRunsTable).set({
           status: "running", sourceRevision, updatedAt: new Date(),

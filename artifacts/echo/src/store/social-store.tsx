@@ -40,6 +40,7 @@ export interface SocialActions {
   updatePostMetrics(id: string, metrics: PostMetrics, expected?: PostMetrics): void;
   updateStoryMetrics(id: string, metrics: StoryMetrics, expected?: StoryMetrics): void;
   updateStoryCast(id: string, ids: string[]): void;
+  updatePostCast(id: string, ids: string[]): void;
   toggleFollow(targetId: string): void;
   respondFollowRequest(requesterId: string, accept: boolean): void;
   setPrivateAccount(accountId: string, value: boolean): void;
@@ -259,6 +260,13 @@ export function SocialStoreProvider({ children, fallback, userId }: { children: 
       },
       updateStoryMetrics(id, metrics, expected) {
         coordinator.current?.edit(s => editStoryMetrics(s, id, myId(), metrics, expected));
+      },
+      updatePostCast(id, ids) {
+        coordinator.current?.edit(s=>{
+          const allowed=new Set(s.characters.filter(c=>!c.archived&&c.accountType!=='business').map(c=>c.id));
+          const cast=[...new Set(ids)].filter(id=>allowed.has(id)).slice(0,50);
+          return {...s,posts:s.posts.map(p=>p.id===id?{...p,depictedCharacterIds:cast}:p)};
+        });
       },
       updateStoryCast(id, ids) {
         coordinator.current?.edit(s => {
