@@ -174,10 +174,10 @@ export async function triggerImmediateDmReply(ownerId: string, universeId: strin
  * Disabled by default until staging verification; one candidate per worker slot.
  * The existing reservation key makes repeated scans idempotent.
  */
-async function recoverPersistedDmOnce(): Promise<void> {
+async function recoverPersistedDmOnce(includeLegacy: boolean): Promise<void> {
   // Preserve the explicit legacy allowlist; Kyrune additionally recovers opted-in
   // recent owner messages without requiring a Kindroid link or a per-DM env var.
-  const legacy = process.env.ECHO_DM_RECOVERY_ENABLED === "true" ? (process.env.ECHO_DM_RECOVERY_TARGETS ?? "").split(",").map(x=>x.trim()).filter(Boolean) : [];
+  const legacy = includeLegacy && process.env.ECHO_DM_RECOVERY_ENABLED === "true" ? (process.env.ECHO_DM_RECOVERY_TARGETS ?? "").split(",").map(x=>x.trim()).filter(Boolean) : [];
   const apartment = isApartment4BKyruneEnabled() ? (await listLiveOptInTargets()).filter(t=>(t.socialEnabled||t.dmEnabled)&&isApartment4BKyruneUniverse(t.ownerId,t.universeId)).map(t=>t.ownerId+":"+t.universeId+":"+t.characterId) : [];
   const allowlist=[...new Set([...apartment,...legacy])];
   if(!allowlist.length)return;
@@ -218,7 +218,13 @@ async function recoverPersistedDmOnce(): Promise<void> {
         const key=incomingDmKey(ownerId,universeId,characterId,message.id,true);
         const previous=await db.execute(sql`SELECT status,attempt_count,updated_at FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId} AND idempotency_key=${key} LIMIT 1`);
         const row=previous.rows[0];
-        if(row && (!["provider_failed","live_failed","stale_revision","running"].includes(String(row.status)) || Number(row.attempt_count)>=3 || Date.now()-new Date(String(row.updated_at)).getTime()<180_000))continue;
+        if (row) {
+          const status = String(row.status);
+          const cooldownMs = status === "running" ? 180_000 : 60_000;
+          if (!["provider_failed", "live_failed", "stale_revision", "running"].includes(status) ||
+              Number(row.attempt_count) >= 3 ||
+              Date.now() - new Date(String(row.updated_at)).getTime() < cooldownMs) continue;
+        }
       }
       await triggerImmediateDmReply(target.ownerId, target.universeId, target.characterId, message.id, true);
       return; // Bound provider calls and DB scans to one DM per recovery tick.
@@ -228,6 +234,7 @@ async function recoverPersistedDmOnce(): Promise<void> {
 
 export function startAutonomyBackgroundWorker() {
   let lastRecoverySlotAttempted = -1;
+  let lastLegacyRecoverySlotAttempted = -1;
   let configuredRetryAttempted = false;
   let lastSocialSlotAttempted = -1;
   let lastGroupSlotAttempted = -1;
@@ -246,10 +253,13 @@ export function startAutonomyBackgroundWorker() {
         }
       }
       // Run only on the periodic slot; never fan out on every worker heartbeat.
-      const recoverySlot = Math.floor(Date.now() / (5 * 60_000));
+      const legacySlot = Math.floor(Date.now() / (5 * 60_000));
+      const legacyDue = legacySlot !== lastLegacyRecoverySlotAttempted;
+      const recoverySlot = isApartment4BKyruneEnabled() ? Math.floor(Date.now() / 60_000) : legacySlot;
       if (recoverySlot !== lastRecoverySlotAttempted) {
         lastRecoverySlotAttempted = recoverySlot;
-        await recoverPersistedDmOnce().catch(error =>
+        lastLegacyRecoverySlotAttempted = legacySlot;
+        await recoverPersistedDmOnce(legacyDue).catch(error =>
           logger.warn({ code: error instanceof Error ? error.message.slice(0, 100) : "UNKNOWN" },
             "Persisted DM recovery skipped"));
       }

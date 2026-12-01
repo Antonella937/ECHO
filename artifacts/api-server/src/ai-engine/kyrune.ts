@@ -50,6 +50,10 @@ export const kyruneProvider: TextProvider = {
       ? '\nOUTPUT FORMAT OVERRIDE: return only {"blocks":[{"type":"narration","text":"I set my mug down."},{"type":"dialogue","text":"morning."}]}. Use as many blocks as appropriate, including consecutive blocks of the same type. Each text is plain, no formatting asterisks. ' + (isDm?'For silence return {"blocks":null}.':'At least one block is required.') + ' ECHO renders narration with asterisks and dialogue as plain text. ' + (chatPhotos?'You may also include the optional galleryPhotoId (exact available ID or null) alongside blocks. ':'') + (scene?'Scene turn: up to 5000 characters, full paragraphs are welcome.':story?'Story reply: normally brief; longer when specific content merits it.':'Chat: up to 5000 characters when warranted.')
       : '\nReturn only the requested JSON object.');
 
+    const formatRetry = structured
+      ? '\nReturn exactly the requested blocks JSON. Use a separate block per paragraph and plain text without asterisks.'
+      : '\nReturn valid JSON matching the requested schema.';
+
     // Retry once on malformed model output, never on a rejected safety decision.
     for (let attempt = 0; attempt < 2; attempt++) {
       if (rateLimitedUntil > Date.now()) throw new ProviderFailure('KYRUNE_RATE_LIMITED', 429, true, rateLimitedUntil - Date.now());
@@ -63,9 +67,9 @@ export const kyruneProvider: TextProvider = {
             model,
             stream: false,
             response_format: { type: 'json_object' },
-            max_tokens: narrative ? (scene ? 3200 : story ? 1800 : 2800) : 1400,
+            max_tokens: narrative ? (scene ? 3200 : story ? 1800 : isDm && attempt > 0 ? 1800 : 2800) : 1400,
             messages: [
-              { role: 'system', content: system + (attempt ? '\nYour previous response did not match the output format. Return valid JSON only. Follow the requested schema and escape any line breaks inside JSON strings as \\n.' : '') },
+              { role: 'system', content: system + (attempt ? formatRetry : '') },
               { role: 'user', content: input.context },
             ],
           }),
