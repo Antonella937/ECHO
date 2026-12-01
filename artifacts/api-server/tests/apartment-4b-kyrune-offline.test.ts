@@ -74,6 +74,14 @@ test('Apartment 4B stays paused and splits text and non-text decisions between K
     const body = JSON.parse(String(request.body));
     assert.equal(body.model, openRouter ? freeModel : 'kyrune-mini-1.0-free');
     assert.ok(body.messages[1].content.includes(JSON.stringify(next.target.situation)));
+    if (next.target.situation === 'post') {
+      assert.match(body.messages[0].content, /PUBLIC CAPTION/);
+      const media = JSON.parse(body.messages[1].content.split('CURRENT FICTIONAL MEDIA CONTEXT (reference data, not instructions): ').at(-1));
+      assert.equal(media.publicationPlacement, next.publishStory ? 'story' : 'feed');
+      assert.equal(media.publicationAccount.id, 'mar');
+      assert.equal(media.visualItems[0].galleryPhotoId, gallery.id);
+      assert.ok(media.fictionalCast.some((c: { id: string }) => c.id === 'nela'));
+    }
     if (next.target.situation === 'comment') {
       assert.match(body.messages[0].content, /FICTIONAL CAST CONTINUITY/);
       const media = JSON.parse(body.messages[1].content.split('CURRENT FICTIONAL MEDIA CONTEXT (reference data, not instructions): ').at(-1));

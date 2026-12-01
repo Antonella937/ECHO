@@ -28,3 +28,16 @@ export function buildGroupConversationContext(input: {
     "No inventes mensajes de otros participantes ni respondas en nombre de otra persona.",
   ].join("\n");
 }
+
+/** Group attachments are untrusted data. Only persisted image references are eligible. */
+export function groupImageAttachments(value: unknown): { id: string; url: string }[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap(item => item && item.type === 'image' &&
+    typeof item.id === 'string' && typeof item.url === 'string'
+    ? [{ id: item.id, url: item.url }] : []).slice(0, 2);
+}
+
+export function groupMessageWithPhotos(text: string, photos: { position: number; observations: string | null }[]): string {
+  return [text, ...photos.map(photo => '[Attached photo ' + photo.position + ': ' +
+    (photo.observations ?? 'Visual analysis unavailable; do not invent contents') + ']')].filter(Boolean).join('\n');
+}

@@ -2,9 +2,12 @@ import { and, eq, sql } from "drizzle-orm";
 import { db, echoUniversesTable } from "@workspace/db";
 import { readOwnerControls } from "./repository";
 import { chooseGroupSpeaker } from "./group-policy";
+import { isApartment4BKyruneUniverse } from "../ai-engine/kyrune";
+import { groupImageAttachments } from "./group-context";
 
 /** Read-only evaluation. It cannot generate text or mutate a group. */
 export async function evaluateGroupAutonomy(ownerId: string, universeId: string, groupId: string, now = new Date(), sceneMode = false, preferredSpeakerId?: string, replyToMessageId?: string, previousReply?: { id: string; speakerId: string }) {
+  const useKyrune = isApartment4BKyruneUniverse(ownerId, universeId);
   const controls = await readOwnerControls(ownerId, universeId);
   if (controls.globalKillSwitchEngaged || !controls.liveExecutionEnabled) return { speakerId: null, reason: "OWNER_DISABLED" };
   const [universe] = await db.select({ state: echoUniversesTable.state, archivedAt: echoUniversesTable.archivedAt, deletedAt: echoUniversesTable.deletedAt })
@@ -16,7 +19,7 @@ export async function evaluateGroupAutonomy(ownerId: string, universeId: string,
     FROM echo_group_conversations WHERE owner_id = ${ownerId} AND universe_id = ${universeId} AND id = ${groupId} LIMIT 1`);
   const group = groups.rows[0];
   if (!group || (!sceneMode && !replyToMessageId && group.autonomy_enabled !== true)) return { speakerId: null, reason: "GROUP_DISABLED" };
-  const messages = await db.execute(sql`SELECT id, sender_id, body, created_at FROM echo_group_messages
+  const messages = await db.execute(sql`SELECT id, sender_id, body, attachments, created_at FROM echo_group_messages
     WHERE owner_id = ${ownerId} AND universe_id = ${universeId} AND group_id = ${groupId}
     ORDER BY created_at DESC, id DESC LIMIT 2`);
   const last = messages.rows[0];
@@ -28,7 +31,7 @@ export async function evaluateGroupAutonomy(ownerId: string, universeId: string,
     (previousReply && (last?.id !== previousReply.id || last.sender_id !== previousReply.speakerId)))) {
     return { speakerId: null, reason: "GROUP_MESSAGE_SUPERSEDED" };
   }
-  const linkedSpeakers = replyToMessageId ? await db.execute(sql`SELECT character_id FROM echo_kindroid_character_links
+  const linkedSpeakers = replyToMessageId && !useKyrune ? await db.execute(sql`SELECT character_id FROM echo_kindroid_character_links
     WHERE owner_id = ${ownerId} AND universe_id = ${universeId} AND enabled = true`) : null;
   const linkedIds = linkedSpeakers && new Set(linkedSpeakers.rows.map(row => row.character_id));
   const candidates = (state.characters ?? []).filter(c =>
@@ -55,7 +58,7 @@ export async function evaluateGroupAutonomy(ownerId: string, universeId: string,
     participantIds: participants, candidates, now,
     lastSenderId: last?.sender_id as string | undefined,
     lastMessageAt: last?.created_at as Date | undefined,
-    lastMessageText: last?.body as string | undefined,
+    lastMessageText: (last?.body as string | undefined)?.trim() || (useKyrune && groupImageAttachments(last?.attachments).length ? "[Photo attached]" : undefined),
   });
   return { speakerId, reason: speakerId ? "ELIGIBLE" : "NO_ELIGIBLE_SPEAKER" };
 }
