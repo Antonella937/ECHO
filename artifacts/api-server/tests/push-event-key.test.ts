@@ -1,0 +1,2 @@
+import {test} from "node:test";import assert from "node:assert/strict";import {pushEventKey} from "../src/lib/onesignal-push";
+test("push event key is deterministic, UUID-shaped, owner and category scoped",()=>{const k=pushEventKey("owner","n-1","messages");assert.match(k,/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-a[0-9a-f]{3}-[0-9a-f]{12}$/);assert.equal(k,pushEventKey("owner","n-1","messages"));assert.notEqual(k,pushEventKey("owner","n-2","messages"));assert.notEqual(k,pushEventKey("other","n-1","messages"));});

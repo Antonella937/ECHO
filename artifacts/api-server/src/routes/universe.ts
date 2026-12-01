@@ -27,13 +27,13 @@ import type { TensionEventKind } from "../lib/relationshipTension";
 import { suggestTrustCandidates } from "../lib/relationshipTrustCandidates";
 import { echoRelationshipLedgerTable } from "@workspace/db";
 import type { TrustEventKind } from "../lib/relationshipTrust";
-import { sendNewOwnerPush } from "../lib/onesignal-push";
 import { ownerMessageBadge } from "../lib/push-badge";
 
 const router: IRouter = Router();
 
 router.use("/universe", requireAuth);
 router.get("/universe/push-badge",async(req,res)=>{try{res.set("Cache-Control","no-store");res.json(await ownerMessageBadge(req.userId!));}catch{res.status(503).json({error:"PUSH_BADGE_UNAVAILABLE"});}});
+router.put("/universe/push-preferences",async(req,res)=>{try{const categories=req.body?.categories;const enabled=req.body?.enabled;if(typeof enabled!=="boolean"||!categories||!["messages","likes","comments","mentions"].every(k=>typeof categories[k]==="boolean")){res.status(400).json({error:"INVALID_PUSH_PREFERENCES"});return;}const {clerkClient}=await import("@clerk/express");await clerkClient.users.updateUserMetadata(req.userId!,{privateMetadata:{echoSocialPush:{enabled,categories:Object.fromEntries(["messages","likes","comments","mentions"].map(k=>[k,categories[k]]))}}});res.json({ok:true});}catch{res.status(503).json({error:"PUSH_PREFERENCES_UNAVAILABLE"});}});
 
 // Lightweight owner-scoped revision probe. Never returns the universe JSON payload.
 router.get("/universe/revision", async (req, res): Promise<void> => {
@@ -712,12 +712,7 @@ router.put("/universe", async (req, res): Promise<void> => {
         .catch(error => console.warn("Immediate DM reply failed", { reason: error instanceof Error ? error.message.slice(0,80) : "UNKNOWN" }));
     }
   }
-  // Dispatch only committed new notifications to the authenticated owner.
-  if (previousState.success && previous.revision === expectedRevision && process.env.ECHO_ONESIGNAL_REST_API_KEY) {
-    void sendNewOwnerPush(req.userId!, previousState.data, enrichedState).catch(error => {
-      console.warn("OneSignal dispatch failed", { reason: error instanceof Error ? error.name : "UNKNOWN" });
-    });
-  }
+
 });
 
 // Verification is read-only: proves every referenced private file exists and

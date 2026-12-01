@@ -23,6 +23,7 @@ jobs:
       - name: Test Safari recovery and universe synchronization
         run: pnpm --filter @workspace/scripts exec tsx --test ../artifacts/echo/tests/privacy-sync.test.ts
       - run: pnpm --filter @workspace/api-server exec tsx --test tests/cloudflare-r2-offline.test.ts
+      - run: pnpm --filter @workspace/api-server exec tsx --test tests/vision-cloudflare.test.ts tests/vision.test.ts tests/push-event-key.test.ts
       - run: pnpm --filter @workspace/api-server run test:support
       - run: pnpm --filter @workspace/api-server run build
       - run: pnpm --filter @workspace/echo run build

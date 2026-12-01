@@ -79,9 +79,8 @@ async function runPassiveStoryViews() {
   }
 }
 
-async function prewarmApartmentStoryVision() {
-  if (!isApartment4BKyruneEnabled()) return;
-  const targets = (await listLiveOptInTargets()).filter(t=>t.socialEnabled && isApartment4BKyruneUniverse(t.ownerId,t.universeId));
+async function prewarmSocialVision() {
+  const targets = (await listLiveOptInTargets()).filter(t=>t.socialEnabled && (!isApartment4BKyruneUniverse(t.ownerId,t.universeId)||isApartment4BKyruneEnabled()));
   const seen = new Set<string>();
   for(const target of targets) {
     const key=target.ownerId+":"+target.universeId;
@@ -91,7 +90,9 @@ async function prewarmApartmentStoryVision() {
     const parsed=SaveUniverseBody.shape.state.safeParse(snapshot.state);
     if(!parsed.success) continue;
     const state=parsed.data;
-    const candidates=state.stories.filter(st=>st.image?.startsWith("/objects/") && Date.now()-new Date(st.createdAt).getTime()<24*60*60_000 && new Date(st.createdAt).getTime()<=Date.now())
+    const retryRows=await db.execute(sql`SELECT r.entity_id,r.entity_type,a.status FROM echo_vision_media_refs r JOIN echo_vision_analyses a ON a.owner_id=r.owner_id AND a.universe_id=r.universe_id AND a.content_hash=r.content_hash WHERE r.owner_id=${target.ownerId} AND r.universe_id=${target.universeId} AND r.entity_type IN ('post','story') AND ((a.status='failed' AND a.updated_at<now()-interval '30 minutes') OR (a.status='pending' AND a.updated_at<now()-interval '5 minutes')) ORDER BY a.updated_at ASC LIMIT 30`);
+    const retryStories=new Set(retryRows.rows.filter(row=>row.entity_type==='story').map(row=>String(row.entity_id)));
+    const candidates=state.stories.filter(st=>st.image?.startsWith("/objects/") && (retryStories.has(st.id)||Date.now()-new Date(st.createdAt).getTime()<24*60*60_000) && new Date(st.createdAt).getTime()<=Date.now())
       .sort((a,b)=>new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime());
     for(const story of candidates) {
       const viewer=targets.find(t=>t.ownerId===target.ownerId && t.universeId===target.universeId && t.characterId!==story.authorId && (state.follows[t.characterId]??[]).includes(story.authorId) && canCharacterViewCloseFriendsStory(state,story,t.characterId));
@@ -99,13 +100,12 @@ async function prewarmApartmentStoryVision() {
       const input={universeId:target.universeId,characterId:viewer.characterId,situation:"dm" as const,storyId:story.id,recipientId:story.authorId};
       const cached=await visionService.loadContext(target.ownerId,state,input,target.universeId);
       if(cached.analyses["story:"+story.id+":story:"+story.id]) continue;
-      await visionService.analyzeStory(target.ownerId,state,story.id,target.universeId);
+      try{await visionService.analyzeStory(target.ownerId,state,story.id,target.universeId);}catch(error){console.warn('Social vision story recovery failed',{code:error instanceof Error?error.message:'UNKNOWN'});}
       return;
     }
     // Recover one previously failed or missing recent feed photo per social slot.
     // The existing metered provider and cache still enforce the same spending limits.
-    const failed=await db.execute(sql`SELECT DISTINCT r.entity_id FROM echo_vision_media_refs r JOIN echo_vision_analyses a ON a.owner_id=r.owner_id AND a.universe_id=r.universe_id AND a.content_hash=r.content_hash WHERE r.owner_id=${target.ownerId} AND r.universe_id=${target.universeId} AND r.entity_type='post' AND a.status='failed' AND a.updated_at<now()-interval '30 minutes' LIMIT 8`);
-    const retryIds=new Set(failed.rows.map(row=>String(row.entity_id)));
+    const retryIds=new Set(retryRows.rows.filter(row=>row.entity_type==='post').map(row=>String(row.entity_id)));
     const posts=state.posts.filter(p=>p.image?.startsWith("/objects/") || p.media?.some(m=>m.url.startsWith("/objects/")))
       .filter(p=>retryIds.has(p.id)||Date.now()-new Date(p.createdAt).getTime()<24*60*60_000)
       .sort((a,b)=>Number(retryIds.has(b.id))-Number(retryIds.has(a.id))||new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime());
@@ -296,7 +296,7 @@ export function startAutonomyBackgroundWorker() {
         if (secondaryClaimed) {
       if (true) {
         // At most one eligible missing story analysis per secondary slot, under existing vision budget and cache.
-        await prewarmApartmentStoryVision().catch(error => logger.warn({code:error instanceof Error ? error.name : "UNKNOWN"},"Story vision prewarm skipped"));
+        await prewarmSocialVision().catch(error => logger.warn({code:error instanceof Error ? error.name : "UNKNOWN"},"Story vision prewarm skipped"));
         await runPassiveStoryViews().catch(error =>
           logger.warn({ code: error instanceof Error ? error.message.slice(0, 80) : "UNKNOWN" }, "Passive story view scan failed"));
       }

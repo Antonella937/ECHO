@@ -47,7 +47,7 @@ export function PushNotificationSettings() {
   };
   const update = (next: PushPreferences) => {
     setPrefs(next);
-    if (ownerId) localStorage.setItem('echo:push-preferences:' + ownerId, JSON.stringify(next));
+    if (ownerId) {localStorage.setItem('echo:push-preferences:' + ownerId, JSON.stringify(next));void customFetch('/api/universe/push-preferences',{method:'PUT',responseType:'json',headers:{'Content-Type':'application/json'},body:JSON.stringify(next)}).catch(()=>setNotice('No se pudo sincronizar la preferencia de avisos.'));}
   };
   const request = async () => {
     if (!ownerId) { setNotice(t("Iniciá sesión para activar las notificaciones.")); return; }

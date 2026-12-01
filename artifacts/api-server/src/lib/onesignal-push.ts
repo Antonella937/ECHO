@@ -22,9 +22,12 @@ export async function sendNewOwnerPush(ownerId: string, previous: SocialSnapshot
   const human=next.primaryCharacterId??'nela';
   const added = next.notifications.filter(n => !seen.has(n.id) && n.recipientId === human && n.actorId !== human);
   if(!added.length)return;
+  const preferences=await (async()=>{try{const {clerkClient}=await import("@clerk/express");const owner=await clerkClient.users.getUser(ownerId);return owner.privateMetadata?.echoSocialPush as {enabled?:boolean;categories?:Partial<Record<PushCategory,boolean>>}|undefined;}catch{return undefined;}})();
+  if(preferences?.enabled===false)return;
   const badge=await badgeData(ownerId);
   for (const notice of added.slice(0, 10)) {
     const category = categoryFor(notice.kind);
+    if(preferences?.categories?.[category]===false)continue;
     const actor = next.characters.find(c => c.id === notice.actorId);
     const title = category === "messages" ? (actor?.name ?? "Nuevo mensaje") : "ECHO";
     const body = category === "messages" ? "Tenés un mensaje nuevo" :

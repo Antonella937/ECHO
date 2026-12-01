@@ -1,3 +1,4 @@
+import { sendNewOwnerPush } from './onesignal-push';
 import { and, eq, isNull, sql } from "drizzle-orm";
 import {
   db, echoCreatorEntitlementsTable, echoUniversesTable, echoMemoryArchiveTable,
@@ -57,7 +58,8 @@ export async function readUniverse(ownerId: string, universeId = "primary") {
 /** Atomic compare-and-swap plus owner-wide capacity checks under an entitlement row lock. */
 export async function writeUniverse(ownerId: string, state: Record<string, unknown>, expectedRevision: number, universeId = "primary", afterSave?: (tx: Parameters<Parameters<typeof db.transaction>[0]>[0]) => Promise<void>) {
   const membershipPlan = await resolveEchoPlan(ownerId);
-  return db.transaction(async (tx) => {
+  const pushCommit:{snapshots?:[Parameters<typeof sendNewOwnerPush>[1],Parameters<typeof sendNewOwnerPush>[2]]}={};
+  const result=await db.transaction(async (tx) => {
     // Only the target universe's creator plan is needed before taking the lock.
     // Avoid downloading every universe's full JSON state twice per save.
     // Read only the existing plan from JSONB; the complete state is loaded
@@ -174,9 +176,12 @@ export async function writeUniverse(ownerId: string, state: Record<string, unkno
       }
       await ensureCharacterPrivacyDefaultsInTransaction(tx, ownerId, universeId, safeState);
       if (afterSave) await afterSave(tx);
+      if(current&&process.env.ECHO_ONESIGNAL_REST_API_KEY){const before=SaveUniverseBody.shape.state.safeParse(current.state),after=SaveUniverseBody.shape.state.safeParse(safeState);if(before.success&&after.success)pushCommit.snapshots=[before.data,after.data];}
     }
     return saved;
   });
+  if(result&&pushCommit.snapshots)void sendNewOwnerPush(ownerId,...pushCommit.snapshots).catch(()=>console.warn("Committed universe push failed"));
+  return result;
 }
 
 export async function createAdditionalUniverse(ownerId: string, name: string, state: Record<string, unknown>, afterCreate?: (tx: Parameters<Parameters<typeof db.transaction>[0]>[0], universeId: string) => Promise<void>) {
