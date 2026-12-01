@@ -26,6 +26,8 @@ import { displacedMemories } from "../lib/memoryArchive";
 import { sendNewOwnerPush } from "../lib/onesignal-push";
 import { resolveExactPublicMediaCast } from "../ai-engine/visual-narrative-context";
 import { canCharacterViewCloseFriendsStory } from "../lib/storySharePolicy";
+import { claimChatPhoto } from "../lib/chat-photo-choices";
+import { isApartment4BKyruneUniverse } from "../ai-engine/kyrune";
 
 const DAY_MS = 24 * 60 * 60_000;
 const ALLOWED_REACTIONS = new Set(["❤", "😂", "😮", "😢", "🔥", "👏"]);
@@ -549,6 +551,15 @@ export async function executeAutonomyDecision(input: {
       }
     }
 
+    if(isApartment4BKyruneUniverse(input.ownerId,universeId)&&input.decision.situation==='dm'&&!input.opportunity.storyId&&input.decision.action==='draft'&&input.decision.galleryPhotoId&&mutation.messageId){
+      const message=mutation.state.messages.find(m=>m.id===mutation.messageId);
+      if(message){
+        const used=new Set(state.messages.filter(m=>m.senderId===input.characterId&&m.recipientId===message.recipientId).flatMap(m=>(m.attachments??[]).map(a=>a.url)));
+        const attachment=await claimChatPhoto(tx,input.ownerId,universeId,input.characterId,state,input.decision.galleryPhotoId,used);
+        if(attachment)message.attachments=[...(message.attachments??[]),attachment];
+        else throw new SocialExecutionError('CHAT_PHOTO_UNAVAILABLE');
+      }
+    }
     const [saved] = await tx.update(echoUniversesTable).set({
       state: mutation.state as unknown as Record<string, unknown>,
       revision: sql`${echoUniversesTable.revision} + 1`,

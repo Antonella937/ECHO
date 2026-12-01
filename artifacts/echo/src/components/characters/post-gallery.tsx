@@ -6,7 +6,7 @@ import { galleryLabels } from '@/lib/gallery-translations';
 import { compressImage, uploadPrivateImage, useMediaResolver, retryPrivateMedia } from '@/lib/media';
 import { ImagePlus, Trash2, CalendarClock, RefreshCw } from 'lucide-react';
 
-type Placement = "both" | "feed" | "story";
+type Placement = "both" | "feed" | "story" | "chat";
 type Photo = { placement?:Placement; id:string; mediaRef:string; description:string; visionStatus?:string; visionAnalysis?:{sceneDescription?:string}|null; reusable:boolean; reserved:boolean; usedCount:number; lastUsedAt:string|null };
 const copy:Record<Language,[string,string,string,string,string,string,string,string,string,string]> = {
  es:['Galería de publicaciones','Fotos privadas disponibles para futuras publicaciones espontáneas. No son referencias de identidad visual.','Subir fotos','Se puede reutilizar','Reservar (no publicar)','Usada','Sin usar','Eliminar','No se pudo actualizar la galería.','Primero guardá el personaje para crear su galería.'],
@@ -29,7 +29,7 @@ export function CharacterPostGallery({characterId,universeId='primary',accountTy
  const [dateTime,setDateTime]=useState('');
  const [photos,setPhotos]=useState<Photo[]>([]);const [drafts,setDrafts]=useState<Record<string,string>>({});const [saved,setSaved]=useState(false);const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [analyzing,setAnalyzing]=useState<string|null>(null);const [expanded,setExpanded]=useState<Record<string,boolean>>({});const [imageErrors,setImageErrors]=useState<Record<string,boolean>>({});const [expandedAnalysis,setExpandedAnalysis]=useState<Record<string,boolean>>({});
  const [uploadPlacement,setUploadPlacement]=useState<Placement>("feed");
- const placementLabels = lang === "es" ? { both: "Feed e historias", feed: "Solo feed", story: "Solo historias" } : { both: "Feed and stories", feed: "Feed only", story: "Stories only" };
+ const placementLabels = lang === "es" ? { both: "Feed e historias", feed: "Solo feed", story: "Solo historias", chat:"Solo DMs y grupos" } : { both: "Feed and stories", feed: "Feed only", story: "Stories only",chat:"DMs and groups only" };
  const picker=useRef<HTMLInputElement>(null);
  const query=new URLSearchParams({universeId,characterId:characterId??''}).toString();
  const reload=async()=>{if(!characterId)return;const result=await customFetch<{photos:Photo[]}>('/api/character-gallery?'+query,{responseType:'json'});setPhotos(result.photos);setDrafts({});if(professional){const jobs=await customFetch<{posts:Scheduled[]}>('/api/scheduled-posts?'+query,{responseType:'json'});setScheduled(jobs.posts);}};
@@ -63,13 +63,13 @@ export function CharacterPostGallery({characterId,universeId='primary',accountTy
     <label className="mb-2 flex items-center gap-2 text-xs"><input type="checkbox" checked={photo.reusable} disabled={busy} onChange={e=>void patch(photo,{reusable:e.target.checked})}/>{t[3]}</label>
     <label className="mb-2 flex items-center gap-2 text-xs"><input type="checkbox" checked={photo.reserved} disabled={busy} onChange={e=>void patch(photo,{reserved:e.target.checked})}/>{t[4]}</label>
     {publishFromGallery && characterId && <div className="mb-2 flex flex-wrap gap-x-3 gap-y-2 border-t border-border pt-2 text-xs font-medium text-primary">
-      {(['post', 'story'] as const).filter(mode => mode === 'post' ? photo.placement !== 'story' : photo.placement !== 'feed').map(mode => (
+      {(['post', 'story'] as const).filter(mode => photo.placement!=='chat' && (mode === 'post' ? photo.placement !== 'story' : photo.placement !== 'feed')).map(mode => (
         <Link key={mode} href={`/create?${new URLSearchParams({ mode, galleryPhoto: photo.id, galleryCharacter: characterId, galleryUniverse: universeId })}`} className="flex min-h-9 items-center">
           {mode === 'post' ? (lang === 'es' ? 'Publicar en feed' : 'Post to feed') : (lang === 'es' ? 'Subir a historia' : 'Share to story')}
         </Link>
       ))}
     </div>}
-    {professional && <button type="button" disabled={busy} onClick={()=>{setSelected(photo.id);setCaption(photo.description)}} className="mb-2 flex items-center gap-1 text-xs text-primary"><CalendarClock size={14}/>{lang==="es"?"Programar publicación":"Schedule post"}</button>}
+    {professional && photo.placement!=="chat" && <button type="button" disabled={busy} onClick={()=>{setSelected(photo.id);setCaption(photo.description)}} className="mb-2 flex items-center gap-1 text-xs text-primary"><CalendarClock size={14}/>{lang==="es"?"Programar publicación":"Schedule post"}</button>}
     <button type="button" disabled={busy} onClick={()=>void remove(photo)} className="flex items-center gap-1 text-xs text-destructive"><Trash2 size={13}/>{t[7]}</button>
    </div>)}</div></>:<p className="text-xs text-muted-foreground">{t[9]}</p>}
   {photos.length>0 && <div className="mt-4 flex items-center gap-3"><button type="button" disabled={busy || !photos.some(p=>drafts[p.id]!==undefined && drafts[p.id]!==p.description)} onClick={()=>void saveDescriptions()} className="rounded-xl bg-primary px-4 py-2 text-sm text-primary-foreground disabled:opacity-50">{busy?(lang==="es"?"Guardando…":"Saving…"):(lang==="es"?"Guardar cambios":"Save changes")}</button>{saved && <span role="status" className="text-xs text-muted-foreground">{lang==="es"?"Cambios guardados":"Changes saved"}</span>}</div>}

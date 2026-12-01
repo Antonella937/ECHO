@@ -34,10 +34,11 @@ export const kyruneProvider: TextProvider = {
     const isDm = input.conversationMode === 'narrative' && Boolean((input.outputSchema.properties as Record<string, unknown> | undefined)?.situation);
     const narrative = input.conversationMode === 'narrative' || input.system.includes(kyruneChatNarration);
     const structured = narrative && (isDm || !('situation' in ((input.outputSchema.properties ?? {}) as Record<string,unknown>)) && 'text' in ((input.outputSchema.properties ?? {}) as Record<string,unknown>));
+    const chatPhotos = structured && input.system.includes('OPTIONAL PHOTO ATTACHMENT:');
     const scene = narrative && input.system.includes('inside a fictional collaborative ECHO Scene');
     const story = isDm && input.system.includes('CURRENT TURN IS A NEW STORY REPLY');
     const system = input.system + '\n' + kyruneCharacterFidelity + (structured
-      ? '\nOUTPUT FORMAT OVERRIDE: return only {"blocks":[{"type":"narration","text":"I set my mug down."},{"type":"dialogue","text":"morning."}]}. Use as many blocks as appropriate, including consecutive blocks of the same type. Each text is plain, no formatting asterisks. ' + (isDm?'For silence return {"blocks":null}.':'At least one block is required.') + ' ECHO renders narration with asterisks and dialogue as plain text. ' + (scene?'Scene turn: up to 5000 characters, full paragraphs are welcome.':story?'Story reply: normally brief; longer when specific content merits it.':'Chat: up to 5000 characters when warranted.')
+      ? '\nOUTPUT FORMAT OVERRIDE: return only {"blocks":[{"type":"narration","text":"I set my mug down."},{"type":"dialogue","text":"morning."}]}. Use as many blocks as appropriate, including consecutive blocks of the same type. Each text is plain, no formatting asterisks. ' + (isDm?'For silence return {"blocks":null}.':'At least one block is required.') + ' ECHO renders narration with asterisks and dialogue as plain text. ' + (chatPhotos?'You may also include the optional galleryPhotoId (exact available ID or null) alongside blocks. ':'') + (scene?'Scene turn: up to 5000 characters, full paragraphs are welcome.':story?'Story reply: normally brief; longer when specific content merits it.':'Chat: up to 5000 characters when warranted.')
       : '\nReturn only the requested JSON object.');
 
     // Retry once on malformed model output, never on a rejected safety decision.
@@ -92,10 +93,10 @@ export const kyruneProvider: TextProvider = {
       if(structured){
         try{
           const raw=JSON.parse(text);
-          if(raw&&typeof raw==='object'&&!Array.isArray(raw)&&Object.keys(raw).length===1&&'blocks' in raw){
+          if(raw&&typeof raw==='object'&&!Array.isArray(raw)&&'blocks' in raw&&Object.keys(raw).every(key=>key==='blocks'||(chatPhotos&&key==='galleryPhotoId'))){
             const normalized=renderNarrativeBlocks(raw.blocks);
             if(normalized===null&&!isDm)throw Error('INVALID_NARRATIVE_FORMAT');
-            text=JSON.stringify({text:normalized});
+            text=JSON.stringify({text:normalized,...(chatPhotos&&typeof raw.galleryPhotoId==='string'?{galleryPhotoId:raw.galleryPhotoId}:{})});
           }else if(raw&&typeof raw.text==='string'){
             raw.text=validateLegacyNarration(raw.text);text=JSON.stringify(raw);
           }
@@ -105,14 +106,14 @@ export const kyruneProvider: TextProvider = {
         let compact: unknown;
         try { compact = JSON.parse(text); } catch { /* The engine reports invalid JSON. */ }
         if (compact && typeof compact === 'object' && !Array.isArray(compact) &&
-            Object.keys(compact).length === 1 && 'text' in compact &&
+            Object.keys(compact).every(key=>key==='text'||(chatPhotos&&key==='galleryPhotoId')) && 'text' in compact &&
             (typeof compact.text === 'string' || compact.text === null)) {
           text = JSON.stringify({
             action: compact.text === null ? 'none' : 'draft',
             situation: 'dm',
             text: compact.text,
             reaction: null,
-            galleryPhotoId: null,
+            galleryPhotoId: chatPhotos&&compact.text!==null&&'galleryPhotoId' in compact&&typeof compact.galleryPhotoId==='string'?compact.galleryPhotoId:null,
             reason: 'Character DM decision.',
             suggestedDelayMinutes: 0,
             contextSections: [],
