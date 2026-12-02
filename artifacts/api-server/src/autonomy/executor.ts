@@ -22,6 +22,7 @@ import {
 import { DEFAULT_CHARACTER_CONTROL, isAutonomyLiveExecutionEnabled, isAutonomyOwnerAuthorized } from "./constants";
 import { AUTONOMOUS_STORIES_PER_DAY, type Opportunity } from "./policy";
 import { recordAutonomyEvent } from "./event-memory";
+import { repairUniverseJson } from "../lib/universeRepository";
 import { displacedMemories } from "../lib/memoryArchive";
 import { sendNewOwnerPush } from "../lib/onesignal-push";
 import { resolveExactPublicMediaCast } from "../ai-engine/visual-narrative-context";
@@ -561,7 +562,7 @@ export async function executeAutonomyDecision(input: {
       }
     }
     const [saved] = await tx.update(echoUniversesTable).set({
-      state: mutation.state as unknown as Record<string, unknown>,
+      state: repairUniverseJson(mutation.state as unknown as Record<string, unknown>),
       revision: sql`${echoUniversesTable.revision} + 1`,
       updatedAt: now,
     }).where(and(

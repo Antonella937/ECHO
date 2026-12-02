@@ -270,7 +270,10 @@ export async function runAutonomyDryRun(
       lane: dependencies.lane,
       code: error instanceof Error ? error.name : "UNKNOWN",
       errorName: error instanceof Error ? error.name : "UNKNOWN",
-      stackLocation: error instanceof Error ? error.stack?.split("\n").slice(1, 3).map(line => line.trim()) : undefined,
+      stackLocation: error instanceof Error ? error.stack?.split("\n").filter(line => /^\s+at /.test(line)).slice(0, 2).map(line => line.trim()) : undefined,
+      databaseCode: error instanceof Error && error.cause && typeof error.cause === "object" &&
+        "code" in error.cause && typeof error.cause.code === "string" && /^[A-Z0-9]{5}$/.test(error.cause.code)
+        ? error.cause.code : undefined,
     });
     if (isAutonomyBudgetProtected(error)) {
       await dependencies.repository.complete(ownerId, runId, {
@@ -695,7 +698,10 @@ export async function runAutonomyLiveCycle(
       characterId: character.id, universeId, lane: dependencies.lane,
       errorName: error instanceof Error ? error.name : "UNKNOWN",
       safeCode: error instanceof EngineError ? error.code : error instanceof Error && /^[A-Z0-9_]{1,80}$/.test(error.message) ? error.message : "UNCLASSIFIED",
-      stackLocation: error instanceof Error ? error.stack?.split("\n").slice(1, 3).map(line => line.trim()) : undefined,
+      stackLocation: error instanceof Error ? error.stack?.split("\n").filter(line => /^\s+at /.test(line)).slice(0, 2).map(line => line.trim()) : undefined,
+      databaseCode: error instanceof Error && error.cause && typeof error.cause === "object" &&
+        "code" in error.cause && typeof error.cause.code === "string" && /^[A-Z0-9]{5}$/.test(error.cause.code)
+        ? error.cause.code : undefined,
     });
     const code = error instanceof EngineError
       ? error.code

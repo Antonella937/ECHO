@@ -17,7 +17,7 @@ import { removeCharacterSocialRecordsForDeletedCharacters } from "./characterFol
 function repairJsonText(value: string): string {
   return value.replace(/\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "\uFFFD");
 }
-function repairUniverseJson(state: Record<string, unknown>): Record<string, unknown> {
+export function repairUniverseJson(state: Record<string, unknown>): Record<string, unknown> {
   return JSON.parse(JSON.stringify(state, (_key, value) =>
     typeof value === "string" ? repairJsonText(value) : value
   )) as Record<string, unknown>;
