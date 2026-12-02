@@ -47,14 +47,15 @@ export const kyruneProvider: TextProvider = {
     const chatPhotos = structured && input.system.includes('OPTIONAL PHOTO ATTACHMENT:');
     const scene = narrative && input.system.includes('inside a fictional collaborative ECHO Scene');
     const story = isDm && input.system.includes('CURRENT TURN IS A NEW STORY REPLY');
-    const focusedTextDm = isDm && !chatPhotos && !story && input.system.includes('CURRENT DIRECT MESSAGE:');
-    const textDmFormat = '\nOUTPUT FORMAT OVERRIDE: Return only {"text":"*I glance over at her.*"} using narration alone or narration and spoken dialogue in any order. Wrap each narration paragraph in a single pair of asterisks. Put spoken dialogue in separate plain paragraphs. If silence is appropriate, return {"text":null}.';
+    const focusedTextDm = isDm && !story && input.system.includes('CURRENT DIRECT MESSAGE:');
+    const textDmFormat = '\nOUTPUT FORMAT OVERRIDE: Return only {"text":"*I glance over at her.*"} using narration alone or narration and spoken dialogue in any order. Wrap each narration paragraph in a single pair of asterisks. Put spoken dialogue in separate plain paragraphs. If silence is appropriate, return {"text":null}.' +
+      (chatPhotos ? ' You may include galleryPhotoId when appropriate.' : '');
     const system = input.system + '\n' + kyruneCharacterFidelity + (focusedTextDm ? textDmFormat : structured
       ? '\nOUTPUT FORMAT OVERRIDE: return only {"blocks":[{"type":"narration","text":"I set my mug down."},{"type":"dialogue","text":"morning."}]}. Use as many blocks as appropriate, including consecutive blocks of the same type. Each text is plain, no formatting asterisks. ' + (isDm?'For silence return {"blocks":null}.':'At least one block is required.') + ' ECHO renders narration with asterisks and dialogue as plain text. ' + (chatPhotos?'You may also include the optional galleryPhotoId (exact available ID or null) alongside blocks. ':'') + (scene?'Scene turn: up to 5000 characters, full paragraphs are welcome.':story?'Story reply: normally brief; longer when specific content merits it.':'Chat: up to 5000 characters when warranted.')
       : '\nReturn only the requested JSON object.');
 
     const formatRetry = focusedTextDm
-      ? '\nReturn a JSON object with just the text field. Separate paragraphs using escaped newlines.'
+      ? '\nReturn a JSON object with the text field. Separate paragraphs using escaped newlines.'
       : structured
       ? '\nReturn exactly the requested blocks JSON. Use a separate block per paragraph and plain text without asterisks.'
       : '\nReturn valid JSON matching the requested schema.';
