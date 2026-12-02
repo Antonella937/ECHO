@@ -19,6 +19,9 @@ export async function evaluateGroupAutonomy(ownerId: string, universeId: string,
     FROM echo_group_conversations WHERE owner_id = ${ownerId} AND universe_id = ${universeId} AND id = ${groupId} LIMIT 1`);
   const group = groups.rows[0];
   if (!group || (!sceneMode && !replyToMessageId && group.autonomy_enabled !== true)) return { speakerId: null, reason: "GROUP_DISABLED" };
+  if (useKyrune && replyToMessageId && group.scene_turn_mode === "manual") {
+    return { speakerId: null, reason: "MANUAL_GROUP_TURN" };
+  }
   const messages = await db.execute(sql`SELECT id, sender_id, body, attachments, created_at FROM echo_group_messages
     WHERE owner_id = ${ownerId} AND universe_id = ${universeId} AND group_id = ${groupId}
     ORDER BY created_at DESC, id DESC LIMIT 2`);
