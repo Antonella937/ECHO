@@ -54,11 +54,13 @@ export const kyruneProvider: TextProvider = {
       (chatPhotos ? ' You may include galleryPhotoId when appropriate.' : '');
     const narrationGuidance = narrative && !input.system.includes(kyruneChatNarration) ? '\n' + kyruneChatNarration : '';
     const system = input.system + narrationGuidance + '\n' + kyruneCharacterFidelity + (useTextReply ? textReplyFormat : structured
-      ? '\nOUTPUT FORMAT OVERRIDE: return only {"blocks":[{"type":"narration","text":"I set my mug down."},{"type":"dialogue","text":"morning."}]}. Use as many blocks as appropriate, including consecutive blocks of the same type. Each text is plain, no formatting asterisks. ' + (isDm?'For silence return {"blocks":null}.':'At least one block is required.') + ' ECHO renders narration with asterisks and dialogue as plain text. ' + (chatPhotos?'You may also include the optional galleryPhotoId (exact available ID or null) alongside blocks. ':'') + (story?'Story reply: include at least one brief first-person narration block showing the character reacting to this specific story. Follow with a natural reply if the character has something to say. Narration alone is also valid. Keep the narration grounded in the story and the character; vary the action or thought, and avoid filler about opening the app or typing.':'Chat: up to 5000 characters when warranted.')
+      ? '\nOUTPUT FORMAT OVERRIDE: return only {"blocks":[{"type":"narration","text":"I set my mug down."},{"type":"dialogue","text":"morning."}]}. Use as many blocks as appropriate, including consecutive blocks of the same type. Each text is plain, no formatting asterisks. ' + (isDm?'For silence return {"blocks":null}.':'At least one block is required.') + ' ECHO renders narration with asterisks and dialogue as plain text. ' + (chatPhotos?'You may also include the optional galleryPhotoId (exact available ID or null) alongside blocks. ':'') + (story?'Story reply: Include at least one brief first-person narration block with what you actually think or feel about a detail visible in this specific story. An action like opening the app or looking at the photo by itself is insufficient. Follow with a natural reply if the character has something to say. Narration alone is also valid. Keep the narration grounded in the story and the character; vary the action or thought, and avoid filler about opening the app or typing.':'Chat: up to 5000 characters when warranted.')
       : '\nReturn only the requested JSON object.');
 
     const formatRetry = useTextReply
       ? '\nReturn a JSON object with the text field. Separate paragraphs using escaped newlines.'
+      : story
+      ? '\nReturn valid blocks JSON. Include a first-person narration block with your personal reaction to a detail in the story, or return {"blocks":null} if you would stay silent.'
       : structured
       ? '\nReturn exactly the requested blocks JSON. Use a separate block per paragraph and plain text without asterisks.'
       : '\nReturn valid JSON matching the requested schema.';
@@ -140,6 +142,13 @@ export const kyruneProvider: TextProvider = {
             text=JSON.stringify({text:normalized,...(chatPhotos&&typeof raw.galleryPhotoId==='string'?{galleryPhotoId:raw.galleryPhotoId}:{})});
           }else if(raw&&typeof raw.text==='string'){
             raw.text=validateLegacyNarration(raw.text);text=JSON.stringify(raw);
+          }
+          if (story) {
+            const reply = JSON.parse(text)?.text;
+            if (typeof reply === 'string' && !reply.split(/\n[ \t]*\n+/).some((paragraph: string) => {
+              const narration = paragraph.trim().match(/^\*([^*]+)\*$/s)?.[1];
+              return narration && /\b(?:I|me|my|myself)\b/i.test(narration);
+            })) throw Error('INVALID_NARRATIVE_FORMAT');
           }
         }catch(error){if(attempt===0)continue;throw new EngineError('INVALID_NARRATIVE_FORMAT',502);}
       }
