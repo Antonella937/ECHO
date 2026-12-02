@@ -285,14 +285,26 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
     const state=parsed.data.state;
     const other=state.characters.find(c=>c.id===focusedIncoming.senderId);
     const conf=actor.configuration;
-    const history=state.messages.filter(m=>m.threadId===focusedIncoming.threadId && m.id!==focusedIncoming.id && !m.hiddenForIds?.includes(actor.id) && !m.storyId)
-      .sort((a,b)=>new Date(a.createdAt).getTime()-new Date(b.createdAt).getTime()).slice(-6)
-      .map((m, index, recent)=>({from:fictionalDisplayName(state,m.senderId),text: index >= recent.length - 2 ? m.text : m.text.slice(0,1000),createdAt:m.createdAt}));
-    const data={situation:"dm",speaker:{id:actor.id,name:actor.name,basic:conf?.basic,personality:conf?.personality,voice:conf?.voice,relationships:conf?.relationships?.filter(r=>r.targetId===focusedIncoming.senderId),currentState:conf?.currentState,routine:conf?.routine},
-      recipient:{id:focusedIncoming.senderId,name:fictionalDisplayName(state,focusedIncoming.senderId),bio:other?.bio},
-      memory:{permanent:conf?.memory?.permanent?.slice(-8),relationships:conf?.memory?.relationships?.filter(m=>m.targetId===focusedIncoming.senderId),recentSummary:conf?.memory?.recentSummary},
-      recentConversation:history,interactionContinuity:encounter,firsthandPastEvents:closedSceneRecall || undefined,recentKnownStories:knownStoryContext,target:{id:focusedIncoming.id,createdAt:focusedIncoming.createdAt,text:focusedIncoming.text},
-      visibleJournal:original.includes("\nWorld journal entries visible to this character")?original.split("\nWorld journal entries visible to this character").at(-1)?.slice(0,5000):undefined};
+    const data = {
+      situation: "dm",
+      speaker: {
+        name: actor.name,
+        personality: conf?.personality?.description?.slice(0, 650),
+        voice: conf?.voice?.speakingStyle?.slice(0, 250),
+        relationship: conf?.relationships?.find(r => r.targetId === focusedIncoming.senderId),
+      },
+      recipient: { name: fictionalDisplayName(state, focusedIncoming.senderId), bio: other?.bio?.slice(0, 160) },
+      sceneSummary: {
+        recent: conf?.memory?.recentSummary?.slice(0, 320),
+        firsthand: closedSceneRecall.slice(0, 480) || undefined,
+        interactionContinuity: encounter,
+      },
+      recentKnownStories: knownStoryContext.slice(0, 1).map(story => ({
+        ...story,
+        visualObservations: typeof story.visualObservations === "string" ? story.visualObservations.slice(0, 320) : null,
+      })),
+      target: { id: focusedIncoming.id, text: focusedIncoming.text },
+    };
     return JSON.stringify(data);
   };
   if (useKyrune && (input.situation === 'dm' || fictionalVisualContext)) {
