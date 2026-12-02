@@ -222,7 +222,7 @@ async function recoverPersistedDmOnce(includeLegacy: boolean): Promise<void> {
           const status = String(row.status);
           const cooldownMs = status === "running" ? 180_000 : 60_000;
           if (!["provider_failed", "live_failed", "stale_revision", "running"].includes(status) ||
-              Number(row.attempt_count) >= 3 ||
+              Number(row.attempt_count) >= 4 ||
               Date.now() - new Date(String(row.updated_at)).getTime() < cooldownMs) continue;
         }
       }

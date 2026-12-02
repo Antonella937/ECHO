@@ -199,12 +199,13 @@ export async function reserveDryRun(
       eq(echoAutonomyRunsTable.idempotencyKey, idempotencyKey),
     )).limit(1);
     if (existing) {
+      const dmAttemptLimit = universeId === "94a3f816-b207-4bb6-9e08-c3db955a82e8" ? 4 : 3;
       if (existing.characterId !== characterId) {
         return { kind: "idempotency_conflict", runId: String(existing.id), characterId: existing.characterId };
       }
-      // Retry a persisted failed DM reservation at most twice. A new attempt
+      // Retry a persisted failed DM reservation within the universe's attempt limit. A new attempt
       // still rechecks the saved conversation before contacting the provider.
-      if (lane === "dm" && (existing.status === "provider_failed" || existing.status === "live_failed" || (universeId === "94a3f816-b207-4bb6-9e08-c3db955a82e8" && existing.status === "stale_revision")) && existing.attemptCount < 3 &&
+      if (lane === "dm" && (existing.status === "provider_failed" || existing.status === "live_failed" || (universeId === "94a3f816-b207-4bb6-9e08-c3db955a82e8" && existing.status === "stale_revision")) && existing.attemptCount < dmAttemptLimit &&
           Date.now() - existing.updatedAt.getTime() >= (universeId === "94a3f816-b207-4bb6-9e08-c3db955a82e8" ? 60_000 : 120_000)) {
         const [reclaimed] = await tx.update(echoAutonomyRunsTable).set({
           status: "running", sourceRevision, updatedAt: new Date(),
@@ -220,7 +221,7 @@ export async function reserveDryRun(
       // Social group prompts are not idempotent on Kindroid: never replay a
       // potentially delivered prompt after a timeout or server restart.
       if (lane === "dm" && existing.status === "running" && Date.now() - existing.updatedAt.getTime() >= 120_000 &&
-        existing.attemptCount < 3) {
+        existing.attemptCount < dmAttemptLimit) {
         const [reclaimed] = await tx.update(echoAutonomyRunsTable).set({
           status: "running", sourceRevision, updatedAt: new Date(),
           attemptCount: existing.attemptCount + 1, lastErrorCode: null,
