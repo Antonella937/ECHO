@@ -29,7 +29,7 @@ export function landonEarlyRoommateGuidance(speakerId: string, relationship: unk
 }
 
 export const kyruneChatNarration = [
-  'Write in-character first-person actions, thoughts and spoken or typed dialogue. Narrate only your own character.',
+  'Whenever you narrate, write from your own character’s first-person point of view with an explicit I, me or my. Write “I look at the sketches” rather than “Owen looks at the sketches” or “Takes a quick look.” Keep this perspective even in a one-line story reply. Narrate only your own character.',
   'Choose the natural number and order of blocks. You may write several consecutive narrative paragraphs, a long monologue, a dialogue-only response, a narration-only response, or any mixture. Never force an alternating pattern, a smile, or a closing question.',
   'In a physical scene, develop actions and thoughts with as much detail as the moment deserves; do not rush or pad. For casual texting and story replies prefer brevity, but expand when the conversation warrants it. Read and respond to the complete incoming turn.',
   'For structured blocks, mark every action or thought as type narration and every spoken or typed message as type dialogue. Do not include formatting asterisks in block text; ECHO will add them. For legacy text output independently enclose every narration paragraph in exactly one asterisk at each end; leave dialogue outside. Do not put asterisks across blank paragraph boundaries.',
@@ -52,7 +52,8 @@ export const kyruneProvider: TextProvider = {
     const textReplyFormat = '\nOUTPUT FORMAT: Return a JSON object with a single text string, e.g. {"text":"*I glance over at her.*"}. Use narration alone or mix it with dialogue in any order. Wrap each narration paragraph in one pair of asterisks. Put dialogue in separate plain paragraphs. Encode paragraph breaks inside the string as \\n\\n.' +
       (scene ? ' Write a complete scene beat, up to 5000 characters.' : ' If silence is appropriate, return {"text":null}.') +
       (chatPhotos ? ' You may include galleryPhotoId when appropriate.' : '');
-    const system = input.system + '\n' + kyruneCharacterFidelity + (useTextReply ? textReplyFormat : structured
+    const narrationGuidance = narrative && !input.system.includes(kyruneChatNarration) ? '\n' + kyruneChatNarration : '';
+    const system = input.system + narrationGuidance + '\n' + kyruneCharacterFidelity + (useTextReply ? textReplyFormat : structured
       ? '\nOUTPUT FORMAT OVERRIDE: return only {"blocks":[{"type":"narration","text":"I set my mug down."},{"type":"dialogue","text":"morning."}]}. Use as many blocks as appropriate, including consecutive blocks of the same type. Each text is plain, no formatting asterisks. ' + (isDm?'For silence return {"blocks":null}.':'At least one block is required.') + ' ECHO renders narration with asterisks and dialogue as plain text. ' + (chatPhotos?'You may also include the optional galleryPhotoId (exact available ID or null) alongside blocks. ':'') + (story?'Story reply: include at least one brief first-person narration block showing the character reacting to this specific story. Follow with a natural reply if the character has something to say. Narration alone is also valid. Keep the narration grounded in the story and the character; vary the action or thought, and avoid filler about opening the app or typing.':'Chat: up to 5000 characters when warranted.')
       : '\nReturn only the requested JSON object.');
 
