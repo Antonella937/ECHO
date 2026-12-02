@@ -48,13 +48,15 @@ export const kyruneProvider: TextProvider = {
     const scene = narrative && input.system.includes('inside a fictional collaborative ECHO Scene');
     const story = isDm && input.system.includes('CURRENT TURN IS A NEW STORY REPLY');
     const focusedTextDm = isDm && !story && input.system.includes('CURRENT DIRECT MESSAGE:');
-    const textDmFormat = '\nOUTPUT FORMAT OVERRIDE: Return only {"text":"*I glance over at her.*"} using narration alone or narration and spoken dialogue in any order. Wrap each narration paragraph in a single pair of asterisks. Put spoken dialogue in separate plain paragraphs. If silence is appropriate, return {"text":null}.' +
+    const useTextReply = focusedTextDm || scene;
+    const textReplyFormat = '\nOUTPUT FORMAT: Return a JSON object with a single text string, e.g. {"text":"*I glance over at her.*"}. Use narration alone or mix it with dialogue in any order. Wrap each narration paragraph in one pair of asterisks. Put dialogue in separate plain paragraphs. Encode paragraph breaks inside the string as \\n\\n.' +
+      (scene ? ' Write a complete scene beat, up to 5000 characters.' : ' If silence is appropriate, return {"text":null}.') +
       (chatPhotos ? ' You may include galleryPhotoId when appropriate.' : '');
-    const system = input.system + '\n' + kyruneCharacterFidelity + (focusedTextDm ? textDmFormat : structured
-      ? '\nOUTPUT FORMAT OVERRIDE: return only {"blocks":[{"type":"narration","text":"I set my mug down."},{"type":"dialogue","text":"morning."}]}. Use as many blocks as appropriate, including consecutive blocks of the same type. Each text is plain, no formatting asterisks. ' + (isDm?'For silence return {"blocks":null}.':'At least one block is required.') + ' ECHO renders narration with asterisks and dialogue as plain text. ' + (chatPhotos?'You may also include the optional galleryPhotoId (exact available ID or null) alongside blocks. ':'') + (scene?'Scene turn: up to 5000 characters, full paragraphs are welcome.':story?'Story reply: include at least one brief first-person narration block showing the character reacting to this specific story. Follow with a natural reply if the character has something to say. Narration alone is also valid. Keep the narration grounded in the story and the character; vary the action or thought, and avoid filler about opening the app or typing.':'Chat: up to 5000 characters when warranted.')
+    const system = input.system + '\n' + kyruneCharacterFidelity + (useTextReply ? textReplyFormat : structured
+      ? '\nOUTPUT FORMAT OVERRIDE: return only {"blocks":[{"type":"narration","text":"I set my mug down."},{"type":"dialogue","text":"morning."}]}. Use as many blocks as appropriate, including consecutive blocks of the same type. Each text is plain, no formatting asterisks. ' + (isDm?'For silence return {"blocks":null}.':'At least one block is required.') + ' ECHO renders narration with asterisks and dialogue as plain text. ' + (chatPhotos?'You may also include the optional galleryPhotoId (exact available ID or null) alongside blocks. ':'') + (story?'Story reply: include at least one brief first-person narration block showing the character reacting to this specific story. Follow with a natural reply if the character has something to say. Narration alone is also valid. Keep the narration grounded in the story and the character; vary the action or thought, and avoid filler about opening the app or typing.':'Chat: up to 5000 characters when warranted.')
       : '\nReturn only the requested JSON object.');
 
-    const formatRetry = focusedTextDm
+    const formatRetry = useTextReply
       ? '\nReturn a JSON object with the text field. Separate paragraphs using escaped newlines.'
       : structured
       ? '\nReturn exactly the requested blocks JSON. Use a separate block per paragraph and plain text without asterisks.'
