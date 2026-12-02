@@ -180,7 +180,9 @@ export default function ConversationPage() {
           `/api/autonomy/dm-error?${params}`, { method: 'GET', responseType: 'json', cache: 'no-store' });
         if (!active) return;
         const code = result.error?.code;
-        setKindroidFailure(code === 'KINDROID_RATE_LIMITED'
+        setKindroidFailure(code === 'KYRUNE_DM_RETRY_AVAILABLE'
+          ? 'Kyrune no pudo responder después de varios intentos. Podés pedir otra respuesta al mismo mensaje.'
+          : code === 'KINDROID_RATE_LIMITED'
           ? 'Kindroid alcanzó temporalmente su límite. Esperá un poco antes de volver a escribir.'
           : code?.startsWith('KINDROID_')
             ? 'Kindroid no pudo responder. Revisá la conexión antes de enviar otro mensaje; ECHO no lo reenvió automáticamente.'

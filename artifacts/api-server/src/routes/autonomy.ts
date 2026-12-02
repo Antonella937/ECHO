@@ -9,6 +9,7 @@ import { clerkClient } from "@clerk/express";
 import { Router, type IRouter } from "express";
 import { requireAuth } from "../middlewares/requireAuth";
 import { readUniverse, writeUniverse } from "../lib/universeRepository";
+import { isApartment4BKyruneEnabled, isApartment4BKyruneUniverse } from "../ai-engine/kyrune";
 import { EngineError } from "../ai-engine/contracts";
 import { FreeModelProvider } from "../ai-engine/free-models";
 import { previewForOwner } from "../ai-engine/service";
@@ -29,7 +30,7 @@ import {
   completeDryRun,
 } from "../autonomy/repository";
 import { runAutonomyDryRun } from "../autonomy/service";
-import { triggerImmediateDmReply } from "../autonomy/runtime";
+import { incomingDmKey, triggerImmediateDmReply } from "../autonomy/runtime";
 import { executeAutonomyDecision } from "../autonomy/executor";
 import type { Opportunity } from "../autonomy/policy";
 import { MeteredTextProvider } from "../lib/metered-ai";
@@ -137,6 +138,24 @@ router.get("/autonomy/dm-error", requireAuth, async (req, res): Promise<void> =>
     const parsed = SaveUniverseBody.safeParse({ state: snapshot.state, expectedRevision: snapshot.revision });
     if (!parsed.success || !parsed.data.state.characters.some(c => c.id === characterId && !c.archived)) {
       res.status(404).json({ error: "CHARACTER_NOT_FOUND" }); return;
+    }
+    if (isApartment4BKyruneEnabled() && isApartment4BKyruneUniverse(req.userId!, universeId)) {
+      const state = parsed.data.state;
+      const latest = state.messages
+        .filter(m => (m.senderId === characterId && m.recipientId === state.primaryCharacterId) ||
+          (m.senderId === state.primaryCharacterId && m.recipientId === characterId))
+        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+      if (!latest || latest.recipientId !== characterId || latest.origin !== "user") {
+        res.json({ error: null }); return;
+      }
+      const key = incomingDmKey(req.userId!, universeId, characterId, latest.id, true);
+      const result = await db.execute(sql`SELECT last_error_code, updated_at FROM echo_ai_autonomy_runs
+        WHERE owner_id = ${req.userId!} AND universe_id = ${universeId} AND character_id = ${characterId}
+        AND idempotency_key = ${key} AND status IN ('provider_failed', 'live_failed', 'stale_revision')
+        AND attempt_count >= 3 AND updated_at <= now() - interval '60 seconds' LIMIT 1`);
+      const failure = result.rows[0];
+      res.json({ error: failure ? { code: "KYRUNE_DM_RETRY_AVAILABLE", at: failure.updated_at } : null });
+      return;
     }
     const [run] = await db.select({
       status: echoAutonomyRunsTable.status,
@@ -333,6 +352,21 @@ router.post("/autonomy/retry-dm-reply", requireAuth, async (req, res): Promise<v
     const latest = [...thread].sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
     if (!latest || latest.id !== messageId || latest.senderId !== incoming.senderId) {
       res.status(409).json({ error: "DM_ALREADY_ADVANCED" }); return;
+    }
+    if (isApartment4BKyruneEnabled() && isApartment4BKyruneUniverse(ownerId, universeId)) {
+      if (incoming.origin !== "user" || incoming.senderId !== parsed.data.primaryCharacterId) {
+        res.status(409).json({ error: "DM_RETRY_UNAVAILABLE" }); return;
+      }
+      const key = incomingDmKey(ownerId, universeId, characterId, messageId, true);
+      const rearmed = await db.execute(sql`UPDATE echo_ai_autonomy_runs SET attempt_count = 2
+        WHERE owner_id = ${ownerId} AND universe_id = ${universeId} AND character_id = ${characterId}
+        AND idempotency_key = ${key} AND status IN ('provider_failed', 'live_failed', 'stale_revision')
+        AND attempt_count = 3 AND updated_at <= now() - interval '60 seconds'
+        RETURNING id`);
+      if (!rearmed.rows.length) { res.status(409).json({ error: "DM_RETRY_UNAVAILABLE" }); return; }
+      void triggerImmediateDmReply(ownerId, universeId, characterId, messageId, true).catch(() =>
+        req.log.warn("Kyrune manual DM retry failed"));
+      res.json({ status: "queued", messageId }); return;
     }
     const link = await db.execute(sql`SELECT 1 FROM echo_kindroid_character_links
       WHERE owner_id = ${ownerId} AND universe_id = ${universeId}

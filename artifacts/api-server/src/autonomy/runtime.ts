@@ -120,7 +120,7 @@ async function prewarmSocialVision() {
     }
   }
 }
-function incomingDmKey(ownerId:string, universeId:string, characterId:string, messageId:string, recovery:boolean) {
+export function incomingDmKey(ownerId:string, universeId:string, characterId:string, messageId:string, recovery:boolean) {
   // Kyrune is stateless; a single message reservation survives restarts and retries.
   const suffix = isApartment4BKyruneUniverse(ownerId,universeId) ? "" : recovery ? ":recovery-v1" : "";
   const hash=createHash("sha256").update(`incoming-dm:${ownerId}:${universeId}:${characterId}:${messageId}${suffix}`).digest("hex");
