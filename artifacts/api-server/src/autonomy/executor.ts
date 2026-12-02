@@ -461,7 +461,12 @@ export async function executeAutonomyDecision(input: {
             toTime(item.createdAt) >= since.getTime()).length
           : 0;
     const isDm = input.opportunity.situation === "dm";
-    // Replies and initiated DMs are not social posts. Keep a separate bounded DM budget.
+    // Owner-initiated turns shouldn't be dropped by the autonomous outreach budget.
+    const isApartmentOwnerReply = isDm && isApartment4BKyruneUniverse(input.ownerId, universeId) &&
+      state.messages.some(message => message.id === input.opportunity.messageId && !message.storyId &&
+        message.origin === "user" && message.senderId === state.primaryCharacterId &&
+        message.recipientId === input.characterId && message.senderId === input.opportunity.recipientId);
+    // Keep a bounded budget for initiated DMs and other reply paths.
     const dmHistory = history.filter((item) => item.situation === "dm");
     const latestDmAt = Math.max(0, ...state.messages
       .filter((item) => item.senderId === input.characterId && item.origin === "autonomy")
@@ -471,7 +476,7 @@ export async function executeAutonomyDecision(input: {
     // DM messages and reactions never consume social caps or reset social cooldowns.
     const socialLimitHit = recent + history.filter((item) => item.situation !== "dm" && item.situation !== "dm_reaction").length >= maxActionsPerDay ||
       (latestActivity > 0 && now.getTime() - latestActivity < minCooldownMinutes * 60_000);
-    const totalLimitHit = isDm ? dmLimitHit : socialLimitHit;
+    const totalLimitHit = isDm ? !isApartmentOwnerReply && dmLimitHit : socialLimitHit;
     if (totalLimitHit || (!isDm && !input.opportunity.publishStory && input.opportunity.situation &&
       situationCount + stateTypeCount >= (typeCaps[input.opportunity.situation] ?? 0))) {
       await tx.update(echoAutonomyRunsTable).set({
