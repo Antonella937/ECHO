@@ -71,7 +71,7 @@ export const kyruneProvider: TextProvider = {
             model,
             stream: false,
             response_format: { type: 'json_object' },
-            max_tokens: narrative ? (scene ? 3200 : story ? 1800 : isDm && attempt > 0 ? 1800 : 2800) : 1400,
+            max_tokens: narrative ? (scene ? 3200 : story || isDm ? 1800 : 2800) : 1400,
             messages: [
               { role: 'system', content: system + (attempt ? formatRetry : '') },
               { role: 'user', content: input.context },

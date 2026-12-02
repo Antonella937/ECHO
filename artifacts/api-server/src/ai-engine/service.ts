@@ -18,7 +18,7 @@ import { canCharacterViewCloseFriendsStory } from '../lib/storySharePolicy';
 import { buildCharacterContext } from './context';
 import { apartmentSocialBoundaries } from './apartment-social-boundaries';
 import { fictionalSelfPerspective, confirmedAfterpartyComposition } from './fictional-photo-canon';
-import { loadStoryChronology, storyChronologyRule, isWelcomeNightStory } from './story-chronology';
+import { loadStoryChronology, storyChronologyRule } from './story-chronology';
 import { resolveMediaCast, mediaPerspective, fictionalDisplayName, sharedPhotoAttribution } from './visual-narrative-context';
 import { visibleSeenStoriesForKindroid, kindroidMemoryAllowed } from '../lib/kindroidSocialPrivacy';
 import { describeSharedMusic } from '../lib/musicListening';
@@ -265,14 +265,12 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
   let knownStoryContext: Array<Record<string,unknown>> = [];
   const continuityNow = new Date();
   const encounter = focusedIncoming ? recentEncounter(parsed.data.state,actor.id,focusedIncoming.senderId,continuityNow,focusedIncoming.createdAt) : null;
-  if(focusedIncoming){
+  if(focusedIncoming && /\b(?:story|stories|photo|photos|picture|pictures|posted|selfie|outfit)\b/i.test(focusedIncoming.text)){
     const state=parsed.data.state;
     try{
       const blocks=await db.execute(sql`SELECT 1 FROM echo_character_blocks WHERE blocker_owner_id=${ownerId} AND blocked_owner_id=${ownerId} AND blocker_universe_id=${input.universeId??'primary'} AND blocked_universe_id=${input.universeId??'primary'} AND ((blocker_character_id=${actor.id} AND blocked_character_id=${focusedIncoming.senderId}) OR (blocker_character_id=${focusedIncoming.senderId} AND blocked_character_id=${actor.id})) LIMIT 1`);
       if(!blocks.rows.length){
         for(const story of recentKnownStories(state,actor.id,focusedIncoming.senderId,continuityNow)){
-          // Older party photos are not relevant to an ordinary next-day conversation when the speaker was there.
-          if(closedSceneRecall.includes('Welcome Week — Frat Afterparty')&&isWelcomeNightStory(story.id)&&!/\b(?:story|stories|photo|photos|picture|pictures|posted|selfie|outfit)\b/i.test(focusedIncoming.text))continue;
           const key=`story:${story.id}:story:${story.id}`;
           const cached=vision.analyses[key]??(await visionService.loadContext(ownerId,state,{characterId:actor.id,universeId:input.universeId,situation:'dm',recipientId:focusedIncoming.senderId,storyId:story.id}).catch(()=>({analyses:{} as VisionContext['analyses'],postSummaries:{}}))).analyses[key];
           const cast=resolveMediaCast(state,actor.id,story);
@@ -288,9 +286,9 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
     const other=state.characters.find(c=>c.id===focusedIncoming.senderId);
     const conf=actor.configuration;
     const history=state.messages.filter(m=>m.threadId===focusedIncoming.threadId && m.id!==focusedIncoming.id && !m.hiddenForIds?.includes(actor.id) && !m.storyId)
-      .sort((a,b)=>new Date(a.createdAt).getTime()-new Date(b.createdAt).getTime()).slice(-8)
-      .map(m=>({from:fictionalDisplayName(state,m.senderId),text:m.text.slice(0,1800),createdAt:m.createdAt}));
-    const data={situation:"dm",speaker:{id:actor.id,name:actor.name,basic:conf?.basic,personality:conf?.personality,voice:conf?.voice,relationships:conf?.relationships,currentState:conf?.currentState,routine:conf?.routine},
+      .sort((a,b)=>new Date(a.createdAt).getTime()-new Date(b.createdAt).getTime()).slice(-6)
+      .map((m, index, recent)=>({from:fictionalDisplayName(state,m.senderId),text: index >= recent.length - 2 ? m.text : m.text.slice(0,1000),createdAt:m.createdAt}));
+    const data={situation:"dm",speaker:{id:actor.id,name:actor.name,basic:conf?.basic,personality:conf?.personality,voice:conf?.voice,relationships:conf?.relationships?.filter(r=>r.targetId===focusedIncoming.senderId),currentState:conf?.currentState,routine:conf?.routine},
       recipient:{id:focusedIncoming.senderId,name:fictionalDisplayName(state,focusedIncoming.senderId),bio:other?.bio},
       memory:{permanent:conf?.memory?.permanent?.slice(-8),relationships:conf?.memory?.relationships?.filter(m=>m.targetId===focusedIncoming.senderId),recentSummary:conf?.memory?.recentSummary},
       recentConversation:history,interactionContinuity:encounter,firsthandPastEvents:closedSceneRecall || undefined,recentKnownStories:knownStoryContext,target:{id:focusedIncoming.id,createdAt:focusedIncoming.createdAt,text:focusedIncoming.text},
