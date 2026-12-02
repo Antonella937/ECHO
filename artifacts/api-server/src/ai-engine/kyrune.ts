@@ -30,7 +30,7 @@ export function landonEarlyRoommateGuidance(speakerId: string, relationship: unk
 
 export const kyruneChatNarration = [
   'Whenever you narrate, write from your own character’s first-person point of view with an explicit I, me or my. Write “I look at the sketches” rather than “Owen looks at the sketches” or “Takes a quick look.” Keep this perspective even in a one-line story reply. Narrate only your own character.',
-  'Choose the natural number and order of blocks. You may write several consecutive narrative paragraphs, a long monologue, a dialogue-only response, a narration-only response, or any mixture. Never force an alternating pattern, a smile, or a closing question.',
+  'Choose the natural number and order of blocks. You may write several consecutive narrative paragraphs, a long monologue, a dialogue-only response where the current turn allows it, a narration-only response, or any mixture. Never force an alternating pattern, a smile, or a closing question.',
   'In a physical scene, develop actions and thoughts with as much detail as the moment deserves; do not rush or pad. For casual texting and story replies prefer brevity, but expand when the conversation warrants it. Read and respond to the complete incoming turn.',
   'For structured blocks, mark every action or thought as type narration and every spoken or typed message as type dialogue. Do not include formatting asterisks in block text; ECHO will add them. For legacy text output independently enclose every narration paragraph in exactly one asterisk at each end; leave dialogue outside. Do not put asterisks across blank paragraph boundaries.',
 ].join('\n');
@@ -49,16 +49,19 @@ export const kyruneProvider: TextProvider = {
     const story = isDm && input.system.includes('CURRENT TURN IS A NEW STORY REPLY');
     const focusedTextDm = isDm && !story && input.system.includes('CURRENT DIRECT MESSAGE:');
     const useTextReply = focusedTextDm || scene;
+    const requiresFirstPersonNarration = story || focusedTextDm;
     const textReplyFormat = '\nOUTPUT FORMAT: Return a JSON object with a single text string, e.g. {"text":"*I glance over at her.*"}. Use narration alone or mix it with dialogue in any order. Wrap each narration paragraph in one pair of asterisks. Put dialogue in separate plain paragraphs. Encode paragraph breaks inside the string as \\n\\n.' +
       (scene ? ' Write a complete scene beat, up to 5000 characters.' : ' If silence is appropriate, return {"text":null}.') +
-      (chatPhotos ? ' You may include galleryPhotoId when appropriate.' : '');
+      (chatPhotos ? ' You may include galleryPhotoId when appropriate.' : '') +
+      (focusedTextDm ? ' Every reply you send must include a brief first-person narration paragraph with your character’s own thought, reaction, or meaningful action tied to the current message. You can send only narration or mix it with dialogue. Avoid generic filler about reading or typing.' : '');
     const narrationGuidance = narrative && !input.system.includes(kyruneChatNarration) ? '\n' + kyruneChatNarration : '';
     const system = input.system + narrationGuidance + '\n' + kyruneCharacterFidelity + (useTextReply ? textReplyFormat : structured
       ? '\nOUTPUT FORMAT OVERRIDE: return only {"blocks":[{"type":"narration","text":"I set my mug down."},{"type":"dialogue","text":"morning."}]}. Use as many blocks as appropriate, including consecutive blocks of the same type. Each text is plain, no formatting asterisks. ' + (isDm?'For silence return {"blocks":null}.':'At least one block is required.') + ' ECHO renders narration with asterisks and dialogue as plain text. ' + (chatPhotos?'You may also include the optional galleryPhotoId (exact available ID or null) alongside blocks. ':'') + (story?'Story reply: Include at least one brief first-person narration block with what you actually think or feel about a detail visible in this specific story. An action like opening the app or looking at the photo by itself is insufficient. Follow with a natural reply if the character has something to say. Narration alone is also valid. Keep the narration grounded in the story and the character; vary the action or thought, and avoid filler about opening the app or typing.':'Chat: up to 5000 characters when warranted.')
       : '\nReturn only the requested JSON object.');
 
     const formatRetry = useTextReply
-      ? '\nReturn a JSON object with the text field. Separate paragraphs using escaped newlines.'
+      ? '\nReturn a JSON object with the text field. Separate paragraphs using escaped newlines.' +
+        (focusedTextDm ? ' Include a first-person narration paragraph in asterisks, or return {"text":null} if you would stay silent.' : '')
       : story
       ? '\nReturn valid blocks JSON. Include a first-person narration block with your personal reaction to a detail in the story, or return {"blocks":null} if you would stay silent.'
       : structured
@@ -143,7 +146,7 @@ export const kyruneProvider: TextProvider = {
           }else if(raw&&typeof raw.text==='string'){
             raw.text=validateLegacyNarration(raw.text);text=JSON.stringify(raw);
           }
-          if (story) {
+          if (requiresFirstPersonNarration) {
             const reply = JSON.parse(text)?.text;
             if (typeof reply === 'string' && !reply.split(/\n[ \t]*\n+/).some((paragraph: string) => {
               const narration = paragraph.trim().match(/^\*([^*]+)\*$/s)?.[1];
