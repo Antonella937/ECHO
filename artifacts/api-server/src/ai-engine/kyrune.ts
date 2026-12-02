@@ -62,6 +62,14 @@ export const kyruneProvider: TextProvider = {
 
     // Share the DM deadline with format retries so the run stays within its reservation window.
     const dmSignal = isDm ? AbortSignal.timeout(dmTimeoutMs) : undefined;
+    const dmStartedAt = Date.now();
+    const logDmTimeout = (phase: "headers" | "body", attempt: number) => {
+      if (!focusedTextDm) return;
+      console.warn("KYRUNE_FOCUSED_DM_TIMEOUT", {
+        phase, attempt: attempt + 1, elapsedMs: Date.now() - dmStartedAt,
+        contextBytes: Buffer.byteLength(input.context), systemBytes: Buffer.byteLength(system),
+      });
+    };
 
     // Retry once on malformed model output, never on a rejected safety decision.
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -85,6 +93,7 @@ export const kyruneProvider: TextProvider = {
         });
       } catch (error) {
         const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
+        if (timedOut) logDmTimeout('headers', attempt);
         throw new ProviderFailure(timedOut ? 'KYRUNE_TIMEOUT' : 'KYRUNE_CONNECTION_FAILED', timedOut ? 504 : 502, true);
       }
 
@@ -102,7 +111,10 @@ export const kyruneProvider: TextProvider = {
       try {
         body = await response.json();
       } catch {
-        if (dmSignal?.aborted) throw new ProviderFailure('KYRUNE_TIMEOUT', 504, true);
+        if (dmSignal?.aborted) {
+          logDmTimeout('body', attempt);
+          throw new ProviderFailure('KYRUNE_TIMEOUT', 504, true);
+        }
         throw new ProviderFailure('KYRUNE_INVALID_RESPONSE', 502, true);
       }
       const envelope = body as {
