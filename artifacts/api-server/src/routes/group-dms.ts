@@ -410,18 +410,19 @@ router.post("/group-dms/:groupId/messages", async (req, res) => {
     }
   }
   res.status(201).json({ id: messageId, groupId, senderId: actorId, text, attachments, createdAt: inserted.rows[0].created_at, kindroidDelivery });
-  if (kindroidDelivery === "sent") {
+  const kyruneGroup = isApartment4BKyruneUniverse(req.userId!, universeId);
+  if (kindroidDelivery === "sent" || kyruneGroup) {
     void runGroupAutonomyOnce(req.userId!, universeId, groupId, false, undefined, messageId)
       .then(async result => {
         if ("replyId" in result && result.replyId && result.speakerId) {
           const followUp = await runGroupAutonomyOnce(req.userId!, universeId, groupId, false, undefined, messageId,
             { id: result.replyId, speakerId: result.speakerId });
-          if (followUp.status === "skipped") req.log.info({ groupId, messageId, reason: followUp.reason }, "Kindroid group follow-up skipped");
+          if (followUp.status === "skipped") req.log.info({ groupId, messageId, reason: followUp.reason }, "Group follow-up skipped");
         } else if (result.status === "skipped") {
-          req.log.info({ groupId, messageId, reason: result.reason }, "Kindroid group reply skipped");
+          req.log.info({ groupId, messageId, reason: result.reason }, "Group reply skipped");
         }
       })
-      .catch(() => req.log.warn({ groupId, messageId }, "Kindroid group reply failed"));
+      .catch(() => req.log.warn({ groupId, messageId }, "Group reply failed"));
   }
 });
 // Share an explicitly published ECHO Music track into a group conversation.

@@ -232,6 +232,36 @@ async function recoverPersistedDmOnce(includeLegacy: boolean): Promise<void> {
   }
 }
 
+async function recoverApartmentGroupReply(): Promise<void> {
+  const pending = await db.execute(sql`SELECT g.owner_id, g.universe_id, g.id, latest.id AS message_id
+    FROM echo_group_conversations g
+    JOIN echo_universes u USING (owner_id, universe_id)
+    CROSS JOIN LATERAL (
+      SELECT m.id, m.sender_id, m.created_at
+      FROM echo_group_messages m
+      WHERE m.owner_id = g.owner_id AND m.universe_id = g.universe_id AND m.group_id = g.id
+      ORDER BY m.created_at DESC, m.id DESC LIMIT 1
+    ) latest
+    WHERE g.universe_id = '94a3f816-b207-4bb6-9e08-c3db955a82e8'
+      AND u.deleted_at IS NULL AND u.archived_at IS NULL
+      AND g.scene_turn_mode != 'manual'
+      AND (g.autonomy_claim_until IS NULL OR g.autonomy_claim_until < now())
+      AND latest.sender_id = u.state->>'primaryCharacterId'
+      AND latest.created_at BETWEEN now() - interval '30 minutes' AND now() - interval '2 minutes'
+    ORDER BY latest.created_at DESC LIMIT 1`);
+  const target = pending.rows[0];
+  if (!target) return;
+  const { owner_id, universe_id, id, message_id } = target;
+  const ownerId = String(owner_id);
+  const universeId = String(universe_id);
+  if (!isApartment4BKyruneUniverse(ownerId, universeId)) return;
+  const result = await runGroupAutonomyOnce(ownerId, universeId, String(id), false, undefined, String(message_id));
+  if ("replyId" in result && result.replyId && result.speakerId) {
+    await runGroupAutonomyOnce(ownerId, universeId, String(id), false, undefined, String(message_id),
+      { id: result.replyId, speakerId: result.speakerId });
+  }
+}
+
 export function startAutonomyBackgroundWorker() {
   let lastRecoverySlotAttempted = -1;
   let lastLegacyRecoverySlotAttempted = -1;
@@ -262,6 +292,9 @@ export function startAutonomyBackgroundWorker() {
         await recoverPersistedDmOnce(legacyDue).catch(error =>
           logger.warn({ code: error instanceof Error ? error.message.slice(0, 100) : "UNKNOWN" },
             "Persisted DM recovery skipped"));
+        if (isApartment4BKyruneEnabled()) {
+          await recoverApartmentGroupReply().catch(() => logger.warn("Persisted Apartment 4B group reply skipped"));
+        }
       }
       const socialSlot = Math.floor(Date.now() / (30 * 60_000));
       const result = await runAutonomyWorkerTick({
