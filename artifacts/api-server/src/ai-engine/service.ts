@@ -50,6 +50,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
   const useAtelier = isAtelierUniverse(ownerId, input.universeId, bridge);
   if (useAtelier && (!bridge || input.characterId !== bridge.actorId || input.recipientId !== bridge.peerId ||
       input.situation !== 'dm' || input.storyId || actor.archived ||
+      (dependencies.liveDmReply && !parsed.data.state.messages.some(m => m.id === input.messageId && m.senderId === bridge.peerId && m.recipientId === bridge.actorId && m.origin === 'user' && !m.storyId && !m.hiddenForIds?.length)) ||
       !parsed.data.state.characters.some(c => c.id === bridge.peerId && !c.archived))) {
     throw new EngineError('ATELIER_PRIVATE_DM_ONLY', 503);
   }
