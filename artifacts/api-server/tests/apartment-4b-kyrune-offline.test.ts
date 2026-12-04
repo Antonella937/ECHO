@@ -109,7 +109,7 @@ test('Apartment 4B stays paused and splits text and non-text decisions between K
     }
     return Response.json({ model: openRouter ? freeModel : 'kyrune-mini-1.0-free', choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
       action: next.action, situation: next.target.situation,
-      text: next.action === 'draft' ? 'Sounds good.' : null,
+      text: next.action === 'draft' ? (next.target.situation === 'dm' ? '*I consider the message for a moment.*\n\nSounds good.' : 'Sounds good.') : null,
       reaction: next.action === 'react' ? '🔥' : null,
       galleryPhotoId: next.target.situation === 'post' ? gallery.id : null,
       reason: 'Offline fixture', suggestedDelayMinutes: 0, contextSections: ['identity'],
