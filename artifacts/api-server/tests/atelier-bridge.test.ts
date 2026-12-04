@@ -20,11 +20,11 @@ test('only visible DMs belonging to the exact private pair are exported', () => 
   const base = {createdAt:now,senderId:'nela',recipientId:'yeoun'};
   const state = {characters:[{id:'nela'},{id:'yeoun'},{id:'other'}],messages:[
     {...base,text:'hi'},
-    {...base,senderId:'yeoun',recipientId:'nela',text:'hi back'},
+    {...base,createdAt:'2026-12-03T20:00:01Z',senderId:'yeoun',recipientId:'nela',text:'hi back'},
     {...base,recipientId:'other',text:'do not export'},
     {...base,text:'hidden',hiddenForIds:['nela']},
   ]};
-  assert.deepEqual(echoMemory(state,link).map(m=>[m.role,m.text]),[['assistant','hi back'],['user','hi']]);
+  assert.deepEqual(echoMemory(state,link).map(m=>[m.role,m.text]),[['user','hi'],['assistant','hi back']]);
   assert.deepEqual(echoMemory({...state,characters:[{id:'yeoun',archived:true},{id:'nela'}]},link),[]);
 });
 test('recent data is bounded, invalid rows removed and links redacted', () => {
