@@ -1,6 +1,5 @@
 import { Router, type IRouter } from "express";
 import healthRouter from "./health";
-import { atelierBridgeRouter } from "./atelier-bridge";
 import communityCommentsRouter from "./community-comments";
 import characterPhoneRouter from "./character-phone";
 import groupDmsRouter from "./group-dms";
@@ -42,7 +41,6 @@ router.use(createConsentSafetyGate());
 router.use(createOwnerConsentRouter());
 
 router.use(healthRouter);
-router.use(atelierBridgeRouter);
 router.use(communityCommentsRouter);
 router.use(characterPhoneRouter);
 router.use(groupDmsRouter);
