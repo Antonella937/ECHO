@@ -1,3 +1,4 @@
+import { atelierLink, isAtelierUniverse, atelierProvider } from './atelier-bridge';
 import { isApartment4BKyruneEnabled, isApartment4BKyruneUniverse, kyruneChatNarration, kyruneProvider, landonEarlyRoommateGuidance } from './kyrune';
 import { requiresIsolatedKindroidSocial, verifiedSocialGroupForActor } from './social-isolation';
 import { kindroidSocialGroupProvider } from './kindroid-social-group';
@@ -45,6 +46,13 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
   if (!parsed.success) throw new EngineError('INVALID_STORED_UNIVERSE', 422);
   const actor = parsed.data.state.characters.find(c => c.id === input.characterId);
   if (!actor) throw new EngineError('CHARACTER_NOT_FOUND', 404);
+  const bridge = atelierLink();
+  const useAtelier = isAtelierUniverse(ownerId, input.universeId, bridge);
+  if (useAtelier && (!bridge || input.characterId !== bridge.actorId || input.recipientId !== bridge.peerId ||
+      input.situation !== 'dm' || input.storyId || actor.archived ||
+      !parsed.data.state.characters.some(c => c.id === bridge.peerId && !c.archived))) {
+    throw new EngineError('ATELIER_PRIVATE_DM_ONLY', 503);
+  }
   const useKyrune = isApartment4BKyruneUniverse(ownerId, input.universeId);
   if (useKyrune && !isApartment4BKyruneEnabled()) {
     throw new EngineError('APARTMENT_4B_AI_PAUSED', 503);
@@ -180,7 +188,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
   // Independent social generation uses the ECHO character context and an
   // explicitly enabled stateless provider; it never calls Kindroid /send-message.
   // Opt-in is required because this provider can be metered.
-  const founderSocial = !useKyrune && requiresIsolatedKindroidSocial({
+  const founderSocial = !useKyrune && !useAtelier && requiresIsolatedKindroidSocial({
     live: dependencies.liveDmReply === true, ownerId, situation: input.situation,
   });
   const isolatedSocial = founderSocial && !!verifiedSocialGroupForActor(input.universeId ?? 'primary', input.characterId);
@@ -402,7 +410,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
   }
   // Public social actions must only use the isolated Kindroid group above.
   // Never route social prompts through an individual Kin DM history.
-  if (!useKyrune && dependencies.liveDmReply === true &&
+  if (!useKyrune && !useAtelier && dependencies.liveDmReply === true &&
       ownerId === 'user_3LeoBfUicTthDVixNbkPlqXFkdZ' && input.situation === 'dm' &&
       !!input.recipientId && input.recipientId !== input.characterId) {
     const links = await db.execute(sql`SELECT kin_id, social_context_enabled, context_reset_at FROM echo_kindroid_character_links
@@ -768,7 +776,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
   }
   // For the founder's linked characters, Kindroid chooses whether to view,
   // like or react to a visible story. Never substitute local random choices.
-  if (!useKyrune && dependencies.liveDmReply === true &&
+  if (!useKyrune && !useAtelier && dependencies.liveDmReply === true &&
       ownerId === 'user_3LeoBfUicTthDVixNbkPlqXFkdZ' &&
       input.situation === 'story_reaction' && !isolatedSocial) {
     const links = await db.execute(sql`SELECT kin_id FROM echo_kindroid_character_links
@@ -787,7 +795,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
       `Author: ${(author?.name ?? 'someone').slice(0,80)}. Relationship: ${relation?.preset ?? 'unspecified'}. Caption: ${(story.caption ?? '').slice(0,500)}`, undefined, input.characterId);
   }
   // Founder: every like decision belongs to Kindroid, never a local automatic policy.
-  if (!useKyrune && dependencies.liveDmReply === true &&
+  if (!useKyrune && !useAtelier && dependencies.liveDmReply === true &&
       ownerId === 'user_3LeoBfUicTthDVixNbkPlqXFkdZ' &&
       (input.situation === 'like_post' || input.situation === 'like_comment') && !isolatedSocial) {
     const links = await db.execute(sql`SELECT kin_id FROM echo_kindroid_character_links
@@ -805,7 +813,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
     selectedProvider = kindroidLikeDecisionProvider(kinId, input.situation, visibleContext, undefined, input.characterId);
   }
   // Keep the previous non-text policy only for other owners.
-  if (!useKyrune && dependencies.liveDmReply === true &&
+  if (!useKyrune && !useAtelier && dependencies.liveDmReply === true &&
       ownerId !== 'user_3LeoBfUicTthDVixNbkPlqXFkdZ' &&
       ['like_post', 'like_comment'].includes(input.situation)) {
     const situation = input.situation;
@@ -823,7 +831,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
   // Founder universes: text actions are Kindroid-only. Never fall back when a
   // Kin link is missing, disabled, or Kindroid is unavailable. Non-text actions
   // (likes, story reactions, views) must remain eligible without a text model.
-  if (!useKyrune && dependencies.liveDmReply === true &&
+  if (!useKyrune && !useAtelier && dependencies.liveDmReply === true &&
       ownerId === 'user_3LeoBfUicTthDVixNbkPlqXFkdZ' &&
       (input.situation === 'dm' || input.situation === 'comment' || input.situation === 'post' ||
        input.situation === 'story_reaction' || input.situation === 'like_post' || input.situation === 'like_comment')) {
@@ -848,6 +856,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
     : await relevantWorldJournals(ownerId, input.universeId ?? 'primary', input.characterId, journalQuery)
       .catch(() => [] as Awaited<ReturnType<typeof relevantWorldJournals>>);
   const journalContext = approvedJournals.map(e => `[${e.truthStatus}] ${e.title}: ${e.content}`).join('\n');
+  if (useAtelier && bridge) selectedProvider = await atelierProvider(bridge);
   return previewDecision(selectedProvider, parsed.data.state, input, snapshot.revision,
-    new Date(), 'persisted_owner_universe', vision, historical, dependencies.liveDmReply ? 'live_dm_reply' : 'preview', language, input.situation==='dm'?chatPhotos:galleryContext, dmPreferences, journalContext, dependencies.publishStory, useKyrune);
+    new Date(), 'persisted_owner_universe', vision, historical, dependencies.liveDmReply ? 'live_dm_reply' : 'preview', language, input.situation==='dm'?chatPhotos:galleryContext, dmPreferences, journalContext, dependencies.publishStory, useKyrune || useAtelier);
 }
