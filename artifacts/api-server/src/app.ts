@@ -3,6 +3,7 @@ import cors from "cors";
 import pinoHttp from "pino-http";
 import { clerkMiddleware, getAuth } from "@clerk/express";
 import router from "./routes";
+import { atelierBridgeRouter } from "./routes/atelier-bridge";
 import { ensureCreatorProfile } from "./lib/creatorProfileBootstrap";
 import { isAutonomyDmTyping } from "./autonomy/service";
 import { privateBetaSeats } from "./middlewares/privateBetaSeats";
@@ -57,6 +58,9 @@ app.get("/api/healthz", (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.json({ status: "ok" });
 });
+
+// Atelier authenticates this server-to-server route with its own bearer token.
+app.use("/api", atelierBridgeRouter);
 
 // Render receives the API hostname, not the Cloudflare frontend hostname.
 // Use the configured Clerk instance keys directly for token verification.
