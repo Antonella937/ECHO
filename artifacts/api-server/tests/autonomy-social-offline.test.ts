@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { createSeedState } from "../../echo/src/store/seed";
 import { applyAutonomyDecision, SocialExecutionError } from "../src/autonomy/executor";
 import type { CharacterDecision, SocialState } from "@workspace/api-zod";
-import type { Opportunity } from "../src/autonomy/policy";
+import { chooseAutonomyOpportunity, type Opportunity } from "../src/autonomy/policy";
+
+import { buildCharacterContext } from "../src/ai-engine/context";
+import { previewDecision } from "../src/ai-engine/engine";
 
 const NOW = new Date("2026-11-05T12:00:00.000Z");
 function fixture() {
@@ -91,4 +94,54 @@ test("autonomous posts reject image-only prompts instead of publishing them", ()
   assert.throws(() => apply(state, { situation: "post" } as Opportunity,
     decision("draft", "post", "[Image: a photo that does not exist]")),
     (error: unknown) => error instanceof SocialExecutionError && error.reasonCode === "EMPTY_POST_TEXT");
+});
+
+test("linked Atelier characters can answer a first visible story without sending a cold DM", () => {
+  const state = fixture();
+  const actor = state.characters.find(c => c.id === "mar")!;
+  state.primaryCharacterId = "noah";
+  actor.configuration = undefined;
+  state.stories = [{ id: "first-story", authorId: "noah", image: "", caption: "late coffee",
+    createdAt: NOW, seenBy: [], origin: "user" }];
+  const options = {
+    state, character: actor, history: [], now: NOW, random: () => 0, lane: "dm" as const,
+    allowedDmRecipientIds: new Set<string>(), allowStoryInteractions: true, allowOwnerStoryReplies: true,
+    allowSpontaneousOutreach: false, linkedStoryPeerId: "noah",
+  };
+  const opportunity = chooseAutonomyOpportunity(options);
+  assert.equal(opportunity.storyId, "first-story");
+  const replied = apply(state, opportunity, decision("draft", "dm", "black coffee?"));
+  assert.equal(replied.state.messages[0].storyId, "first-story");
+  assert.equal(chooseAutonomyOpportunity({ ...options, state: replied.state }).situation, null);
+});
+
+test("an unseen followed story can be liked, and a restricted story cannot", () => {
+  const state = fixture();
+  state.stories = [{ id: "story", authorId: "noah", image: "asset:story", caption: "", createdAt: NOW, seenBy: [] }];
+  const input = { characterId: "mar", situation: "story_reaction" as const, storyId: "story" };
+  assert.doesNotThrow(() => buildCharacterContext(state, input, NOW));
+  const reacted = apply(state, { situation: "story_reaction", storyId: "story" } as Opportunity,
+    { ...decision("react", "story_reaction"), text: null, reaction: "❤" });
+  assert.deepEqual(reacted.state.stories[0].seenBy, ["mar"]);
+  assert.deepEqual(reacted.state.stories[0].likes, ["mar"]);
+  state.stories[0].closeFriendsOnly = true;
+  state.closeFriends = {};
+  assert.throws(() => buildCharacterContext(state, input, NOW), /INVALID_STORY_TARGET/);
+});
+
+test("text-only live publishing supports posts and stories only when opted in", async () => {
+  const state = fixture();
+  const output = decision("draft", "post", "still raining outside the studio");
+  const provider = { name: "offline", complete: async () => ({ text: JSON.stringify(output), model: "offline" }) };
+  const input = { characterId: "mar", situation: "post" as const };
+  const prepare = (publishStory: boolean, allowText: boolean) => previewDecision(
+    provider as Parameters<typeof previewDecision>[0], state, input, 1, NOW, "persisted_owner_universe",
+    undefined, [], "live_dm_reply", "en", [], undefined, "", publishStory, false, allowText,
+  );
+  for (const publishStory of [false, true]) {
+    await assert.rejects(prepare(publishStory, false), /GALLERY_PHOTO_REQUIRED/);
+    const preview = await prepare(publishStory, true);
+    const result = apply(state, { situation: "post", publishStory } as Opportunity, preview.decision);
+    assert.equal((publishStory ? result.state.stories : result.state.posts).at(-1)?.caption, output.text);
+  }
 });

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { atelierLink, authorizedBridgeHeader, boundedMemory, echoMemory, isAtelierUniverse, atelierProvider } from '../src/ai-engine/atelier-bridge';
+import { atelierLink, authorizedBridgeHeader, boundedMemory, echoMemory, isAtelierUniverse, atelierProvider, atelierSocialEnabled, isAtelierIncomingDm } from '../src/ai-engine/atelier-bridge';
 
 const token = 'a'.repeat(43);
 const env = { ECHO_ATELIER_BRIDGE_ENABLED:'true', ECHO_ATELIER_OWNER_ID:'test-owner', ECHO_ATELIER_UNIVERSE_ID:'test-universe', ECHO_ATELIER_ACTOR_ID:'yeoun', ECHO_ATELIER_PEER_ID:'nela', ECHO_ATELIER_BRIDGE_TOKEN:token, ECHO_ATELIER_ORIGIN:'https://atelier.example.com' };
@@ -23,6 +23,7 @@ test('only visible DMs belonging to the exact private pair are exported', () => 
     {...base,createdAt:'2026-12-03T20:00:01Z',senderId:'yeoun',recipientId:'nela',text:'hi back'},
     {...base,recipientId:'other',text:'do not export'},
     {...base,text:'hidden',hiddenForIds:['nela']},
+    {...base,text:'ECHO story discussion',storyId:'story-1'},
   ]};
   assert.deepEqual(echoMemory(state,link).map(m=>[m.role,m.text]),[['user','hi'],['assistant','hi back']]);
   assert.deepEqual(echoMemory({...state,characters:[{id:'yeoun',archived:true},{id:'nela'}]},link),[]);
@@ -46,4 +47,15 @@ test('peer transport is authenticated and fails closed on unavailable memory', a
   assert.equal(provider.name,'kyrune');
   assert.equal(called,1);
   await assert.rejects(atelierProvider(link,async()=>Response.json({}, {status:503})), /ATELIER_MEMORY_UNAVAILABLE/);
+});
+
+test('social opt-in never broadens the cross-channel DM target', () => {
+  assert.equal(atelierSocialEnabled(env), false);
+  assert.equal(atelierSocialEnabled({ ...env, ECHO_ATELIER_SOCIAL_ENABLED: 'true' }), true);
+  const incoming = { senderId: 'nela', recipientId: 'yeoun', origin: 'user' };
+  assert.equal(isAtelierIncomingDm(incoming, link), true);
+  assert.equal(isAtelierIncomingDm({ ...incoming, storyId: 'story-1' }, link), false);
+  assert.equal(isAtelierIncomingDm({ ...incoming, hiddenForIds: ['nela'] }, link), false);
+  assert.equal(isAtelierIncomingDm({ ...incoming, origin: 'autonomy' }, link), false);
+  assert.equal(isAtelierIncomingDm({ ...incoming, senderId: 'someone-else' }, link), false);
 });

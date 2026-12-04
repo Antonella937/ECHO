@@ -14,7 +14,7 @@ const visionKey = (entityType: VisionEntityType, entityId: string, mediaId: stri
 /** Builds text-only context from an already owner-scoped persisted snapshot.
  * Never includes file URLs/bytes, provider IDs, credentials or unrelated DMs.
  */
-export function buildCharacterContext(state: SocialState, input: CharacterDecisionInput, now = new Date(), vision: VisionContext = noVision, historical: HistoricalRecall[] = []) {
+export function buildCharacterContext(state: SocialState, input: CharacterDecisionInput, now = new Date(), vision: VisionContext = noVision, historical: HistoricalRecall[] = [], excludePrivateRecall = false) {
   const actor = state.characters.find(c => c.id === input.characterId && !c.archived);
   if (!actor) throw new EngineError('CHARACTER_NOT_FOUND', 404);
   const post = input.postId ? state.posts.find(p => p.id === input.postId) : undefined;
@@ -70,8 +70,10 @@ export function buildCharacterContext(state: SocialState, input: CharacterDecisi
     case 'story_reaction': {
       rejectUnexpected('storyId');
       const createdAt = story ? new Date(story.createdAt).getTime() : NaN;
-      if (!story || story.authorId === actor.id || !story.caption.trim() ||
-        !story.seenBy.includes(actor.id) || story.reactions?.some(reaction => reaction.actorId === actor.id) ||
+      if (!story || story.authorId === actor.id ||
+        !state.follows[actor.id]?.includes(story.authorId) ||
+        !canCharacterViewCloseFriendsStory(state, story, actor.id) ||
+        story.likes?.includes(actor.id) || story.reactions?.some(reaction => reaction.actorId === actor.id) ||
         !Number.isFinite(createdAt) || createdAt > now.getTime() || now.getTime() - createdAt >= 24 * 60 * 60_000) {
         throw new EngineError('INVALID_STORY_TARGET');
       }
@@ -169,7 +171,7 @@ export function buildCharacterContext(state: SocialState, input: CharacterDecisi
   ].filter((value): value is string => !!value?.trim()).join(' ').toLocaleLowerCase();
   const queryTerms = new Set((memoryQuery.match(/[\p{L}\p{N}]{4,}/gu) ?? [])
     .filter(term => !['para', 'como', 'esta', 'este', 'pero', 'sobre', 'porque'].includes(term)));
-  const memoryRecent = c?.memory.recent ?? [];
+  const memoryRecent = (c?.memory.recent ?? []).filter(item => !excludePrivateRecall || item.kind !== "conversation");
   const chronological = latest(memoryRecent, 10);
   const chronologicalIds = new Set(chronological.map(item => item.id));
   const recalled = queryTerms.size ? memoryRecent
@@ -285,7 +287,7 @@ export function buildCharacterContext(state: SocialState, input: CharacterDecisi
     routine: c ? { ...c.routine, localNow: localTime(now, c.routine.timezone), interpretation: 'probabilistic_context_not_commands' } : null,
     social: c?.social ?? null,
     memory: c ? { permanent: c.memory.permanent, relationships: c.memory.relationships,
-      recent: chronological, recalled, historicalRecalled, olderVoiceNotes, recentSummary: c.memory.recentSummary,
+      recent: chronological, recalled, historicalRecalled, olderVoiceNotes, recentSummary: excludePrivateRecall ? "" : c.memory.recentSummary,
       aliasConversationRecall: aliasConversation.map(m => ({
         from: identityOf(m.senderId), to: identityOf(m.recipientId),
         text: m.text.slice(0, 600), createdAt: m.createdAt,

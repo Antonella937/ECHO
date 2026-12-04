@@ -19,3 +19,9 @@ Both routes use POST, fixed scope, bearer authentication, no redirects, private 
 - Deploy code disabled first; verify health and legacy universes/bot. Set the secrets privately, then enable both sides only after owner approval and test a single message.
 - Leave autonomy paused until cross-channel scheduling, social action routing, media and duplicate prevention are separately tested.
 - Rollback: disable flags, revert deployments if needed; no database migration or deletion is required.
+
+## ECHO social autonomy
+
+`ECHO_ATELIER_SOCIAL_ENABLED=true` enables ECHO social decisions for the configured actor when character autonomy is enabled. ECHO uses Kyrune for captions, comments and written story replies, and OpenRouter for likes and emoji reactions. Passive story views use ECHO’s existing worker. The scheduler uses the existing story permission, follow graph, visibility and action limits.
+
+Autonomous stories and feed posts can use a matching eligible ECHO gallery image or publish a text update. Telegram history is fetched only for an ordinary private DM to the configured peer. ECHO story replies are excluded from the history exported to Telegram. Disable the social flag to pause these actions while preserving private DM replies.

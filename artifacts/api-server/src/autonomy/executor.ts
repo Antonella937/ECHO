@@ -1,3 +1,4 @@
+import { atelierLink, atelierSocialEnabled, isAtelierUniverse, isAtelierIncomingDm } from "../ai-engine/atelier-bridge";
 import { randomUUID } from "node:crypto";
 import { and, eq, gte, sql } from "drizzle-orm";
 import {
@@ -177,7 +178,7 @@ export function applyAutonomyDecision(
       !item.hiddenForIds?.includes(characterId) &&
       ((item.senderId === characterId && item.recipientId === recipientId) ||
         (item.recipientId === characterId && item.senderId === recipientId)));
-    if (!hasRelationship && !hasConversation) throw new SocialExecutionError("DM_RECIPIENT_UNAVAILABLE");
+    if (!opportunity.storyId && !hasRelationship && !hasConversation) throw new SocialExecutionError("DM_RECIPIENT_UNAVAILABLE");
     const story = opportunity.storyId ? state.stories.find(item => item.id === opportunity.storyId) : undefined;
     if (opportunity.storyId && (!story || story.authorId !== recipientId ||
       !recentWithin(story.createdAt, now, DAY_MS) ||
@@ -462,6 +463,10 @@ export async function executeAutonomyDecision(input: {
           : 0;
     const isDm = input.opportunity.situation === "dm";
     // Owner-initiated turns shouldn't be dropped by the autonomous outreach budget.
+    const bridge = atelierLink();
+    const atelier = bridge && isAtelierUniverse(input.ownerId, universeId, bridge) && input.characterId === bridge.actorId;
+    const isAtelierOwnerReply = isDm && atelier && state.messages.some(message =>
+      message.id === input.opportunity.messageId && isAtelierIncomingDm(message, bridge));
     const isApartmentOwnerReply = isDm && isApartment4BKyruneUniverse(input.ownerId, universeId) &&
       state.messages.some(message => message.id === input.opportunity.messageId && !message.storyId &&
         message.origin === "user" && message.senderId === state.primaryCharacterId &&
@@ -476,7 +481,7 @@ export async function executeAutonomyDecision(input: {
     // DM messages and reactions never consume social caps or reset social cooldowns.
     const socialLimitHit = recent + history.filter((item) => item.situation !== "dm" && item.situation !== "dm_reaction").length >= maxActionsPerDay ||
       (latestActivity > 0 && now.getTime() - latestActivity < minCooldownMinutes * 60_000);
-    const totalLimitHit = isDm ? !isApartmentOwnerReply && dmLimitHit : socialLimitHit;
+    const totalLimitHit = isDm ? !isApartmentOwnerReply && !isAtelierOwnerReply && dmLimitHit : socialLimitHit;
     if (totalLimitHit || (!isDm && !input.opportunity.publishStory && input.opportunity.situation &&
       situationCount + stateTypeCount >= (typeCaps[input.opportunity.situation] ?? 0))) {
       await tx.update(echoAutonomyRunsTable).set({
@@ -492,7 +497,8 @@ export async function executeAutonomyDecision(input: {
 
     let mutation: ReturnType<typeof applyAutonomyDecision>;
     try {
-      if (input.decision.action === "draft" && input.decision.situation === "post" && !input.decision.galleryPhotoId) {
+      if (input.decision.action === "draft" && input.decision.situation === "post" && !input.decision.galleryPhotoId &&
+          !(atelier && atelierSocialEnabled())) {
         throw new SocialExecutionError("GALLERY_PHOTO_REQUIRED");
       }
       mutation = applyAutonomyDecision(state, input.characterId, input.opportunity, input.decision, now);

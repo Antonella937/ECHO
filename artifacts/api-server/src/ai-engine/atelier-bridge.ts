@@ -3,10 +3,10 @@ import { EngineError, type TextProvider } from './contracts';
 import { kyruneProvider, kyruneChatNarration } from './kyrune';
 
 type MemoryRow = { role: 'user' | 'assistant'; text: string; at: string };
-type Link = { ownerId: string; universeId: string; actorId: string; peerId: string; token: string; atelierOrigin: string };
+export type AtelierLink = { ownerId: string; universeId: string; actorId: string; peerId: string; token: string; atelierOrigin: string };
 const maxChars = 8000;
 
-export function atelierLink(env = process.env): Link | null {
+export function atelierLink(env = process.env): AtelierLink | null {
   if (env.ECHO_ATELIER_BRIDGE_ENABLED !== 'true') return null;
   const ownerId = env.ECHO_ATELIER_OWNER_ID, universeId = env.ECHO_ATELIER_UNIVERSE_ID;
   const actorId = env.ECHO_ATELIER_ACTOR_ID, peerId = env.ECHO_ATELIER_PEER_ID;
@@ -25,8 +25,19 @@ export function authorizedBridgeHeader(header: string | undefined, token: string
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-export function isAtelierUniverse(ownerId: string, universeId: string | undefined, link: Link | null) {
+export function isAtelierUniverse(ownerId: string, universeId: string | undefined, link: AtelierLink | null) {
   return !!link && ownerId === link.ownerId && universeId === link.universeId;
+}
+
+export function atelierSocialEnabled(env = process.env) {
+  return env.ECHO_ATELIER_SOCIAL_ENABLED === 'true';
+}
+
+export function isAtelierIncomingDm(message: {
+  senderId: string; recipientId: string; origin?: string; storyId?: unknown; hiddenForIds?: unknown[] | null;
+}, link: AtelierLink) {
+  return message.senderId === link.peerId && message.recipientId === link.actorId &&
+    message.origin === 'user' && !message.storyId && !message.hiddenForIds?.length;
 }
 
 function cleanText(value: unknown): string {
@@ -57,19 +68,19 @@ export function boundedMemory(input: unknown): MemoryRow[] {
   return recent;
 }
 
-export function echoMemory(state: unknown, link: Pick<Link,'actorId'|'peerId'>): MemoryRow[] {
+export function echoMemory(state: unknown, link: Pick<AtelierLink,'actorId'|'peerId'>): MemoryRow[] {
   if (!state || typeof state !== 'object') return [];
   const data = state as {characters?: Array<{id: string; archived?: boolean}>; messages?: Array<Record<string,unknown>>};
   if (!data.characters?.some(c => c.id === link.actorId && !c.archived) || !data.characters?.some(c => c.id === link.peerId && !c.archived)) return [];
   const messages = (data.messages ?? []).filter(m =>
     ((m.senderId === link.actorId && m.recipientId === link.peerId) ||
      (m.senderId === link.peerId && m.recipientId === link.actorId)) &&
-    (!Array.isArray(m.hiddenForIds) || m.hiddenForIds.length === 0));
+    !m.storyId && (!Array.isArray(m.hiddenForIds) || m.hiddenForIds.length === 0));
   return boundedMemory(messages.sort((a,b)=>new Date(String(a.createdAt)).getTime()-new Date(String(b.createdAt)).getTime())
     .slice(-40).map(m=>({role:m.senderId===link.actorId?'assistant':'user',text:m.text,at:m.createdAt})));
 }
 
-export async function atelierProvider(link: Link, request = fetch): Promise<TextProvider> {
+export async function atelierProvider(link: AtelierLink, request = fetch): Promise<TextProvider> {
   let memory: MemoryRow[];
   try {
     const response = await request(link.atelierOrigin + '/internal/echo-memory', {

@@ -1,3 +1,4 @@
+import { atelierLink, atelierSocialEnabled, isAtelierUniverse } from "../ai-engine/atelier-bridge";
 import { createHash } from "node:crypto";
 import { isApartment4BKyruneEnabled, isApartment4BKyruneUniverse } from "../ai-engine/kyrune";
 import { GeminiDmProvider } from "../ai-engine/gemini";
@@ -43,11 +44,17 @@ const repository: LiveAutonomyRepository = {
  * A character can see a followed account's story without liking or replying.
  * No model call, notification or social-action quota is consumed.
  */
+function atelierAllowsSocial(target: {ownerId: string; universeId: string; characterId: string; storyEnabled?: boolean}, forStory = false) {
+  const bridge = atelierLink();
+  return !bridge || !isAtelierUniverse(target.ownerId, target.universeId, bridge) ||
+    (target.characterId === bridge.actorId && atelierSocialEnabled() && (!forStory || target.storyEnabled !== false));
+}
+
 async function runPassiveStoryViews() {
   const targets = await listLiveOptInTargets();
   const now = Date.now();
   for (const target of targets) {
-    if (!target.socialEnabled) continue;
+    if (!target.socialEnabled || !atelierAllowsSocial(target, true)) continue;
     // Not every character checks stories every half hour.
     if (Math.random() >= 0.38) continue;
     try {
@@ -80,7 +87,7 @@ async function runPassiveStoryViews() {
 }
 
 async function prewarmSocialVision() {
-  const targets = (await listLiveOptInTargets()).filter(t=>t.socialEnabled && (!isApartment4BKyruneUniverse(t.ownerId,t.universeId)||isApartment4BKyruneEnabled()));
+  const targets = (await listLiveOptInTargets()).filter(t=>t.socialEnabled && atelierAllowsSocial(t) && (!isApartment4BKyruneUniverse(t.ownerId,t.universeId)||isApartment4BKyruneEnabled()));
   const seen = new Set<string>();
   for(const target of targets) {
     const key=target.ownerId+":"+target.universeId;
@@ -153,7 +160,7 @@ export async function triggerImmediateDmReply(ownerId: string, universeId: strin
     message.threadId === incoming.threadId &&
     message.senderId === characterId &&
     message.recipientId === incoming.senderId &&
-    (!isApartment4BKyruneUniverse(ownerId, universeId) || !message.storyId) &&
+    (!(isApartment4BKyruneUniverse(ownerId, universeId) || isAtelierUniverse(ownerId, universeId, atelierLink())) || !message.storyId) &&
     new Date(message.createdAt).getTime() > incomingAt
   )) return;
   const idempotencyKey = incomingDmKey(ownerId,universeId,characterId,messageId,recovery);
