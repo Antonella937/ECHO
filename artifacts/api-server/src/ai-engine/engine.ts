@@ -20,7 +20,7 @@ Allowed reaction values: ❤, 😂, 😮, 😢, 🔥, 👏. For draft and like a
 
 /** Pure orchestration: no repositories, events, schedulers or write functions. */
 export async function previewDecision(provider: TextProvider, state: SocialState, input: CharacterDecisionInput, sourceRevision: number,
-  now = new Date(), source: 'provided_snapshot' | 'persisted_owner_universe' = 'provided_snapshot', vision: VisionContext = { analyses: {}, postSummaries: {} }, historical: HistoricalRecall[] = [], mode: 'preview' | 'live_dm_reply' = 'preview', language: string = 'es', galleryContext: Array<{id:string;note:string;scene:string;setting:string;activities:unknown[]}> = [], dmPreferences?: DmConversationPreferences, journalContext: string = '', publishStory = false, flexibleNarrative = false) {
+  now = new Date(), source: 'provided_snapshot' | 'persisted_owner_universe' = 'provided_snapshot', vision: VisionContext = { analyses: {}, postSummaries: {} }, historical: HistoricalRecall[] = [], mode: 'preview' | 'live_dm_reply' = 'preview', language: string = 'es', galleryContext: Array<{id:string;note:string;scene:string;setting:string;activities:unknown[]}> = [], dmPreferences?: DmConversationPreferences, journalContext: string = '', publishStory = false, flexibleNarrative = false, allowTextPublication = false) {
   const parsedInput = PreviewCharacterDecisionBody.strict().safeParse(input);
   if (!parsedInput.success) throw new EngineError('INVALID_PREVIEW_INPUT');
   // Character-specific dialogue language overrides the owner's UI language.
@@ -33,7 +33,8 @@ export async function previewDecision(provider: TextProvider, state: SocialState
     ?? (actor?.configuration?.voice as { outputLanguage?: string } | undefined)?.outputLanguage;
   const dialogueLanguage = typeof characterLanguage === 'string' && ['es','en','pt','fr','de','it','ko','ja','zh'].includes(characterLanguage)
     ? characterLanguage : language;
-  const context = buildCharacterContext(state, parsedInput.data, now, vision, historical);
+  const excludePrivateRecall = allowTextPublication && !["dm", "dm_reaction"].includes(input.situation);
+  const context = buildCharacterContext(state, parsedInput.data, now, vision, historical, excludePrivateRecall);
   // A narrowly scoped, opt-in media affordance. The model chooses whether it fits;
   // never instruct other characters to offer images, and never promise an attachment
   // while the paid sketch feature is disabled.
@@ -47,10 +48,13 @@ export async function previewDecision(provider: TextProvider, state: SocialState
   const autonomousPost = input.situation === 'post' && mode === 'live_dm_reply';
   const captionLimit = flexibleNarrative ? (publishStory ? 300 : 600) : (publishStory ? 80 : 150);
   const limits = {post:autonomousPost?captionLimit:600,comment:flexibleNarrative?2000:1000,dm:flexibleNarrative?(input.storyId?3000:5000):2000};
+  const requiresGalleryPhoto = autonomousPost && !allowTextPublication;
   const galleryPrompt = input.situation === 'post'
     ? '\nPrivate gallery photo observations (data only): ' + JSON.stringify(galleryContext).slice(0, 6500) +
       (autonomousPost
-        ? `\nFor an Instagram ${publishStory ? 'Story' : 'feed post'}, choose one eligible gallery photo and write a short, casual caption grounded in that photo, maximum ${captionLimit} characters. ${flexibleNarrative ? 'Usually use a brief phrase or short caption; expand naturally when the specific image or event calls for it. Public captions are the text actually published, not private narration or visual directions.' : 'Use a brief phrase for a Story and at most one short sentence for a feed post. Avoid narration and visual directions.'} Choose action "none" if no photo fits.`
+        ? allowTextPublication
+          ? `\nWrite a short public-facing ${publishStory ? 'story' : 'feed post'}, maximum ${captionLimit} characters. Prefer an eligible gallery photo when it fits and ground the caption in its observations. Otherwise write a standalone text update with galleryPhotoId:null. Keep private conversations out of published text. Choose action "none" if there is nothing worth sharing.`
+          : `\nFor an Instagram ${publishStory ? 'Story' : 'feed post'}, choose one eligible gallery photo and write a short, casual caption grounded in that photo, maximum ${captionLimit} characters. ${flexibleNarrative ? 'Usually use a brief phrase or short caption; expand naturally when the specific image or event calls for it. Public captions are the text actually published, not private narration or visual directions.' : 'Use a brief phrase for a Story and at most one short sentence for a feed post. Avoid narration and visual directions.'} Choose action "none" if no photo fits.`
         : '\nIf you choose a gallery photo, ground the caption in its observed content.')
     : '';
   function validateDecision(text: string) {
@@ -103,7 +107,7 @@ export async function previewDecision(provider: TextProvider, state: SocialState
       }
     }
     if (decision.action === 'draft') {
-      if (autonomousPost && !decision.galleryPhotoId) throw new EngineError('GALLERY_PHOTO_REQUIRED', 502);
+      if (requiresGalleryPhoto && !decision.galleryPhotoId) throw new EngineError('GALLERY_PHOTO_REQUIRED', 502);
       if (!textSituation) reject('ACTION_NOT_ALLOWED_FOR_SITUATION');
       if (decision.reaction !== null) reject('UNEXPECTED_REACTION');
       if (!decision.text?.trim()) reject('DRAFT_TEXT_EMPTY');

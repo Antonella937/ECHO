@@ -1,4 +1,4 @@
-import { atelierLink, isAtelierUniverse } from '../ai-engine/atelier-bridge';
+import { atelierLink, isAtelierUniverse, atelierSocialEnabled, isAtelierIncomingDm } from '../ai-engine/atelier-bridge';
 import { isApartment4BKyruneEnabled, isApartment4BKyruneUniverse } from '../ai-engine/kyrune';
 import { deliverNarratedDmPhoto } from "./dm-camera-delivery";
 import { narratedCameraShot } from "./dm-camera-policy";
@@ -353,13 +353,12 @@ export async function runAutonomyLiveCycle(
   const apartment4B = isApartment4BKyruneUniverse(ownerId, universeId);
   const bridge = atelierLink();
   const atelier = isAtelierUniverse(ownerId, universeId, bridge);
-  const atelierTarget = atelier && bridge && state.messages.find(m => m.id === dependencies.targetIncomingMessageId &&
-    m.senderId === bridge.peerId && m.recipientId === bridge.actorId && m.origin === 'user' &&
-    !m.storyId && !m.hiddenForIds?.length);
-  // Phase 1: even after enabling the link, only an actual incoming private DM
-  // may trigger delivery. Do not wake the social or spontaneous DM lanes.
-  if (atelier && (!bridge || character.id !== bridge.actorId || dependencies.lane !== 'dm' || !atelierTarget || !control.enabled)) {
-    return { status: "disabled", reasonCode: "ATELIER_PRIVATE_DM_ONLY", characterId: character.id, runId: null, model: null };
+  const atelierSocial = atelier && atelierSocialEnabled();
+  const atelierTarget = atelier && bridge && state.messages.some(message =>
+    message.id === dependencies.targetIncomingMessageId && isAtelierIncomingDm(message, bridge));
+  if (atelier && (!bridge || character.id !== bridge.actorId || !control.enabled ||
+      (dependencies.targetIncomingMessageId ? !atelierTarget || dependencies.lane !== 'dm' : !atelierSocial))) {
+    return { status: "disabled", reasonCode: "ATELIER_ACTION_OUT_OF_SCOPE", characterId: character.id, runId: null, model: null };
   }
   // A socially enabled Apartment 4B character can answer owner-initiated DMs without enabling cold outreach.
   let linkedInboundReply = (apartment4B && control.enabled && dependencies.lane === "dm") || Boolean(atelierTarget);
@@ -444,12 +443,13 @@ export async function runAutonomyLiveCycle(
     const opportunity = chooseAutonomyOpportunity({
       state, character, history, now, random: dependencies.random,
       minCooldownMinutes: control.minCooldownMinutes, maxActionsPerDay: ownerId === "user_3LeoBfUicTthDVixNbkPlqXFkdZ" ? Number.POSITIVE_INFINITY : control.maxActionsPerDay, lane: dependencies.lane, dmFrequency: control.dmFrequency === 'frequently' || control.dmFrequency === 'rarely' ? control.dmFrequency : 'sometimes',
-      allowedDmRecipientIds: liveAllowedDmRecipientIds,
+      allowedDmRecipientIds: atelier ? new Set<string>() : liveAllowedDmRecipientIds,
       allowStoryInteractions,
       allowSocialActions: control.enabled,
-      allowSpontaneousOutreach: control.dmEnabled || peerDmEnabled,
+      allowSpontaneousOutreach: !atelier && (control.dmEnabled || peerDmEnabled),
       allowOwnerStoryReplies: allowStoryInteractions,
-      allowOwnerIncomingReplies: linkedInboundReply || control.dmEnabled,
+      allowOwnerIncomingReplies: linkedInboundReply || (!atelier && control.dmEnabled),
+      linkedStoryPeerId: atelierSocial ? bridge?.peerId : undefined,
       preferNewestStories: apartment4B,
       allowOwnerSpontaneousDm: control.dmEnabled,
       targetIncomingMessageId: dependencies.targetIncomingMessageId,
@@ -461,7 +461,7 @@ export async function runAutonomyLiveCycle(
         message.threadId === target.threadId &&
         message.senderId === character.id &&
         message.recipientId === target.senderId &&
-        (!apartment4B || !message.storyId) &&
+        (!(apartment4B || atelier) || !message.storyId) &&
         new Date(message.createdAt).getTime() > targetTime);
       // Never redirect a targeted incoming-DM trigger to another conversation.
       if (!target || target.recipientId !== character.id ||

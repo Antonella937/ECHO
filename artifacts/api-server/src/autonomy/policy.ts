@@ -214,6 +214,8 @@ export function chooseAutonomyOpportunity(input: {
   allowSpontaneousOutreach?: boolean;
   /** Story replies may reach the owner without spontaneous outreach permission. */
   allowOwnerStoryReplies?: boolean;
+  /** Explicitly linked characters can reply to their peer’s first story. */
+  linkedStoryPeerId?: string;
   /** Owner-initiated DM replies remain available without unsolicited DM opt-in. */
   allowOwnerIncomingReplies?: boolean;
   /** Whether cold outreach to the owner is enabled. */
@@ -272,7 +274,7 @@ export function chooseAutonomyOpportunity(input: {
     const sentAt = asTime(message.createdAt) ?? 0;
     const latestOwnReply = state.messages
       .filter((item) => item.threadId === message.threadId &&
-        item.senderId === character.id && item.recipientId === message.senderId && (!input.preferNewestStories || !item.storyId))
+        item.senderId === character.id && item.recipientId === message.senderId && (!(input.preferNewestStories || input.linkedStoryPeerId) || !item.storyId))
       .reduce((latest, item) => Math.max(latest, asTime(item.createdAt) ?? 0), 0);
     return latestOwnReply < sentAt;
   });
@@ -313,7 +315,7 @@ export function chooseAutonomyOpportunity(input: {
       // Keep passive views and reactions independent. Unknown mode does not block.
       (!input.preferNewestStories || story.authorId !== state.primaryCharacterId || recentEncounter(state,character.id,story.authorId,now).mode!=='in_person') &&
       (!input.allowedDmRecipientIds || input.allowedDmRecipientIds.has(story.authorId) || (input.allowOwnerStoryReplies && story.authorId === state.primaryCharacterId)) &&
-      (character.configuration?.relationships?.some(relation => relation.targetId === story.authorId) ||
+      (story.authorId === input.linkedStoryPeerId || character.configuration?.relationships?.some(relation => relation.targetId === story.authorId) ||
         hasDmThread(state, character.id, story.authorId)) &&
       canCharacterViewCloseFriendsStory(state, story, character.id) &&
       (asTime(story.createdAt) ?? 0) > now.getTime() - DAY_MS &&

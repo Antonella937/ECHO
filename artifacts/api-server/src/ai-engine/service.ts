@@ -1,4 +1,4 @@
-import { atelierLink, isAtelierUniverse, atelierProvider } from './atelier-bridge';
+import { atelierLink, isAtelierUniverse, atelierProvider, atelierSocialEnabled, isAtelierIncomingDm } from './atelier-bridge';
 import { isApartment4BKyruneEnabled, isApartment4BKyruneUniverse, kyruneChatNarration, kyruneProvider, landonEarlyRoommateGuidance } from './kyrune';
 import { requiresIsolatedKindroidSocial, verifiedSocialGroupForActor } from './social-isolation';
 import { kindroidSocialGroupProvider } from './kindroid-social-group';
@@ -48,11 +48,15 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
   if (!actor) throw new EngineError('CHARACTER_NOT_FOUND', 404);
   const bridge = atelierLink();
   const useAtelier = isAtelierUniverse(ownerId, input.universeId, bridge);
-  if (useAtelier && (!bridge || input.characterId !== bridge.actorId || input.recipientId !== bridge.peerId ||
-      input.situation !== 'dm' || input.storyId || actor.archived ||
-      (dependencies.liveDmReply && !parsed.data.state.messages.some(m => m.id === input.messageId && m.senderId === bridge.peerId && m.recipientId === bridge.actorId && m.origin === 'user' && !m.storyId && !m.hiddenForIds?.length)) ||
-      !parsed.data.state.characters.some(c => c.id === bridge.peerId && !c.archived))) {
-    throw new EngineError('ATELIER_PRIVATE_DM_ONLY', 503);
+  const atelierSocial = useAtelier && atelierSocialEnabled();
+  const atelierPrivateDm = useAtelier && input.situation === 'dm' && !input.storyId;
+  if (useAtelier && bridge && (input.characterId !== bridge.actorId || actor.archived ||
+      (!atelierPrivateDm && !atelierSocial) ||
+      (input.situation === 'dm' && (input.recipientId !== bridge.peerId ||
+        !parsed.data.state.characters.some(c => c.id === bridge.peerId && !c.archived))) ||
+      (atelierPrivateDm && dependencies.liveDmReply && !parsed.data.state.messages.some(m =>
+        m.id === input.messageId && isAtelierIncomingDm(m, bridge))))) {
+    throw new EngineError('ATELIER_ACTION_OUT_OF_SCOPE', 503);
   }
   const useKyrune = isApartment4BKyruneUniverse(ownerId, input.universeId);
   if (useKyrune && !isApartment4BKyruneEnabled()) {
@@ -204,9 +208,9 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
   // Apartment 4B is an isolated routing boundary, not a universal Kyrune lane.
   // Story reactions cover views (none), hearts (like), and other emoji reactions.
   // A written story reply is a DM and must remain on Kyrune.
-  const apartment4BNonText = useKyrune && ['like_post', 'like_comment', 'story_reaction'].includes(input.situation);
-  let selectedProvider = useKyrune
-    ? apartment4BNonText
+  const lightweightDecision = isNonTextSocial || (atelierSocial && input.situation === 'dm_reaction');
+  let selectedProvider = useKyrune || atelierSocial
+    ? lightweightDecision
       ? (dependencies.provider.name === 'openrouter' ? dependencies.provider : new MeteredTextProvider(
           ownerId, dependencies.liveDmReply ? 'autonomy' : 'brain_text', apartment4BSocialFreeProvider))
       : kyruneProvider
@@ -857,7 +861,18 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
     : await relevantWorldJournals(ownerId, input.universeId ?? 'primary', input.characterId, journalQuery)
       .catch(() => [] as Awaited<ReturnType<typeof relevantWorldJournals>>);
   const journalContext = approvedJournals.map(e => `[${e.truthStatus}] ${e.title}: ${e.content}`).join('\n');
-  if (useAtelier && bridge) selectedProvider = await atelierProvider(bridge);
+  if (atelierPrivateDm && bridge) selectedProvider = await atelierProvider(bridge);
+  if (atelierSocial && input.situation === 'dm' && input.storyId) {
+    selectedProvider = {
+      ...kyruneProvider,
+      complete: request => kyruneProvider.complete({
+        ...request,
+        conversationMode: 'narrative',
+        system: request.system + '\n' + kyruneChatNarration +
+          '\nCURRENT TURN IS A NEW STORY REPLY. React to the selected ECHO story using its caption and supplied visual observations. Do not answer any earlier DM or claim to have seen details without visual evidence.',
+      }),
+    };
+  }
   return previewDecision(selectedProvider, parsed.data.state, input, snapshot.revision,
-    new Date(), 'persisted_owner_universe', vision, historical, dependencies.liveDmReply ? 'live_dm_reply' : 'preview', language, input.situation==='dm'?chatPhotos:galleryContext, dmPreferences, journalContext, dependencies.publishStory, useKyrune || useAtelier);
+    new Date(), 'persisted_owner_universe', vision, historical, dependencies.liveDmReply ? 'live_dm_reply' : 'preview', language, input.situation==='dm'?chatPhotos:galleryContext, dmPreferences, journalContext, dependencies.publishStory, useKyrune || useAtelier, atelierSocial);
 }
