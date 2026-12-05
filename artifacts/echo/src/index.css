@@ -383,7 +383,16 @@ html.theme-light .echo-phone {
   backdrop-filter: blur(20px) saturate(145%);
 }
 .echo-phone header { box-shadow: inset 0 1px 0 rgb(255 255 255 / .06); }
-.echo-phone main[class~="bg-black"] h1 { font-family: var(--app-font-display); font-weight: 600; letter-spacing: -.035em; }
+.echo-phone main[class~="bg-black"] h1:not(.echo-interface-wordmark) { font-family: var(--app-font-display); font-weight: 600; letter-spacing: -.035em; }
+.echo-phone h1.echo-interface-wordmark { font-family: Outfit, ui-rounded, system-ui, sans-serif !important; letter-spacing: -.045em; font-size: 33px; font-weight: 600; line-height: 1; }
+.echo-phone .phone-wallpaper { --phone-muted: rgb(255 255 255 / .78); color: white; }
+.echo-phone :is(article,section,form,div)[class~="bg-[#201e2a]"], .echo-phone :is(article,section,form,div)[class~="bg-[#211e2a]"] { -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.echo-phone header [class~="rounded-xl"][class~="size-10"] { background: var(--phone-wash) !important; color: var(--phone-accent) !important; border: 1px solid var(--phone-line); }
+.echo-phone [class~="bg-black/80"], .echo-phone [class~="bg-black/65"] { color: white !important; }
+.echo-phone [class~="bg-black/80"] svg, .echo-phone [class~="bg-black/65"] svg { color: white; }
+.echo-phone [class~="bg-black/20"]:not(input):not(textarea):not(select) { color: var(--phone-ink); }
+html.theme-light .echo-phone :not(.phone-wallpaper) > time[class~="text-transparent"] { background-image: linear-gradient(155deg, var(--phone-ink),var(--phone-accent)); -webkit-text-stroke: 0; filter: none; }
+.echo-phone .phone-wallpaper time[class~="text-transparent"] { background-image: linear-gradient(155deg,rgba(255,255,255,.82),rgba(228,208,239,.45) 47%,rgba(255,255,255,.78)); -webkit-text-stroke: .65px rgba(255,255,255,.58); }
 
 .echo-phone [class~="bg-[#201e2a]"],
 .echo-phone [class~="bg-[#211e2a]"],
