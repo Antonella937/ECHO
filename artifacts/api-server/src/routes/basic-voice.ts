@@ -1,5 +1,6 @@
 import { basicVoiceProviderReady, synthesizeBasicVoiceAudio } from "../lib/basicVoiceProvider";
 import { Router, type IRouter } from "express";
+import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { reserveCharacterAudioCredit, refundFailedCharacterAudio } from "../lib/audioCredits";
 import { ECHO_AUDIO_POLICY } from "../lib/entitlements";
@@ -216,4 +217,53 @@ router.post("/voices/basic/attach-to-dm", requireAuth, async (req, res) => {
     res.status(503).json({ error: "VOICE_ATTACHMENT_UNAVAILABLE" });
   }
 });
+
+const memoKey = z.object({universeId:z.string().min(1).max(128),characterId:z.string().min(1).max(128)});
+async function memoCharacter(ownerId:string,universeId:string,characterId:string){
+ const snapshot=await readUniverse(ownerId,universeId);
+ const parsed=SaveUniverseBody.shape.state.safeParse(snapshot.state);
+ return parsed.success?parsed.data.characters.find(c=>c.id===characterId&&!c.archived):undefined;
+}
+router.get("/character-phone/memos",requireAuth,async(req,res)=>{
+ const q=memoKey.safeParse(req.query);if(!q.success){res.sendStatus(400);return;}
+ try{const ownerId=req.userId!,{universeId,characterId}=q.data;
+ if(!await memoCharacter(ownerId,universeId,characterId)){res.sendStatus(404);return;}
+ const r=await db.execute(sql`SELECT id,title,text,created_at AS "createdAt" FROM echo_phone_memos WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND audio IS NOT NULL ORDER BY created_at DESC LIMIT 50`);
+ res.setHeader("Cache-Control","private, no-store");res.json({items:r.rows});
+ }catch{res.sendStatus(503);}
+});
+router.post("/character-phone/memos",requireAuth,async(req,res)=>{
+ const q=memoKey.extend({title:z.string().trim().min(1).max(100),text:z.string().trim().min(1).max(500)}).strict().safeParse(req.body);if(!q.success){res.sendStatus(400);return;}
+ try{const ownerId=req.userId!,{universeId,characterId,title,text}=q.data;
+ if(!await canUseBasicVoices(ownerId)){res.sendStatus(403);return;}
+ const c=await memoCharacter(ownerId,universeId,characterId);if(!c){res.sendStatus(404);return;}
+ const id=randomUUID();
+ const reserved=await db.transaction(async tx=>{
+ await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${ownerId}),hashtext(${universeId+":"+characterId+":memos"}))`);
+ const r=await tx.execute(sql`SELECT count(*)::int AS n FROM echo_phone_memos WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId}`);
+ if(Number(r.rows[0]?.n)>=50)return false;
+ await tx.execute(sql`INSERT INTO echo_phone_memos(id,owner_id,universe_id,character_id,title,text,mime,audio) VALUES(${id},${ownerId},${universeId},${characterId},${title},${text},NULL,NULL)`);return true;});
+ if(!reserved){res.status(409).json({error:"MEMO_LIMIT"});return;}
+ try{
+ const audio=await narrateSceneTurn({ownerId,universeId,characterId,basicVoiceId:c.configuration?.voice?.basicVoiceId,text,source:"call"});
+ if(!audio)throw Error("CHARACTER_VOICE_NOT_SELECTED");
+ const r=await db.execute(sql`UPDATE echo_phone_memos SET mime=${audio.mimeType},audio=decode(${audio.bytes.toString("base64")},'base64') WHERE id=${id} AND owner_id=${ownerId} RETURNING id,title,text,created_at AS "createdAt"`);
+ res.setHeader("Cache-Control","private, no-store");res.json(r.rows[0]);
+ }catch(e){await db.execute(sql`DELETE FROM echo_phone_memos WHERE id=${id} AND owner_id=${ownerId} AND audio IS NULL`).catch(()=>{});const reason=e instanceof Error?e.message:"MEMO_UNAVAILABLE";res.status(reason==="VOICE_CREDITS_EXHAUSTED"?402:reason==="CHARACTER_VOICE_NOT_SELECTED"?409:503).json({error:reason});}
+ }catch{res.sendStatus(503);}
+});
+router.get("/character-phone/memos/:id/audio",requireAuth,async(req,res)=>{
+ const q=memoKey.safeParse(req.query);if(!q.success){res.sendStatus(400);return;}
+ try{const ownerId=req.userId!,{universeId,characterId}=q.data;if(!await memoCharacter(ownerId,universeId,characterId)){res.sendStatus(404);return;}
+ const r=await db.execute(sql`SELECT mime,encode(audio,'base64') AS data FROM echo_phone_memos WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND id=${req.params.id}`);
+ const a=r.rows[0];if(typeof a?.data!=="string"||typeof a.mime!=="string"){res.sendStatus(404);return;}res.set({"Content-Type":a.mime,"Cache-Control":"private, no-store"}).send(Buffer.from(a.data,"base64"));
+ }catch{res.sendStatus(503);}
+});
+router.delete("/character-phone/memos/:id",requireAuth,async(req,res)=>{
+ const q=memoKey.safeParse(req.query);if(!q.success){res.sendStatus(400);return;}
+ try{const ownerId=req.userId!,{universeId,characterId}=q.data;if(!await memoCharacter(ownerId,universeId,characterId)){res.sendStatus(404);return;}
+ await db.execute(sql`DELETE FROM echo_phone_memos WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND id=${req.params.id}`);res.json({ok:true});
+ }catch{res.sendStatus(503);}
+});
+
 export default router;
