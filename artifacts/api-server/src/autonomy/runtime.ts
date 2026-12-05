@@ -47,7 +47,8 @@ const repository: LiveAutonomyRepository = {
 function atelierAllowsSocial(target: {ownerId: string; universeId: string; characterId: string; storyEnabled?: boolean}, forStory = false) {
   const bridge = atelierLink();
   return !bridge || !isAtelierUniverse(target.ownerId, target.universeId, bridge) ||
-    (target.characterId === bridge.actorId && atelierSocialEnabled() && (!forStory || target.storyEnabled !== false));
+    target.characterId !== bridge.actorId ||
+    (atelierSocialEnabled() && (!forStory || target.storyEnabled !== false));
 }
 
 async function runPassiveStoryViews() {
