@@ -76,8 +76,25 @@ export function echoMemory(state: unknown, link: Pick<AtelierLink,'actorId'|'pee
     ((m.senderId === link.actorId && m.recipientId === link.peerId) ||
      (m.senderId === link.peerId && m.recipientId === link.actorId)) &&
     !m.storyId && (!Array.isArray(m.hiddenForIds) || m.hiddenForIds.length === 0));
-  return boundedMemory(messages.sort((a,b)=>new Date(String(a.createdAt)).getTime()-new Date(String(b.createdAt)).getTime())
+  const history = boundedMemory(messages.sort((a,b)=>new Date(String(a.createdAt)).getTime()-new Date(String(b.createdAt)).getTime())
     .slice(-40).map(m=>({role:m.senderId===link.actorId?'assistant':'user',text:m.text,at:m.createdAt})));
+  // Protocol v1 compatibility: send explicitly labelled private recall notes, not visible DMs.
+  // Only owner-authored, explicitly scoped base facts for the configured peer are eligible.
+  const actor = data.characters.find(c => c.id === link.actorId) as {
+    configuration?: { memory?: { relationships?: Array<Record<string, unknown>> } };
+  } | undefined;
+  const entries = actor?.configuration?.memory?.relationships;
+  if (!Array.isArray(entries)) return history;
+  const facts = entries.filter(m => m && m.kind === 'manual' &&
+    m.targetId === link.peerId && typeof m.id === 'string' &&
+    m.id.startsWith('anto-base-') && typeof m.text === 'string').slice(0, 12);
+  if (!facts.length) return history;
+  const notes: MemoryRow[] = facts.map(m => ({
+    role: 'assistant',
+    text: 'PRIVATE ESTABLISHED MEMORY NOTE (not a chat message; use as background only; newer conversation wins): ' + cleanText(m.text).slice(0, 1200),
+    at: new Date().toISOString(),
+  }));
+  return boundedMemory([...history, ...notes]);
 }
 
 export async function atelierProvider(link: AtelierLink, request = fetch): Promise<TextProvider> {
