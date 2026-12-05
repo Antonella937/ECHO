@@ -49,7 +49,9 @@ export const kyruneProvider: TextProvider = {
     const story = isDm && input.system.includes('CURRENT TURN IS A NEW STORY REPLY');
     const focusedTextDm = isDm && !story && input.system.includes('CURRENT DIRECT MESSAGE:');
     const useTextReply = focusedTextDm || scene;
-    const requiresFirstPersonNarration = story || focusedTextDm;
+    const unscriptedNarration = isDm && input.system.includes('UNSCRIPTED PRIVATE NARRATION:');
+    const spanishNarration = unscriptedNarration && input.system.includes('Use natural Rioplatense Spanish for BOTH narration and dialogue.');
+    const requiresFirstPersonNarration = story || focusedTextDm || unscriptedNarration;
     const textReplyFormat = '\nOUTPUT FORMAT: Return a JSON object with a single text string, e.g. {"text":"*I glance over at her.*"}. Use narration alone or mix it with dialogue in any order. Wrap each narration paragraph in one pair of asterisks. Put dialogue in separate plain paragraphs. Encode paragraph breaks inside the string as \\n\\n.' +
       (scene ? ' Write a complete scene beat, up to 5000 characters.' : ' If silence is appropriate, return {"text":null}.') +
       (chatPhotos ? ' You may include galleryPhotoId when appropriate.' : '') +
@@ -59,6 +61,7 @@ export const kyruneProvider: TextProvider = {
       ? '\nOUTPUT FORMAT OVERRIDE: return only {"blocks":[{"type":"narration","text":"I set my mug down."},{"type":"dialogue","text":"morning."}]}. Use as many blocks as appropriate, including consecutive blocks of the same type. Each text is plain, no formatting asterisks. ' + (isDm?'For silence return {"blocks":null}.':'At least one block is required.') + ' ECHO renders narration with asterisks and dialogue as plain text. ' + (chatPhotos?'You may also include the optional galleryPhotoId (exact available ID or null) alongside blocks. ':'') + (story?'Story reply: Include at least one brief first-person narration block with what you actually think or feel about a detail visible in this specific story. An action like opening the app or looking at the photo by itself is insufficient. Follow with a natural reply if the character has something to say. Narration alone is also valid. Keep the narration grounded in the story and the character; vary the action or thought, and avoid filler about opening the app or typing.':'Chat: up to 5000 characters when warranted.')
       : '\nReturn only the requested JSON object.');
 
+    const privateNarrationRetry = unscriptedNarration ? '\nEvery non-silent reply must include a meaningful first-person narration paragraph. ' + (spanishNarration ? 'Use Spanish; implicit first-person subjects are valid.' : 'Use your own first-person English perspective.') : '';
     const formatRetry = useTextReply
       ? '\nReturn a JSON object with the text field. Separate paragraphs using escaped newlines.' +
         (focusedTextDm ? ' Include a first-person narration paragraph in asterisks, or return {"text":null} if you would stay silent.' : '')
@@ -94,7 +97,7 @@ export const kyruneProvider: TextProvider = {
             response_format: { type: 'json_object' },
             max_tokens: focusedTextDm ? 900 : narrative ? (scene ? 3200 : story || isDm ? 1800 : 2800) : 1400,
             messages: [
-              { role: 'system', content: system + (attempt ? formatRetry : '') },
+              { role: 'system', content: system + (attempt ? formatRetry + privateNarrationRetry : '') },
               { role: 'user', content: input.context },
             ],
           }),
@@ -150,7 +153,7 @@ export const kyruneProvider: TextProvider = {
             const reply = JSON.parse(text)?.text;
             if (typeof reply === 'string' && !reply.split(/\n[ \t]*\n+/).some((paragraph: string) => {
               const narration = paragraph.trim().match(/^\*([^*]+)\*$/s)?.[1];
-              return narration && /\b(?:I|me|my|myself)\b/i.test(narration);
+              return narration && (spanishNarration || /\b(?:I|me|my|myself)\b/i.test(narration));
             })) throw Error('INVALID_NARRATIVE_FORMAT');
           }
         }catch(error){if(attempt===0)continue;throw new EngineError('INVALID_NARRATIVE_FORMAT',502);}
