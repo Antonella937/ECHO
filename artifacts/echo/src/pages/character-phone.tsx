@@ -21,7 +21,7 @@ type HomeLayout = Record<Region, HomeItem[]>;
 const regions: Region[] = ['first', 'second', 'dock'];
 const isWidget = (item: HomeItem) => item === 'clock' || item === 'photo' || item === 'music-widget';
 
-type Entry = { id: string; text: string; date?: string; title?: string; start?: string; end?: string | null; category?: 'work' | 'personal' | 'routine' | 'social' | 'other'; source?: 'manual' | 'ai' };
+type Entry = { id: string; text: string; noteType?: 'quick' | 'note'; color?: string; createdAt?: string; updatedAt?: string; date?: string; title?: string; start?: string; end?: string | null; category?: 'work' | 'personal' | 'routine' | 'social' | 'other'; source?: 'manual' | 'ai' };
 type Track = { id: string; title: string; artistName?: string | null; coverPath?: string | null; characterId: string; status: string; audioPath?: string | null };
 type Phone = { layout?: HomeLayout; pulseHidden?: boolean; wallpaper?: string; widgetPhoto?: string; notes?: Entry[]; diary?: Entry[]; events?: Entry[]; lastTrack?: Track };
 type PulsePost = Entry & { characterId: string; parentId?: string; quoteId?: string };
@@ -405,7 +405,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   const pulseTarget = response ? pulse.find(item => item.id === response.id) : undefined;
   const entries = screen === 'calendar' ? [...(phone.events ?? [])].sort((first, second) => (first.date ?? '').localeCompare(second.date ?? '')) : (screen === 'diary' ? phone.diary : phone.notes) ?? [];
   return <main className="relative isolate mx-auto min-h-[100dvh] max-w-[520px] px-4 pb-[max(20px,env(safe-area-inset-bottom))] pt-safe text-white">
-    {screen === 'calendar' ? <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br from-[#191722] to-[#100f18]" /> : backdrop}
+    {(screen === 'calendar' || screen === 'notes') ? <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br from-[#191722] to-[#100f18]" /> : backdrop}
     <header className={`sticky top-[env(safe-area-inset-top)] z-10 mt-2 flex items-center gap-3 rounded-2xl px-2 py-1.5 ${glass}`}>
       <button type="button" onClick={() => open('home')} aria-label={es ? 'Volver al inicio' : 'Back to home'} className={glassControl}><ChevronLeft size={20} /></button>
       <div className="min-w-0">
@@ -449,7 +449,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
       </button>)}
       {isActive && <Link href="/music" className="inline-block text-sm text-primary">{es ? 'Abrir ECHO Music' : 'Open ECHO Music'}</Link>}
     </section>}
-    {screen === 'calendar' ? <PhoneCalendar es={es} timezone={timeZone} routine={account.configuration?.routine?.entries ?? []} universeId={universeId} characterId={account.id} events={phone.events ?? []} onSave={events => save({ ...phone, events })} /> : (screen === 'notes' || screen === 'pulse' || screen === 'diary') && <section className="mt-4 space-y-3">
+    {screen === 'calendar' ? <PhoneCalendar es={es} timezone={timeZone} routine={account.configuration?.routine?.entries ?? []} universeId={universeId} characterId={account.id} events={phone.events ?? []} onSave={events => save({ ...phone, events })} /> : screen === 'notes' ? <PhoneNotes es={es} timezone={timeZone} universeId={universeId} characterId={account.id} notes={phone.notes ?? []} onSave={notes => save({ ...phone, notes })} /> : (screen === 'pulse' || screen === 'diary') && <section className="mt-4 space-y-3">
       <form id="phone-entry-editor" onSubmit={publish} className={`space-y-2 rounded-2xl p-3 ${glass}`}>
         {pulseTarget && <div className="flex justify-between gap-2 text-xs text-muted-foreground">
           <span className="truncate">{response?.kind === 'reply' ? (es ? 'En respuesta a' : 'Replying to') : (es ? 'Citando' : 'Quoting')} @{character(pulseTarget.characterId)?.handle}</span>
@@ -507,14 +507,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
               onClick={() => { if (window.confirm(es ? '¿Eliminar esta entrada?' : 'Delete this entry?')) save({ ...phone, diary: entries.filter(entry => entry.id !== item.id) }); }}><Trash2 size={17} /></button>
           </div>
         </details>;
-      }) : entries.map(item => <article key={item.id} className={`flex items-start gap-3 rounded-2xl p-3 text-sm ${glass}`}>
-        <div className="min-w-0 flex-1">
-          {item.date && <time dateTime={item.date} className="text-xs text-muted-foreground">{item.date}</time>}
-          <p className="whitespace-pre-wrap break-words">{item.text}</p>
-        </div>
-        <button type="button" aria-label={es ? 'Editar' : 'Edit'} onClick={() => edit(item)}><Pencil size={17} /></button>
-        <button type="button" aria-label={es ? 'Eliminar'  : 'Delete'} onClick={() => save({ ...phone, notes: entries.filter(entry => entry.id !== item.id) })}><Trash2 size={17} /></button>
-      </article>)}
+      }) : null}
     </section>}
   </main>;
 }
@@ -645,5 +638,106 @@ function PhoneCalendar({ es, timezone, routine, universeId, characterId, events,
       {proposals.map((p,i)=><div key={p.date+p.title+i} className="space-y-2 rounded-xl border border-white/15 p-3 text-sm"><p>{p.title}</p><p className="text-xs text-white/65">{p.date} · {p.start}{p.end?' – '+p.end:''} · {categories[p.category]}</p>{p.text&&<p className="text-xs text-white/75">{p.text}</p>}<div className="flex gap-4"><button type="button" className="text-[#df8fae]" onClick={()=>accept(p,i)}>{es?'Agregar':'Add'}</button><button type="button" className="text-white/65" onClick={()=>setProposals(old=>old.filter((_,n)=>n!==i))}>{es?'Descartar':'Dismiss'}</button></div></div>)}
     </div>
     {upcoming.length>0&&<div className="space-y-2"><h3 className="text-xs uppercase tracking-[0.18em] text-white/60">{es?'Próximos eventos':'Up next'}</h3>{upcoming.map(renderEvent)}</div>}
+  </section>;
+}
+
+
+const noteColors = ['#df8fae','#e7b77b','#9db8a5','#9cbbcb','#b2a3e7'] as const;
+function PhoneNotes({es,timezone,universeId,characterId,notes,onSave}: {
+  es:boolean; timezone?:string; universeId:string; characterId:string; notes:Entry[]; onSave:(notes:Entry[])=>boolean;
+}) {
+  const [tab,setTab]=useState<'quick'|'note'>('quick');
+  const [editor,setEditor]=useState<Entry|null>(null);
+  const [query,setQuery]=useState('');
+  const [direction,setDirection]=useState('');
+  const [showAI,setShowAI]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const request=useRef(0);
+  useEffect(()=>()=>{request.current++;},[]);
+  const field='w-full min-w-0 rounded-xl border border-white/15 bg-[#252330] px-3 py-3 text-white placeholder:text-white/40';
+  const panel='rounded-[26px] border border-white/10 bg-white/[0.045] p-4';
+  const serif='font-[family-name:Instrument_Serif,Georgia,serif]';
+  const color=(n:Entry)=>noteColors.find(c=>c===n.color)??noteColors[0];
+  const kind=(n:Entry)=>n.noteType??(n.title?'note':'quick');
+  const title=(n:Entry)=>n.title?.trim()||n.text.split('\n')[0];
+  function stamp(n:Entry){
+    const raw=n.updatedAt??n.createdAt??n.date;
+    if(!raw)return es?'Sin fecha':'Undated';
+    const d=new Date(raw);
+    if(!Number.isFinite(d.getTime()))return es?'Sin fecha':'Undated';
+    const minutes=Math.max(0,Math.floor((Date.now()-d.getTime())/60000));
+    if(minutes<1)return es?'Ahora':'Just now';
+    if(minutes<60)return es?'Hace '+minutes+' min':minutes+' min ago';
+    const localDay=(v:Date)=>new Intl.DateTimeFormat('en-CA',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit'}).format(v);
+    try{if(localDay(d)===localDay(new Date()))return es?'Hoy':'Today';}catch{/* invalid timezone */}
+    return new Intl.DateTimeFormat(es?'es-AR':'en-US',{day:'numeric',month:'short',year:'numeric'}).format(d);
+  }
+  function openNote(n?:Entry){
+    request.current++;setBusy(false);setError('');setDirection('');setShowAI(false);
+    setEditor(n?{...n,noteType:kind(n),color:color(n)}:{id:crypto.randomUUID(),text:'',title:'',noteType:tab,color:noteColors[notes.length%noteColors.length],createdAt:new Date().toISOString()});
+  }
+  function closeNote(){request.current++;setBusy(false);setEditor(null);setError('');}
+  function saveNote(e:FormEvent){
+    e.preventDefault();
+    if(!editor||busy||!editor.text.trim())return;
+    const next={...editor,text:editor.text.trim(),title:editor.title?.trim()||undefined,updatedAt:new Date().toISOString()};
+    if(onSave([next,...notes.filter(n=>n.id!==next.id)])){setTab(kind(next));closeNote();}
+    else setError(es?'No se pudo guardar la nota.':'Could not save note.');
+  }
+  async function generate(){
+    if(!editor||busy)return;
+    const current=++request.current;setBusy(true);setError('');
+    try{
+      const hint=(editor.noteType==='note'?'Organized note with concise lines. ':'Quick personal reminder or short fragment. ')+(editor.title?'Topic: '+editor.title+'. ':'')+direction;
+      const result=await customFetch<{text:string}>('/api/character-phone/draft',{method:'POST',responseType:'json',headers:{'Content-Type':'application/json'},body:JSON.stringify({universeId,characterId,kind:'notes',draft:editor.text,direction:hint.slice(0,300),replyContext:''})});
+      if(current===request.current)setEditor(n=>n?{...n,text:result.text}:n);
+    }catch{if(current===request.current)setError(es?'No se pudo generar la nota con IA. Probá nuevamente.':'Could not generate note with AI. Try again.');}
+    finally{if(current===request.current)setBusy(false);}
+  }
+  const visible=notes.filter(n=>kind(n)===tab&&(title(n)+' '+n.text).toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>(b.updatedAt??b.createdAt??b.date??'').localeCompare(a.updatedAt??a.createdAt??a.date??''));
+  return <section className="mt-6 space-y-5 pb-8 text-[#eee9e4]">
+    {editor?<form onSubmit={saveNote} className="space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <button type="button" onClick={closeNote} className="flex items-center gap-1 py-2 text-sm text-white/65"><ChevronLeft size={18}/>{es?'Notas':'Notes'}</button>
+        <button type="submit" disabled={busy||!editor.text.trim()} className="rounded-full bg-[#df8fae] px-5 py-2.5 text-sm font-medium text-[#21131b] disabled:opacity-40">{es?'Guardar':'Save'}</button>
+      </div>
+      <p className="text-xs text-white/45">{stamp(editor)}</p>
+      <div className="flex gap-2">
+        {(['quick','note'] as const).map(t=><button key={t} type="button" disabled={busy} aria-pressed={editor.noteType===t} className={'rounded-full border px-4 py-2 text-sm '+(editor.noteType===t?'border-[#df8fae] text-[#df8fae]':'border-white/15 text-white/65')} onClick={()=>setEditor({...editor,noteType:t})}>{t==='quick'?'Quick Notes':'Notes'}</button>)}
+      </div>
+      <input className={serif+' w-full bg-transparent py-2 text-3xl outline-none placeholder:text-white/35'} aria-label={es?'Título':'Title'} placeholder={es?'Título (opcional)':'Title (optional)'} maxLength={100} disabled={busy} value={editor.title??''} onChange={e=>setEditor({...editor,title:e.target.value})}/>
+      <div className="flex items-center gap-3" aria-label={es?'Color de nota':'Note color'}>
+        {noteColors.map((c,i)=><button type="button" key={c} disabled={busy} aria-label={(es?'Color ':'Color ')+(i+1)} aria-pressed={color(editor)===c} className="grid size-9 place-items-center rounded-full border border-white/15" style={{background:c,color:'#21131b'}} onClick={()=>setEditor({...editor,color:c})}>{color(editor)===c&&<Check size={17}/>}</button>)}
+      </div>
+      <textarea className={field+' resize-y text-base leading-relaxed'} rows={editor.noteType==='note'?12:5} maxLength={editor.noteType==='note'?6000:Math.max(500,editor.text.length)} required disabled={busy} placeholder={es?'Escribí algo…':'Write something…'} value={editor.text} onChange={e=>setEditor({...editor,text:e.target.value})}/>
+      <button type="button" className="flex items-center gap-2 text-sm text-[#df8fae]" aria-expanded={showAI} onClick={()=>setShowAI(x=>!x)}><Sparkles size={17}/>{es?'Escribir con IA':'Write with AI'}</button>
+      {showAI&&<div className={panel+' space-y-3'}>
+        <input className={field} maxLength={300} disabled={busy} value={direction} onChange={e=>setDirection(e.target.value)} placeholder={es?'¿Sobre qué escribir?':'What should this note be about?'}/>
+        <button type="button" disabled={busy} onClick={()=>void generate()} className="text-sm font-medium text-[#df8fae] disabled:opacity-40">{busy?(es?'Generando…':'Generating…'):(editor.text.trim()?(es?'Reescribir':'Rewrite'):(es?'Generar nota':'Generate note'))}</button>
+      </div>}
+      {notes.some(n=>n.id===editor.id)&&<button type="button" disabled={busy} className="flex items-center gap-2 text-sm text-white/55" onClick={()=>{if(window.confirm(es?'¿Eliminar esta nota?':'Delete this note?')&&onSave(notes.filter(n=>n.id!==editor.id)))closeNote();}}><Trash2 size={16}/>{es?'Eliminar nota':'Delete note'}</button>}
+    </form>:<>
+      <div className="flex items-end justify-between gap-4">
+        <div><p className="mb-2 text-sm text-white/45">{tab==='quick'?'the loose pieces':'organized thoughts'}</p><h2 className={serif+' text-5xl leading-none'}>{tab==='quick'?'Quick Notes':'Notes'}</h2></div>
+        <button type="button" aria-label={es?'Nueva nota':'New note'} className="grid size-12 shrink-0 place-items-center rounded-full bg-[#df8fae] text-3xl font-light text-[#21131b]" onClick={()=>openNote()}>+</button>
+      </div>
+      <div className="flex gap-1 rounded-full border border-white/10 bg-white/[0.04] p-1">
+        {(['quick','note'] as const).map(t=><button type="button" key={t} aria-pressed={tab===t} className={'flex-1 rounded-full px-3 py-2 text-sm '+(tab===t?'bg-white/10 text-[#eee9e4]':'text-white/50')} onClick={()=>setTab(t)}>{t==='quick'?'Quick Notes':'Notes'}</button>)}
+      </div>
+      {notes.length>4&&<input className={field} aria-label={es?'Buscar notas':'Search notes'} placeholder={es?'Buscar…':'Search…'} value={query} onChange={e=>setQuery(e.target.value)}/>}
+      <div className="space-y-3">
+        {visible.map(n=><button type="button" key={n.id} onClick={()=>openNote(n)} className={panel+' flex w-full items-start gap-3 text-left'}>
+          <span className="mt-2 size-2.5 shrink-0 rounded-full" style={{background:color(n)}}/>
+          <span className="min-w-0 flex-1">
+            <span className={'block whitespace-pre-wrap break-words '+(tab==='note'?serif+' text-2xl leading-snug':'text-base leading-relaxed')}>{tab==='quick'?(n.title||n.text):title(n)}</span>
+            <span className="mt-2 block text-xs text-white/40">{tab==='note'?n.text.split('\n').length+' '+(es?'líneas':'lines')+' · ':''}{stamp(n)}</span>
+            {(tab==='note'||n.title)&&<span className="mt-3 block truncate text-sm text-white/45">{n.text}</span>}
+          </span><ChevronRight className="mt-1 shrink-0 text-white/30" size={17}/>
+        </button>)}
+        {!visible.length&&<p className="rounded-[26px] border border-dashed border-white/15 p-6 text-sm leading-relaxed text-white/50">{query?(es?'No hay coincidencias.':'No matches.'):(es?'Todavía no hay notas acá. Tocá + para crear una.':'Nothing here yet. Tap + to write a note.')}</p>}
+      </div>
+    </>}
+    {error&&<p role="alert" className="text-sm text-rose-300">{error}</p>}
   </section>;
 }
