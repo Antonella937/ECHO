@@ -28,7 +28,10 @@ const isWidget = (item: HomeItem) => item === 'clock' || item === 'photo' || ite
 
 type Entry = { id: string; text: string; noteType?: 'quick' | 'note'; color?: string; createdAt?: string; updatedAt?: string; date?: string; title?: string; start?: string; end?: string | null; category?: 'work' | 'personal' | 'routine' | 'social' | 'other'; source?: 'manual' | 'ai' };
 type Track = { id: string; title: string; artistName?: string | null; coverPath?: string | null; characterId: string; status: string; audioPath?: string | null };
-type Phone = { layout?: HomeLayout; pulseHidden?: boolean; wallpaper?: string; widgetPhoto?: string; notes?: Entry[]; diary?: Entry[]; events?: Entry[]; lastTrack?: Track };
+type BottomWidget = 'photo' | 'music-widget';
+const canMoveToBottom = (item: HomeItem): item is BottomWidget => item === 'photo' || item === 'music-widget';
+
+type Phone = { layout?: HomeLayout; bottomWidgets?: BottomWidget[]; pulseHidden?: boolean; wallpaper?: string; widgetPhoto?: string; notes?: Entry[]; diary?: Entry[]; events?: Entry[]; lastTrack?: Track };
 type PulsePost = Entry & { characterId: string; parentId?: string; quoteId?: string };
 
 function readLocal<T>(key: string, fallback: T): T {
@@ -265,9 +268,9 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
     pulse: labels.pulse, notes: labels.notes, diary: 'Secret Space', calendar: labels.calendar,
     settings: labels.settings, messages: labels.messages, calls: labels.calls, 'screen-time': es ? 'Tiempo de pantalla' : 'Screen Time', browser: es ? 'Navegador' : 'Browser', places: es ? 'Lugares' : 'Places', memos: 'Voice Memos', notifications: es ? 'Notificaciones' : 'Notifications', contacts: es ? 'Contactos' : 'Contacts', echo: 'ECHO', gallery: labels.gallery, music: labels.music,
   };
-  function moveItem(item: HomeItem, destination: Region, target?: HomeItem) {
+  function moveItem(item: HomeItem, destination: Region, target?: HomeItem, bottom = false) {
     const source = regions.find(region => (layout[region] as readonly HomeItem[]).includes(item));
-    if (!source || item === target || (destination === 'dock' && isWidget(item))) return false;
+    if (!source || item === target || (destination === 'dock' && isWidget(item)) || (bottom && !canMoveToBottom(item))) return false;
     const next: HomeLayout = { first: [...layout.first], second: [...layout.second], dock: [...layout.dock] };
     const fromIndex = next[source].indexOf(item);
     const toIndex = target ? next[destination].indexOf(target) : next[destination].length;
@@ -280,7 +283,9 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
       next[source].splice(fromIndex, 1);
       next[destination].splice(toIndex, 0, item);
     }
-    if (!save({ ...phone, layout: next })) return false;
+    const bottomWidgets = (phone.bottomWidgets ?? []).filter(widget => widget !== item);
+    if (bottom && canMoveToBottom(item)) bottomWidgets.push(item);
+    if (!save({ ...phone, layout: next, bottomWidgets })) return false;
     setSelectedItem(undefined);
     if (destination !== 'dock') scrollPage(destination === 'first' ? 0 : 1);
     return true;
@@ -289,6 +294,10 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
     const node = pager.current;
     if (node) node.scrollTo({ left: index * node.clientWidth, behavior: 'smooth' });
   }
+  function isAtBottom(item: HomeItem) {
+    return canMoveToBottom(item) && (phone.bottomWidgets ?? []).includes(item);
+  }
+
   function wrapItem(item: HomeItem, region: Region, contents: React.ReactNode) {
     const width = region === 'dock' ? '' : item === 'clock' ? 'col-span-6' : isWidget(item) ? 'col-span-3' : 'col-span-2';
     return <div key={item} data-phone-item={item} data-phone-region={region} className={`relative min-w-0 ${width}`}>
@@ -318,11 +327,13 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
           const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-phone-region]');
           const destination = hit?.dataset.phoneRegion as Region | undefined;
           const target = hit?.dataset.phoneItem as HomeItem | undefined;
-          if (destination && target !== item) moveItem(item, destination, target);
+          if (destination && target !== item) {
+            moveItem(item, destination, target, Boolean(hit?.closest('[data-phone-bottom]')));
+          }
         }}
         onClick={() => {
           if (movedByPointer.current) { movedByPointer.current = false; return; }
-          if (selectedItem && selectedItem !== item) moveItem(selectedItem, region, item);
+          if (selectedItem && selectedItem !== item) moveItem(selectedItem, region, item, isAtBottom(item));
           else setSelectedItem(current => current === item ? undefined : item);
         }}>
         <Grip size={18} aria-hidden="true" />
@@ -390,12 +401,22 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
           {(['first', 'second'] as const).map(region => <section key={region} data-phone-region={region}
             aria-label={region === 'first' ? (es ? 'Inicio' : 'Home') : (es ? 'Aplicaciones' : 'Apps')}
             className="w-full shrink-0 snap-start overflow-y-auto px-5 py-[clamp(12px,4dvh,36px)]">
-            <div className="grid grid-cols-6 items-start gap-x-3 gap-y-5">
-              {layout[region].map(item => renderItem(item, region))}
-              {arranging && <button type="button" disabled={!selectedItem} onClick={() => selectedItem && moveItem(selectedItem, region)}
-                className="col-span-6 min-h-12 rounded-xl border border-dashed border-white/30 px-2 text-xs text-white/75">
-                {es ? 'Mover acá' : 'Move here'}
-              </button>}
+            <div className="flex min-h-full flex-col gap-4">
+              <div className="grid grid-cols-6 items-start gap-x-3 gap-y-5">
+                {layout[region].filter(item => !isAtBottom(item)).map(item => renderItem(item, region))}
+                {arranging && <button type="button" data-phone-region={region} disabled={!selectedItem} onClick={() => selectedItem && moveItem(selectedItem, region)}
+                  className="col-span-6 min-h-10 rounded-xl border border-dashed border-white/30 px-2 text-xs text-white/75 disabled:opacity-50">
+                  {es ? 'Mover arriba' : 'Move to top'}
+                </button>}
+              </div>
+              <div data-phone-region={region} data-phone-bottom="" className="mt-auto grid grid-cols-6 items-end gap-3">
+                {layout[region].filter(isAtBottom).map(item => renderItem(item, region))}
+                {arranging && <button type="button" disabled={!selectedItem || !canMoveToBottom(selectedItem)}
+                  onClick={() => selectedItem && moveItem(selectedItem, region, undefined, true)}
+                  className="col-span-6 min-h-10 rounded-xl border border-dashed border-white/30 px-2 text-xs text-white/75 disabled:opacity-50">
+                  {es ? 'Mover widget abajo' : 'Move widget to bottom'}
+                </button>}
+              </div>
             </div>
           </section>)}
         </div>
