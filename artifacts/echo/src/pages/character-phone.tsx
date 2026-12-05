@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type UIEvent } from 'react';
 import { useUser } from '@clerk/react';
 import { customFetch } from '@workspace/api-client-react';
-import { Activity, CalendarDays, ChevronLeft, ChevronRight, Image, MessageCircle, Music2, Settings, StickyNote, Trash2, BookOpen, Pencil, Sparkles, Grip, Check, Phone as PhoneIcon, Clock, Compass, MapPin, Mic, Bell, Users } from 'lucide-react';
+import { Activity, CalendarDays, ChevronLeft, ChevronRight, Image, MessageCircle, Music2, Settings, StickyNote, Trash2, BookOpen, Pencil, Sparkles, Grip, Check, Phone as PhoneIcon, Clock, Compass, MapPin, Mic, Bell, Users, LockKeyhole } from 'lucide-react';
 import { Link, useParams, useLocation } from 'wouter';
 import { TopBar, useBack } from '@/components/echo/top-bar';
 import { PhoneGallery, PhoneContacts, PhoneNotifications } from './phone-hub';
@@ -12,6 +12,7 @@ import PhonePulse from './phone-pulse';
 import PhoneComms from './phone-comms';
 import PhoneExtras from './phone-extras';
 import PhoneMemos from './phone-memos';
+import PhoneSecret from './phone-secret';
 
 type Screen = 'home' | 'settings' | 'gallery' | 'music' | 'notes' | 'calendar' | 'pulse' | 'diary' | 'messages' | 'calls' | 'screen-time' | 'browser' | 'places' | 'memos' | 'notifications' | 'contacts';
 const defaultLayout = {
@@ -352,7 +353,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
       ),
       pulse: tile(titles.pulse, <Activity size={21} />, 'pulse', dock),
       notes: tile(titles.notes, <StickyNote size={20} />, 'notes', dock),
-      diary: tile(titles.diary, <BookOpen size={20} />, 'diary', dock),
+      diary: tile(titles.diary, <LockKeyhole size={20} />, 'diary', dock),
       calendar: tile(titles.calendar, <CalendarDays size={20} />, 'calendar', dock),
       settings: tile(titles.settings, <Settings size={20} />, 'settings', dock),
       messages: tile(titles.messages, <MessageCircle size={20} />, 'messages', dock),
@@ -422,11 +423,13 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   const entries = screen === 'calendar' ? [...(phone.events ?? [])].sort((first, second) => (first.date ?? '').localeCompare(second.date ?? '')) : (screen === 'diary' ? phone.diary : phone.notes) ?? [];
   const pulseApp = screen === 'pulse' ? <PhonePulse account={account} es={es} universeId={universeId} legacyKey={pulseKey} onExit={()=>open('home')} /> : null;
   if (pulseApp) return pulseApp;
+  const secretApp = screen === 'diary' ? <PhoneSecret account={account} universeId={universeId} es={es} legacy={phone.diary??[]} onExit={()=>open('home')}/> : null;
+  if(secretApp) return secretApp;
   const commApp = screen === 'messages' || screen === 'calls' ? <PhoneComms key={screen} account={account} universeId={universeId} es={es} mode={screen} initialPeer={phonePeer} onExit={()=>open('home')}/> : null;
   if (commApp) return commApp;
   if(screen==='gallery') return <PhoneGallery account={account} universeId={universeId} es={es} isActive={isActive} onExit={()=>open('home')} onWallpaper={ref=>{save({...phone,wallpaper:ref});}} onWidget={ref=>{save({...phone,widgetPhoto:ref});}} onActivate={()=>actions.switchIdentity(account.id)}/>;
   if(screen==='contacts') return <PhoneContacts account={account} universeId={universeId} es={es} onExit={()=>open('home')} onOpen={(app,peer)=>{open(app);setPhonePeer(peer);}}/>;
-  if(screen==='notifications') return <PhoneNotifications account={account} universeId={universeId} es={es} onExit={()=>open('home')} onOpen={app=>{if(app==='echo'){if(!isActive)actions.switchIdentity(account.id);navigate('/');}else open(app);}} localNotices={[...(phone.events??[]).filter(e=>e.date&&e.date>=new Date().toISOString().slice(0,10)).map(e=>({id:'calendar:'+e.id,title:e.title||e.text,text:[e.date,e.start].filter(Boolean).join(' · '),app:'calendar' as const,date:e.date??''})),...(phone.notes??[]).map(e=>({id:'note:'+e.id+':'+(e.updatedAt??e.createdAt??''),title:es?'Nota guardada':'Note saved',text:e.title||e.text,app:'notes' as const,date:e.updatedAt??e.createdAt??e.date??''})),...(phone.diary??[]).map(e=>({id:'diary:'+e.id,title:es?'Entrada guardada':'Diary entry saved',text:e.title||'',app:'diary' as const,date:e.date??''})),...(phone.lastTrack?[{id:'music:'+phone.lastTrack.id,title:es?'Último tema reproducido':'Last track played',text:phone.lastTrack.title,app:'music' as const,date:''}]:[])]}/>;
+  if(screen==='notifications') return <PhoneNotifications account={account} universeId={universeId} es={es} onExit={()=>open('home')} onOpen={app=>{if(app==='echo'){if(!isActive)actions.switchIdentity(account.id);navigate('/');}else open(app);}} localNotices={[...(phone.events??[]).filter(e=>e.date&&e.date>=new Date().toISOString().slice(0,10)).map(e=>({id:'calendar:'+e.id,title:e.title||e.text,text:[e.date,e.start].filter(Boolean).join(' · '),app:'calendar' as const,date:e.date??''})),...(phone.notes??[]).map(e=>({id:'note:'+e.id+':'+(e.updatedAt??e.createdAt??''),title:es?'Nota guardada':'Note saved',text:e.title||e.text,app:'notes' as const,date:e.updatedAt??e.createdAt??e.date??''})),...(phone.lastTrack?[{id:'music:'+phone.lastTrack.id,title:es?'Último tema reproducido':'Last track played',text:phone.lastTrack.title,app:'music' as const,date:''}]:[])]}/>;
   if (screen === 'memos') return <PhoneMemos characterId={account.id} name={account.name} es={es} universeId={universeId} onExit={()=>open('home')}/>;
   if (screen === 'screen-time' || screen === 'browser' || screen === 'places') return <PhoneExtras key={screen} account={account} es={es} universeId={universeId} mode={screen} onExit={()=>open('home')}/>;
   return <main className="relative isolate mx-auto min-h-[100dvh] max-w-[520px] px-4 pb-[max(20px,env(safe-area-inset-bottom))] pt-safe text-white">
