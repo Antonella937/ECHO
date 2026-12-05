@@ -70,7 +70,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
   const linkedAccountIds = parsed.data.state.characters
     .filter(c => (c.personId || c.id) === personId)
     .map(c => c.id);
-  const historical = process.env.ECHO_MEMORY_ARCHIVE_ENABLED === 'true'
+  const historical = (process.env.ECHO_MEMORY_ARCHIVE_ENABLED === 'true' || atelierPrivateDm)
     ? await db.select({ memoryId: echoMemoryArchiveTable.memoryId, sourceId: echoMemoryArchiveTable.sourceId,
       kind: echoMemoryArchiveTable.kind, targetId: echoMemoryArchiveTable.targetId,
       content: echoMemoryArchiveTable.content, occurredAt: echoMemoryArchiveTable.occurredAt })
@@ -154,7 +154,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
   ].filter(Boolean).join(' | ');
   // Narrative language is independent of the owner's interface language.
   // Each character's configured voice.outputLanguage takes precedence in previewDecision.
-  const language = 'en';
+  const language = unscriptedOther ? 'es' : 'en';
   // Supply cached visual observations before the character decides what to say.
   // Never trigger vision billing in the autonomous decision loop.
   const gallery = input.situation === 'post'
@@ -876,5 +876,5 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
     };
   }
   return previewDecision(selectedProvider, parsed.data.state, input, snapshot.revision,
-    new Date(), 'persisted_owner_universe', vision, historical, dependencies.liveDmReply ? 'live_dm_reply' : 'preview', language, input.situation==='dm'?chatPhotos:galleryContext, dmPreferences, journalContext, dependencies.publishStory, useKyrune || useAtelier || unscriptedOther, atelierSocial || unscriptedOther);
+    new Date(), 'persisted_owner_universe', vision, historical.filter(item => !item.memoryId.startsWith('atelier-telegram:') || (atelierPrivateDm && input.recipientId === bridge?.peerId)), dependencies.liveDmReply ? 'live_dm_reply' : 'preview', language, input.situation==='dm'?chatPhotos:galleryContext, dmPreferences, journalContext, dependencies.publishStory, useKyrune || useAtelier || unscriptedOther, atelierSocial || unscriptedOther);
 }
