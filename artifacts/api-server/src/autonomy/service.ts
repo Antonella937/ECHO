@@ -352,7 +352,7 @@ export async function runAutonomyLiveCycle(
   // autonomy is off. The global kill switch and bilateral DM permissions remain.
   const apartment4B = isApartment4BKyruneUniverse(ownerId, universeId);
   const bridge = atelierLink();
-  const atelier = isAtelierUniverse(ownerId, universeId, bridge);
+  const atelier = isAtelierUniverse(ownerId, universeId, bridge) && character.id === bridge?.actorId;
   const atelierSocial = atelier && atelierSocialEnabled();
   const atelierTarget = atelier && bridge && state.messages.some(message =>
     message.id === dependencies.targetIncomingMessageId && isAtelierIncomingDm(message, bridge));
