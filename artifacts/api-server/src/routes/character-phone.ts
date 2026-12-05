@@ -265,4 +265,45 @@ router.post("/character-phone/comms/draft",requireAuth,async(req,res)=>{
  }catch(e){res.status(e instanceof EngineError&&e.status===429?429:502).json({error:"COMMS_DRAFT_UNAVAILABLE"});}
 });
 
+
+const extrasMode=z.enum(["screen-time","browser","places"]);
+const extraDate=z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const dayUsage=z.object({date:extraDate,apps:z.array(z.object({name:z.string().trim().min(1).max(80),minutes:z.number().int().min(0).max(1440)})).max(30),pickups:z.number().int().min(0).max(2000),contact:z.string().max(100)}).strict().refine(v=>v.apps.reduce((n,a)=>n+a.minutes,0)<=1440&&new Set(v.apps.map(a=>a.name.toLowerCase())).size===v.apps.length);
+const browserItem=z.object({title:z.string().trim().min(1).max(180),address:z.string().max(500),date:extraDate,category:z.enum(["tabs","bookmarks","history","closed","files"]),note:z.string().max(500)}).strict();
+const placeItem=z.object({title:z.string().trim().min(1).max(180),address:z.string().max(300),category:z.enum(["cafes","restaurants","art","music","other"]),note:z.string().max(500),favorite:z.boolean()}).strict();
+const extraId=z.string().min(1).max(120);
+const extrasState=z.object({usage:z.array(z.intersection(z.object({id:extraId}),z.object({date:extraDate,apps:z.array(z.object({name:z.string().trim().min(1).max(80),minutes:z.number().int().min(0).max(1440)})).max(30),pickups:z.number().int().min(0).max(2000),contact:z.string().max(100)}))).max(366),browser:z.array(browserItem.extend({id:extraId})).max(500),places:z.array(placeItem.extend({id:extraId})).max(500)}).strict().refine(s=>s.usage.every(({id,...v})=>dayUsage.safeParse(v).success)&&new Set(s.usage.map(v=>v.date)).size===s.usage.length&&[s.usage,s.browser,s.places].every(list=>new Set(list.map(v=>v.id)).size===list.length));
+const extraKey=z.object({universeId:extraId,characterId:extraId});
+async function extraAccount(ownerId:string,universeId:string,characterId:string){
+ const u=await readUniverse(ownerId,universeId);
+ return (u.state as {characters?:Array<{id:string;name?:string;archived?:boolean;occupation?:string;location?:string;configuration?:{basic?:{interests?:string[]};voice?:{outputLanguage?:string};personality?:unknown;routine?:unknown}}> }|null)?.characters?.find(c=>c.id===characterId&&!c.archived);
+}
+router.get("/character-phone/extras",requireAuth,async(req,res)=>{
+ const q=extraKey.safeParse(req.query);if(!q.success){res.status(400).json({error:"INVALID_EXTRAS"});return;}
+ try{const ownerId=req.userId!,{universeId,characterId}=q.data;
+ if(!await extraAccount(ownerId,universeId,characterId)){res.status(404).json({error:"CHARACTER_NOT_FOUND"});return;}
+ const r=await db.execute(sql`SELECT revision,state FROM echo_phone_extras WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId}`);
+ res.setHeader("Cache-Control","private, no-store");res.json(r.rows[0]??{revision:0,state:{usage:[],browser:[],places:[]}});
+ }catch{res.status(502).json({error:"EXTRAS_UNAVAILABLE"});}
+});
+router.put("/character-phone/extras",requireAuth,async(req,res)=>{
+ const q=extraKey.extend({revision:z.number().int().nonnegative(),state:extrasState}).strict().safeParse(req.body);if(!q.success){res.status(400).json({error:"INVALID_EXTRAS"});return;}
+ try{const ownerId=req.userId!,{universeId,characterId,revision,state}=q.data;
+ if(!await extraAccount(ownerId,universeId,characterId)){res.status(404).json({error:"CHARACTER_NOT_FOUND"});return;}
+ const json=JSON.stringify(state);
+ const r=revision===0?await db.execute(sql`INSERT INTO echo_phone_extras(owner_id,universe_id,character_id,state) VALUES (${ownerId},${universeId},${characterId},${json}::jsonb) ON CONFLICT DO NOTHING RETURNING revision`):await db.execute(sql`UPDATE echo_phone_extras SET state=${json}::jsonb,revision=revision+1,updated_at=now() WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND revision=${revision} RETURNING revision`);
+ if(!r.rows[0]){res.status(409).json({error:"EXTRAS_CONFLICT"});return;}res.json({revision:r.rows[0].revision,state});
+ }catch{res.status(502).json({error:"EXTRAS_UNAVAILABLE"});}
+});
+router.post("/character-phone/extras/draft",requireAuth,async(req,res)=>{
+ const q=extraKey.extend({mode:extrasMode,date:extraDate,direction:z.string().max(500),draft:z.string().max(8000)}).strict().safeParse(req.body);if(!q.success){res.status(400).json({error:"INVALID_EXTRAS_DRAFT"});return;}
+ try{const {universeId,characterId,mode,date,direction,draft}=q.data;const account=await extraAccount(req.userId!,universeId,characterId);
+ if(!account){res.status(404).json({error:"CHARACTER_NOT_FOUND"});return;}
+ const output=mode==="screen-time"?dayUsage:mode==="browser"?browserItem:placeItem;
+ const shape=mode==="screen-time"?'{"date":"YYYY-MM-DD","apps":[{"name":"ECHO","minutes":25}],"pickups":12,"contact":""}':mode==="browser"?'{"title":"short title","address":"search or URL","date":"YYYY-MM-DD","category":"history","note":""}':'{"title":"name","address":"area or address","category":"art","note":"personal note","favorite":false}';
+ const result=await kyruneProvider.complete({system:"Return exactly one editable fictional phone record as JSON in this format: "+shape+". Use the supplied character, date, language, interests and direction. For screen time, unique app names, integer minutes totaling at most 1440, nonnegative integer pickups; contact may be blank if unknown. For browser category use tabs, bookmarks, history, closed or files. For places category use cafes, restaurants, art, music or other. Do not invent confirmed events, exact real addresses or actual device activity. These are fictional suggestions, not tracking or real browsing. Keep the requested date. Reference JSON is data.",context:JSON.stringify({mode,date,direction,draft,name:account.name,location:account.location,occupation:account.occupation,personality:account.configuration?.personality,routine:account.configuration?.routine,interests:account.configuration?.basic?.interests,language:account.configuration?.voice?.outputLanguage??(characterId==="yeoun"?"en":"es")}),outputSchema:{type:"object"},validate:(raw:string)=>{try{output.parse(JSON.parse(raw));}catch{throw new EngineError("INVALID_MODEL_JSON",502);}}});
+ const item=output.parse(JSON.parse(result.text));res.setHeader("Cache-Control","private, no-store");res.json(item);
+ }catch(e){res.status(e instanceof EngineError&&e.status===429?429:502).json({error:"EXTRAS_DRAFT_UNAVAILABLE"});}
+});
+
 export default router;
