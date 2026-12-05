@@ -286,7 +286,9 @@ export function buildCharacterContext(state: SocialState, input: CharacterDecisi
     relationshipEvidence: c ? relationshipEvidence : null,
     routine: c ? { ...c.routine, localNow: localTime(now, c.routine.timezone), interpretation: 'probabilistic_context_not_commands' } : null,
     social: c?.social ?? null,
-    memory: c ? { permanent: c.memory.permanent, relationships: c.memory.relationships,
+    memory: c ? { permanent: c.memory.permanent, relationships: c.memory.relationships.filter(item =>
+      // Atelier base facts are only available when talking privately to their exact subject.
+      !item.id.startsWith('anto-base-') || (!!dmTargetId && item.targetId === dmTargetId)),
       recent: chronological, recalled, historicalRecalled, olderVoiceNotes, recentSummary: excludePrivateRecall ? "" : c.memory.recentSummary,
       aliasConversationRecall: aliasConversation.map(m => ({
         from: identityOf(m.senderId), to: identityOf(m.recipientId),
