@@ -329,3 +329,154 @@ html.theme-light {
     bottom: 0;
   }
 }
+
+/* Character phone — inherit ECHO's live appearance/accent/font settings.
+   Keep photo overlays readable while all app surfaces follow the selected theme. */
+.echo-phone {
+  --phone-base: #17101f;
+  --phone-deep: #100b17;
+  --phone-glass: color-mix(in srgb, #382740 57%, transparent);
+  --phone-panel: color-mix(in srgb, #30213c 82%, transparent);
+  --phone-chrome: color-mix(in srgb, #201329 86%, transparent);
+  --phone-line: color-mix(in srgb, hsl(var(--primary)) 18%, transparent);
+  --phone-ink: hsl(var(--foreground));
+  --phone-accent: hsl(var(--primary));
+  --phone-on-accent: hsl(var(--primary-foreground));
+  --phone-muted: color-mix(in srgb, var(--phone-ink) 67%, transparent);
+  --phone-wash: color-mix(in srgb, var(--phone-accent) 17%, var(--phone-base));
+  min-height: 100dvh;
+  color: var(--phone-ink);
+  font-family: var(--app-font-sans);
+  background: radial-gradient(ellipse at 15% 0%, color-mix(in srgb, var(--phone-accent) 12%, transparent), transparent 56%), linear-gradient(155deg,var(--phone-base),var(--phone-deep));
+}
+html.theme-light .echo-phone {
+  --phone-base: hsl(var(--background));
+  --phone-deep: color-mix(in srgb, hsl(var(--background)) 92%, hsl(var(--primary)));
+  --phone-glass: color-mix(in srgb, hsl(var(--card)) 72%, transparent);
+  --phone-panel: color-mix(in srgb, hsl(var(--secondary)) 78%, transparent);
+  --phone-chrome: color-mix(in srgb, hsl(var(--background)) 86%, transparent);
+  --phone-line: color-mix(in srgb, hsl(var(--foreground)) 14%, transparent);
+}
+.echo-phone .phone-wallpaper {
+  --phone-ink: #fff;
+  --phone-glass: rgb(255 255 255 / .14);
+  --phone-panel: rgb(255 255 255 / .15);
+  --phone-chrome: rgb(25 16 34 / .66);
+  --phone-line: rgb(255 255 255 / .22);
+}
+.echo-phone main { color: var(--phone-ink); }
+.echo-phone h1, .echo-phone h2,
+.echo-phone .font-serif, .echo-phone [class~="font-[family-name:Instrument_Serif,Georgia,serif]"] {
+  font-family: var(--app-font-display) !important;
+  letter-spacing: -.025em;
+}
+.echo-phone input, .echo-phone textarea, .echo-phone select, .echo-phone button { font-family: inherit; }
+.echo-phone main[class~="from-[#191722]"], .echo-phone main[class~="bg-black"],
+.echo-phone [class~="from-[#191722]"], .echo-phone [class~="bg-[#15121a]"],
+.echo-phone .phone-default-backdrop {
+  background: radial-gradient(ellipse at 12% 8%,color-mix(in srgb,var(--phone-accent) 14%,transparent),transparent 56%),linear-gradient(155deg,var(--phone-base),var(--phone-deep)) !important;
+}
+.echo-phone header, .echo-phone nav {
+  background: var(--phone-chrome) !important;
+  border-color: var(--phone-line) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  backdrop-filter: blur(20px) saturate(145%);
+}
+.echo-phone header { box-shadow: inset 0 1px 0 rgb(255 255 255 / .06); }
+.echo-phone main[class~="bg-black"] h1 { font-family: var(--app-font-display); font-weight: 600; letter-spacing: -.035em; }
+
+.echo-phone [class~="bg-[#201e2a]"],
+.echo-phone [class~="bg-[#211e2a]"],
+.echo-phone [class~="bg-[#252330]"],
+.echo-phone [class~="bg-[#16181c]"],
+.echo-phone [class~="bg-[#282633]"],
+.echo-phone [class~="bg-[#2f3336]"],
+.echo-phone [class~="bg-[#333639]"],
+.echo-phone [class~="bg-white/10"],
+.echo-phone [class~="bg-white/15"],
+.echo-phone [class~="bg-white/[0.10]"],
+.echo-phone [class~="bg-white/[0.04]"],
+.echo-phone [class~="bg-white/[0.045]"] { background-color: var(--phone-glass) !important; box-shadow: inset 0 1px 0 rgb(255 255 255 / .07); }
+
+.echo-phone [class~="bg-[#191722]"] { background-color: var(--phone-chrome) !important; }
+
+.echo-phone [class~="bg-[#332631]"],
+.echo-phone [class~="bg-[#3c2e3e]"],
+.echo-phone [class~="bg-[#453844]"],
+.echo-phone [class~="bg-[#71536c]"],
+.echo-phone [class~="bg-[#c7b6bc]"],
+.echo-phone [class~="bg-[#c5a6b7]"],
+.echo-phone [class~="bg-[#b6c5c9]"],
+.echo-phone [class~="bg-[#d9a0ad]"],
+.echo-phone [class~="bg-[#a9bdcb]"],
+.echo-phone [class~="bg-[#a9c6aa]"] { background-color: var(--phone-wash) !important; }
+
+.echo-phone [class~="text-[#211722]"],
+.echo-phone [class~="text-[#241e29]"],
+.echo-phone [class~="text-[#20121a]"],
+.echo-phone [class~="text-[#21131b]"],
+.echo-phone [class~="text-[#f4efea]"],
+.echo-phone [class~="text-[#e7e9ea]"],
+.echo-phone [class~="text-[#eee9e4]"],
+.echo-phone [class~="text-[#e9e1df]"],
+.echo-phone [class~="text-white"] { color: var(--phone-ink) !important; }
+
+.echo-phone [class~="text-[#71767b]"],
+.echo-phone [class~="text-white/35"],
+.echo-phone [class~="text-white/40"],
+.echo-phone [class~="text-white/45"],
+.echo-phone [class~="text-white/50"],
+.echo-phone [class~="text-white/55"],
+.echo-phone [class~="text-white/60"],
+.echo-phone [class~="text-white/65"],
+.echo-phone [class~="text-white/70"],
+.echo-phone [class~="text-white/75"],
+.echo-phone [class~="text-white/80"],
+.echo-phone [class~="text-white/90"],
+.echo-phone [class~="text-white/30"] { color: var(--phone-muted) !important; }
+
+.echo-phone [class~="text-[#1d9bf0]"],
+.echo-phone [class~="text-[#da8ba9]"],
+.echo-phone [class~="text-[#df8fae]"],
+.echo-phone [class~="text-[#e6a5bd]"],
+.echo-phone [class~="text-[#dba1b5]"],
+.echo-phone [class~="text-[#dfa8bc]"],
+.echo-phone [class~="text-[#e5a0bd]"],
+.echo-phone [class~="text-[#d8a3b9]"],
+.echo-phone [class~="text-[#a9c6aa]"] { color: var(--phone-accent) !important; }
+
+.echo-phone [class~="bg-[#da8ba9]"],
+.echo-phone [class~="bg-[#df8fae]"],
+.echo-phone [class~="bg-[#1d9bf0]"],
+.echo-phone [class~="bg-primary"] { background-color: var(--phone-accent) !important; color: var(--phone-on-accent) !important; }
+
+.echo-phone [class~="border-[#2f3336]"],
+.echo-phone [class~="border-[#536471]"],
+.echo-phone [class~="border-white/10"],
+.echo-phone [class~="border-white/15"],
+.echo-phone [class~="border-white/20"],
+.echo-phone [class~="border-white/30"],
+.echo-phone [class~="border-white/35"],
+.echo-phone [class~="border-black"] { border-color: var(--phone-line) !important; }
+
+.echo-phone [class~="border-[#1d9bf0]"],
+.echo-phone [class~="border-[#df8fae]"],
+.echo-phone [class~="border-[#df8fae]/50"],
+.echo-phone [class~="border-[#da8ba9]/40"] { border-color: var(--phone-accent) !important; }
+
+.echo-phone [class~="fill-[#da8ba9]"] { fill: var(--phone-accent) !important; }
+
+.echo-phone [class~="from-[#303043]"],
+.echo-phone [class~="from-[#514866]"] { background-image: linear-gradient(150deg,var(--phone-wash),var(--phone-glass)) !important; }
+
+.echo-phone :is(input,textarea,select) { color: var(--phone-ink); color-scheme: inherit; accent-color: var(--phone-accent); }
+.echo-phone :is(input,textarea)::placeholder { color: var(--phone-muted) !important; opacity: .8; }
+.echo-phone :is(input,textarea,select):focus-visible { outline: 2px solid var(--phone-accent); outline-offset: 2px; }
+.echo-phone [class~="bg-black/20"]:is(input,textarea,select) { background: var(--phone-glass); }
+.echo-phone [class~="backdrop-blur-xl"] { -webkit-backdrop-filter: blur(22px) saturate(145%); backdrop-filter: blur(22px) saturate(145%); }
+.echo-phone [data-phone-region="dock"] { background: var(--phone-glass); border-color: var(--phone-line); box-shadow: inset 0 1px 0 rgb(255 255 255 / .14),0 8px 28px rgb(0 0 0 / .12); }
+.echo-phone [data-phone-item] button > span:first-child { box-shadow: inset 0 1px 0 rgb(255 255 255 / .14),0 4px 14px rgb(0 0 0 / .10); }
+.echo-phone .phone-wallpaper [class~="text-white/75"] { color: rgb(255 255 255 / .9) !important; }
+.echo-phone .phone-photo-overlay { color: white !important; }
+.echo-phone .phone-app-accent { background: var(--phone-accent) !important; color: var(--phone-on-accent) !important; }
+.echo-phone [class~="text-primary-foreground"] { color: var(--phone-on-accent) !important; }
