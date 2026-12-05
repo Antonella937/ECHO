@@ -59,3 +59,21 @@ test('social opt-in never broadens the cross-channel DM target', () => {
   assert.equal(isAtelierIncomingDm({ ...incoming, origin: 'autonomy' }, link), false);
   assert.equal(isAtelierIncomingDm({ ...incoming, senderId: 'someone-else' }, link), false);
 });
+
+test('owner-authored base memory is recalled only for the linked private peer, without mutating chat history', () => {
+  const memory = {relationships:[
+    {id:'anto-base-example',kind:'manual',targetId:'nela',text:'Established private fact'},
+    {id:'anto-base-other',kind:'manual',targetId:'other',text:'do not export'},
+    {id:'unrelated',kind:'manual',targetId:'nela',text:'unrelated memory'},
+    {id:'anto-base-auto',kind:'conversation',targetId:'nela',text:'untrusted automatic memory'},
+  ]};
+  const state = {characters:[{id:'nela'},{id:'yeoun',configuration:{memory}},{id:'other'}],messages:[]};
+  const snapshot = JSON.stringify(state);
+  const rows = echoMemory(state,link);
+  assert.equal(rows.length,1);
+  assert.match(rows[0]!.text,/not a chat message/);
+  assert.match(rows[0]!.text,/Established private fact/);
+  assert.equal(JSON.stringify(state),snapshot);
+  assert.equal(echoMemory({...state,characters:[{id:'nela'},{id:'yeoun',archived:true,configuration:{memory}}]},link).length,0);
+  assert.equal(echoMemory(state,{...link,peerId:'unknown'}).length,0);
+});
