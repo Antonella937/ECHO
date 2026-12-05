@@ -394,7 +394,7 @@ router.post("/character-phone/secret/draft",requireAuth,async(req,res)=>{
  const groups=JSON.parse(process.env.ECHO_KINDROID_PHONE_GROUPS_JSON??"{}") as Record<string,unknown>;const groupId=groups[JSON.stringify([ownerId,universeId,characterId,"diary"])];
  if(process.env.ECHO_KINDROID_PHONE_GROUPS_ISOLATED!=="true"||process.env.ECHO_KINDROID_SOCIAL_SINGLE_INSTANCE_VERIFIED!=="true"||typeof groupId!=="string"||!/^[-\w]{8,160}$/.test(groupId)||Object.values(groups).filter(v=>v===groupId).length!==1){res.status(503).json({error:"PHONE_KINDROID_GROUP_UNAVAILABLE"});return;}
  const result=await withGroupLock(groupId,async()=>{
- const data=JSON.stringify({folder,date,title,mood,draft,direction,language});const rid=randomUUID();const chunks=data.match(/.{1,650}/gsu)??[];
+ const data=JSON.stringify({folder,date,title,mood,draft,direction,language,name:account.name,personality:JSON.stringify(account.configuration?.personality??{}).slice(0,1000),memory:JSON.stringify(account.configuration?.memory??{}).slice(0,2400),recent:recent.slice(-5).map(m=>({...m,text:m.text.slice(0,350)}))});const rid=randomUUID();const chunks=data.match(/.{1,650}/gsu)??[];
  for(const [i,part] of chunks.entries())await sendKindroidSocialGroupContext(groupId,"Reference data "+rid+" part "+(i+1)+"/"+chunks.length+": "+part);
  await sendKindroidSocialGroupContext(groupId,system.replace("Return only JSON with title, mood, text (maximum 6000 characters).","")+" Write the title as the first line, mood as the second line, then a blank line and the entry. Return the finished page only. Use reference data "+rid+".");
  return kindroidPeerGroupProvider(groupId,kinId,characterId,fetch,true).complete({system:"",context:"",outputSchema:{}});
