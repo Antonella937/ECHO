@@ -8,6 +8,7 @@ import { CharacterPostGallery } from '@/components/characters/post-gallery';
 import { useLanguage } from '@/lib/i18n';
 import { compressImage, useMediaResolver } from '@/lib/media';
 import { useSocial } from '@/store/social-store';
+import PhonePulse from './phone-pulse';
 
 type Screen = 'home' | 'settings' | 'gallery' | 'music' | 'notes' | 'calendar' | 'pulse' | 'diary';
 const defaultLayout = {
@@ -404,6 +405,8 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
 
   const pulseTarget = response ? pulse.find(item => item.id === response.id) : undefined;
   const entries = screen === 'calendar' ? [...(phone.events ?? [])].sort((first, second) => (first.date ?? '').localeCompare(second.date ?? '')) : (screen === 'diary' ? phone.diary : phone.notes) ?? [];
+  const pulseApp = screen === 'pulse' ? <PhonePulse account={account} es={es} universeId={universeId} legacyKey={pulseKey} onExit={()=>open('home')} /> : null;
+  if (pulseApp) return pulseApp;
   return <main className="relative isolate mx-auto min-h-[100dvh] max-w-[520px] px-4 pb-[max(20px,env(safe-area-inset-bottom))] pt-safe text-white">
     {(screen === 'calendar' || screen === 'notes') ? <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br from-[#191722] to-[#100f18]" /> : backdrop}
     <header className={`sticky top-[env(safe-area-inset-top)] z-10 mt-2 flex items-center gap-3 px-2 py-1.5 ${screen === 'notes' ? 'border-b border-white/10 bg-[#191722]' : 'rounded-2xl '+glass}`}>
