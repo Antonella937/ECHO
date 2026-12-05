@@ -395,7 +395,7 @@ router.post("/character-phone/secret/draft",requireAuth,async(req,res)=>{
  const result=await withGroupLock(groupId,async()=>{
  const data=JSON.stringify({folder,date,title,mood,draft,direction,language});const rid=randomUUID();const chunks=data.match(/.{1,650}/gsu)??[];
  for(const [i,part] of chunks.entries())await sendKindroidSocialGroupContext(groupId,"Reference data "+rid+" part "+(i+1)+"/"+chunks.length+": "+part);
- await sendKindroidSocialGroupContext(groupId,system+" Write the title as the first line, mood as the second line, then a blank line and the entry. Return the finished page only. Use reference data "+rid+".");
+ await sendKindroidSocialGroupContext(groupId,system.replace("Return only JSON with title, mood, text (maximum 6000 characters).","")+" Write the title as the first line, mood as the second line, then a blank line and the entry. Return the finished page only. Use reference data "+rid+".");
  return kindroidPeerGroupProvider(groupId,kinId,characterId,fetch,true).complete({system:"",context:"",outputSchema:{}});
  });
  const raw=JSON.parse(result.text) as {text?:string};const lines=(raw.text??"").trim().split(/\r?\n/);const generatedTitle=(lines.shift()??"").replace(/^#+\s*/,"").slice(0,120);const generatedMood=(lines.shift()??"").replace(/^mood:\s*/i,"").slice(0,80);
