@@ -23,7 +23,7 @@ export default function PhoneComms({account,universeId,es,mode,onExit,initialPee
  const {state:universe}=useSocial();const resolve=useMediaResolver();const actor=account.id;const tr=(a:string,b:string)=>es?a:b;
  const [snap,setSnap]=useState<Snap>({revision:0,state:empty});const [loaded,setLoaded]=useState(false);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
  const [peer,setPeer]=useState(mode==='messages'?initialPeer:'');const [query,setQuery]=useState('');const [tab,setTab]=useState<'recent'|'favorites'|'contacts'|'voicemail'>('recent');
- const [editor,setEditor]=useState<Editor|null>(null);const [direction,setDirection]=useState('');const [ai,setAi]=useState(false);
+ const [editor,setEditor]=useState<Editor|null>(()=>mode==='calls'&&initialPeer?{peer:initialPeer,incoming:false,text:'',date:localDate(),kind:'audio',status:'answered',minutes:'0'}:null);const [direction,setDirection]=useState('');const [ai,setAi]=useState(false);
  const [contactEditor,setContactEditor]=useState<{id?:string;name:string;context:string}|null>(null);const [pick,setPick]=useState(false);
  const lock=useRef(false);const alive=useRef(true);const state=snap.state;const prefs=state.prefs[actor]??emptyPref;const api='/api/character-phone/comms';
  const isMsg=mode==='messages';
@@ -52,7 +52,7 @@ export default function PhoneComms({account,universeId,es,mode,onExit,initialPee
  function editContact(id:string){const c=contacts.find(x=>x.id===id);if(c)setContactEditor({id,name:name(id),context:c.context});}
  const filtered=contacts.filter(c=>!prefs.hidden?.includes(c.id)&&name(c.id).toLowerCase().includes(query.toLowerCase()));
  const recentIds=[...new Set(messages.map(other))].filter(id=>contacts.some(c=>c.id===id));
- const ids=[...new Set([...prefs.pinned,...recentIds])].filter(id=>filtered.some(c=>c.id===id));
+ const ids=[...new Set([...prefs.pinned,...recentIds])].filter(id=>name(id).toLowerCase().includes(query.toLowerCase()));
  const back=()=>{if(busy||ai)return;if(editor)setEditor(null);else if(contactEditor)setContactEditor(null);else if(pick)setPick(false);else if(peer)setPeer('');else onExit();};
  const duration=(s:number)=>{const n=Math.floor(s);return [Math.floor(n/3600),Math.floor(n%3600/60),n%60].map(v=>String(v).padStart(2,'0')).join(':');};
  const selectContact=(id:string)=>{if(isMsg){setPeer(id);setPick(false);}else openEditor(id);};
