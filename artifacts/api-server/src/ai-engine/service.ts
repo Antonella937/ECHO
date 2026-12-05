@@ -47,7 +47,9 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
   const actor = parsed.data.state.characters.find(c => c.id === input.characterId);
   if (!actor) throw new EngineError('CHARACTER_NOT_FOUND', 404);
   const bridge = atelierLink();
-  const useAtelier = isAtelierUniverse(ownerId, input.universeId, bridge);
+  const inAtelierUniverse = isAtelierUniverse(ownerId, input.universeId, bridge);
+  const useAtelier = inAtelierUniverse && input.characterId === bridge?.actorId;
+  const unscriptedOther = inAtelierUniverse && !useAtelier;
   const atelierSocial = useAtelier && atelierSocialEnabled();
   const atelierPrivateDm = useAtelier && input.situation === 'dm' && !input.storyId;
   if (useAtelier && bridge && (input.characterId !== bridge.actorId || actor.archived ||
@@ -193,7 +195,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
   // Independent social generation uses the ECHO character context and an
   // explicitly enabled stateless provider; it never calls Kindroid /send-message.
   // Opt-in is required because this provider can be metered.
-  const founderSocial = !useKyrune && !useAtelier && requiresIsolatedKindroidSocial({
+  const founderSocial = !useKyrune && !useAtelier && !unscriptedOther && requiresIsolatedKindroidSocial({
     live: dependencies.liveDmReply === true, ownerId, situation: input.situation,
   });
   const isolatedSocial = founderSocial && !!verifiedSocialGroupForActor(input.universeId ?? 'primary', input.characterId);
@@ -209,7 +211,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
   // Story reactions cover views (none), hearts (like), and other emoji reactions.
   // A written story reply is a DM and must remain on Kyrune.
   const lightweightDecision = isNonTextSocial || (atelierSocial && input.situation === 'dm_reaction');
-  let selectedProvider = useKyrune || atelierSocial
+  let selectedProvider = useKyrune || atelierSocial || unscriptedOther
     ? lightweightDecision
       ? (dependencies.provider.name === 'openrouter' ? dependencies.provider : new MeteredTextProvider(
           ownerId, dependencies.liveDmReply ? 'autonomy' : 'brain_text', apartment4BSocialFreeProvider))
@@ -415,7 +417,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
   }
   // Public social actions must only use the isolated Kindroid group above.
   // Never route social prompts through an individual Kin DM history.
-  if (!useKyrune && !useAtelier && dependencies.liveDmReply === true &&
+  if (!useKyrune && !useAtelier && !unscriptedOther && dependencies.liveDmReply === true &&
       ownerId === 'user_3LeoBfUicTthDVixNbkPlqXFkdZ' && input.situation === 'dm' &&
       !!input.recipientId && input.recipientId !== input.characterId) {
     const links = await db.execute(sql`SELECT kin_id, social_context_enabled, context_reset_at FROM echo_kindroid_character_links
@@ -781,7 +783,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
   }
   // For the founder's linked characters, Kindroid chooses whether to view,
   // like or react to a visible story. Never substitute local random choices.
-  if (!useKyrune && !useAtelier && dependencies.liveDmReply === true &&
+  if (!useKyrune && !useAtelier && !unscriptedOther && dependencies.liveDmReply === true &&
       ownerId === 'user_3LeoBfUicTthDVixNbkPlqXFkdZ' &&
       input.situation === 'story_reaction' && !isolatedSocial) {
     const links = await db.execute(sql`SELECT kin_id FROM echo_kindroid_character_links
@@ -800,7 +802,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
       `Author: ${(author?.name ?? 'someone').slice(0,80)}. Relationship: ${relation?.preset ?? 'unspecified'}. Caption: ${(story.caption ?? '').slice(0,500)}`, undefined, input.characterId);
   }
   // Founder: every like decision belongs to Kindroid, never a local automatic policy.
-  if (!useKyrune && !useAtelier && dependencies.liveDmReply === true &&
+  if (!useKyrune && !useAtelier && !unscriptedOther && dependencies.liveDmReply === true &&
       ownerId === 'user_3LeoBfUicTthDVixNbkPlqXFkdZ' &&
       (input.situation === 'like_post' || input.situation === 'like_comment') && !isolatedSocial) {
     const links = await db.execute(sql`SELECT kin_id FROM echo_kindroid_character_links
@@ -818,7 +820,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
     selectedProvider = kindroidLikeDecisionProvider(kinId, input.situation, visibleContext, undefined, input.characterId);
   }
   // Keep the previous non-text policy only for other owners.
-  if (!useKyrune && !useAtelier && dependencies.liveDmReply === true &&
+  if (!useKyrune && !useAtelier && !unscriptedOther && dependencies.liveDmReply === true &&
       ownerId !== 'user_3LeoBfUicTthDVixNbkPlqXFkdZ' &&
       ['like_post', 'like_comment'].includes(input.situation)) {
     const situation = input.situation;
@@ -836,7 +838,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
   // Founder universes: text actions are Kindroid-only. Never fall back when a
   // Kin link is missing, disabled, or Kindroid is unavailable. Non-text actions
   // (likes, story reactions, views) must remain eligible without a text model.
-  if (!useKyrune && !useAtelier && dependencies.liveDmReply === true &&
+  if (!useKyrune && !useAtelier && !unscriptedOther && dependencies.liveDmReply === true &&
       ownerId === 'user_3LeoBfUicTthDVixNbkPlqXFkdZ' &&
       (input.situation === 'dm' || input.situation === 'comment' || input.situation === 'post' ||
        input.situation === 'story_reaction' || input.situation === 'like_post' || input.situation === 'like_comment')) {
@@ -874,5 +876,5 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
     };
   }
   return previewDecision(selectedProvider, parsed.data.state, input, snapshot.revision,
-    new Date(), 'persisted_owner_universe', vision, historical, dependencies.liveDmReply ? 'live_dm_reply' : 'preview', language, input.situation==='dm'?chatPhotos:galleryContext, dmPreferences, journalContext, dependencies.publishStory, useKyrune || useAtelier, atelierSocial);
+    new Date(), 'persisted_owner_universe', vision, historical, dependencies.liveDmReply ? 'live_dm_reply' : 'preview', language, input.situation==='dm'?chatPhotos:galleryContext, dmPreferences, journalContext, dependencies.publishStory, useKyrune || useAtelier || unscriptedOther, atelierSocial || unscriptedOther);
 }
