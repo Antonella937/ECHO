@@ -43,8 +43,8 @@ export default function CharacterPhonePage() {
   const account = character(id);
   const back = useBack();
   if (!account || account.archived) return <TopBar title="Celular" onBack={back} />;
-  return <PhoneView key={`${user?.id}:${universeId}:${account.id}`} account={account}
-    ownerKey={`echo:phone:${user?.id ?? 'local'}:${universeId}`} universeId={universeId} isActive={me.id === account.id} />;
+  return <div className="echo-phone"><PhoneView key={`${user?.id}:${universeId}:${account.id}`} account={account}
+    ownerKey={`echo:phone:${user?.id ?? 'local'}:${universeId}`} universeId={universeId} isActive={me.id === account.id} /></div>;
 }
 
 function PhoneView({ account, ownerKey, universeId, isActive }: {
@@ -243,9 +243,9 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   const glass = 'border border-white/20 bg-white/[0.10] shadow-[inset_0_1px_0_rgb(255_255_255/0.10)] backdrop-blur-xl';
   const glassControl = `grid size-11 place-items-center rounded-full ${glass} hover:bg-white/20`;
   const backdrop = <>
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-20 bg-[radial-gradient(ellipse_at_12%_12%,#765268_0%,transparent_54%),radial-gradient(ellipse_at_96%_70%,#41385e_0%,transparent_62%),linear-gradient(145deg,#19131d,#101016)]" />
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-20 phone-default-backdrop" />
     {phone.wallpaper && <img src={phone.wallpaper.startsWith('data:') ? phone.wallpaper : resolve(phone.wallpaper)} alt="" className="pointer-events-none absolute inset-0 -z-10 h-full w-full object-cover opacity-80" />}
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-b from-black/35 via-black/10 to-black/40" />
+    {phone.wallpaper && <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-b from-black/35 via-black/10 to-black/40" />}
   </>;
   const appIcon = `grid size-12 place-items-center rounded-2xl text-white ${glass}`;
   const tile = (title: string, icon: React.ReactNode, action: Screen | { href: string }, dock = false) => {
@@ -373,7 +373,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
 
   if (screen === 'home') return (
     <main className="mx-auto h-[100dvh] w-full sm:max-w-[520px] sm:p-3">
-      <div className="relative isolate flex h-full min-h-0 flex-col overflow-hidden bg-[#15121a] pt-safe text-white sm:rounded-[2rem] sm:border sm:border-white/10">
+      <div className={`relative isolate flex h-full min-h-0 flex-col overflow-hidden bg-[#15121a] pt-safe text-white sm:rounded-[2rem] sm:border sm:border-white/10 ${phone.wallpaper ? 'phone-wallpaper' : ''}`}>
         {backdrop}
         <header className="flex shrink-0 items-center justify-between gap-2 px-4 py-2">
           <button type="button" onClick={back} aria-label={es ? 'Volver' : 'Back'} className={glassControl}><ChevronLeft size={20} /></button>
@@ -433,7 +433,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   if (screen === 'memos') return <PhoneMemos characterId={account.id} name={account.name} es={es} universeId={universeId} onExit={()=>open('home')}/>;
   if (screen === 'screen-time' || screen === 'browser' || screen === 'places') return <PhoneExtras key={screen} account={account} es={es} universeId={universeId} mode={screen} onExit={()=>open('home')}/>;
   return <main className="relative isolate mx-auto min-h-[100dvh] max-w-[520px] px-4 pb-[max(20px,env(safe-area-inset-bottom))] pt-safe text-white">
-    {(screen === 'calendar' || screen === 'notes' || screen === 'music') ? <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br from-[#191722] to-[#100f18]" /> : backdrop}
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 phone-default-backdrop" />
     <header className={`sticky top-[env(safe-area-inset-top)] z-10 mt-2 flex items-center gap-3 px-2 py-1.5 ${screen === 'notes' ? 'border-b border-white/10 bg-[#191722]' : 'rounded-2xl '+glass}`}>
       <button type="button" onClick={() => open('home')} aria-label={es ? 'Volver al inicio' : 'Back to home'} className={glassControl}><ChevronLeft size={20} /></button>
       <div className="min-w-0">
@@ -461,7 +461,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
         {phone[field] && <button type="button" disabled={uploadingImage} className="text-sm text-primary" onClick={() => save({ ...phone, [field]: undefined })}>{es ? 'Quitar imagen' : 'Remove image'}</button>}
       </div>)}
     </div>}
-    {screen === 'music' && <section className="mt-4 space-y-4 px-2"><div><p className="text-xs uppercase tracking-widest text-white/50">{account.name} · {es ? 'Tu biblioteca' : 'Your library'}</p><h2 className="mt-2 font-serif text-4xl">ECHO Studio</h2><p className="mt-2 text-sm text-white/50">{tracks.length} {es ? 'canciones guardadas' : 'saved tracks'}</p></div>
+    {screen === 'music' && <section className="mt-4 space-y-4 px-2"><div><p className="text-xs uppercase tracking-widest text-white/50">{account.name} · {es ? 'Tu biblioteca' : 'Your library'}</p><h2 className="mt-2 font-display text-4xl">ECHO Studio</h2><p className="mt-2 text-sm text-white/50">{tracks.length} {es ? 'canciones guardadas' : 'saved tracks'}</p></div>
       {audio && <div className={`space-y-2 rounded-2xl p-3 ${glass}`}>
         <p className="text-sm font-semibold">{audio.track.title}</p>
         <audio key={audio.url} src={audio.url} controls autoPlay className="w-full" onPlay={() => save({ ...phone, lastTrack: audio.track })} />
@@ -516,7 +516,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
         return <details key={item.id} className={`rounded-3xl px-5 py-4 sm:px-7 ${glass}`}>
           <summary className="cursor-pointer">
             {stamp && <time dateTime={item.date} className="mb-2 block text-xs text-white/70">{stamp}</time>}
-            <span className="break-words font-[family-name:Instrument_Serif,Georgia,serif] text-3xl">
+            <span className="break-words font-display text-3xl">
               {item.title || (es ? 'Entrada sin título' : 'Untitled entry')}
             </span>
           </summary>
@@ -539,7 +539,7 @@ type CalendarRoutine = { id: string; title: string; activity: string; weekdays: 
 type CalendarProposal = { date: string; title: string; start: string; end: string | null; category: NonNullable<Entry['category']>; text: string };
 const calendarKey = (d: Date) => d.toISOString().slice(0,10);
 const calendarDate = (key: string) => new Date(key + 'T12:00:00Z');
-const calendarColors = { work: '#e7b77b', personal: '#df8fae', routine: '#9db8a5', social: '#b2a3e7', other: '#9cacc8' } as const;
+const calendarColors = { work: '#e7b77b', personal: 'var(--phone-accent)', routine: '#9db8a5', social: '#b2a3e7', other: '#9cacc8' } as const;
 function calendarToday(timezone?: string) {
   try {
     const parts = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year:'numeric', month:'2-digit', day:'2-digit' }).formatToParts(new Date());
@@ -565,7 +565,7 @@ function PhoneCalendar({ es, timezone, routine, universeId, characterId, events,
   const dates = Array.from({length:days},(_,i)=>month+'-'+String(i+1).padStart(2,'0'));
   const categories = es ? {work:'Trabajo',personal:'Personal',routine:'Rutina',social:'Social',other:'Otros'} : {work:'Work',personal:'Personal',routine:'Routine',social:'Social',other:'Other'};
   const panel = 'rounded-[26px] border border-white/10 bg-white/[0.045] p-4';
-  const input = 'block w-full min-w-0 max-w-full rounded-xl border border-white/15 bg-[#252330] px-3 py-2.5 text-white placeholder:text-white/45 [color-scheme:dark]';
+  const input = 'block w-full min-w-0 max-w-full rounded-xl border border-white/15 bg-[#252330] px-3 py-2.5 text-white placeholder:text-white/45 ';
   const btn = 'rounded-xl bg-[#df8fae] px-4 py-2.5 text-sm font-semibold text-[#20121a] disabled:opacity-40';
   function dayEvents(day: string) {
     const dow = calendarDate(day).getUTCDay() || 7;
@@ -610,7 +610,7 @@ function PhoneCalendar({ es, timezone, routine, universeId, characterId, events,
     const locked=e.id.startsWith('routine:');
     const category=e.category??'other';
     return <article key={e.id} className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3">
-      <div className="w-9 shrink-0 text-center font-serif text-2xl" style={{color:calendarColors[category]}}>{e.date?.slice(-2)}</div>
+      <div className="w-9 shrink-0 text-center font-display text-2xl" style={{color:calendarColors[category]}}>{e.date?.slice(-2)}</div>
       <div className="min-w-0 flex-1 border-l border-white/15 pl-3">
         <p className="break-words text-sm font-medium">{e.title||e.text}</p>
         <p className="mt-1 text-xs text-white/60">{e.start?(e.start+(e.end?' – '+e.end:'')):(es?'Todo el día':'All day')} · {categories[category]}{e.source==='ai'?' · IA':''}</p>
@@ -632,7 +632,7 @@ function PhoneCalendar({ es, timezone, routine, universeId, characterId, events,
         {(es?['Lu','Ma','Mi','Ju','Vi','Sá','Do']:['M','T','W','T','F','S','S']).map((d,i)=><span key={i} className="py-2 text-[11px] text-white/45">{d}</span>)}
         {Array.from({length:offset},(_,i)=><span key={'blank'+i}/>)}
         {dates.map(day=><button type="button" key={day} aria-pressed={selected===day} aria-label={day} onClick={()=>{setSelected(day);setEditor(null);}} className={'relative mx-auto flex h-11 w-full max-w-11 flex-col items-center justify-center rounded-full text-sm '+(selected===day?'bg-[#df8fae] text-[#20121a]':day===today?'border border-[#df8fae] text-white':'text-white/80')}>
-          {Number(day.slice(-2))}<span className="absolute bottom-1.5 flex gap-0.5">{Array.from(new Set(dayEvents(day).map(e=>e.category??'other'))).slice(0,3).map(c=><span key={c} className="size-1 rounded-full" style={{background:selected===day?'#442936':calendarColors[c]}}/>)}</span>
+          {Number(day.slice(-2))}<span className="absolute bottom-1.5 flex gap-0.5">{Array.from(new Set(dayEvents(day).map(e=>e.category??'other'))).slice(0,3).map(c=><span key={c} className="size-1 rounded-full" style={{background:selected===day?'var(--phone-on-accent)':calendarColors[c]}}/>)}</span>
         </button>)}
       </div>
     </div>
