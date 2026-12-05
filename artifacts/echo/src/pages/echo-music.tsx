@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLanguage } from '@/lib/i18n';
+import { useUser } from '@clerk/react';
 
 import { Music2, LockKeyhole, WandSparkles, ChevronDown, Play, Pause, Upload, Library, Trash2, Disc3, Download, SkipBack, SkipForward, Shuffle, Repeat2, MoreHorizontal, X, Mic2, Share2, Lock } from 'lucide-react';
 import { TopBar, useBack } from '@/components/echo/top-bar';
@@ -189,6 +190,7 @@ export default function EchoMusicPage() {
   const interfaceLanguage = useLanguage();
   const t = (label:string) => translateMusic(label, interfaceLanguage);
   const { me, universeId } = useSocial();
+  const { user } = useUser();
   const [musicAccess, setMusicAccess] = useState<'loading' | 'active' | 'inactive' | 'error'>('loading');
   const [paidTestEnabled, setPaidTestEnabled] = useState(false);
   const [generationJob, setGenerationJob] = useState<string | null>(null);
@@ -921,7 +923,7 @@ export default function EchoMusicPage() {
         </div>
       </section>
     </div>}
-    <audio ref={audioRef} src={audioUrl ?? undefined} preload="metadata" onLoadedMetadata={event => setActualDuration(event.currentTarget.duration)} onTimeUpdate={event => { const time = event.currentTarget.currentTime; setElapsed(time); if (event.currentTarget.dataset.clipPreview === 'true' && time >= clipEnd) { event.currentTarget.pause(); delete event.currentTarget.dataset.clipPreview; } }} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); if (repeatTrack && audioRef.current) { audioRef.current.currentTime = 0; void audioRef.current.play().catch(() => setPlaying(false)); } else if (playableTracks.length > 1 && selectedTrackId) skipTrack(1); }} />
+    <audio ref={audioRef} src={audioUrl ?? undefined} preload="metadata" onLoadedMetadata={event => setActualDuration(event.currentTarget.duration)} onTimeUpdate={event => { const time = event.currentTarget.currentTime; setElapsed(time); if (event.currentTarget.dataset.clipPreview === 'true' && time >= clipEnd) { event.currentTarget.pause(); delete event.currentTarget.dataset.clipPreview; } }} onPlay={() => { setPlaying(true); if(selectedTrack?.status==='saved_audio' && selectedTrack.characterId===me.id){try{const key='echo:phone:'+(user?.id??'local')+':'+universeId+':'+me.id;const prev=JSON.parse(localStorage.getItem(key)??'{}')??{};localStorage.setItem(key,JSON.stringify({...prev,lastTrack:selectedTrack}));}catch{/* playback continues even when storage unavailable */}} }} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); if (repeatTrack && audioRef.current) { audioRef.current.currentTime = 0; void audioRef.current.play().catch(() => setPlaying(false)); } else if (playableTracks.length > 1 && selectedTrackId) skipTrack(1); }} />
   </div>;
   if (musicAccess !== 'active') return <div>
     <TopBar title="ECHO Music" onBack={back} />
