@@ -21,7 +21,7 @@ type HomeLayout = Record<Region, HomeItem[]>;
 const regions: Region[] = ['first', 'second', 'dock'];
 const isWidget = (item: HomeItem) => item === 'clock' || item === 'photo' || item === 'music-widget';
 
-type Entry = { id: string; text: string; date?: string; title?: string };
+type Entry = { id: string; text: string; date?: string; title?: string; start?: string; end?: string | null; category?: 'work' | 'personal' | 'routine' | 'social' | 'other'; source?: 'manual' | 'ai' };
 type Track = { id: string; title: string; artistName?: string | null; coverPath?: string | null; characterId: string; status: string; audioPath?: string | null };
 type Phone = { layout?: HomeLayout; pulseHidden?: boolean; wallpaper?: string; widgetPhoto?: string; notes?: Entry[]; diary?: Entry[]; events?: Entry[]; lastTrack?: Track };
 type PulsePost = Entry & { characterId: string; parentId?: string; quoteId?: string };
@@ -405,7 +405,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   const pulseTarget = response ? pulse.find(item => item.id === response.id) : undefined;
   const entries = screen === 'calendar' ? [...(phone.events ?? [])].sort((first, second) => (first.date ?? '').localeCompare(second.date ?? '')) : (screen === 'diary' ? phone.diary : phone.notes) ?? [];
   return <main className="relative isolate mx-auto min-h-[100dvh] max-w-[520px] px-4 pb-[max(20px,env(safe-area-inset-bottom))] pt-safe text-white">
-    {backdrop}
+    {screen === 'calendar' ? <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br from-[#191722] to-[#100f18]" /> : backdrop}
     <header className={`sticky top-[env(safe-area-inset-top)] z-10 mt-2 flex items-center gap-3 rounded-2xl px-2 py-1.5 ${glass}`}>
       <button type="button" onClick={() => open('home')} aria-label={es ? 'Volver al inicio' : 'Back to home'} className={glassControl}><ChevronLeft size={20} /></button>
       <div className="min-w-0">
@@ -449,18 +449,17 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
       </button>)}
       {isActive && <Link href="/music" className="inline-block text-sm text-primary">{es ? 'Abrir ECHO Music' : 'Open ECHO Music'}</Link>}
     </section>}
-    {(screen === 'notes' || screen === 'calendar' || screen === 'pulse' || screen === 'diary') && <section className="mt-4 space-y-3">
+    {screen === 'calendar' ? <PhoneCalendar es={es} timezone={timeZone} routine={account.configuration?.routine?.entries ?? []} universeId={universeId} characterId={account.id} events={phone.events ?? []} onSave={events => save({ ...phone, events })} /> : (screen === 'notes' || screen === 'pulse' || screen === 'diary') && <section className="mt-4 space-y-3">
       <form id="phone-entry-editor" onSubmit={publish} className={`space-y-2 rounded-2xl p-3 ${glass}`}>
         {pulseTarget && <div className="flex justify-between gap-2 text-xs text-muted-foreground">
           <span className="truncate">{response?.kind === 'reply' ? (es ? 'En respuesta a' : 'Replying to') : (es ? 'Citando' : 'Quoting')} @{character(pulseTarget.characterId)?.handle}</span>
           <button type="button" onClick={() => setResponse(null)}>{es ? 'Cancelar' : 'Cancel'}</button>
         </div>}
-        {screen === 'calendar' && <input type="date" required aria-label={es ? 'Fecha' : 'Date'} value={date} onChange={event => setDate(event.target.value)} className={fieldClass} />}
         {screen === 'diary' && <input className={fieldClass} value={diaryTitle} maxLength={100} disabled={drafting}
           aria-label={es ? 'Título de la entrada' : 'Entry title'} placeholder={es ? 'Título de la entrada' : 'Entry title'}
           onChange={event => setDiaryTitle(event.target.value)} />}
         <textarea rows={screen === 'diary' ? 10 : 3} required aria-label={labels[screen]} placeholder={screen === 'pulse' ? (es ? `Escribir como @${account.handle}` : `Post as @${account.handle}`) : undefined} maxLength={textLimit} disabled={drafting} value={draft} onChange={event => setDraft(event.target.value)} className={fieldClass} />
-        {screen !== 'calendar' && <button type="button" aria-expanded={showDraftTools} onClick={() => setShowDraftTools(value => !value)} className="flex items-center gap-2 py-2 text-sm text-primary">
+        {<button type="button" aria-expanded={showDraftTools} onClick={() => setShowDraftTools(value => !value)} className="flex items-center gap-2 py-2 text-sm text-primary">
           <Sparkles size={16} /> {es ? 'Escribir con Kindroid' : 'Write with Kindroid'}
         </button>}
         {showDraftTools && <div className="space-y-2 rounded-xl border border-white/15 p-3">
@@ -514,8 +513,137 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
           <p className="whitespace-pre-wrap break-words">{item.text}</p>
         </div>
         <button type="button" aria-label={es ? 'Editar' : 'Edit'} onClick={() => edit(item)}><Pencil size={17} /></button>
-        <button type="button" aria-label={es ? 'Eliminar'  : 'Delete'} onClick={() => save({ ...phone, [screen === 'calendar' ? 'events' : 'notes']: entries.filter(entry => entry.id !== item.id) })}><Trash2 size={17} /></button>
+        <button type="button" aria-label={es ? 'Eliminar'  : 'Delete'} onClick={() => save({ ...phone, notes: entries.filter(entry => entry.id !== item.id) })}><Trash2 size={17} /></button>
       </article>)}
     </section>}
   </main>;
+}
+
+
+type CalendarRoutine = { id: string; title: string; activity: string; weekdays: number[]; start: string; end: string; location: string; recurrence: string; date: string | null };
+type CalendarProposal = { date: string; title: string; start: string; end: string | null; category: NonNullable<Entry['category']>; text: string };
+const calendarKey = (d: Date) => d.toISOString().slice(0,10);
+const calendarDate = (key: string) => new Date(key + 'T12:00:00Z');
+const calendarColors = { work: '#e7b77b', personal: '#df8fae', routine: '#9db8a5', social: '#b2a3e7', other: '#9cacc8' } as const;
+function calendarToday(timezone?: string) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year:'numeric', month:'2-digit', day:'2-digit' }).formatToParts(new Date());
+    return ['year','month','day'].map(k => parts.find(p => p.type === k)?.value).join('-');
+  } catch { return calendarKey(new Date()); }
+}
+function PhoneCalendar({ es, timezone, routine, universeId, characterId, events, onSave }: {
+  es: boolean; timezone?: string; routine: CalendarRoutine[]; universeId: string; characterId: string;
+  events: Entry[]; onSave: (events: Entry[]) => boolean;
+}) {
+  const today = calendarToday(timezone);
+  const [selected,setSelected] = useState(today);
+  const [month,setMonth] = useState(today.slice(0,7));
+  const [editor,setEditor] = useState<Entry | null>(null);
+  const [direction,setDirection] = useState('');
+  const [proposals,setProposals] = useState<CalendarProposal[]>([]);
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState('');
+  const lang = es ? 'es-AR' : 'en-US';
+  const first = calendarDate(month+'-01');
+  const days = new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,0)).getUTCDate();
+  const offset = (first.getUTCDay()+6)%7;
+  const dates = Array.from({length:days},(_,i)=>month+'-'+String(i+1).padStart(2,'0'));
+  const categories = es ? {work:'Trabajo',personal:'Personal',routine:'Rutina',social:'Social',other:'Otros'} : {work:'Work',personal:'Personal',routine:'Routine',social:'Social',other:'Other'};
+  const panel = 'rounded-[26px] border border-white/10 bg-white/[0.045] p-4';
+  const input = 'block w-full min-w-0 max-w-full rounded-xl border border-white/15 bg-[#252330] px-3 py-2.5 text-white placeholder:text-white/45 [color-scheme:dark]';
+  const btn = 'rounded-xl bg-[#df8fae] px-4 py-2.5 text-sm font-semibold text-[#20121a] disabled:opacity-40';
+  function dayEvents(day: string) {
+    const dow = calendarDate(day).getUTCDay() || 7;
+    const recurring: Entry[] = routine.filter(r => r.title.trim() && (r.recurrence === 'once' ? r.date === day : r.weekdays.includes(dow))).map(r => ({id:'routine:'+r.id+':'+day,date:day,title:r.title,text:r.location,start:r.start,end:r.end,category:'routine'}));
+    return [...events.filter(e=>e.date===day),...recurring].sort((a,b)=>(a.start??'').localeCompare(b.start??''));
+  }
+  const chosen = dayEvents(selected);
+  const upcoming = dates.filter(d=>d>=today && d!==selected).flatMap(dayEvents).slice(0,8);
+  function move(delta:number) {
+    const d = new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+delta,1,12));
+    const next = calendarKey(d);
+    setMonth(next.slice(0,7)); setSelected(next); setEditor(null);
+  }
+  function newEvent() {
+    setEditor({id:crypto.randomUUID(),date:selected,title:'',text:'',start:'',end:null,category:'personal',source:'manual'});
+  }
+  function saveEvent(event: FormEvent) {
+    event.preventDefault();
+    if(!editor?.date || !editor.title?.trim()) return;
+    const next={...editor,title:editor.title.trim(),text:editor.text.trim(),start:editor.start||undefined,end:editor.start&&editor.end?editor.end:null};
+    if(next.end && next.start && next.end<=next.start){setError(es?'La hora final debe ser posterior a la inicial.':'End time must be later than start.');return;}
+    if(onSave([...events.filter(e=>e.id!==next.id),next])) {setSelected(next.date!);setMonth(next.date!.slice(0,7));setEditor(null);setError('');}
+  }
+  async function suggest() {
+    if(busy)return;
+    setBusy(true);setError('');setProposals([]);
+    const from=selected;
+    const daysAhead=Array.from({length:7},(_,i)=>{const d=calendarDate(from);d.setUTCDate(d.getUTCDate()+i);return calendarKey(d)});
+    try{
+      const existing=daysAhead.flatMap(dayEvents).slice(0,100).map(e=>({date:e.date!,title:(e.title||e.text).slice(0,500),...(e.start?{start:e.start}:{})}));
+      const result=await customFetch<{events:CalendarProposal[]}>('/api/character-phone/calendar/suggest',{method:'POST',responseType:'json',headers:{'Content-Type':'application/json'},body:JSON.stringify({universeId,characterId,from,direction,existing})});
+      setProposals(result.events.filter(e=>daysAhead.includes(e.date)));
+    }catch{setError(es?'No se pudo generar la agenda. Probá nuevamente.':'Could not generate suggestions. Try again.');}
+    finally{setBusy(false);}
+  }
+  function accept(p:CalendarProposal,index:number) {
+    const duplicate=dayEvents(p.date).some(e=>(e.title||e.text).trim().toLowerCase()===p.title.trim().toLowerCase() || (e.start && e.start<(p.end??p.start) && p.start<(e.end??e.start) ) || e.start===p.start);
+    if(duplicate){setError(es?'Ya existe un evento igual o en ese horario.':'An event already exists at that time.');return;}
+    if(onSave([...events,{...p,id:crypto.randomUUID(),source:'ai'}])){setProposals(old=>old.filter((_,i)=>i!==index));setError('');}
+  }
+  function renderEvent(e:Entry) {
+    const locked=e.id.startsWith('routine:');
+    const category=e.category??'other';
+    return <article key={e.id} className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3">
+      <div className="w-9 shrink-0 text-center font-serif text-2xl" style={{color:calendarColors[category]}}>{e.date?.slice(-2)}</div>
+      <div className="min-w-0 flex-1 border-l border-white/15 pl-3">
+        <p className="break-words text-sm font-medium">{e.title||e.text}</p>
+        <p className="mt-1 text-xs text-white/60">{e.start?(e.start+(e.end?' – '+e.end:'')):(es?'Todo el día':'All day')} · {categories[category]}{e.source==='ai'?' · IA':''}</p>
+        {e.title&&e.text&&<p className="mt-1 break-words text-xs text-white/70">{e.text}</p>}
+      </div>
+      {!locked&&<div className="flex shrink-0 gap-1">
+        <button type="button" aria-label={es?'Editar evento':'Edit event'} className="grid size-9 place-items-center text-white/75" onClick={()=>setEditor({...e,title:e.title||e.text,text:e.title?e.text:''})}><Pencil size={16}/></button>
+        <button type="button" aria-label={es?'Eliminar evento':'Delete event'} className="grid size-9 place-items-center text-white/65" onClick={()=>{if(window.confirm(es?'¿Eliminar evento?':'Delete event?'))onSave(events.filter(x=>x.id!==e.id));}}><Trash2 size={16}/></button>
+      </div>}
+    </article>;
+  }
+  return <section className="mt-6 space-y-4 pb-4">
+    <div className="flex items-center justify-between gap-2">
+      <div><h2 className="font-[family-name:Instrument_Serif,Georgia,serif] text-4xl capitalize">{new Intl.DateTimeFormat(lang,{month:'long',year:'numeric',timeZone:'UTC'}).format(first)}</h2><p className="mt-1 text-xs text-white/55">{timezone|| (es?'Hora local':'Local time')}</p></div>
+      <div className="flex gap-1"><button aria-label={es?'Mes anterior':'Previous month'} className="grid size-10 place-items-center rounded-full border border-white/15" onClick={()=>move(-1)}><ChevronLeft size={18}/></button><button aria-label={es?'Mes siguiente':'Next month'} className="grid size-10 place-items-center rounded-full border border-white/15" onClick={()=>move(1)}><ChevronRight size={18}/></button></div>
+    </div>
+    <div className={panel}>
+      <div className="grid grid-cols-7 gap-y-1 text-center">
+        {(es?['Lu','Ma','Mi','Ju','Vi','Sá','Do']:['M','T','W','T','F','S','S']).map((d,i)=><span key={i} className="py-2 text-[11px] text-white/45">{d}</span>)}
+        {Array.from({length:offset},(_,i)=><span key={'blank'+i}/>)}
+        {dates.map(day=><button type="button" key={day} aria-pressed={selected===day} aria-label={day} onClick={()=>{setSelected(day);setEditor(null);}} className={'relative mx-auto flex h-11 w-full max-w-11 flex-col items-center justify-center rounded-full text-sm '+(selected===day?'bg-[#df8fae] text-[#20121a]':day===today?'border border-[#df8fae] text-white':'text-white/80')}>
+          {Number(day.slice(-2))}<span className="absolute bottom-1.5 flex gap-0.5">{Array.from(new Set(dayEvents(day).map(e=>e.category??'other'))).slice(0,3).map(c=><span key={c} className="size-1 rounded-full" style={{background:selected===day?'#442936':calendarColors[c]}}/>)}</span>
+        </button>)}
+      </div>
+    </div>
+    <div className="flex flex-wrap items-center gap-2">
+      <button type="button" className={btn} onClick={newEvent}>+ {es?'Evento':'Event'}</button>
+      <button type="button" className="flex items-center gap-2 rounded-xl border border-[#df8fae]/50 px-3 py-2.5 text-sm text-[#df8fae]" onClick={()=>{setSelected(today);setMonth(today.slice(0,7));setEditor(null);}}>{es?'Hoy':'Today'}</button>
+    </div>
+    {error&&<p role="alert" className="text-sm text-rose-300">{error}</p>}
+    {editor&&<form onSubmit={saveEvent} className={panel+' space-y-3'}>
+      <input aria-label={es?'Título':'Title'} className={input} required maxLength={120} placeholder={es?'Título del evento':'Event title'} value={editor.title??''} onChange={e=>setEditor({...editor,title:e.target.value})}/>
+      <label className="block space-y-1 text-xs text-white/75">{es?'Fecha':'Date'}<input className={input} type="date" required value={editor.date??''} onChange={e=>setEditor({...editor,date:e.target.value})}/></label>
+      <div className="grid grid-cols-2 gap-2">{(['start','end'] as const).map(k=><label key={k} className="min-w-0 space-y-1 text-xs text-white/75">{k==='start'?(es?'Desde':'From'):(es?'Hasta':'Until')}<input className={input} type="time" value={editor[k]??''} onChange={e=>setEditor({...editor,[k]:e.target.value})}/></label>)}</div>
+      <select className={input} aria-label={es?'Categoría':'Category'} value={editor.category??'other'} onChange={e=>setEditor({...editor,category:e.target.value as Entry['category']})}>{Object.entries(categories).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
+      <textarea className={input} rows={2} maxLength={500} placeholder={es?'Detalles (opcional)':'Details (optional)'} value={editor.text} onChange={e=>setEditor({...editor,text:e.target.value})}/>
+      <div className="flex gap-3"><button className={btn}>{es?'Guardar':'Save'}</button><button type="button" className="text-sm text-white/75" onClick={()=>setEditor(null)}>{es?'Cancelar':'Cancel'}</button></div>
+    </form>}
+    <div className="space-y-2"><h3 className="text-xs uppercase tracking-[0.18em] text-white/60">{new Intl.DateTimeFormat(lang,{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(calendarDate(selected))}</h3>
+      {chosen.length?chosen.map(renderEvent):<p className="rounded-2xl border border-dashed border-white/15 p-4 text-sm text-white/55">{es?'Sin eventos para este día.':'No events for this day.'}</p>}
+    </div>
+    <div className={panel+' space-y-3'}>
+      <h3 className="flex items-center gap-2 text-sm font-medium text-[#df8fae]"><Sparkles size={16}/>{es?'Planificar con IA':'Plan with AI'}</h3>
+      <p className="text-xs leading-relaxed text-white/65">{es?'Generá sugerencias para siete días desde la fecha elegida, según la rutina del personaje. Revisalas antes de guardarlas.':'Generate seven days of suggestions from the selected date using the character’s routine. Review before saving.'}</p>
+      <input className={input} maxLength={300} value={direction} onChange={e=>setDirection(e.target.value)} placeholder={es?'Indicaciones opcionales':'Optional instructions'}/>
+      <button type="button" disabled={busy} className={btn} onClick={()=>void suggest()}>{busy?(es?'Generando…':'Generating…'):(es?'Generar agenda':'Generate schedule')}</button>
+      {proposals.map((p,i)=><div key={p.date+p.title+i} className="space-y-2 rounded-xl border border-white/15 p-3 text-sm"><p>{p.title}</p><p className="text-xs text-white/65">{p.date} · {p.start}{p.end?' – '+p.end:''} · {categories[p.category]}</p>{p.text&&<p className="text-xs text-white/75">{p.text}</p>}<div className="flex gap-4"><button type="button" className="text-[#df8fae]" onClick={()=>accept(p,i)}>{es?'Agregar':'Add'}</button><button type="button" className="text-white/65" onClick={()=>setProposals(old=>old.filter((_,n)=>n!==i))}>{es?'Descartar':'Dismiss'}</button></div></div>)}
+    </div>
+    {upcoming.length>0&&<div className="space-y-2"><h3 className="text-xs uppercase tracking-[0.18em] text-white/60">{es?'Próximos eventos':'Up next'}</h3>{upcoming.map(renderEvent)}</div>}
+  </section>;
 }
