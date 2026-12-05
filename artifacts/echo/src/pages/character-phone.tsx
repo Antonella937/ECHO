@@ -406,7 +406,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   const entries = screen === 'calendar' ? [...(phone.events ?? [])].sort((first, second) => (first.date ?? '').localeCompare(second.date ?? '')) : (screen === 'diary' ? phone.diary : phone.notes) ?? [];
   return <main className="relative isolate mx-auto min-h-[100dvh] max-w-[520px] px-4 pb-[max(20px,env(safe-area-inset-bottom))] pt-safe text-white">
     {(screen === 'calendar' || screen === 'notes') ? <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br from-[#191722] to-[#100f18]" /> : backdrop}
-    <header className={`sticky top-[env(safe-area-inset-top)] z-10 mt-2 flex items-center gap-3 rounded-2xl px-2 py-1.5 ${glass}`}>
+    <header className={`sticky top-[env(safe-area-inset-top)] z-10 mt-2 flex items-center gap-3 px-2 py-1.5 ${screen === 'notes' ? 'border-b border-white/10 bg-[#191722]' : 'rounded-2xl '+glass}`}>
       <button type="button" onClick={() => open('home')} aria-label={es ? 'Volver al inicio' : 'Back to home'} className={glassControl}><ChevronLeft size={20} /></button>
       <div className="min-w-0">
         <h1 className="truncate text-sm font-semibold">{labels[screen]}</h1>
@@ -690,7 +690,7 @@ function PhoneNotes({es,timezone,universeId,characterId,notes,onSave}: {
     const current=++request.current;setBusy(true);setError('');
     try{
       const hint=(editor.noteType==='note'?'Organized note with concise lines. ':'Quick personal reminder or short fragment. ')+(editor.title?'Topic: '+editor.title+'. ':'')+direction;
-      const result=await customFetch<{text:string}>('/api/character-phone/draft',{method:'POST',responseType:'json',headers:{'Content-Type':'application/json'},body:JSON.stringify({universeId,characterId,kind:'notes',draft:editor.text,direction:hint.slice(0,300),replyContext:''})});
+      const result=await customFetch<{text:string}>('/api/character-phone/draft',{method:'POST',responseType:'json',headers:{'Content-Type':'application/json'},body:JSON.stringify({universeId,characterId,kind:'notes',noteMode:editor.noteType,draft:editor.text,direction:hint.slice(0,300),replyContext:''})});
       if(current===request.current)setEditor(n=>n?{...n,text:result.text}:n);
     }catch{if(current===request.current)setError(es?'No se pudo generar la nota con IA. Probá nuevamente.':'Could not generate note with AI. Try again.');}
     finally{if(current===request.current)setBusy(false);}
