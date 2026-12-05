@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type UIEvent } from 'react';
 import { useUser } from '@clerk/react';
 import { customFetch } from '@workspace/api-client-react';
-import { Activity, CalendarDays, ChevronLeft, ChevronRight, Image, MessageCircle, Music2, Settings, StickyNote, Trash2, BookOpen, Pencil, Sparkles, Grip, Check, Phone as PhoneIcon } from 'lucide-react';
+import { Activity, CalendarDays, ChevronLeft, ChevronRight, Image, MessageCircle, Music2, Settings, StickyNote, Trash2, BookOpen, Pencil, Sparkles, Grip, Check, Phone as PhoneIcon, Clock, Compass, MapPin } from 'lucide-react';
 import { Link, useParams, useLocation } from 'wouter';
 import { TopBar, useBack } from '@/components/echo/top-bar';
 import { CharacterPostGallery } from '@/components/characters/post-gallery';
@@ -10,11 +10,12 @@ import { compressImage, useMediaResolver } from '@/lib/media';
 import { useSocial } from '@/store/social-store';
 import PhonePulse from './phone-pulse';
 import PhoneComms from './phone-comms';
+import PhoneExtras from './phone-extras';
 
-type Screen = 'home' | 'settings' | 'gallery' | 'music' | 'notes' | 'calendar' | 'pulse' | 'diary' | 'messages' | 'calls';
+type Screen = 'home' | 'settings' | 'gallery' | 'music' | 'notes' | 'calendar' | 'pulse' | 'diary' | 'messages' | 'calls' | 'screen-time' | 'browser' | 'places';
 const defaultLayout = {
   first: ['clock', 'photo', 'music-widget'],
-  second: ['pulse', 'notes', 'diary', 'calendar', 'settings', 'calls'],
+  second: ['pulse', 'notes', 'diary', 'calendar', 'settings', 'calls', 'screen-time', 'browser', 'places'],
   dock: ['messages', 'echo', 'gallery', 'music'],
 } as const;
 type Region = keyof typeof defaultLayout;
@@ -68,7 +69,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   const [dragPreview, setDragPreview] = useState<{ item: HomeItem; x: number; y: number }>();
   const savedLayout = phone.layout ?? defaultLayout;
   const layout: HomeLayout = {first:[...savedLayout.first],second:[...savedLayout.second],dock:[...savedLayout.dock]};
-  if (!regions.some(region=>layout[region].includes('calls'))) layout.second.push('calls');
+  for (const item of ['calls','screen-time','browser','places'] as const) if (!regions.some(region=>layout[region].includes(item))) layout.second.push(item);
   const [showPage, setShowPage] = useState(0);
   const pager = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(() => new Date());
@@ -258,7 +259,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   const titles: Record<HomeItem, string> = {
     clock: es ? 'Reloj' : 'Clock', photo: es ? 'Foto' : 'Photo', 'music-widget': labels.music,
     pulse: labels.pulse, notes: labels.notes, diary: 'Secret Space', calendar: labels.calendar,
-    settings: labels.settings, messages: labels.messages, calls: labels.calls, echo: 'ECHO', gallery: labels.gallery, music: labels.music,
+    settings: labels.settings, messages: labels.messages, calls: labels.calls, 'screen-time': es ? 'Tiempo de pantalla' : 'Screen Time', browser: es ? 'Navegador' : 'Browser', places: es ? 'Lugares' : 'Places', echo: 'ECHO', gallery: labels.gallery, music: labels.music,
   };
   function moveItem(item: HomeItem, destination: Region, target?: HomeItem) {
     const source = regions.find(region => (layout[region] as readonly HomeItem[]).includes(item));
@@ -353,6 +354,9 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
       settings: tile(titles.settings, <Settings size={20} />, 'settings', dock),
       messages: tile(titles.messages, <MessageCircle size={20} />, 'messages', dock),
       calls: tile(titles.calls, <PhoneIcon size={20} />, 'calls', dock),
+      'screen-time': tile(titles['screen-time'], <Clock size={20}/>, 'screen-time', dock),
+      browser: tile(titles.browser, <Compass size={20}/>, 'browser', dock),
+      places: tile(titles.places, <MapPin size={20}/>, 'places', dock),
       echo: <button type="button" aria-label="ECHO" className="flex w-full min-w-0 flex-col items-center gap-1.5 text-center" onClick={()=>{if(!isActive) actions.switchIdentity(account.id); navigate('/');}}><span className={appIcon}><img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" className="size-7 rounded-full object-contain opacity-90 mix-blend-screen" /></span>{!dock&&<span className="text-xs">ECHO</span>}</button>,
       gallery: tile(titles.gallery, <Image size={21} />, 'gallery', dock),
       music: tile(titles.music, <Music2 size={20} />, 'music', dock),
@@ -414,6 +418,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   if (pulseApp) return pulseApp;
   const commApp = screen === 'messages' || screen === 'calls' ? <PhoneComms key={screen} account={account} universeId={universeId} es={es} mode={screen} onExit={()=>open('home')}/> : null;
   if (commApp) return commApp;
+  if (screen === 'screen-time' || screen === 'browser' || screen === 'places') return <PhoneExtras key={screen} account={account} es={es} universeId={universeId} mode={screen} onExit={()=>open('home')}/>;
   return <main className="relative isolate mx-auto min-h-[100dvh] max-w-[520px] px-4 pb-[max(20px,env(safe-area-inset-bottom))] pt-safe text-white">
     {(screen === 'calendar' || screen === 'notes') ? <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br from-[#191722] to-[#100f18]" /> : backdrop}
     <header className={`sticky top-[env(safe-area-inset-top)] z-10 mt-2 flex items-center gap-3 px-2 py-1.5 ${screen === 'notes' ? 'border-b border-white/10 bg-[#191722]' : 'rounded-2xl '+glass}`}>
