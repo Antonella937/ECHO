@@ -97,7 +97,7 @@ export function echoMemory(state: unknown, link: Pick<AtelierLink,'actorId'|'pee
   return boundedMemory([...history, ...notes]);
 }
 
-export async function atelierProvider(link: AtelierLink, request = fetch): Promise<TextProvider> {
+export async function readAtelierMemory(link: AtelierLink, request = fetch): Promise<MemoryRow[]> {
   let memory: MemoryRow[];
   try {
     const response = await request(link.atelierOrigin + '/internal/echo-memory', {
@@ -111,6 +111,11 @@ export async function atelierProvider(link: AtelierLink, request = fetch): Promi
     if (payload.version !== 1 || !Array.isArray(payload.messages)) throw new Error();
     memory = boundedMemory(payload.messages);
   } catch { throw new EngineError('ATELIER_MEMORY_UNAVAILABLE', 503); }
+  return memory;
+}
+
+export async function atelierProvider(link: AtelierLink, request = fetch): Promise<TextProvider> {
+  const memory = await readAtelierMemory(link, request);
   return {
     name: 'kyrune',
     complete: input => kyruneProvider.complete({
