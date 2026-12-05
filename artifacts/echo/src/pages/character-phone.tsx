@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type UIEvent } from 'react';
 import { useUser } from '@clerk/react';
 import { customFetch } from '@workspace/api-client-react';
-import { Activity, CalendarDays, ChevronLeft, ChevronRight, Image, MessageCircle, Music2, Settings, StickyNote, Trash2, BookOpen, Pencil, Sparkles, Grip, Check, Phone as PhoneIcon, Clock, Compass, MapPin } from 'lucide-react';
+import { Activity, CalendarDays, ChevronLeft, ChevronRight, Image, MessageCircle, Music2, Settings, StickyNote, Trash2, BookOpen, Pencil, Sparkles, Grip, Check, Phone as PhoneIcon, Clock, Compass, MapPin, Mic } from 'lucide-react';
 import { Link, useParams, useLocation } from 'wouter';
 import { TopBar, useBack } from '@/components/echo/top-bar';
 import { CharacterPostGallery } from '@/components/characters/post-gallery';
@@ -11,11 +11,12 @@ import { useSocial } from '@/store/social-store';
 import PhonePulse from './phone-pulse';
 import PhoneComms from './phone-comms';
 import PhoneExtras from './phone-extras';
+import PhoneMemos from './phone-memos';
 
-type Screen = 'home' | 'settings' | 'gallery' | 'music' | 'notes' | 'calendar' | 'pulse' | 'diary' | 'messages' | 'calls' | 'screen-time' | 'browser' | 'places';
+type Screen = 'home' | 'settings' | 'gallery' | 'music' | 'notes' | 'calendar' | 'pulse' | 'diary' | 'messages' | 'calls' | 'screen-time' | 'browser' | 'places' | 'memos';
 const defaultLayout = {
   first: ['clock', 'photo', 'music-widget'],
-  second: ['pulse', 'notes', 'diary', 'calendar', 'settings', 'calls', 'screen-time', 'browser', 'places'],
+  second: ['pulse', 'notes', 'diary', 'calendar', 'settings', 'calls', 'screen-time', 'browser', 'places', 'memos'],
   dock: ['messages', 'echo', 'gallery', 'music'],
 } as const;
 type Region = keyof typeof defaultLayout;
@@ -69,7 +70,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   const [dragPreview, setDragPreview] = useState<{ item: HomeItem; x: number; y: number }>();
   const savedLayout = phone.layout ?? defaultLayout;
   const layout: HomeLayout = {first:[...savedLayout.first],second:[...savedLayout.second],dock:[...savedLayout.dock]};
-  for (const item of ['calls','screen-time','browser','places'] as const) if (!regions.some(region=>layout[region].includes(item))) layout.second.push(item);
+  for (const item of ['calls','screen-time','browser','places','memos'] as const) if (!regions.some(region=>layout[region].includes(item))) layout.second.push(item);
   const [showPage, setShowPage] = useState(0);
   const pager = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(() => new Date());
@@ -234,7 +235,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   };
   const labels = {
     home: account.name, settings: es ? 'Personalizar' : 'Customize', gallery: es ? 'Carrete' : 'Camera roll',
-    music: 'ECHO Music', diary: es ? 'Diario privado' : 'Private diary', notes: es ? 'Notas' : 'Notes', calendar: es ? 'Calendario' : 'Calendar', pulse: 'Pulse', messages: es ? 'Mensajes' : 'Messages', calls: es ? 'Llamadas' : 'Phone',
+    music: 'ECHO Studio', diary: es ? 'Diario privado' : 'Private diary', notes: es ? 'Notas' : 'Notes', calendar: es ? 'Calendario' : 'Calendar', pulse: 'Pulse', messages: es ? 'Mensajes' : 'Messages', calls: es ? 'Llamadas' : 'Phone',
   };
   const glass = 'border border-white/20 bg-white/[0.10] shadow-[inset_0_1px_0_rgb(255_255_255/0.10)] backdrop-blur-xl';
   const glassControl = `grid size-11 place-items-center rounded-full ${glass} hover:bg-white/20`;
@@ -259,7 +260,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   const titles: Record<HomeItem, string> = {
     clock: es ? 'Reloj' : 'Clock', photo: es ? 'Foto' : 'Photo', 'music-widget': labels.music,
     pulse: labels.pulse, notes: labels.notes, diary: 'Secret Space', calendar: labels.calendar,
-    settings: labels.settings, messages: labels.messages, calls: labels.calls, 'screen-time': es ? 'Tiempo de pantalla' : 'Screen Time', browser: es ? 'Navegador' : 'Browser', places: es ? 'Lugares' : 'Places', echo: 'ECHO', gallery: labels.gallery, music: labels.music,
+    settings: labels.settings, messages: labels.messages, calls: labels.calls, 'screen-time': es ? 'Tiempo de pantalla' : 'Screen Time', browser: es ? 'Navegador' : 'Browser', places: es ? 'Lugares' : 'Places', memos: 'Voice Memos', echo: 'ECHO', gallery: labels.gallery, music: labels.music,
   };
   function moveItem(item: HomeItem, destination: Region, target?: HomeItem) {
     const source = regions.find(region => (layout[region] as readonly HomeItem[]).includes(item));
@@ -343,7 +344,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
       'music-widget': (
               <button type="button" onClick={() => open('music')} className={`flex aspect-square w-full min-w-0 flex-col justify-between rounded-2xl p-3 text-left ${glass}`}>
                 {trackCover ? <img src={trackCover} alt="" className="size-10 rounded-lg object-cover" /> : <Music2 size={20} className="text-primary" />}
-                <span className="mt-2 block min-w-0"><span className="block truncate text-sm font-semibold">{phone.lastTrack?.title ?? 'ECHO Music'}</span>
+                <span className="mt-2 block min-w-0"><span className="block truncate text-sm font-semibold">{phone.lastTrack?.title ?? 'ECHO Studio'}</span>
                 <span className="block truncate text-xs text-white/70">{phone.lastTrack ? (es ? 'Último tema' : 'Last played') : (es ? 'Biblioteca' : 'Library')}</span></span>
               </button>
       ),
@@ -357,6 +358,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
       'screen-time': tile(titles['screen-time'], <Clock size={20}/>, 'screen-time', dock),
       browser: tile(titles.browser, <Compass size={20}/>, 'browser', dock),
       places: tile(titles.places, <MapPin size={20}/>, 'places', dock),
+      memos: tile(titles.memos, <Mic size={20}/>, 'memos', dock),
       echo: <button type="button" aria-label="ECHO" className="flex w-full min-w-0 flex-col items-center gap-1.5 text-center" onClick={()=>{if(!isActive) actions.switchIdentity(account.id); navigate('/');}}><span className={appIcon}><img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" className="size-7 rounded-full object-contain opacity-90 mix-blend-screen" /></span>{!dock&&<span className="text-xs">ECHO</span>}</button>,
       gallery: tile(titles.gallery, <Image size={21} />, 'gallery', dock),
       music: tile(titles.music, <Music2 size={20} />, 'music', dock),
@@ -418,9 +420,10 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   if (pulseApp) return pulseApp;
   const commApp = screen === 'messages' || screen === 'calls' ? <PhoneComms key={screen} account={account} universeId={universeId} es={es} mode={screen} onExit={()=>open('home')}/> : null;
   if (commApp) return commApp;
+  if (screen === 'memos') return <PhoneMemos characterId={account.id} name={account.name} es={es} universeId={universeId} onExit={()=>open('home')}/>;
   if (screen === 'screen-time' || screen === 'browser' || screen === 'places') return <PhoneExtras key={screen} account={account} es={es} universeId={universeId} mode={screen} onExit={()=>open('home')}/>;
   return <main className="relative isolate mx-auto min-h-[100dvh] max-w-[520px] px-4 pb-[max(20px,env(safe-area-inset-bottom))] pt-safe text-white">
-    {(screen === 'calendar' || screen === 'notes') ? <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br from-[#191722] to-[#100f18]" /> : backdrop}
+    {(screen === 'calendar' || screen === 'notes' || screen === 'music') ? <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br from-[#191722] to-[#100f18]" /> : backdrop}
     <header className={`sticky top-[env(safe-area-inset-top)] z-10 mt-2 flex items-center gap-3 px-2 py-1.5 ${screen === 'notes' ? 'border-b border-white/10 bg-[#191722]' : 'rounded-2xl '+glass}`}>
       <button type="button" onClick={() => open('home')} aria-label={es ? 'Volver al inicio' : 'Back to home'} className={glassControl}><ChevronLeft size={20} /></button>
       <div className="min-w-0">
@@ -454,15 +457,15 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
       </button>}
       <CharacterPostGallery characterId={account.id} universeId={universeId} accountType={account.accountType} publishFromGallery={isActive} />
     </>}
-    {screen === 'music' && <section className="mt-4 space-y-3">
+    {screen === 'music' && <section className="mt-4 space-y-4 px-2"><div><p className="text-xs uppercase tracking-widest text-white/50">{account.name} · {es ? 'Tu biblioteca' : 'Your library'}</p><h2 className="mt-2 font-serif text-4xl">ECHO Studio</h2><p className="mt-2 text-sm text-white/50">{tracks.length} {es ? 'canciones guardadas' : 'saved tracks'}</p></div>
       {audio && <div className={`space-y-2 rounded-2xl p-3 ${glass}`}>
         <p className="text-sm font-semibold">{audio.track.title}</p>
         <audio key={audio.url} src={audio.url} controls autoPlay className="w-full" onPlay={() => save({ ...phone, lastTrack: audio.track })} />
       </div>}
       {tracks.map(track => <button key={track.id} type="button" disabled={Boolean(loadingTrack)} onClick={() => void play(track)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm ${glass}`}>
-        <Music2 size={17} className="shrink-0 text-primary" /><span className="flex-1 truncate">{track.title}</span><ChevronRight size={16} />
+        <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-white/10">{track.coverPath ? <img src={resolve(track.coverPath)} alt="" className="h-full w-full object-cover"/> : <Music2 size={20} className="text-primary"/>}</span><span className="min-w-0 flex-1"><span className="block truncate font-semibold">{track.title}</span><span className="block truncate text-xs text-white/50">{track.artistName ?? account.name}</span></span><ChevronRight size={16} />
       </button>)}
-      {isActive && <Link href="/music" className="inline-block text-sm text-primary">{es ? 'Abrir ECHO Music' : 'Open ECHO Music'}</Link>}
+      {!tracks.length && <p className="rounded-2xl border border-white/10 p-5 text-sm text-white/50">{es ? 'Todavía no hay canciones guardadas.' : 'No saved tracks yet.'}</p>}<button type="button" className="rounded-full bg-[#da8ba9] px-5 py-3 text-sm font-semibold text-[#211722]" onClick={()=>{if(!isActive) actions.switchIdentity(account.id);navigate('/music');}}>{es ? 'Abrir ECHO Studio' : 'Open ECHO Studio'}</button>
     </section>}
     {screen === 'calendar' ? <PhoneCalendar es={es} timezone={timeZone} routine={account.configuration?.routine?.entries ?? []} universeId={universeId} characterId={account.id} events={phone.events ?? []} onSave={events => save({ ...phone, events })} /> : screen === 'notes' ? <PhoneNotes es={es} timezone={timeZone} universeId={universeId} characterId={account.id} notes={phone.notes ?? []} onSave={notes => save({ ...phone, notes })} /> : (screen === 'pulse' || screen === 'diary') && <section className="mt-4 space-y-3">
       <form id="phone-entry-editor" onSubmit={publish} className={`space-y-2 rounded-2xl p-3 ${glass}`}>
