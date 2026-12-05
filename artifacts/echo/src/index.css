@@ -489,3 +489,31 @@ html.theme-light .echo-phone :not(.phone-wallpaper) > time[class~="text-transpar
 .echo-phone .phone-photo-overlay { color: white !important; }
 .echo-phone .phone-app-accent { background: var(--phone-accent) !important; color: var(--phone-on-accent) !important; }
 .echo-phone [class~="text-primary-foreground"] { color: var(--phone-on-accent) !important; }
+
+/* A quiet, consistent iOS-inspired launcher icon family. */
+.echo-phone .phone-app-icon {
+  color: var(--phone-ink);
+  background: color-mix(in srgb, var(--phone-glass) 86%, var(--phone-accent)) !important;
+  border: 1px solid var(--phone-line);
+  border-radius: 15px;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .17), 0 3px 12px rgb(0 0 0 / .09);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  backdrop-filter: blur(18px) saturate(135%);
+}
+.echo-phone .phone-app-icon > svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.echo-phone .phone-app-letter {
+  font-family: Outfit, ui-rounded, system-ui, sans-serif;
+  font-size: 31px;
+  font-weight: 600;
+  letter-spacing: -.045em;
+  line-height: 1;
+  color: inherit;
+}
+.echo-phone .phone-app-icon:has(.phone-app-letter) { color: var(--phone-accent); }
+.echo-phone .phone-wallpaper .phone-app-icon:has(.phone-app-letter) { color: white; }
