@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type UIEvent } from 'react';
 import { useUser } from '@clerk/react';
 import { customFetch } from '@workspace/api-client-react';
-import { Activity, CalendarDays, ChevronLeft, ChevronRight, Image, MessageCircle, Music2, Settings, StickyNote, Trash2, BookOpen, Pencil, Sparkles, Grip, Check } from 'lucide-react';
+import { Activity, CalendarDays, ChevronLeft, ChevronRight, Image, MessageCircle, Music2, Settings, StickyNote, Trash2, BookOpen, Pencil, Sparkles, Grip, Check, Phone as PhoneIcon } from 'lucide-react';
 import { Link, useParams } from 'wouter';
 import { TopBar, useBack } from '@/components/echo/top-bar';
 import { CharacterPostGallery } from '@/components/characters/post-gallery';
@@ -9,11 +9,12 @@ import { useLanguage } from '@/lib/i18n';
 import { compressImage, useMediaResolver } from '@/lib/media';
 import { useSocial } from '@/store/social-store';
 import PhonePulse from './phone-pulse';
+import PhoneComms from './phone-comms';
 
-type Screen = 'home' | 'settings' | 'gallery' | 'music' | 'notes' | 'calendar' | 'pulse' | 'diary';
+type Screen = 'home' | 'settings' | 'gallery' | 'music' | 'notes' | 'calendar' | 'pulse' | 'diary' | 'messages' | 'calls';
 const defaultLayout = {
   first: ['clock', 'photo', 'music-widget'],
-  second: ['pulse', 'notes', 'diary', 'calendar', 'settings'],
+  second: ['pulse', 'notes', 'diary', 'calendar', 'settings', 'calls'],
   dock: ['messages', 'echo', 'gallery', 'music'],
 } as const;
 type Region = keyof typeof defaultLayout;
@@ -64,7 +65,9 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   const movedByPointer = useRef(false);
   const dragOrigin = useRef<{ x: number; y: number } | undefined>(undefined);
   const [dragPreview, setDragPreview] = useState<{ item: HomeItem; x: number; y: number }>();
-  const layout = phone.layout ?? defaultLayout;
+  const savedLayout = phone.layout ?? defaultLayout;
+  const layout: HomeLayout = {first:[...savedLayout.first],second:[...savedLayout.second],dock:[...savedLayout.dock]};
+  if (!regions.some(region=>layout[region].includes('calls'))) layout.second.push('calls');
   const [showPage, setShowPage] = useState(0);
   const pager = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(() => new Date());
@@ -229,7 +232,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   };
   const labels = {
     home: account.name, settings: es ? 'Personalizar' : 'Customize', gallery: es ? 'Carrete' : 'Camera roll',
-    music: 'ECHO Music', diary: es ? 'Diario privado' : 'Private diary', notes: es ? 'Notas' : 'Notes', calendar: es ? 'Calendario' : 'Calendar', pulse: 'Pulse',
+    music: 'ECHO Music', diary: es ? 'Diario privado' : 'Private diary', notes: es ? 'Notas' : 'Notes', calendar: es ? 'Calendario' : 'Calendar', pulse: 'Pulse', messages: es ? 'Mensajes' : 'Messages', calls: es ? 'Llamadas' : 'Phone',
   };
   const glass = 'border border-white/20 bg-white/[0.10] shadow-[inset_0_1px_0_rgb(255_255_255/0.10)] backdrop-blur-xl';
   const glassControl = `grid size-11 place-items-center rounded-full ${glass} hover:bg-white/20`;
@@ -254,7 +257,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   const titles: Record<HomeItem, string> = {
     clock: es ? 'Reloj' : 'Clock', photo: es ? 'Foto' : 'Photo', 'music-widget': labels.music,
     pulse: labels.pulse, notes: labels.notes, diary: 'Secret Space', calendar: labels.calendar,
-    settings: labels.settings, messages: es ? 'Mensajes' : 'Messages', echo: 'ECHO', gallery: labels.gallery, music: labels.music,
+    settings: labels.settings, messages: labels.messages, calls: labels.calls, echo: 'ECHO', gallery: labels.gallery, music: labels.music,
   };
   function moveItem(item: HomeItem, destination: Region, target?: HomeItem) {
     const source = regions.find(region => (layout[region] as readonly HomeItem[]).includes(item));
@@ -347,7 +350,8 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
       diary: tile(titles.diary, <BookOpen size={20} />, 'diary', dock),
       calendar: tile(titles.calendar, <CalendarDays size={20} />, 'calendar', dock),
       settings: tile(titles.settings, <Settings size={20} />, 'settings', dock),
-      messages: tile(titles.messages, <MessageCircle size={20} />, { href: isActive ? '/messages' : `/messages/${encodeURIComponent(account.id)}` }, dock),
+      messages: tile(titles.messages, <MessageCircle size={20} />, 'messages', dock),
+      calls: tile(titles.calls, <PhoneIcon size={20} />, 'calls', dock),
       echo: tile(titles.echo, <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" className="size-7 rounded-full object-contain opacity-90 mix-blend-screen" />, { href: `/profile/${encodeURIComponent(account.id)}` }, dock),
       gallery: tile(titles.gallery, <Image size={21} />, 'gallery', dock),
       music: tile(titles.music, <Music2 size={20} />, 'music', dock),
@@ -407,6 +411,8 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   const entries = screen === 'calendar' ? [...(phone.events ?? [])].sort((first, second) => (first.date ?? '').localeCompare(second.date ?? '')) : (screen === 'diary' ? phone.diary : phone.notes) ?? [];
   const pulseApp = screen === 'pulse' ? <PhonePulse account={account} es={es} universeId={universeId} legacyKey={pulseKey} onExit={()=>open('home')} /> : null;
   if (pulseApp) return pulseApp;
+  const commApp = screen === 'messages' || screen === 'calls' ? <PhoneComms key={screen} account={account} universeId={universeId} es={es} mode={screen} onExit={()=>open('home')}/> : null;
+  if (commApp) return commApp;
   return <main className="relative isolate mx-auto min-h-[100dvh] max-w-[520px] px-4 pb-[max(20px,env(safe-area-inset-bottom))] pt-safe text-white">
     {(screen === 'calendar' || screen === 'notes') ? <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br from-[#191722] to-[#100f18]" /> : backdrop}
     <header className={`sticky top-[env(safe-area-inset-top)] z-10 mt-2 flex items-center gap-3 px-2 py-1.5 ${screen === 'notes' ? 'border-b border-white/10 bg-[#191722]' : 'rounded-2xl '+glass}`}>
