@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type UIEvent } from 'react
 import { useUser } from '@clerk/react';
 import { customFetch } from '@workspace/api-client-react';
 import { Activity, CalendarDays, ChevronLeft, ChevronRight, Image, MessageCircle, Music2, Settings, StickyNote, Trash2, BookOpen, Pencil, Sparkles, Grip, Check, Phone as PhoneIcon } from 'lucide-react';
-import { Link, useParams } from 'wouter';
+import { Link, useParams, useLocation } from 'wouter';
 import { TopBar, useBack } from '@/components/echo/top-bar';
 import { CharacterPostGallery } from '@/components/characters/post-gallery';
 import { useLanguage } from '@/lib/i18n';
@@ -51,6 +51,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   isActive: boolean;
 }) {
   const { character, actions } = useSocial();
+  const [, navigate] = useLocation();
   const language = useLanguage();
   const es = language === 'es';
   const back = useBack();
@@ -352,7 +353,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
       settings: tile(titles.settings, <Settings size={20} />, 'settings', dock),
       messages: tile(titles.messages, <MessageCircle size={20} />, 'messages', dock),
       calls: tile(titles.calls, <PhoneIcon size={20} />, 'calls', dock),
-      echo: tile(titles.echo, <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" className="size-7 rounded-full object-contain opacity-90 mix-blend-screen" />, { href: `/profile/${encodeURIComponent(account.id)}` }, dock),
+      echo: <button type="button" aria-label="ECHO" className="flex w-full min-w-0 flex-col items-center gap-1.5 text-center" onClick={()=>{if(!isActive) actions.switchIdentity(account.id); navigate('/');}}><span className={appIcon}><img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" className="size-7 rounded-full object-contain opacity-90 mix-blend-screen" /></span>{!dock&&<span className="text-xs">ECHO</span>}</button>,
       gallery: tile(titles.gallery, <Image size={21} />, 'gallery', dock),
       music: tile(titles.music, <Music2 size={20} />, 'music', dock),
     };
