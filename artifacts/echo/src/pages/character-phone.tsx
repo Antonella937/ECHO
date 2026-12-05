@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type UIEvent } from 'react';
 import { useUser } from '@clerk/react';
 import { customFetch } from '@workspace/api-client-react';
-import { Activity, CalendarDays, ChevronLeft, ChevronRight, Image, MessageCircle, Music2, Settings, StickyNote, Trash2, BookOpen, Pencil, Sparkles, Grip, Check, Phone as PhoneIcon, Clock, Compass, MapPin, Mic, Bell, Users, LockKeyhole } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Image, Mail, Music2, Settings, StickyNote, Trash2, Pencil, Sparkles, Grip, Check, Phone as PhoneIcon, Clock, Compass, MapPin, Mic, Bell, ContactRound, LockKeyhole } from 'lucide-react';
 import { Link, useParams, useLocation } from 'wouter';
 import { TopBar, useBack } from '@/components/echo/top-bar';
 import { PhoneGallery, PhoneContacts, PhoneNotifications } from './phone-hub';
@@ -247,7 +247,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
     {phone.wallpaper && <img src={phone.wallpaper.startsWith('data:') ? phone.wallpaper : resolve(phone.wallpaper)} alt="" className="pointer-events-none absolute inset-0 -z-10 h-full w-full object-cover opacity-80" />}
     {phone.wallpaper && <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-b from-black/35 via-black/10 to-black/40" />}
   </>;
-  const appIcon = `grid size-12 place-items-center rounded-2xl text-white ${glass}`;
+  const appIcon = `phone-app-icon grid size-12 place-items-center rounded-2xl ${glass}`;
   const tile = (title: string, icon: React.ReactNode, action: Screen | { href: string }, dock = false) => {
     const contents = <><span className={appIcon}>{icon}</span>{!dock && <span className="text-xs">{title}</span>}</>;
     const className = 'flex w-full min-w-0 flex-col items-center gap-1.5 text-center';
@@ -351,20 +351,20 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
                 <span className="block truncate text-xs text-white/70">{phone.lastTrack ? (es ? 'Último tema' : 'Last played') : (es ? 'Biblioteca' : 'Library')}</span></span>
               </button>
       ),
-      pulse: tile(titles.pulse, <Activity size={21} />, 'pulse', dock),
+      pulse: tile(titles.pulse, <span aria-hidden="true" className="phone-app-letter">p</span>, 'pulse', dock),
       notes: tile(titles.notes, <StickyNote size={20} />, 'notes', dock),
       diary: tile(titles.diary, <LockKeyhole size={20} />, 'diary', dock),
       calendar: tile(titles.calendar, <CalendarDays size={20} />, 'calendar', dock),
       settings: tile(titles.settings, <Settings size={20} />, 'settings', dock),
-      messages: tile(titles.messages, <MessageCircle size={20} />, 'messages', dock),
+      messages: tile(titles.messages, <Mail size={20} />, 'messages', dock),
       calls: tile(titles.calls, <PhoneIcon size={20} />, 'calls', dock),
       'screen-time': tile(titles['screen-time'], <Clock size={20}/>, 'screen-time', dock),
       browser: tile(titles.browser, <Compass size={20}/>, 'browser', dock),
       places: tile(titles.places, <MapPin size={20}/>, 'places', dock),
       memos: tile(titles.memos, <Mic size={20}/>, 'memos', dock),
       notifications: tile(titles.notifications, <Bell size={20}/>, 'notifications', dock),
-      contacts: tile(titles.contacts, <Users size={20}/>, 'contacts', dock),
-      echo: <button type="button" aria-label="ECHO" className="flex w-full min-w-0 flex-col items-center gap-1.5 text-center" onClick={()=>{if(!isActive) actions.switchIdentity(account.id); navigate('/');}}><span className={appIcon}><img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" className="size-7 rounded-full object-contain opacity-90 mix-blend-screen" /></span>{!dock&&<span className="text-xs">ECHO</span>}</button>,
+      contacts: tile(titles.contacts, <ContactRound size={20}/>, 'contacts', dock),
+      echo: <button type="button" aria-label="ECHO" className="flex w-full min-w-0 flex-col items-center gap-1.5 text-center" onClick={()=>{if(!isActive) actions.switchIdentity(account.id); navigate('/');}}><span className={appIcon}><span aria-hidden="true" className="phone-app-letter">e</span></span>{!dock&&<span className="text-xs">ECHO</span>}</button>,
       gallery: tile(titles.gallery, <Image size={21} />, 'gallery', dock),
       music: tile(titles.music, <Music2 size={20} />, 'music', dock),
     };
