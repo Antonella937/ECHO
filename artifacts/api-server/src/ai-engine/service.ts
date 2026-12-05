@@ -864,14 +864,20 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
       .catch(() => [] as Awaited<ReturnType<typeof relevantWorldJournals>>);
   const journalContext = approvedJournals.map(e => `[${e.truthStatus}] ${e.title}: ${e.content}`).join('\n');
   if (atelierPrivateDm && bridge) selectedProvider = await atelierProvider(bridge);
-  if (atelierSocial && input.situation === 'dm' && input.storyId) {
+  if (inAtelierUniverse && input.situation === 'dm') {
+    const provider = selectedProvider;
+    const spanish = unscriptedOther;
     selectedProvider = {
-      ...kyruneProvider,
-      complete: request => kyruneProvider.complete({
+      ...provider,
+      complete: request => provider.complete({
         ...request,
         conversationMode: 'narrative',
         system: request.system + '\n' + kyruneChatNarration +
-          '\nCURRENT TURN IS A NEW STORY REPLY. React to the selected ECHO story using its caption and supplied visual observations. Do not answer any earlier DM or claim to have seen details without visual evidence.',
+          '\nUNSCRIPTED PRIVATE NARRATION: Every non-silent private reply must contain at least one distinct first-person paragraph of the character’s own thoughts, feelings or actions, in asterisks, followed by natural dialogue when appropriate. Narration is private, not text the character literally sends. Never narrate Nela/Anto’s thoughts or actions, fake audio or reactions, or speak for anyone else. Keep the character’s individual voice and vary the narration. ' +
+          (spanish ? 'Use natural Rioplatense Spanish for BOTH narration and dialogue. Spanish first person may use an implicit subject (e.g. Me río al ver la foto. / Dejo el mate sobre la mesa.). Do not force English pronouns. ' : 'Use Moon’s natural English with occasional Korean. ') +
+          (input.storyId
+            ? '\nCURRENT TURN IS A NEW STORY REPLY. React to the selected ECHO story using its caption and supplied visual observations. Do not answer any earlier DM or claim to have seen details without visual evidence. A photo upload date does not establish when the pictured event happened.'
+            : input.messageId ? '\nCURRENT DIRECT MESSAGE: answer the latest incoming turn, preserving the current scene and established memories. Do not repeat older topics.' : '\nThis is a new private outreach; do not invent an incoming message.'),
       }),
     };
   }
