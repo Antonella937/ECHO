@@ -361,8 +361,9 @@ export async function runAutonomyLiveCycle(
     return { status: "disabled", reasonCode: "ATELIER_ACTION_OUT_OF_SCOPE", characterId: character.id, runId: null, model: null };
   }
   // A socially enabled Apartment 4B character can answer owner-initiated DMs without enabling cold outreach.
-  let linkedInboundReply = (apartment4B && control.enabled && dependencies.lane === "dm") || Boolean(atelierTarget);
-  if (!apartment4B && !atelier && dependencies.lane === "dm" && dependencies.targetIncomingMessageId && !control.dmEnabled) {
+  const unscriptedInbound = isAtelierUniverse(ownerId, universeId, bridge) && !atelier && control.enabled && dependencies.lane === 'dm' && !!dependencies.targetIncomingMessageId;
+  let linkedInboundReply = (apartment4B && control.enabled && dependencies.lane === "dm") || Boolean(atelierTarget) || unscriptedInbound;
+  if (!apartment4B && !atelier && !unscriptedInbound && dependencies.lane === "dm" && dependencies.targetIncomingMessageId && !control.dmEnabled) {
     const link = await db.execute(sql`SELECT 1 FROM echo_kindroid_character_links
       WHERE owner_id = ${ownerId} AND universe_id = ${universeId}
         AND character_id = ${character.id} AND enabled = true LIMIT 1`);
