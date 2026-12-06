@@ -274,12 +274,29 @@ export function startAutonomyBackgroundWorker() {
   let lastRecoverySlotAttempted = -1;
   let lastLegacyRecoverySlotAttempted = -1;
   let configuredRetryAttempted = false;
+  let confirmedKindroidRetryAttempted = false;
   let lastSocialSlotAttempted = -1;
   let lastGroupSlotAttempted = -1;
   let lastCollaborationSlotAttempted = -1;
   return startAutonomyWorker({
     enabled: AUTONOMY_LIVE_EXECUTION_ENABLED,
     tick: async () => {
+      // One explicitly owner-confirmed undelivered Kindroid turn. The recovery key
+      // prevents repeat dispatch; never use this for a reply already in Kindroid.
+      const confirmed = process.env.ECHO_KINDROID_CONFIRMED_UNDELIVERED_DM;
+      if (confirmed && !confirmedKindroidRetryAttempted) {
+        confirmedKindroidRetryAttempted = true;
+        const [ownerId, universeId, characterId, messageId, expiresAt] = confirmed.split("|");
+        if (ownerId && universeId && characterId && messageId && Date.parse(expiresAt ?? "") > Date.now()) {
+          const key = incomingDmKey(ownerId, universeId, characterId, messageId, true);
+          const existing = await db.execute(sql`SELECT 1 FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId} AND idempotency_key=${key}`);
+          if (!existing.rows.length) {
+            logger.info({characterId}, "Confirmed undelivered Kindroid DM retry started");
+            await triggerImmediateDmReply(ownerId, universeId, characterId, messageId, true).catch(error =>
+              logger.warn({code:error instanceof Error?error.name:"UNKNOWN"}, "Confirmed undelivered Kindroid DM retry failed"));
+          }
+        }
+      }
       const configuredRetry = process.env.ECHO_APARTMENT_4B_DM_RETRY;
       if (configuredRetry && !configuredRetryAttempted && isApartment4BKyruneEnabled()) {
         const [ownerId, universeId, characterId, messageId] = configuredRetry.split(":");
