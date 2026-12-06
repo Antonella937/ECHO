@@ -485,7 +485,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
       const activeThread = newest ? thread.filter(m => m.threadId === newest.threadId) : [];
       // The SocialState DM schema may not expose an attachment array.
       // Read optional metadata defensively without assuming media bytes exist.
-      const describeDmMessage = (message: (typeof thread)[number], omitImageMarker = false, musicDescription?: string) => {
+      const describeDmMessage = (message: (typeof thread)[number], omitImageMarker = false, musicDescription?: string, includeText = true) => {
         const record = message as unknown as Record<string, unknown>;
         // Preserve complete ordinary multi-paragraph DMs (including closing questions).
         // Bound exceptionally long messages to protect the Kindroid prompt budget.
@@ -507,7 +507,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
         });
         const music = typeof record.musicTrackId === 'string' && record.musicTrackId.trim() 
           ? musicDescription ? `[Music observations: ${musicDescription}]` : `[ECHO Music track shared${typeof record.musicTitle === 'string' ? `: ${record.musicTitle.slice(0, 120)}` : ''}; audio content not analyzed]` : '';
-        return [text, music, ...attachments].filter(Boolean).join(' ');
+        return [includeText ? text : '', music, ...attachments].filter(Boolean).join(' ');
       };
       // A linked Kin writes both direct replies and spontaneous DMs. Never
       // fabricate an incoming human message just to make Kindroid respond.
@@ -574,8 +574,14 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
           ? await describeSharedMusic(ownerId, trackMessage.musicTrackId).catch(() => null)
           : null;
         const explicitMusicQuestion = /\b(song|track|riff|lyrics?|gutturals?|breakdown|canci[oó]n|letra|tema|gutural(?:es)?)\b/i.test(newest?.text ?? '');
-        const recalledTrack = !trackMessage && isDirectReply && explicitMusicQuestion
-          ? activeThread.find(message => message.musicTrackId && !message.hiddenForIds?.includes(input.characterId)) : undefined;
+        const sharedTracks = !trackMessage && isDirectReply && explicitMusicQuestion
+          ? [...new Map(activeThread.filter(message => message.musicTrackId && !message.hiddenForIds?.includes(input.characterId)).map(message => [message.musicTrackId, message])).values()] : [];
+        const question = (newest?.text ?? '').toLocaleLowerCase();
+        const titleMatches = sharedTracks.filter(message => {
+          const title = (message as unknown as { musicTitle?: string }).musicTitle?.trim().toLocaleLowerCase();
+          return Boolean(title && question.includes(title));
+        });
+        const recalledTrack = titleMatches.length === 1 ? titleMatches[0] : sharedTracks.length === 1 ? sharedTracks[0] : undefined;
         const recalledMusic = recalledTrack?.musicTrackId
           ? await describeSharedMusic(ownerId, recalledTrack.musicTrackId).catch(() => null) : null;
         const storyClip = dependencies.liveDmReply ? storyForReply?.musicClip : undefined;
@@ -583,10 +589,14 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
           ? await describeSharedMusic(ownerId, storyClip.trackId, storyClip).catch(() => null)
           : null;
         const recallNote = recalledMusic ? `\n[Previously shared track in this same private thread; observed audio: ${recalledMusic.slice(0,800)}]` : '';
-        const latestIncomingText = incomingBatch.slice().reverse()
-          .map(message => describeDmMessage(message, message.id === newest?.id && incomingPhotos.length > 0, message.id === trackMessage?.id ? musicDescription ?? undefined : undefined))
-          .filter(Boolean).join('\n')
-          .slice(0, 2750 - photoNotes.length - recallNote.length) + photoNotes + recallNote;
+        // Preserve all actual user words; optional media evidence may be shortened, not the DM.
+        const currentWords = incomingBatch.slice().reverse().map(message => message.text ?? '').filter(Boolean).join('\n');
+        const mediaEvidence = incomingBatch.slice().reverse()
+          .map(message => describeDmMessage(message, message.id === newest?.id && incomingPhotos.length > 0, message.id === trackMessage?.id ? musicDescription ?? undefined : undefined, false))
+          .filter(Boolean).join('\n');
+        const evidenceBudget = Math.max(0, (recipientId === parsed.data.state.primaryCharacterId ? 2750 : 1400) - currentWords.length - 1);
+        const evidence = [mediaEvidence, photoNotes, recallNote].filter(Boolean).join('\n').slice(0,evidenceBudget);
+        const latestIncomingText = [currentWords, evidence].filter(Boolean).join('\n');
         const peerContext = recipientId === parsed.data.state.primaryCharacterId
           ? '' // Do not inject a role-boundary lecture into the owner's natural Kin chat.
           : `[ECHO PRIVATE THREAD — ROLE BOUNDARY]\nYou are ${actorName}. You are writing a PRIVATE DM to ${recipientName}, not to ${ownerName} unless those names refer to the same person. The other participant in this thread is ${recipientName}. Any earlier Kindroid conversation with ${ownerName} or another contact is NOT the current conversation. Never address the account owner or narrate their actions unless they are the actual recipient. Use only this thread's messages as conversation history. Keep your established personality, voice and relationships. Write in English.\nRecent messages in this exact ECHO thread:\n${peerHistory || '(No previous messages)'}\n[END ECHO THREAD CONTEXT]\n`;
