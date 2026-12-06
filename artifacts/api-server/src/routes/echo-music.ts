@@ -572,10 +572,11 @@ router.get("/music/library/character/:characterId", async (req, res) => {
   try {
     const result = await db.execute(sql`
       SELECT l.id,l.title,l.prompt,l.duration_seconds AS "durationSeconds",
-        l.audio_path AS "audioPath",l.status,l.character_id AS "originalCharacterId",
+        l.audio_path AS "audioPath",l.status,l.character_id AS "originalCharacterId",l.cover_path AS "coverPath",l.artist_name AS "artistName",l.track_details AS "trackDetails",l.dna_portraits AS "dnaPortraits",p.bio AS "artistBio",p.logo_path AS "artistLogoPath",
         s.character_id AS "characterId",s.saved_at AS "savedAt"
       FROM echo_music_character_saves s
       JOIN echo_music_library l ON l.owner_id=s.owner_id AND l.id=s.track_id
+      LEFT JOIN echo_music_artist_profiles p ON p.owner_id=l.owner_id AND p.artist_key=lower(btrim(l.artist_name))
       WHERE s.owner_id=${req.userId!} AND s.character_id=${parsed.data}
       ORDER BY s.saved_at DESC LIMIT 100
     `);
@@ -767,6 +768,25 @@ router.get("/music/published", async (req, res) => {
   } catch (error) { req.log.error({ err: error }, "Published music listing failed"); res.status(503).json({ error: "MUSIC_CATALOG_UNAVAILABLE" }); }
 });
 // Logo is readable only through an explicitly published track and the track owner's verified image.
+// Shared metadata and artwork follow the same publication boundary as shared audio.
+router.get("/music/published/:id/details",async(req,res)=>{
+  const id=z.string().uuid().safeParse(req.params.id);if(!id.success){res.status(400).end();return;}
+  try{
+    const result=await db.execute(sql`SELECT l.title,l.artist_name AS "artistName",l.duration_seconds AS "durationSeconds",l.track_details AS "trackDetails",(l.cover_path IS NOT NULL) AS "coverAvailable",p.bio AS "artistBio",(p.logo_path IS NOT NULL) AS "artistLogoAvailable",COALESCE((SELECT jsonb_agg(k) FROM jsonb_object_keys(COALESCE(l.dna_portraits,'{}'::jsonb)) k),'[]'::jsonb) AS "portraitNames" FROM echo_music_library l LEFT JOIN echo_music_artist_profiles p ON p.owner_id=l.owner_id AND p.artist_key=lower(btrim(l.artist_name)) WHERE l.id=${id.data} AND l.published_at IS NOT NULL LIMIT 1`);
+    if(!result.rows.length){res.status(404).end();return;}res.setHeader("Cache-Control","private, no-store");res.json(result.rows[0]);
+  }catch(error){req.log.warn({err:error},"Shared music details unavailable");res.status(503).end();}
+});
+router.get("/music/published/:id/artwork",async(req,res)=>{
+  const id=z.string().uuid().safeParse(req.params.id);const query=z.object({kind:z.enum(["cover","portrait"]),name:z.string().max(160).optional()}).strict().safeParse(req.query);
+  if(!id.success||!query.success){res.status(400).end();return;}
+  try{
+    const result=await db.execute(sql`SELECT m.object_path FROM echo_music_library l JOIN echo_media m ON m.owner_id=l.owner_id AND m.object_path=CASE WHEN ${query.data.kind}='cover' THEN l.cover_path ELSE l.dna_portraits->>${query.data.name?.trim().toLowerCase()||''} END WHERE l.id=${id.data} AND l.published_at IS NOT NULL LIMIT 1`);
+    const path=result.rows[0]?.object_path;if(typeof path!=="string"){res.status(404).end();return;}
+    const image=await fetchStored(path);const mime=(image.headers.get("content-type")||"").split(";")[0].toLowerCase();
+    if(!image.ok||!image.body||!["image/jpeg","image/png","image/webp"].includes(mime)){await image.body?.cancel();res.status(502).end();return;}
+    res.setHeader("Content-Type",mime);res.setHeader("Cache-Control","private, no-store");res.setHeader("X-Content-Type-Options","nosniff");pipeMedia(Readable.fromWeb(image.body as import("node:stream/web").ReadableStream),res,error=>req.log.warn({err:error},"Shared music artwork interrupted"));
+  }catch(error){req.log.warn({err:error},"Shared music artwork unavailable");if(!res.headersSent)res.status(503).end();}
+});
 router.get("/music/published/:id/artist-logo",async(req,res)=>{
   const id=z.string().uuid().safeParse(req.params.id);if(!id.success){res.status(400).end();return;}
   try{
