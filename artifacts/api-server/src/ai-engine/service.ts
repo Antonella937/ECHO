@@ -495,7 +495,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
           if (!raw || typeof raw !== 'object') return '[attachment; content not analyzed]';
           const item = raw as Record<string, unknown>;
           const type = typeof item.type === 'string' ? item.type.slice(0, 32) : 'file';
-          if ((type === 'image' || type === 'video') && omitImageMarker) return '';
+          if ((type === 'image' || type === 'video' || type === 'audio') && omitImageMarker) return '';
           const duration = typeof item.durationSeconds === 'number' && Number.isFinite(item.durationSeconds)
             ? `, ${Math.round(item.durationSeconds)} seconds` : '';
           // Only expose metadata explicitly present on the attachment.
@@ -548,10 +548,15 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
               `${m.senderId === input.characterId ? actorName : recipientName}: ${describeDmMessage(m).slice(0, 450)}`).join('\n');
         const photoContext: string[] = [];
         const incomingPhotos = !storyForReply && dependencies.liveDmReply && newest && isDirectReply
-          ? (newest.attachments ?? []).filter(item => item.type === 'image' || item.type === 'video') : [];
+          ? (newest.attachments ?? []).filter(item => item.type === 'image' || item.type === 'video' || item.type === 'audio') : [];
         if (newest) {
           for (const attachment of incomingPhotos.slice(0, 2)) {
             try {
+              if (attachment.type === 'audio') {
+                const audio = await describeOwnedAudioPath(ownerId, attachment.url);
+                photoContext.push(audio ? `Audio: ${audio}` : 'Audio analysis unavailable.');
+                continue;
+              }
               const analysis = await visionService.analyzeDmPhoto(ownerId, input.universeId ?? 'primary', newest.id, attachment);
               photoContext.push(`${attachment.type === 'video' ? 'Video' : 'Photo'}: ${attachment.type === 'video' ? [analysis.sceneDescription, ...analysis.notableDetails].join('; ').slice(0,1000) : describePhoto(analysis).slice(0,600)}`);
             } catch (error) {
@@ -568,14 +573,20 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
         const musicDescription = trackMessage?.musicTrackId
           ? await describeSharedMusic(ownerId, trackMessage.musicTrackId).catch(() => null)
           : null;
+        const explicitMusicQuestion = /\b(song|track|riff|lyrics?|gutturals?|breakdown|canci[oó]n|letra|tema|gutural(?:es)?)\b/i.test(newest?.text ?? '');
+        const recalledTrack = !trackMessage && isDirectReply && explicitMusicQuestion
+          ? activeThread.find(message => message.musicTrackId && !message.hiddenForIds?.includes(input.characterId)) : undefined;
+        const recalledMusic = recalledTrack?.musicTrackId
+          ? await describeSharedMusic(ownerId, recalledTrack.musicTrackId).catch(() => null) : null;
         const storyClip = dependencies.liveDmReply ? storyForReply?.musicClip : undefined;
         const storyMusic = storyClip
           ? await describeSharedMusic(ownerId, storyClip.trackId, storyClip).catch(() => null)
           : null;
+        const recallNote = recalledMusic ? `\n[Previously shared track in this same private thread; observed audio: ${recalledMusic.slice(0,800)}]` : '';
         const latestIncomingText = incomingBatch.slice().reverse()
           .map(message => describeDmMessage(message, message.id === newest?.id && incomingPhotos.length > 0, message.id === trackMessage?.id ? musicDescription ?? undefined : undefined))
           .filter(Boolean).join('\n')
-          .slice(0, 2750 - photoNotes.length) + photoNotes;
+          .slice(0, 2750 - photoNotes.length - recallNote.length) + photoNotes + recallNote;
         const peerContext = recipientId === parsed.data.state.primaryCharacterId
           ? '' // Do not inject a role-boundary lecture into the owner's natural Kin chat.
           : `[ECHO PRIVATE THREAD — ROLE BOUNDARY]\nYou are ${actorName}. You are writing a PRIVATE DM to ${recipientName}, not to ${ownerName} unless those names refer to the same person. The other participant in this thread is ${recipientName}. Any earlier Kindroid conversation with ${ownerName} or another contact is NOT the current conversation. Never address the account owner or narrate their actions unless they are the actual recipient. Use only this thread's messages as conversation history. Keep your established personality, voice and relationships. Write in English.\nRecent messages in this exact ECHO thread:\n${peerHistory || '(No previous messages)'}\n[END ECHO THREAD CONTEXT]\n`;
