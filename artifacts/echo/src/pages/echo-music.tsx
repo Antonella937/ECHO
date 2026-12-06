@@ -8,6 +8,7 @@ import { customFetch } from '@workspace/api-client-react';
 import { useSocial } from '@/store/social-store';
 import { VoiceIdentityComparison } from '@/components/echo/voice-identity-comparison';
 import { uploadPrivateFile, useMediaResolver } from '@/lib/media';
+import { MusicTrackDetails, emptyTrackDetails, type TrackDetails } from '@/components/echo/music-track-details';
 
 const musicEnglish: Record<string,string> = {
   "Elegí un archivo de audio compatible de hasta 30 MB.": "Choose a supported audio file up to 30 MB.",
@@ -155,7 +156,7 @@ const musicEnglish: Record<string,string> = {
 const musicLocalized: Record<string, Record<string,string>> = {"pt":{"Crear música":"Criar música","Mi biblioteca":"Minha biblioteca","Canciones guardadas":"Músicas salvas","Borradores":"Rascunhos","Identidad vocal":"Identidade vocal","Voz cantada vinculada":"Voz cantada vinculada","Vincular voz existente":"Vincular voz existente","Guardar vínculo":"Salvar vínculo","Proteger identidad vocal":"Proteger identidade vocal","Subir muestra vocal":"Enviar amostra vocal","Desde un archivo de audio":"De um arquivo de áudio","Consultar costo sin generar":"Consultar preço sem gerar","Crear canciones":"Criar músicas","Preparar canción":"Preparar música","Reproducir":"Reproduzir","Pausar":"Pausar","Descargar":"Baixar","Compartir":"Compartilhar","Eliminar":"Excluir","Cerrar":"Fechar","Guardar voz":"Salvar voz","Título":"Título","Género":"Gênero","Ambiente":"Clima","Idioma de la voz":"Idioma vocal","Con voz":"Com voz","Instrumental":"Instrumental","Letra original":"Letra original","Guardar este audio en ECHO":"Salvar este áudio no ECHO","Escuchar canción":"Ouvir música","Volver al estudio":"Voltar ao estúdio","Próximamente":"Em breve","Sincronización pendiente: también se muestran los registros locales.":"Sincronização pendente: registros locais também são exibidos.","Sin identidad vocal configurada":"Nenhuma identidade vocal configurada","Sin voz cantada configurada":"Nenhuma voz cantada configurada","Voz hablada configurada; falta vincular la cantada":"Voz falada pronta; falta vincular a cantada","Voz cantada configurada; falta configurar la hablada":"Voz cantada pronta; falta configurar a falada","Voz hablada y cantada configuradas; timbre aún sin verificar":"Vozes falada e cantada prontas; timbre não verificado"},"fr":{"Crear música":"Créer de la musique","Mi biblioteca":"Ma bibliothèque","Canciones guardadas":"Titres enregistrés","Borradores":"Brouillons","Identidad vocal":"Identité vocale","Voz cantada vinculada":"Voix chantée associée","Vincular voz existente":"Associer une voix existante","Guardar vínculo":"Enregistrer l’association","Proteger identidad vocal":"Protéger l’identité vocale","Subir muestra vocal":"Importer un échantillon vocal","Desde un archivo de audio":"Depuis un fichier audio","Consultar costo sin generar":"Vérifier le prix sans générer","Crear canciones":"Créer des chansons","Preparar canción":"Préparer une chanson","Reproducir":"Lire","Pausar":"Pause","Descargar":"Télécharger","Compartir":"Partager","Eliminar":"Supprimer","Cerrar":"Fermer","Guardar voz":"Enregistrer la voix","Título":"Titre","Género":"Genre","Ambiente":"Ambiance","Idioma de la voz":"Langue du chant","Con voz":"Avec voix","Instrumental":"Instrumental","Letra original":"Paroles originales","Guardar este audio en ECHO":"Enregistrer cet audio dans ECHO","Escuchar canción":"Écouter la chanson","Volver al estudio":"Retour au studio","Próximamente":"Bientôt disponible","Sincronización pendiente: también se muestran los registros locales.":"Synchronisation en attente : les données locales sont également affichées.","Sin identidad vocal configurada":"Aucune identité vocale configurée","Sin voz cantada configurada":"Aucune voix chantée configurée","Voz hablada configurada; falta vincular la cantada":"Voix parlée prête ; voix chantée non associée","Voz cantada configurada; falta configurar la hablada":"Voix chantée prête ; voix parlée non configurée","Voz hablada y cantada configuradas; timbre aún sin verificar":"Voix parlée et chantée prêtes ; timbre non vérifié"},"de":{"Crear música":"Musik erstellen","Mi biblioteca":"Meine Bibliothek","Canciones guardadas":"Gespeicherte Songs","Borradores":"Entwürfe","Identidad vocal":"Stimmidentität","Voz cantada vinculada":"Singstimme verknüpft","Vincular voz existente":"Vorhandene Stimme verknüpfen","Guardar vínculo":"Stimmverknüpfung speichern","Proteger identidad vocal":"Stimmidentität schützen","Subir muestra vocal":"Stimmprobe hochladen","Desde un archivo de audio":"Aus einer Audiodatei","Consultar costo sin generar":"Preis ohne Generierung prüfen","Crear canciones":"Songs erstellen","Preparar canción":"Song vorbereiten","Reproducir":"Abspielen","Pausar":"Pause","Descargar":"Herunterladen","Compartir":"Teilen","Eliminar":"Löschen","Cerrar":"Schließen","Guardar voz":"Stimme speichern","Título":"Titel","Género":"Genre","Ambiente":"Stimmung","Idioma de la voz":"Gesangssprache","Con voz":"Mit Gesang","Instrumental":"Instrumental","Letra original":"Originaltext","Guardar este audio en ECHO":"Audio in ECHO speichern","Escuchar canción":"Song anhören","Volver al estudio":"Zurück zum Studio","Próximamente":"Demnächst","Sincronización pendiente: también se muestran los registros locales.":"Synchronisierung ausstehend: lokale Einträge werden ebenfalls angezeigt.","Sin identidad vocal configurada":"Keine Stimmidentität eingerichtet","Sin voz cantada configurada":"Keine Singstimme eingerichtet","Voz hablada configurada; falta vincular la cantada":"Sprechstimme bereit; Singstimme nicht verknüpft","Voz cantada configurada; falta configurar la hablada":"Singstimme bereit; Sprechstimme nicht eingerichtet","Voz hablada y cantada configuradas; timbre aún sin verificar":"Sprech- und Singstimme bereit; Klangfarbe nicht geprüft"},"it":{"Crear música":"Crea musica","Mi biblioteca":"La mia libreria","Canciones guardadas":"Brani salvati","Borradores":"Bozze","Identidad vocal":"Identità vocale","Voz cantada vinculada":"Voce cantata collegata","Vincular voz existente":"Collega voce esistente","Guardar vínculo":"Salva collegamento vocale","Proteger identidad vocal":"Proteggi identità vocale","Subir muestra vocal":"Carica campione vocale","Desde un archivo de audio":"Da un file audio","Consultar costo sin generar":"Verifica costo senza generare","Crear canciones":"Crea canzoni","Preparar canción":"Prepara brano","Reproducir":"Riproduci","Pausar":"Pausa","Descargar":"Scarica","Compartir":"Condividi","Eliminar":"Elimina","Cerrar":"Chiudi","Guardar voz":"Salva voce","Título":"Titolo","Género":"Genere","Ambiente":"Atmosfera","Idioma de la voz":"Lingua vocale","Con voz":"Con voce","Instrumental":"Strumentale","Letra original":"Testo originale","Guardar este audio en ECHO":"Salva audio su ECHO","Escuchar canción":"Ascolta brano","Volver al estudio":"Torna allo studio","Próximamente":"Prossimamente","Sincronización pendiente: también se muestran los registros locales.":"Sincronizzazione in sospeso: sono mostrati anche i dati locali.","Sin identidad vocal configurada":"Nessuna identità vocale configurata","Sin voz cantada configurada":"Nessuna voce cantata configurata","Voz hablada configurada; falta vincular la cantada":"Voce parlata pronta; voce cantata non collegata","Voz cantada configurada; falta configurar la hablada":"Voce cantata pronta; voce parlata non configurata","Voz hablada y cantada configuradas; timbre aún sin verificar":"Voci parlata e cantata pronte; timbro non verificato"},"ko":{"Crear música":"음악 만들기","Mi biblioteca":"내 라이브러리","Canciones guardadas":"저장된 노래","Borradores":"초안","Identidad vocal":"음성 정체성","Voz cantada vinculada":"노래 목소리 연결됨","Vincular voz existente":"기존 목소리 연결","Guardar vínculo":"목소리 연결 저장","Proteger identidad vocal":"음성 정체성 보호","Subir muestra vocal":"음성 샘플 업로드","Desde un archivo de audio":"오디오 파일에서","Consultar costo sin generar":"생성 없이 비용 확인","Crear canciones":"노래 만들기","Preparar canción":"노래 준비","Reproducir":"재생","Pausar":"일시정지","Descargar":"다운로드","Compartir":"공유","Eliminar":"삭제","Cerrar":"닫기","Guardar voz":"목소리 저장","Título":"제목","Género":"장르","Ambiente":"분위기","Idioma de la voz":"보컬 언어","Con voz":"보컬 포함","Instrumental":"연주곡","Letra original":"원본 가사","Guardar este audio en ECHO":"이 오디오를 ECHO에 저장","Escuchar canción":"노래 듣기","Volver al estudio":"스튜디오로 돌아가기","Próximamente":"출시 예정","Sincronización pendiente: también se muestran los registros locales.":"동기화 대기 중: 로컬 항목도 표시됩니다.","Sin identidad vocal configurada":"설정된 음성 정체성 없음","Sin voz cantada configurada":"노래 목소리 미설정","Voz hablada configurada; falta vincular la cantada":"말하는 목소리 설정됨; 노래 목소리 미연결","Voz cantada configurada; falta configurar la hablada":"노래 목소리 설정됨; 말하는 목소리 미설정","Voz hablada y cantada configuradas; timbre aún sin verificar":"말하는 목소리와 노래 목소리 설정됨; 음색 미확인"},"ja":{"Crear música":"音楽を作成","Mi biblioteca":"マイライブラリ","Canciones guardadas":"保存済みの曲","Borradores":"下書き","Identidad vocal":"声の同一性","Voz cantada vinculada":"歌声を連携済み","Vincular voz existente":"既存の声を連携","Guardar vínculo":"声の連携を保存","Proteger identidad vocal":"声の同一性を保護","Subir muestra vocal":"音声サンプルをアップロード","Desde un archivo de audio":"音声ファイルから","Consultar costo sin generar":"生成せずに料金を確認","Crear canciones":"曲を作成","Preparar canción":"曲を準備","Reproducir":"再生","Pausar":"一時停止","Descargar":"ダウンロード","Compartir":"共有","Eliminar":"削除","Cerrar":"閉じる","Guardar voz":"声を保存","Título":"タイトル","Género":"ジャンル","Ambiente":"雰囲気","Idioma de la voz":"歌唱言語","Con voz":"ボーカルあり","Instrumental":"インストゥルメンタル","Letra original":"オリジナル歌詞","Guardar este audio en ECHO":"この音声をECHOに保存","Escuchar canción":"曲を聴く","Volver al estudio":"スタジオに戻る","Próximamente":"近日公開","Sincronización pendiente: también se muestran los registros locales.":"同期保留中：ローカルの記録も表示します。","Sin identidad vocal configurada":"声の同一性が未設定です","Sin voz cantada configurada":"歌声が未設定です","Voz hablada configurada; falta vincular la cantada":"話し声は設定済み、歌声は未連携","Voz cantada configurada; falta configurar la hablada":"歌声は設定済み、話し声は未設定","Voz hablada y cantada configuradas; timbre aún sin verificar":"話し声と歌声は設定済み、声質は未確認"},"zh":{"Crear música":"创作音乐","Mi biblioteca":"我的音乐库","Canciones guardadas":"已保存歌曲","Borradores":"草稿","Identidad vocal":"声音身份","Voz cantada vinculada":"已关联歌唱声音","Vincular voz existente":"关联现有声音","Guardar vínculo":"保存声音关联","Proteger identidad vocal":"保护声音身份","Subir muestra vocal":"上传声音样本","Desde un archivo de audio":"从音频文件","Consultar costo sin generar":"不生成，仅查看费用","Crear canciones":"创作歌曲","Preparar canción":"准备歌曲","Reproducir":"播放","Pausar":"暂停","Descargar":"下载","Compartir":"分享","Eliminar":"删除","Cerrar":"关闭","Guardar voz":"保存声音","Título":"标题","Género":"流派","Ambiente":"氛围","Idioma de la voz":"演唱语言","Con voz":"有人声","Instrumental":"纯音乐","Letra original":"原创歌词","Guardar este audio en ECHO":"将此音频保存到ECHO","Escuchar canción":"播放歌曲","Volver al estudio":"返回工作室","Próximamente":"即将推出","Sincronización pendiente: también se muestran los registros locales.":"同步待完成：同时显示本地记录。","Sin identidad vocal configurada":"未设置声音身份","Sin voz cantada configurada":"未设置歌唱声音","Voz hablada configurada; falta vincular la cantada":"说话声音已设置；歌唱声音未关联","Voz cantada configurada; falta configurar la hablada":"歌唱声音已设置；说话声音未设置","Voz hablada y cantada configuradas; timbre aún sin verificar":"说话与歌唱声音已设置；音色尚未验证"}};
 function translateMusic(label:string, lang:string):string { return lang === 'es' ? label : (musicLocalized[lang]?.[label] ?? musicEnglish[label] ?? label); }
 
-type MusicDraftRecord = { id: string; title: string; prompt: string; characterId: string; createdAt: string; durationSeconds: number; status: 'draft' | 'saved_audio'; audioPath?: string; publishedAt?: string | null; coverPath?: string | null; artistName?: string | null };
+type MusicDraftRecord = { id: string; title: string; prompt: string; characterId: string; createdAt: string; durationSeconds: number; status: 'draft' | 'saved_audio'; audioPath?: string; publishedAt?: string | null; coverPath?: string | null; artistName?: string | null; trackDetails?: TrackDetails | null };
 const libraryKey = (id: string) => `echo-music-drafts-v1:${id}`;
 
 /** Locally trims an owned track to a mono 16 kHz PCM WAV.
@@ -229,6 +230,7 @@ export default function EchoMusicPage() {
     objectUrlRef.current = url;
     setLocalAudioUrl(url);
     setSelectedAudioFile(file);
+    setSelectedTrackId(null); setSharedTrack(null);
     setSavedAudioPath(null);
     setLocalAudioError('');
     setElapsed(0);
@@ -243,7 +245,8 @@ export default function EchoMusicPage() {
   const [shuffleTracks, setShuffleTracks] = useState(false);
   const [repeatTrack, setRepeatTrack] = useState(false);
   const [library, setLibrary] = useState<MusicDraftRecord[]>([]);
-  const selectedTrack = library.find(item => item.id === selectedTrackId);
+  const [sharedTrack, setSharedTrack] = useState<MusicDraftRecord | null>(null);
+  const selectedTrack = library.find(item => item.id === selectedTrackId) ?? sharedTrack ?? undefined;
   const coverUrl = coverFor(selectedTrack);
   const currentArtist = selectedTrack?.artistName || me.name;
   const [studioTab, setStudioTab] = useState<'create' | 'library'>('create');
@@ -262,10 +265,13 @@ export default function EchoMusicPage() {
   const [editingTrackId, setEditingTrackId] = useState<string | null>(null);
   const [editTrackTitle, setEditTrackTitle] = useState('');
   const [editArtistName, setEditArtistName] = useState('');
+  const [editDetails, setEditDetails] = useState<TrackDetails>(emptyTrackDetails);
+  const [aligningLyrics,setAligningLyrics]=useState(false);
+  const [alignmentNote,setAlignmentNote]=useState('');
   const [savingTrackMetadata, setSavingTrackMetadata] = useState(false);
   const [coverUploadingId, setCoverUploadingId] = useState<string | null>(null);
   const [publishingId, setPublishingId] = useState<string | null>(null);
-  const [publishedTracks, setPublishedTracks] = useState<Array<{ id: string; characterId: string; title: string; durationSeconds: number }>>([]);
+  const [publishedTracks, setPublishedTracks] = useState<Array<{ id: string; characterId: string; title: string; durationSeconds: number; artistName?: string | null; coverPath?: string | null; trackDetails?: TrackDetails | null }>>([]);
   const [loadingSharedId, setLoadingSharedId] = useState<string | null>(null);
   const [libraryError, setLibraryError] = useState('');
   const [cloudLibraryAvailable, setCloudLibraryAvailable] = useState(false);
@@ -301,7 +307,7 @@ export default function EchoMusicPage() {
     } catch { setLibraryError(t("No se pudo actualizar la publicación de esta canción.")); }
     finally { setPublishingId(null); }
   }
-  async function playSharedTrack(item: { id: string; title: string; durationSeconds: number }) {
+  async function playSharedTrack(item: typeof publishedTracks[number]) {
     if (loadingSharedId) return;
     setLoadingSharedId(item.id); setLibraryError('');
     try {
@@ -311,6 +317,7 @@ export default function EchoMusicPage() {
       const url = URL.createObjectURL(blob);
       objectUrlRef.current = url;
       setLocalAudioUrl(url); setSavedAudioPath(null); setSelectedAudioFile(null);
+      setSelectedTrackId(null); setSharedTrack({...item,status:'saved_audio',prompt:'',createdAt:'',publishedAt:'shared'});
       setTitle(item.title); setPreview(''); setElapsed(0); setActualDuration(0); setClipStart(0);
       setPlayerOpen(true);
     } catch { setLibraryError(t("No se pudo cargar el audio compartido.")); }
@@ -533,9 +540,16 @@ export default function EchoMusicPage() {
     setEditingTrackId(item.id);
     setEditTrackTitle(item.title);
     setEditArtistName(item.artistName || me.name);
+    setEditDetails({...emptyTrackDetails(),...item.trackDetails}); setAlignmentNote('');
+  }
+  async function alignLyrics() {
+    if(!editingTrackId||aligningLyrics||!editDetails.lyrics.trim())return;
+    const original=editDetails.lyrics;
+    setAligningLyrics(true);setAlignmentNote('');
+    try{const data=await customFetch<{lyrics:string}>('/api/music/library/'+encodeURIComponent(editingTrackId)+'/align-lyrics',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lyrics:original}),responseType:'json'});setEditDetails(prev=>prev.lyrics===original?{...prev,lyrics:data.lyrics}:prev);setAlignmentNote(interfaceLanguage==='es'?'Tiempos estimados. Revisalos antes de guardar.':'Estimated timestamps. Review before saving.');}catch{setAlignmentNote(interfaceLanguage==='es'?'No se pudo alinear toda la letra con confianza. Conservamos tu texto original.':'Could not confidently align all lyrics. Your original text was kept.');}finally{setAligningLyrics(false);}
   }
   async function saveTrackMetadata() {
-    if (!editingTrackId || savingTrackMetadata) return;
+    if (!editingTrackId || savingTrackMetadata || aligningLyrics) return;
     const nextTitle = editTrackTitle.trim();
     const nextArtist = editArtistName.trim();
     if (!nextTitle || !nextArtist || nextTitle.length > 120 || nextArtist.length > 120) return;
@@ -544,10 +558,10 @@ export default function EchoMusicPage() {
     try {
       await customFetch('/api/music/library/' + encodeURIComponent(editingTrackId) + '/metadata', {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' }, responseType: 'json',
-        body: JSON.stringify({ title: nextTitle, artistName: nextArtist }),
+        body: JSON.stringify({ title: nextTitle, artistName: nextArtist, trackDetails: editDetails }),
       });
       setLibrary(current => {
-        const updated = current.map(item => item.id === editingTrackId ? { ...item, title: nextTitle, artistName: nextArtist } : item);
+        const updated = current.map(item => item.id === editingTrackId ? { ...item, title: nextTitle, artistName: nextArtist, trackDetails: editDetails } : item);
         localStorage.setItem(libraryKey(me.id), JSON.stringify(updated));
         return updated;
       });
@@ -585,7 +599,7 @@ export default function EchoMusicPage() {
     if (loadingSharedId) return;
     audioRef.current?.pause();
     setLibraryError('');
-    setSelectedTrackId(item.id);
+    setSharedTrack(null); setSelectedTrackId(item.id);
     setTitle(item.title); setPreview(item.prompt); setDurationSeconds(item.durationSeconds);
     setElapsed(0); setActualDuration(0); setClipStart(0);
     // Generated music uses an authenticated server stream, not a legacy
@@ -877,7 +891,7 @@ export default function EchoMusicPage() {
       if (result.status === 'COMPLETED') window.location.reload();
     } catch (error) { setGenerationStatus(error instanceof Error ? error.message : 'Could not update generation'); }
   }
-  if (musicAccess === 'active' && playerOpen) return <div className="relative flex min-h-[100dvh] flex-col overflow-hidden bg-[#100d12] px-6 pb-[calc(env(safe-area-inset-bottom,0px)+42px)] pt-[calc(env(safe-area-inset-top,0px)+22px)] text-white">
+  if (musicAccess === 'active' && playerOpen) return <div className="relative flex min-h-[100dvh] flex-col overflow-x-hidden bg-[#100d12] px-6 pb-[calc(env(safe-area-inset-bottom,0px)+42px)] pt-[calc(env(safe-area-inset-top,0px)+22px)] text-white">
     <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
       {coverUrl && <div className="absolute inset-0 bg-cover bg-center opacity-75 scale-105" style={{ backgroundImage: `url("${coverUrl}")` }} />}
       <div className="absolute inset-0 bg-gradient-to-b from-[#100d12]/35 via-[#100d12]/60 to-[#100d12]/95" />
@@ -887,7 +901,8 @@ export default function EchoMusicPage() {
       <span className="text-center text-sm font-semibold">ECHO Music · {audioUrl ? t("Reproduciendo") : t("Preparada")}</span>
       <button type="button" onClick={() => setPlayerOptionsOpen(true)} aria-label={interfaceLanguage === 'es' ? 'Más opciones' : 'More options'} className="grid h-11 w-11 place-items-center"><MoreHorizontal className="h-6 w-6" /></button>
     </header>
-    <div className="relative z-10 mx-auto flex w-full max-w-lg flex-1 flex-col justify-end gap-7 pb-12 pt-12">
+    <div className="relative z-10 mx-auto flex w-full max-w-lg flex-col justify-end gap-7 pb-12 pt-6 min-h-[calc(100dvh-110px)]">
+      {coverUrl && <img src={coverUrl} alt={t("Portada de ")+title} className="mx-auto aspect-square w-full max-w-[340px] rounded-xl object-contain shadow-2xl"/>}
       <div><h1 className="text-2xl font-bold">{title}</h1><p className="mt-1 text-sm text-white/70">{currentArtist} · ECHO Music</p></div>
       <div>
         <input type="range" min={0} max={Math.max(actualDuration, 1)} step={0.1} value={Math.min(elapsed, Math.max(actualDuration, 1))} disabled={!audioUrl || !actualDuration} onChange={event => { const audio = audioRef.current; if (audio) { audio.currentTime = Number(event.target.value); setElapsed(audio.currentTime); } }} aria-label={t("Progreso de la canción")} className="w-full accent-white disabled:opacity-40" />
@@ -901,6 +916,7 @@ export default function EchoMusicPage() {
         </div>
       </div>
     </div>
+    {selectedTrack && <div className="relative z-10 mx-auto w-full max-w-lg"><MusicTrackDetails key={selectedTrack.id} details={selectedTrack.trackDetails} artist={currentArtist} cover={coverUrl} elapsed={elapsed} seek={time=>{if(audioRef.current&&Number.isFinite(audioRef.current.duration)){audioRef.current.currentTime=Math.min(time,audioRef.current.duration);setElapsed(audioRef.current.currentTime);}}} es={interfaceLanguage==='es'} edit={selectedTrackId&&library.some(item=>item.id===selectedTrackId)?()=>{setPlayerOptionsOpen(false);setPlayerOpen(false);setStudioTab('library');startEditingTrack(selectedTrack);}:undefined} related={library.filter(item=>item.id!==selectedTrack.id&&item.status==='saved_audio'&&(item.artistName||me.name)===currentArtist)} onRelated={id=>{const track=library.find(item=>item.id===id);if(track)void openLibraryItem(track);}} /></div>}
     {playerOptionsOpen && <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/70" onClick={() => setPlayerOptionsOpen(false)}>
       <section role="dialog" aria-modal="true" aria-label={interfaceLanguage === 'es' ? 'Opciones del reproductor' : 'Player options'} onClick={event => event.stopPropagation()} className="w-full max-w-xl rounded-t-3xl border border-white/15 bg-[#252126] px-5 pb-[calc(env(safe-area-inset-bottom,0px)+24px)] pt-3 shadow-2xl">
         <div className="mx-auto mb-5 h-1 w-12 rounded-full bg-white/30" />
@@ -1015,7 +1031,7 @@ export default function EchoMusicPage() {
             <div className="flex items-center gap-3 border-b border-white/10 px-5 py-5"><div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-lg bg-secondary">{coverFor(item) ? <img src={coverFor(item)} alt="" className="h-full w-full object-cover" /> : <Music2 className="h-7 w-7 text-primary" />}</div><div className="min-w-0 flex-1"><p className="truncate font-semibold">{item.title}</p><p className="text-xs text-muted-foreground">{item.artistName || me.name} · {formatTime(item.durationSeconds)}</p></div><button type="button" onClick={() => setTrackMenuId(null)} aria-label={interfaceLanguage === 'es' ? 'Cerrar' : 'Close'} className="grid h-10 w-10 place-items-center"><X className="h-5 w-5" /></button></div>
             <div className="max-h-[65dvh] overflow-y-auto">
               <label className="flex cursor-pointer items-center gap-4 px-5 py-4 text-sm font-medium"><Upload className="h-5 w-5" /><span>{coverUploadingId === item.id ? (interfaceLanguage === 'es' ? 'Subiendo portada…' : 'Uploading artwork…') : (interfaceLanguage === 'es' ? 'Importar portada' : 'Upload cover art')}</span><input type="file" accept="image/jpeg,image/png,image/webp" disabled={!!coverUploadingId} className="sr-only" onChange={event => { void uploadTrackCover(item, event.target.files?.[0]); event.target.value = ''; }} /></label>
-              {menuAction(interfaceLanguage === 'es' ? 'Editar título y artista' : 'Edit title and artist', <Music2 className="h-5 w-5" />, () => startEditingTrack(item))}
+              {menuAction(interfaceLanguage === 'es' ? 'Editar canción, letra y créditos' : 'Edit song, lyrics and credits', <Music2 className="h-5 w-5" />, () => startEditingTrack(item))}
               {menuAction(interfaceLanguage === 'es' ? 'Abrir reproductor' : 'Open player', <Play className="h-5 w-5" />, () => void openLibraryItem(item))}
               {generated && menuAction(t("Guardar voz"), <Mic2 className="h-5 w-5" />, () => { setVoiceSource(item); setVoiceStart(0); setVoiceLength(Math.min(20, item.durationSeconds)); setVoiceCloneConsent(false); setVoiceCloneQuote(''); setStudioTab('create'); })}
               {generated && menuAction(downloadingId === item.id ? t("Descargando…") : t("Descargar"), <Download className="h-5 w-5" />, () => void downloadLibraryTrack(item), !!downloadingId)}
@@ -1026,13 +1042,16 @@ export default function EchoMusicPage() {
         </div>;
       })()}
       {editingTrackId && <div className="fixed inset-0 z-[110] flex items-end justify-center bg-black/75" onClick={() => !savingTrackMetadata && setEditingTrackId(null)}>
-        <form onSubmit={event => { event.preventDefault(); void saveTrackMetadata(); }} onClick={event => event.stopPropagation()} role="dialog" aria-modal="true" aria-label={interfaceLanguage === 'es' ? 'Editar créditos de la canción' : 'Edit song credits'} className="w-full max-w-xl space-y-5 rounded-t-3xl border border-border bg-[#252327] px-5 pb-[calc(env(safe-area-inset-bottom,0px)+24px)] pt-5">
+        <form onSubmit={event => { event.preventDefault(); void saveTrackMetadata(); }} onClick={event => event.stopPropagation()} role="dialog" aria-modal="true" aria-label={interfaceLanguage === 'es' ? 'Editar créditos de la canción' : 'Edit song credits'} className="max-h-[90dvh] overflow-y-auto w-full max-w-xl space-y-5 rounded-t-3xl border border-border bg-[#252327] px-5 pb-[calc(env(safe-area-inset-bottom,0px)+24px)] pt-5">
           <div className="flex items-center justify-between"><h2 className="font-semibold">{interfaceLanguage === 'es' ? 'Editar canción' : 'Edit song'}</h2><button type="button" disabled={savingTrackMetadata} onClick={() => setEditingTrackId(null)} aria-label={interfaceLanguage === 'es' ? 'Cerrar' : 'Close'}><X className="h-5 w-5" /></button></div>
           <label className="block space-y-2 text-sm"><span>{interfaceLanguage === 'es' ? 'Título' : 'Title'}</span><input required maxLength={120} value={editTrackTitle} onChange={event => setEditTrackTitle(event.target.value)} className="w-full rounded-xl border border-border bg-secondary px-4 py-3" /></label>
           <label className="block space-y-2 text-sm"><span>{interfaceLanguage === 'es' ? 'Artista' : 'Artist'}</span><input required maxLength={120} value={editArtistName} onChange={event => setEditArtistName(event.target.value)} placeholder="Pretty Violence" className="w-full rounded-xl border border-border bg-secondary px-4 py-3" /></label>
+          {([{key:'lyrics',es:'Letra (texto o LRC con tiempos)',en:'Lyrics (text or timed LRC)',max:15000},{key:'about',es:'Acerca de esta canción',en:'About this song',max:3000},{key:'artistBio',es:'Acerca del artista',en:'About the artist',max:3000},{key:'credits',es:'Créditos y colaboradores',en:'Credits and contributors',max:3000},{key:'trivia',es:'Trivia musical',en:'Music trivia',max:2000}] as const).map(field=><label key={field.key} className="block space-y-2 text-sm"><span>{interfaceLanguage==='es'?field.es:field.en}</span><textarea rows={field.key==='lyrics'?7:3} maxLength={field.max} value={editDetails[field.key]} onChange={event=>setEditDetails(prev=>({...prev,[field.key]:event.target.value}))} className="w-full rounded-xl border border-border bg-secondary px-4 py-3" /></label>)}
+          <button type="button" disabled={aligningLyrics||!editDetails.lyrics.trim()} onClick={()=>void alignLyrics()} className="w-full rounded-xl border border-primary px-4 py-3 text-sm font-semibold text-primary disabled:opacity-50">{aligningLyrics?(interfaceLanguage==='es'?'Analizando audio…':'Analyzing audio…'):(interfaceLanguage==='es'?'Sincronizar letra con el audio':'Sync lyrics to audio')}</button>{alignmentNote&&<p role="status" className="text-xs text-muted-foreground">{alignmentNote}</p>}
+          <p className="text-xs text-muted-foreground">{interfaceLanguage==='es'?'Para sincronizar la letra, usá una marca [00:15.50] al inicio de cada línea. El texto sin marcas no se sincroniza automáticamente.':'Use a [00:15.50] timestamp at the start of each lyric line to synchronize. Plain text is not automatically synced.'}</p>
           {libraryError && <p role="alert" className="text-sm text-destructive">{libraryError}</p>}
           <p className="text-xs text-muted-foreground">{interfaceLanguage === 'es' ? 'Solo cambia los créditos visibles. El audio y su propietario permanecen iguales.' : 'Only visible credits change. Audio and ownership remain unchanged.'}</p>
-          <button type="submit" disabled={savingTrackMetadata || !editTrackTitle.trim() || !editArtistName.trim()} className="w-full rounded-xl bg-primary px-4 py-3 font-semibold text-primary-foreground disabled:opacity-40">{savingTrackMetadata ? (interfaceLanguage === 'es' ? 'Guardando…' : 'Saving…') : (interfaceLanguage === 'es' ? 'Guardar cambios' : 'Save changes')}</button>
+          <button type="submit" disabled={savingTrackMetadata || aligningLyrics || !editTrackTitle.trim() || !editArtistName.trim()} className="w-full rounded-xl bg-primary px-4 py-3 font-semibold text-primary-foreground disabled:opacity-40">{savingTrackMetadata ? (interfaceLanguage === 'es' ? 'Guardando…' : 'Saving…') : (interfaceLanguage === 'es' ? 'Guardar cambios' : 'Save changes')}</button>
         </form>
       </div>}
       <section className="space-y-3 rounded-2xl border border-border bg-card/60 p-4"><h2 className="text-base font-semibold">{t("Canciones compartidas en ECHO")}</h2><p className="text-xs text-muted-foreground">{t("Solo se escuchan las canciones que sus propietarios publicaron expresamente.")}</p>{publishedTracks.length === 0 ? <p className="text-sm text-muted-foreground">{t("Todavía no hay canciones compartidas.")}</p> : publishedTracks.map(item => <button key={item.id} type="button" disabled={!!loadingSharedId} onClick={() => void playSharedTrack(item)} className="flex w-full items-center gap-3 rounded-xl bg-secondary p-3 text-left"><Play className="h-5 w-5 text-primary"/><span className="min-w-0 flex-1 truncate text-sm font-medium">{item.title}</span><span className="text-xs text-muted-foreground">{loadingSharedId === item.id ? t("Cargando…") : formatTime(item.durationSeconds)}</span></button>)}</section>
