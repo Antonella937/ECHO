@@ -421,13 +421,17 @@ const characterMusicSave = z.object({
 // Updating artwork never changes audio or incurs AI generation charges.
 router.patch("/music/library/:id/cover", async (req, res) => {
   const id = z.string().uuid().safeParse(req.params.id);
-  const body = z.object({ coverPath: z.string().regex(new RegExp("^/objects/uploads/[a-f0-9-]+$", "i")).nullable() }).strict().safeParse(req.body);
+  const body = z.object({ coverPath: z.string().regex(new RegExp("^/objects/(?:uploads|r2)/[a-f0-9-]{36}$", "i")).nullable() }).strict().safeParse(req.body);
   if (!id.success || !body.success) { res.status(400).json({ error: "INVALID_MUSIC_COVER" }); return; }
   try {
     if (body.data.coverPath) {
       const [media] = await db.select({ objectPath: echoMediaTable.objectPath }).from(echoMediaTable).where(and(
         eq(echoMediaTable.ownerId, req.userId!), eq(echoMediaTable.objectPath, body.data.coverPath))).limit(1);
       if (!media) { res.status(403).json({ error: "COVER_NOT_OWNED" }); return; }
+      const image = await fetchStored(media.objectPath);
+      const mime = (image.headers.get("content-type") || "").split(";")[0].toLowerCase();
+      await image.body?.cancel();
+      if (!image.ok || !["image/jpeg","image/png","image/webp"].includes(mime)) { res.status(400).json({error:"INVALID_COVER_IMAGE"}); return; }
     }
     const result = await db.execute(sql`UPDATE echo_music_library SET cover_path=${body.data.coverPath}
       WHERE owner_id=${req.userId!} AND id=${id.data} RETURNING id,cover_path AS "coverPath"`);
@@ -442,13 +446,14 @@ router.patch("/music/library/:id/metadata", async (req, res) => {
   const body = z.object({
     title: z.string().trim().min(1).max(120),
     artistName: z.string().trim().max(120).nullable(),
+    trackDetails: z.object({ lyrics: z.string().max(15000).default(""), about: z.string().max(3000).default(""), artistBio: z.string().max(3000).default(""), credits: z.string().max(3000).default(""), trivia: z.string().max(2000).default("") }).strict().optional(),
   }).strict().safeParse(req.body);
   if (!id.success || !body.success) { res.status(400).json({ error: "INVALID_MUSIC_METADATA" }); return; }
   try {
     const result = await db.execute(sql`
-      UPDATE echo_music_library SET title=${body.data.title},artist_name=${body.data.artistName || null}
+      UPDATE echo_music_library SET title=${body.data.title},artist_name=${body.data.artistName || null}, track_details=COALESCE(${body.data.trackDetails ? JSON.stringify(body.data.trackDetails) : null}::jsonb,track_details)
       WHERE owner_id=${req.userId!} AND id=${id.data}
-      RETURNING id,title,artist_name AS "artistName"`);
+      RETURNING id,title,artist_name AS "artistName",track_details AS "trackDetails"`);
     if (!result.rows.length) { res.status(404).json({ error: "MUSIC_TRACK_NOT_FOUND" }); return; }
     res.json({ item: result.rows[0] });
   } catch (error) {
@@ -690,7 +695,7 @@ router.get("/music/published", async (req, res) => {
     const items = await db.select({
       id: echoMusicLibraryTable.id, characterId: echoMusicLibraryTable.characterId,
       title: echoMusicLibraryTable.title, durationSeconds: echoMusicLibraryTable.durationSeconds,
-      publishedAt: echoMusicLibraryTable.publishedAt,
+      publishedAt: echoMusicLibraryTable.publishedAt, trackDetails: echoMusicLibraryTable.trackDetails,
     }).from(echoMusicLibraryTable).where(isNotNull(echoMusicLibraryTable.publishedAt))
       .orderBy(desc(echoMusicLibraryTable.publishedAt)).limit(100);
     const credits = await db.execute(sql`SELECT id,artist_name AS "artistName",cover_path AS "coverPath" FROM echo_music_library WHERE published_at IS NOT NULL`);
