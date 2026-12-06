@@ -190,7 +190,7 @@ export default function EchoMusicPage() {
   const back = useBack();
   const interfaceLanguage = useLanguage();
   const t = (label:string) => translateMusic(label, interfaceLanguage);
-  const { me, universeId } = useSocial();
+  const { me, universeId, state: socialState } = useSocial();
   const { user } = useUser();
   const [musicAccess, setMusicAccess] = useState<'loading' | 'active' | 'inactive' | 'error'>('loading');
   const [paidTestEnabled, setPaidTestEnabled] = useState(false);
@@ -249,6 +249,15 @@ export default function EchoMusicPage() {
   const selectedTrack = library.find(item => item.id === selectedTrackId) ?? sharedTrack ?? undefined;
   const coverUrl = coverFor(selectedTrack);
   const currentArtist = selectedTrack?.artistName || me.name;
+  const normalizedCreditName=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[“”\"‘’]/g,' ').toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+  function contributorImage(name:string){
+    if(!selectedTrackId)return ''; // Never guess identities for another account's published credits.
+    const full=normalizedCreditName(name), withoutNickname=normalizedCreditName(name.replace(/[“\"]([^”\"]+)[”\"]/g,''));
+    const candidates=socialState.characters.filter(c=>!c.archived&&!c.privateAccount&&c.accountType!=='band'&&c.accountType!=='business'&&c.accountType!=='organization'&&c.accountType!=='venue'&&!!c.avatar).filter(c=>{const n=normalizedCreditName(c.name);return n===full||n===withoutNickname;});
+    const identities=new Set(candidates.map(c=>c.personId||c.id));if(identities.size!==1)return '';
+    const person=candidates.find(c=>c.accountType==='personal')||candidates[0];
+    return resolvePrivateAudio(person.avatar,{sourceType:'avatar',sourceContentId:person.id,sourceCharacterId:person.id});
+  }
   const artistKey=(name:string)=>name.trim().toLowerCase();
   const profileTrack=selectedTrackId ? library.find(item=>artistKey(item.artistName||me.name)===artistKey(currentArtist)&&(item.artistBio!=null||item.artistLogoPath)) : undefined;
   const artistLogo=(selectedTrack?.artistLogoPath??profileTrack?.artistLogoPath) || null;
@@ -949,7 +958,7 @@ export default function EchoMusicPage() {
         </div>
       </div>
     </div>
-    {selectedTrack && <div className="relative z-10 mx-auto w-full max-w-lg"><MusicTrackDetails key={selectedTrack.id} details={selectedTrack.trackDetails} artist={currentArtist} cover={artistLogoUrl} artistBio={selectedTrack.artistBio??profileTrack?.artistBio??selectedTrack.trackDetails?.artistBio} editArtist={selectedTrackId&&library.some(item=>item.id===selectedTrackId)?()=>startArtistEdit(selectedTrack):undefined} elapsed={elapsed} seek={time=>{if(audioRef.current&&Number.isFinite(audioRef.current.duration)){audioRef.current.currentTime=Math.min(time,audioRef.current.duration);setElapsed(audioRef.current.currentTime);}}} es={interfaceLanguage==='es'} edit={selectedTrackId&&library.some(item=>item.id===selectedTrackId)?section=>{setPlayerOptionsOpen(false);startEditingTrack(selectedTrack,section??null);}:undefined} related={library.filter(item=>item.id!==selectedTrack.id&&item.status==='saved_audio'&&(item.artistName||me.name)===currentArtist)} onRelated={id=>{const track=library.find(item=>item.id===id);if(track)void openLibraryItem(track);}} /></div>}
+    {selectedTrack && <div className="relative z-10 mx-auto w-full max-w-lg"><MusicTrackDetails key={selectedTrack.id} details={selectedTrack.trackDetails} title={selectedTrack.title} contributorImage={contributorImage} artist={currentArtist} cover={artistLogoUrl} artistBio={selectedTrack.artistBio??profileTrack?.artistBio??selectedTrack.trackDetails?.artistBio} editArtist={selectedTrackId&&library.some(item=>item.id===selectedTrackId)?()=>startArtistEdit(selectedTrack):undefined} elapsed={elapsed} seek={time=>{if(audioRef.current&&Number.isFinite(audioRef.current.duration)){audioRef.current.currentTime=Math.min(time,audioRef.current.duration);setElapsed(audioRef.current.currentTime);}}} es={interfaceLanguage==='es'} edit={selectedTrackId&&library.some(item=>item.id===selectedTrackId)?section=>{setPlayerOptionsOpen(false);startEditingTrack(selectedTrack,section??null);}:undefined} related={library.filter(item=>item.id!==selectedTrack.id&&item.status==='saved_audio'&&(item.artistName||me.name)===currentArtist)} onRelated={id=>{const track=library.find(item=>item.id===id);if(track)void openLibraryItem(track);}} /></div>}
     {trackEditor}{artistEditor}
     {playerOptionsOpen && <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/70" onClick={() => setPlayerOptionsOpen(false)}>
       <section role="dialog" aria-modal="true" aria-label={interfaceLanguage === 'es' ? 'Opciones del reproductor' : 'Player options'} onClick={event => event.stopPropagation()} className="w-full max-w-xl rounded-t-3xl border border-white/15 bg-[#252126] px-5 pb-[calc(env(safe-area-inset-bottom,0px)+24px)] pt-3 shadow-2xl">
