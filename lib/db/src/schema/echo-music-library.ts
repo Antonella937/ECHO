@@ -11,6 +11,7 @@ export const echoMusicLibraryTable = pgTable("echo_music_library", {
   status: text("status").$type<"draft" | "saved_audio">().notNull(),
   audioPath: text("audio_path"),
   audioAnalysis: jsonb("audio_analysis"),
+  trackDetails: jsonb("track_details").$type<{ lyrics: string; about: string; artistBio: string; credits: string; trivia: string }>(),
   publishedAt: timestamp("published_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, t => [primaryKey({ columns: [t.ownerId, t.id] })]);
