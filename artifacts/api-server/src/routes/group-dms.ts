@@ -421,9 +421,15 @@ router.post("/group-dms/:groupId/messages", async (req, res) => {
     void runGroupAutonomyOnce(req.userId!, universeId, groupId, false, undefined, messageId)
       .then(async result => {
         if ("replyId" in result && result.replyId && result.speakerId) {
-          const followUp = await runGroupAutonomyOnce(req.userId!, universeId, groupId, false, undefined, messageId,
-            { id: result.replyId, speakerId: result.speakerId });
-          if (followUp.status === "skipped") req.log.info({ groupId, messageId, reason: followUp.reason }, "Group follow-up skipped");
+          let previous = { id: result.replyId, speakerId: result.speakerId };
+          for (let turn=1; turn<(kyruneGroup?2:3);turn++) {
+            const followUp = await runGroupAutonomyOnce(req.userId!, universeId, groupId, false, undefined, messageId, previous);
+            if (followUp.status !== "sent" || !("replyId" in followUp) || !followUp.replyId || !followUp.speakerId) {
+              if(followUp.status==="skipped")req.log.info({groupId,messageId,reason:followUp.reason},"Group follow-up skipped");
+              break;
+            }
+            previous={id:followUp.replyId,speakerId:followUp.speakerId};
+          }
         } else if (result.status === "skipped") {
           req.log.info({ groupId, messageId, reason: result.reason }, "Group reply skipped");
         }
