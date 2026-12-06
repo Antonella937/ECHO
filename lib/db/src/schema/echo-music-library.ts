@@ -15,3 +15,8 @@ export const echoMusicLibraryTable = pgTable("echo_music_library", {
   publishedAt: timestamp("published_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, t => [primaryKey({ columns: [t.ownerId, t.id] })]);
+
+export const echoMusicArtistProfilesTable = pgTable("echo_music_artist_profiles", {
+  ownerId: text("owner_id").notNull(), artistKey: text("artist_key").notNull(),
+  bio: text("bio").notNull().default(""), logoPath: text("logo_path"),
+}, t => [primaryKey({columns:[t.ownerId,t.artistKey]})]);
