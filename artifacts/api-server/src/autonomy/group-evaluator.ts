@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { db, echoUniversesTable } from "@workspace/db";
 import { readOwnerControls } from "./repository";
-import { chooseGroupSpeaker } from "./group-policy";
+import { chooseGroupSpeaker, eligibleGroupSpeakers, namedGroupParticipants, chooseOwnerTurnSpeaker } from "./group-policy";
 import { isApartment4BKyruneUniverse } from "../ai-engine/kyrune";
 import { groupImageAttachments } from "./group-context";
 
@@ -24,21 +24,23 @@ export async function evaluateGroupAutonomy(ownerId: string, universeId: string,
   }
   const messages = await db.execute(sql`SELECT id, sender_id, body, attachments, created_at FROM echo_group_messages
     WHERE owner_id = ${ownerId} AND universe_id = ${universeId} AND group_id = ${groupId}
-    ORDER BY created_at DESC, id DESC LIMIT 2`);
+    ORDER BY created_at DESC, id DESC LIMIT 20`);
   const last = messages.rows[0];
   const participants = Array.isArray(group.participant_ids) ? group.participant_ids.filter((v): v is string => typeof v === "string") : [];
   const primaryId = (state as { primaryCharacterId?: string }).primaryCharacterId;
   const ownerTurn = !sceneMode && !!primaryId && last?.sender_id === primaryId;
-  const ownerMessage = previousReply ? messages.rows[1] : last;
+  const ownerIndex = replyToMessageId ? messages.rows.findIndex(row=>row.id===replyToMessageId) : -1;
+  const ownerMessage = ownerIndex>=0 ? messages.rows[ownerIndex] : undefined;
+  const replies = ownerIndex>=0 ? messages.rows.slice(0,ownerIndex) : [];
   if (replyToMessageId && (ownerMessage?.sender_id !== primaryId || ownerMessage?.id !== replyToMessageId ||
-    (previousReply && (last?.id !== previousReply.id || last.sender_id !== previousReply.speakerId)))) {
+    (previousReply ? (last?.id !== previousReply.id || last.sender_id !== previousReply.speakerId || replies.some(row=>row.sender_id===primaryId)) : ownerIndex!==0))) {
     return { speakerId: null, reason: "GROUP_MESSAGE_SUPERSEDED" };
   }
   const linkedSpeakers = replyToMessageId && !useKyrune ? await db.execute(sql`SELECT character_id FROM echo_kindroid_character_links
     WHERE owner_id = ${ownerId} AND universe_id = ${universeId} AND enabled = true`) : null;
   const linkedIds = linkedSpeakers && new Set(linkedSpeakers.rows.map(row => row.character_id));
   const candidates = (state.characters ?? []).filter(c =>
-    participants.includes(c.id) && c.id !== primaryId && c.id !== previousReply?.speakerId && (!linkedIds || linkedIds.has(c.id))).map(c => {
+    participants.includes(c.id) && c.id !== primaryId && !replies.some(row=>row.sender_id===c.id) && (!linkedIds || linkedIds.has(c.id))).map(c => {
     const control = controls.characters.get(c.id);
     return {
       id: c.id, archived: c.archived, // An explicitly started spectator scene opts the GROUP into conversation.
@@ -53,7 +55,7 @@ export async function evaluateGroupAutonomy(ownerId: string, universeId: string,
   const selected = sceneMode && preferredSpeakerId ? candidates.find(c => c.id === preferredSpeakerId && c.enabled && c.dmEnabled && !c.archived && !c.sleeping) : undefined;
   // A manual avatar tap must never silently substitute another character.
   if (sceneMode && preferredSpeakerId && !selected) return { speakerId: null, reason: "SELECTED_SPEAKER_UNAVAILABLE" };
-  const speakerId = selected?.id ?? chooseGroupSpeaker({
+  const policyInput = {
     enabled: true, globalKillSwitchEngaged: controls.globalKillSwitchEngaged,
     liveExecutionEnabled: controls.liveExecutionEnabled,
     intervalMinutes: sceneMode || replyToMessageId ? 0 : Number(group.autonomy_interval_minutes), sceneMode: sceneMode || Boolean(replyToMessageId), turnMode: String(group.scene_turn_mode ?? 'automatic') as 'automatic' | 'round_robin' | 'manual',
@@ -62,6 +64,17 @@ export async function evaluateGroupAutonomy(ownerId: string, universeId: string,
     lastSenderId: last?.sender_id as string | undefined,
     lastMessageAt: last?.created_at as Date | undefined,
     lastMessageText: (last?.body as string | undefined)?.trim() || (useKyrune && groupImageAttachments(last?.attachments).length ? "[Photo attached]" : undefined),
-  });
+  };
+  if (replyToMessageId && !useKyrune) {
+    const eligible=eligibleGroupSpeakers(policyInput);
+    const mentions=namedGroupParticipants(String(ownerMessage?.body??""),(state.characters??[]).filter(c=>participants.includes(c.id)&&c.id!==primaryId&&!c.archived));
+    // Normally two turns; allow a third when the owner explicitly addressed
+    // several people. A specific internal recovery target may finish the turn.
+    if (!preferredSpeakerId && replies.length >= (mentions.length>=3?3:2)) return {speakerId:null,reason:"OWNER_TURN_REPLY_LIMIT"};
+    const speakerId=preferredSpeakerId ? (eligible.includes(preferredSpeakerId)?preferredSpeakerId:null) :
+      chooseOwnerTurnSpeaker(eligible,messages.rows.map(row=>String(row.sender_id)),mentions,replies.map(row=>String(row.sender_id)));
+    return {speakerId,reason:speakerId?"ELIGIBLE":"NO_ELIGIBLE_SPEAKER"};
+  }
+  const speakerId = selected?.id ?? chooseGroupSpeaker(policyInput);
   return { speakerId, reason: speakerId ? "ELIGIBLE" : "NO_ELIGIBLE_SPEAKER" };
 }

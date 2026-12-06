@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chooseGroupSpeaker } from "../src/autonomy/group-policy";
+import { chooseGroupSpeaker, chooseOwnerTurnSpeaker, namedGroupParticipants } from "../src/autonomy/group-policy";
 import { buildGroupConversationContext, groupImageAttachments, groupMessageWithPhotos } from "../src/autonomy/group-context";
 
 test("automatic spectator scene rotates across all four characters", () => {
@@ -45,4 +45,16 @@ test("group photo-only turn survives transcript and stays attached to the correc
   assert.match(context, /nix: \[Attached photo 1: Three friends at a party\]/);
   assert.doesNotMatch(context, /unrelated private photo/);
   assert.match(groupMessageWithPhotos("", [{ position: 1, observations: null }]), /unavailable/);
+});
+
+test("owner follow-up prioritizes quiet Public Damage members rather than Mar and Noah again",()=>{
+  const roster=["mar","noah","elliot","luca","theo"];
+  const mentions=namedGroupParticipants("*I laugh.* Mar and Noah have spoken. Theo, Luca and Elliot, any objections?",roster.map(id=>({id,name:id})));
+  const history=["nela","noah","mar","nela","noah","mar","luca","elliot"];
+  const first=chooseOwnerTurnSpeaker(roster,history,mentions,[]);
+  assert.equal(first,"theo");
+  const second=chooseOwnerTurnSpeaker(roster,history,mentions,["theo"]);
+  assert.equal(second,"elliot");
+  assert.equal(chooseOwnerTurnSpeaker(roster,history,mentions,["theo","elliot"]),"luca");
+  assert.deepEqual(namedGroupParticipants("*I think about Theo.* Noah?",roster.map(id=>({id,name:id}))),["noah"]);
 });

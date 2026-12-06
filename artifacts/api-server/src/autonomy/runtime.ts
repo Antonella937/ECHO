@@ -274,6 +274,7 @@ export function startAutonomyBackgroundWorker() {
   let lastRecoverySlotAttempted = -1;
   let lastLegacyRecoverySlotAttempted = -1;
   let configuredRetryAttempted = false;
+  let configuredGroupContinuationAttempted = false;
   let confirmedKindroidRetryAttempted = false;
   let lastSocialSlotAttempted = -1;
   let lastGroupSlotAttempted = -1;
@@ -294,6 +295,24 @@ export function startAutonomyBackgroundWorker() {
             logger.info({characterId}, "Confirmed undelivered Kindroid DM retry started");
             await triggerImmediateDmReply(ownerId, universeId, characterId, messageId, true).catch(error =>
               logger.warn({code:error instanceof Error?error.name:"UNKNOWN"}, "Confirmed undelivered Kindroid DM retry failed"));
+          }
+        }
+      }
+      // Explicitly scoped continuation of an existing owner group turn.
+      // Do not resend the owner message or allow a superseded turn to continue.
+      const continuation=process.env.ECHO_KINDROID_GROUP_CONTINUATION;
+      if(continuation&&!configuredGroupContinuationAttempted){
+        configuredGroupContinuationAttempted=true;
+        const [ownerId,universeId,groupId,messageId,previousId,previousSpeakerId,speakerList,expiresAt]=continuation.split("|");
+        if(ownerId&&universeId&&groupId&&messageId&&previousId&&previousSpeakerId&&speakerList&&Date.parse(expiresAt??"")>Date.now()){
+          let previous={id:previousId,speakerId:previousSpeakerId};
+          for(const speakerId of [...new Set(speakerList.split(","))].slice(0,3)){
+            try{
+              const result=await runGroupAutonomyOnce(ownerId,universeId,groupId,false,speakerId,messageId,previous);
+              logger.info({groupId,speakerId,status:result.status,reason:"reason" in result?result.reason:null},"Explicit group continuation outcome");
+              if(result.status!=="sent"||!("replyId" in result)||!result.replyId||!result.speakerId)break;
+              previous={id:result.replyId,speakerId:result.speakerId};
+            }catch(error){logger.warn({groupId,speakerId,code:error instanceof Error?error.name:"UNKNOWN"},"Explicit group continuation failed");break;}
           }
         }
       }
