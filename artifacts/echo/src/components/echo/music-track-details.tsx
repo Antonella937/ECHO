@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Music2, ChevronDown, ChevronUp } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n';
 import { musicDetailsText } from '@/lib/music-details-translations';
@@ -39,7 +39,7 @@ export function MusicTrackDetails({details, artist, cover, artistBio, editArtist
   edit?:(section?:keyof TrackDetails)=>void; es:boolean; related:{id:string;title:string;durationSeconds:number}[]; onRelated:(id:string)=>void;
 }) {
   const data = details ?? emptyTrackDetails();
-  const {lines,synced} = parseLyrics(data.lyrics);
+  const {lines,synced} = useMemo(()=>parseLyrics(data.lyrics),[data.lyrics]);
   const active = synced ? lines.reduce((index,line,i) => line.time! <= elapsed ? i : index,-1) : -1;
   const scroll = useRef<HTMLDivElement>(null);
   const activeLine = useRef<HTMLButtonElement>(null);
@@ -49,11 +49,15 @@ export function MusicTrackDetails({details, artist, cover, artistBio, editArtist
   const [revealed,setRevealed]=useState<number[]>([]);
   const quiz=data.trivia.split(/\r?\n/).map(line=>line.split('|').map(x=>x.trim())).filter(pair=>pair.length===2&&pair.every(Boolean));
   useEffect(()=> {
-    if (activeLine.current && scroll.current && active >= 0) {
-      const parent=scroll.current, child=activeLine.current;
-      parent.scrollTo({top:child.offsetTop-parent.offsetTop-parent.clientHeight/3,behavior:'smooth'});
-    }
-  },[active]);
+    const parent=scroll.current,child=activeLine.current;
+    if(!parent||!synced)return;
+    if(active<0){parent.scrollTo({top:0,behavior:'auto'});return;}
+    if(!child)return;
+    // Both rectangles use the same viewport coordinates; only move the lyric container.
+    const target=parent.scrollTop+child.getBoundingClientRect().top-parent.getBoundingClientRect().top-parent.clientHeight/3;
+    const top=Math.min(Math.max(0,target),Math.max(0,parent.scrollHeight-parent.clientHeight));
+    if(Math.abs(parent.scrollTop-top)>2)parent.scrollTo({top,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  },[active,expanded,synced,lines]);
   const language=useLanguage();
   const tr = (a:string,b:string)=>musicDetailsText(language,a,b);
   const card = 'rounded-2xl bg-[#25212f] p-5 space-y-3';
@@ -63,8 +67,8 @@ export function MusicTrackDetails({details, artist, cover, artistBio, editArtist
   return <div className="space-y-4 pb-6">
     <section className="rounded-2xl bg-[#5b3b85] p-5 space-y-3">
       <header className="flex items-center justify-between gap-3"><h2 className={heading}>{tr('Letra','Lyrics')}</h2><button type="button" onClick={()=>setExpanded(!expanded)} aria-label={tr('Expandir letra','Expand lyrics')}>{expanded?<ChevronUp/>:<ChevronDown/>}</button></header>
-      {lines.length ? <><div ref={scroll} className={'relative space-y-4 overflow-y-auto '+(expanded?'max-h-[70dvh]':'max-h-72')} aria-label={tr('Letra de la canción','Song lyrics')}>
-        {lines.map((line,i)=><button key={i} ref={i===active?activeLine:undefined} type="button" disabled={line.time===null} onClick={()=>line.time!==null&&seek(line.time)} className={'block w-full text-left text-xl font-bold leading-snug '+(synced?(i===active?'text-white':'text-white/45'):'text-white')}>{line.text}</button>)}
+      {lines.length ? <><div ref={scroll} className={'relative space-y-4 overflow-y-auto overscroll-contain scroll-smooth '+(expanded?'max-h-[70dvh]':'max-h-72')} aria-label={tr('Letra de la canción','Song lyrics')}>
+        {lines.map((line,i)=><button key={i} ref={i===active?activeLine:undefined} aria-current={i===active?'true':undefined} type="button" disabled={line.time===null} onClick={()=>line.time!==null&&seek(line.time)} className={'block w-full text-left text-xl font-bold leading-snug transition-colors duration-200 '+(synced?(i===active?'text-white':'text-white/40'):'text-white')}>{line.text}</button>)}
       </div><p className="text-xs text-white/70">{synced?tr('Sincronizada con el audio','Synced to audio'):tr('Letra sin tiempos','Unsynced lyrics')}</p></>:<p className="text-sm text-white/75">{tr('Todavía no hay letra guardada.','No lyrics saved yet.')}</p>}
       {syncLyrics&&!synced&&<button type="button" disabled={syncing} onClick={syncLyrics} className="w-full rounded-full bg-white px-4 py-2.5 text-sm font-semibold text-[#4c3469] disabled:opacity-50">{syncing?tr('Analizando el audio…','Analyzing audio…'):tr('Sincronizar y guardar letra','Sync and save lyrics')}</button>}{syncNote&&<p role="status" className="text-xs text-white/85">{syncNote}</p>}
       {edit&&<button type="button" onClick={()=>edit('lyrics')} className="rounded-full border border-white/40 px-3 py-1.5 text-xs font-semibold">{tr('Editar letra','Edit lyrics')}</button>}
