@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createSeedState } from "../../echo/src/store/seed";
-import { applyAutonomyDecision, SocialExecutionError } from "../src/autonomy/executor";
+import { applyAutonomyDecision, SocialExecutionError, canCommitKindroidOwnerReply, incomingDmFingerprint } from "../src/autonomy/executor";
 import type { CharacterDecision, SocialState } from "@workspace/api-zod";
 import { chooseAutonomyOpportunity, type Opportunity } from "../src/autonomy/policy";
 
@@ -144,4 +144,25 @@ test("text-only live publishing supports posts and stories only when opted in", 
     const result = apply(state, { situation: "post", publishStory } as Opportunity, preview.decision);
     assert.equal((publishStory ? result.state.stories : result.state.posts).at(-1)?.caption, output.text);
   }
+});
+
+test("Kindroid reply survives a concurrent DM to a different character without overwriting it", () => {
+  const state = fixture();
+  state.primaryCharacterId = "nela";
+  const incoming = { id: "incoming-mar", threadId: "mar__nela", senderId: "nela", recipientId: "mar",
+    text: "Hi Mar", createdAt: new Date(NOW.getTime()-3000), storyId: null, postId: null, readBy: ["nela"], origin: "user" as const };
+  state.messages.push(incoming);
+  const opportunity = { situation: "dm", recipientId: "nela", messageId: incoming.id } as Opportunity;
+  const fingerprint = incomingDmFingerprint(incoming);
+  const latest = { ...state, messages: [...state.messages, { ...incoming, id: "incoming-noah", threadId: "nela__noah", recipientId: "noah", text: "Hi Noah", createdAt: new Date(NOW.getTime()-1000) }] };
+  assert.equal(canCommitKindroidOwnerReply(latest, "mar", opportunity, fingerprint), true);
+  const result = apply(latest, opportunity, decision("draft", "dm", "Hi Nela"));
+  assert.equal(result.state.messages.length, 3);
+  assert.equal(result.state.messages[1].id, "incoming-noah");
+  assert.equal(result.state.messages[2].senderId, "mar");
+  assert.equal(result.state.messages[2].recipientId, "nela");
+  assert.equal(canCommitKindroidOwnerReply(result.state, "mar", opportunity, fingerprint), false);
+  assert.equal(canCommitKindroidOwnerReply({ ...latest, messages: latest.messages.map(m => m.id === incoming.id ? { ...m, text: "edited" } : m) }, "mar", opportunity, fingerprint), false);
+  assert.equal(canCommitKindroidOwnerReply({ ...latest, messages: [...latest.messages, { ...incoming, id: "newer-mar", createdAt: NOW }] }, "mar", opportunity, fingerprint), false);
+  assert.equal(canCommitKindroidOwnerReply({ ...latest, messages: latest.messages.filter(m => m.id !== incoming.id) }, "mar", opportunity, fingerprint), false);
 });
