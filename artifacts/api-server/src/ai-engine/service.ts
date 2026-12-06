@@ -22,7 +22,7 @@ import { fictionalSelfPerspective, confirmedAfterpartyComposition } from './fict
 import { loadStoryChronology, storyChronologyRule } from './story-chronology';
 import { resolveMediaCast, mediaPerspective, fictionalDisplayName, sharedPhotoAttribution } from './visual-narrative-context';
 import { visibleSeenStoriesForKindroid, kindroidMemoryAllowed } from '../lib/kindroidSocialPrivacy';
-import { describeSharedMusic } from '../lib/musicListening';
+import { describeSharedMusic, describeOwnedAudioPath } from '../lib/musicListening';
 import { relevantWorldJournals } from '../lib/worldJournalRecall';
 import { recentEncounter, recentKnownStories, encounterContinuityRule } from './conversation-continuity';
 import { loadChatPhotoChoices,chatPhotoPrompt,chatPhotoRule } from '../lib/chat-photo-choices';
@@ -385,12 +385,14 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
     const postVisual = input.situation === 'comment' && threadPost
       ? vision.postSummaries[threadPost.id]?.orderedItems
           .slice(0, 3)
-          .map(item => `Media ${item.position + 1}: ${item.description.slice(0, 120)}`)
+          .map(item => `Media ${item.position + 1}: ${item.description.slice(0, 260)}`)
           .join(' | ')
       : undefined;
     const musicClip = (story ?? threadPost)?.musicClip;
     const musicContext = musicClip && input.situation === 'comment'
       ? await describeSharedMusic(ownerId, musicClip.trackId, musicClip).catch(() => null) : null;
+    const videoMedia = input.situation === 'comment' ? threadPost?.media?.find(item => item.type === 'video') : undefined;
+    const videoAudio = videoMedia ? await describeOwnedAudioPath(ownerId, videoMedia.url).catch(() => null) : null;
     const visibleThread = threadPost
       ? parsed.data.state.comments.filter(item => item.postId === threadPost.id)
           .slice(-8).map(item => {
@@ -404,11 +406,12 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
     const context = [
       `Actor: ${actor?.name ?? input.characterId} (${input.characterId})`,
       analyzedGallery.length ? `Your own analyzed gallery photos (do not claim to post a photo until a gallery ID is selected): ${analyzedGallery.map(item => `${item.id}: ${item.scene}`).join(' | ').slice(0, 550)}` : '',
+      musicContext ? `Audio observations from the attached excerpt: ${musicContext.slice(0,700)}` : '',
+      videoAudio ? `Video audio observations: ${videoAudio.slice(0,550)}` : '',
       postVisual ? `Visual observations from the post (reference data): ${JSON.stringify(postVisual)}` : '',
       threadPost ? `Visible post by ${parsed.data.state.characters.find(c => c.id === threadPost.authorId)?.name ?? threadPost.authorId}: ${(threadPost.caption?.trim() || '[no caption]').slice(0, postVisual ? 240 : 500)}` : '',
       comment ? `Visible comment by ${parsed.data.state.characters.find(c => c.id === comment.authorId)?.name ?? comment.authorId}: ${comment.text.slice(0,300)}` : '',
       story ? `Visible story by ${parsed.data.state.characters.find(c => c.id === story.authorId)?.name ?? story.authorId}: ${(story.caption ?? '[story without caption; visual content not analyzed]').slice(0,400)}` : '',
-      musicContext ? `Audio observations from the attached excerpt: ${musicContext}` : '',
       visibleThread ? `Recent visible comments in this ECHO thread (across all Kindroid groups):\n${visibleThread}` : '',
 
       'Use only this visible ECHO event; do not infer unseen image content or private messages.',
@@ -492,7 +495,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
           if (!raw || typeof raw !== 'object') return '[attachment; content not analyzed]';
           const item = raw as Record<string, unknown>;
           const type = typeof item.type === 'string' ? item.type.slice(0, 32) : 'file';
-          if (type === 'image' && omitImageMarker) return '';
+          if ((type === 'image' || type === 'video') && omitImageMarker) return '';
           const duration = typeof item.durationSeconds === 'number' && Number.isFinite(item.durationSeconds)
             ? `, ${Math.round(item.durationSeconds)} seconds` : '';
           // Only expose metadata explicitly present on the attachment.
@@ -545,21 +548,21 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
               `${m.senderId === input.characterId ? actorName : recipientName}: ${describeDmMessage(m).slice(0, 450)}`).join('\n');
         const photoContext: string[] = [];
         const incomingPhotos = !storyForReply && dependencies.liveDmReply && newest && isDirectReply
-          ? (newest.attachments ?? []).filter(item => item.type === 'image') : [];
+          ? (newest.attachments ?? []).filter(item => item.type === 'image' || item.type === 'video') : [];
         if (newest) {
           for (const attachment of incomingPhotos.slice(0, 2)) {
             try {
               const analysis = await visionService.analyzeDmPhoto(ownerId, input.universeId ?? 'primary', newest.id, attachment);
-              photoContext.push(describePhoto(analysis).slice(0, 600));
+              photoContext.push(`${attachment.type === 'video' ? 'Video' : 'Photo'}: ${attachment.type === 'video' ? [analysis.sceneDescription, ...analysis.notableDetails].join('; ').slice(0,1000) : describePhoto(analysis).slice(0,600)}`);
             } catch (error) {
               console.warn('ECHO_DM_PHOTO_VISION_UNAVAILABLE', { code: error instanceof Error ? error.message : 'unknown' });
             }
           }
         }
         const photoNotes = photoContext.length
-          ? `\n[Photo: ${photoContext.join(' ')}]`
+          ? `\n[Observed media: ${photoContext.join(' ').slice(0,1050)}]`
           : incomingPhotos.length
-            ? '\n[Photo unavailable]'
+            ? '\n[Media analysis unavailable]'
             : '';
         const trackMessage = dependencies.liveDmReply ? incomingBatch.find(message => message.musicTrackId) : undefined;
         const musicDescription = trackMessage?.musicTrackId
@@ -572,7 +575,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
         const latestIncomingText = incomingBatch.slice().reverse()
           .map(message => describeDmMessage(message, message.id === newest?.id && incomingPhotos.length > 0, message.id === trackMessage?.id ? musicDescription ?? undefined : undefined))
           .filter(Boolean).join('\n')
-          .slice(0, 3000 - photoNotes.length) + photoNotes;
+          .slice(0, 2750 - photoNotes.length) + photoNotes;
         const peerContext = recipientId === parsed.data.state.primaryCharacterId
           ? '' // Do not inject a role-boundary lecture into the owner's natural Kin chat.
           : `[ECHO PRIVATE THREAD — ROLE BOUNDARY]\nYou are ${actorName}. You are writing a PRIVATE DM to ${recipientName}, not to ${ownerName} unless those names refer to the same person. The other participant in this thread is ${recipientName}. Any earlier Kindroid conversation with ${ownerName} or another contact is NOT the current conversation. Never address the account owner or narrate their actions unless they are the actual recipient. Use only this thread's messages as conversation history. Keep your established personality, voice and relationships. Write in English.\nRecent messages in this exact ECHO thread:\n${peerHistory || '(No previous messages)'}\n[END ECHO THREAD CONTEXT]\n`;
@@ -582,7 +585,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
           ? vision.analyses[`story:${storyForReply.id}:story:${storyForReply.id}`]
           : undefined;
         const visualContext = storyVisual
-          ? `Photo observations: ${describePhoto(storyVisual)}`
+          ? `Media observations: ${storyForReply?.mediaMimeType?.startsWith('video/') ? [storyVisual.sceneDescription, ...storyVisual.notableDetails].join('; ').slice(0,1100) : describePhoto(storyVisual)}`
           : 'No verified visual description is available for this story. Do not claim to see specific objects, people, places or actions from the image.';
         const storyMentions = storyForReply
           ? (storyForReply.mentionedAccountIds ?? []).map(id => {
@@ -594,7 +597,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
           ? parsed.data.state.characters.find(c => c.id === (storyForReply.mentionedAccountIds ?? [])[0])?.name
           : undefined;
         const storyMetadata = storyForReply
-          ? `Media type: ${storyForReply.image ? 'PHOTO (still image, not video or clip)' : 'text-only story (no photo)'}. Tagged accounts: ${storyMentions || 'none'}. Tagged accounts are explicitly named people, but a tag alone does not prove a face's identity. ${namedStorySubject ? `The story explicitly tags ${namedStorySubject}. If the caption refers to a singular person being teased or photographed and the visual observations are consistent, understand that ${namedStorySubject} is the intended subject; refer to ${namedStorySubject} by name, not yourself. If visual evidence conflicts or multiple people make the subject ambiguous, distinguish the tag from what can be seen instead of asserting identity. ` : ''}`
+          ? `Media type: ${storyForReply.image ? (storyForReply.mediaMimeType?.startsWith('video/') || storyForReply.mediaMimeType === 'image/gif' ? 'VIDEO OR ANIMATED CLIP' : 'PHOTO (still image)') : 'text-only story (no media)'}. Tagged accounts: ${storyMentions || 'none'}. Tagged accounts are explicitly named people, but a tag alone does not prove a face's identity. ${namedStorySubject ? `The story explicitly tags ${namedStorySubject}. If the caption refers to a singular person being teased or photographed and the visual observations are consistent, understand that ${namedStorySubject} is the intended subject; refer to ${namedStorySubject} by name, not yourself. If visual evidence conflicts or multiple people make the subject ambiguous, distinguish the tag from what can be seen instead of asserting identity. ` : ''}`
           : '';
         let outgoingPrompt = peerContext + (storyForReply
           ? `[ECHO story reply: You (${actorName}) are viewing ${recipientName}'s story, not appearing in it. ${storyMetadata} Caption: ${(storyForReply.caption ?? '').slice(0,250)}. ${visualContext} ${storyMusic ? `Audio observations from the shared excerpt: ${storyMusic}` : ''} When relevant, respond to a distinctive visual detail such as the observed hair shade or outfit. Tags do not verify faces. Do not claim the photo is yours or invent details. Reply as yourself to ${recipientName}, naturally, with your usual narration and dialogue when appropriate; do not shorten your style.]`
