@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
+import ffmpeg from "@ffmpeg-installer/ffmpeg";
 import { db, echoMediaTable, echoMusicLibraryTable } from "@workspace/db";
 import { and, eq, sql } from "drizzle-orm";
 import { fetchStored } from "../routes/supabase-storage";
@@ -47,7 +48,7 @@ async function listen(ownerId: string, path: string, clip: MusicClip | undefined
       },
     }), createWriteStream(input));
     // Restrict protocol access and pass only local paths and validated numeric offsets.
-    await run("ffmpeg", ["-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe",
+    await run(ffmpeg.path, ["-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe",
       "-i", input, "-ss", String(clip?.startSeconds ?? 0), "-t", String(clip?.clipSeconds ?? 600),
       "-map", "0:a:0", "-vn", "-ac", "1", "-ar", "24000", "-b:a", "48k", output],
     { timeout: 25000, maxBuffer: 16_384 });
@@ -87,7 +88,25 @@ export async function describeSharedMusic(ownerId: string, trackId: string, clip
     .where(and(eq(echoMusicLibraryTable.ownerId, ownerId), eq(echoMusicLibraryTable.id, trackId),
       eq(echoMusicLibraryTable.status, "saved_audio"))).limit(1);
   if (!track?.path) return null;
-  return describeOwnedAudioPath(ownerId, track.path, clip);
+  if (clip) return describeOwnedAudioPath(ownerId, track.path, clip);
+  const model = process.env.ECHO_GEMINI_MUSIC_MODEL || "gemini-2.5-flash-lite";
+  // The cache belongs to the exact saved track and audio version, never a chat or another owner.
+  const fingerprint = JSON.stringify([analysisVersion, track.path, model]);
+  try {
+    const cached = await db.execute(sql`SELECT audio_analysis->>'description' AS description FROM echo_music_library
+      WHERE owner_id=${ownerId} AND id=${trackId} AND audio_path=${track.path}
+      AND audio_analysis->>'fingerprint'=${fingerprint} LIMIT 1`);
+    const description = cached.rows[0]?.description;
+    if (typeof description === "string" && description.trim()) return description.slice(0,1450);
+  } catch { /* Optional additive migration: fall back to the in-process cache. */ }
+  const description = await describeOwnedAudioPath(ownerId, track.path);
+  if (description) {
+    try {
+      await db.execute(sql`UPDATE echo_music_library SET audio_analysis=${JSON.stringify({ fingerprint, description })}::jsonb
+        WHERE owner_id=${ownerId} AND id=${trackId} AND audio_path=${track.path} AND status='saved_audio'`);
+    } catch { /* A cache write failure must not prevent sharing the song. */ }
+  }
+  return description;
 }
 
 /** Only call after the current message, group or social target is access-checked. The underlying reader rechecks media ownership. */
