@@ -166,3 +166,15 @@ test("Kindroid reply survives a concurrent DM to a different character without o
   assert.equal(canCommitKindroidOwnerReply({ ...latest, messages: [...latest.messages, { ...incoming, id: "newer-mar", createdAt: NOW }] }, "mar", opportunity, fingerprint), false);
   assert.equal(canCommitKindroidOwnerReply({ ...latest, messages: latest.messages.filter(m => m.id !== incoming.id) }, "mar", opportunity, fingerprint), false);
 });
+
+test("Kindroid history recovery imports only the original matching turn", async () => {
+  const { originalKindroidReply } = await import("../src/lib/kindroid-dm-recovery");
+  const sentAt = NOW.getTime(), expected = "This is the actual original message sent by the owner.";
+  const user = {id:"u1",sender_type:"user",timestamp:sentAt/1000,message:expected};
+  const reply = {id:"r1",sender:"kin-id",sender_type:"ai",timestamp:sentAt/1000+20,message:"Original answer"};
+  assert.equal(originalKindroidReply([user,reply],expected,"kin-id",sentAt)?.text,"Original answer");
+  assert.equal(originalKindroidReply([user],expected,"kin-id",sentAt),null);
+  assert.equal(originalKindroidReply([user,{...reply,sender:"other",sender_type:"user"}],expected,"kin-id",sentAt),null);
+  assert.equal(originalKindroidReply([user,reply,{...user,id:"u2",timestamp:sentAt/1000+40}],expected,"kin-id",sentAt),null);
+  assert.equal(originalKindroidReply([{...user,message:"unrelated"},reply],expected,"kin-id",sentAt),null);
+});

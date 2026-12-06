@@ -1,5 +1,6 @@
 import { reconcileActiveKindroidGroups } from "./routes/group-dms";
 import app from "./app";
+import { recoverConfiguredKindroidDms } from "./lib/kindroid-dm-recovery";
 import { publishDueScheduledPosts } from "./lib/scheduledPosts";
 import { logger } from "./lib/logger";
 import { startAutonomyBackgroundWorker } from "./autonomy/runtime";
@@ -53,6 +54,6 @@ async function pollKindroidGroupHistory() {
   finally { kindroidSyncRunning = false; }
 }
 const kindroidSyncInterval = setInterval(() => { void pollKindroidGroupHistory(); }, 60_000);
-void pollKindroidGroupHistory();
+void recoverConfiguredKindroidDms().finally(() => { void pollKindroidGroupHistory(); });
 process.on("SIGTERM", () => clearInterval(kindroidSyncInterval));
 process.on("SIGINT", () => clearInterval(kindroidSyncInterval));
