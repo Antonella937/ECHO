@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Music2, ChevronDown, ChevronUp } from 'lucide-react';
+import { useLanguage } from '@/lib/i18n';
+import { musicDetailsText } from '@/lib/music-details-translations';
 
 export type TrackDetails = { lyrics: string; about: string; artistBio: string; credits: string; trivia: string };
 export const emptyTrackDetails = (): TrackDetails => ({ lyrics: '', about: '', artistBio: '', credits: '', trivia: '' });
@@ -52,7 +54,8 @@ export function MusicTrackDetails({details, artist, cover, artistBio, editArtist
       parent.scrollTo({top:child.offsetTop-parent.offsetTop-parent.clientHeight/3,behavior:'smooth'});
     }
   },[active]);
-  const tr = (a:string,b:string)=>es?a:b;
+  const language=useLanguage();
+  const tr = (a:string,b:string)=>musicDetailsText(language,a,b);
   const card = 'rounded-2xl bg-[#25212f] p-5 space-y-3';
   const heading = 'text-lg font-bold';
   const editButton=(section:keyof TrackDetails)=>edit&&<button type="button" onClick={()=>edit(section)} className="text-xs font-semibold text-violet-300">{tr('Editar','Edit')}</button>;
