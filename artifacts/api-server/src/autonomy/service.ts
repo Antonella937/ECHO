@@ -22,6 +22,7 @@ import {
   isAutonomyOwnerAuthorized,
 } from "./constants";
 import type { LiveExecutionOutcome } from "./executor";
+import { incomingDmFingerprint } from "./executor";
 import { sendNewOwnerPush } from "../lib/onesignal-push";
 import { chooseVoiceDelivery, fitsVoiceConversation, getSpokenVoiceText, isExplicitVoiceRequest, type VoiceDecisionInput } from "./voice-policy";
 
@@ -70,6 +71,8 @@ export interface LiveAutonomyRepository extends AutonomyRepository {
     runId: string;
     characterId: string;
     sourceRevision: number;
+    reservedSourceRevision?: number;
+    incomingFingerprint?: string;
     opportunity: ReturnType<typeof chooseAutonomyOpportunity>;
     decision: NonNullable<AutonomyDryRunResult["preview"]>["decision"];
     contextHash?: string | null;
@@ -595,8 +598,14 @@ export async function runAutonomyLiveCycle(
       };
     }
 
+    const kindroidIncoming = preview.model === "kindroid" && opportunity.situation === "dm" &&
+      !opportunity.storyId && opportunity.recipientId === state.primaryCharacterId
+      ? state.messages.find(m => m.id === opportunity.messageId && m.origin === "user" &&
+          !m.storyId && m.senderId === opportunity.recipientId && m.recipientId === character.id)
+      : undefined;
     const outcome = await dependencies.repository.executeDecision({
       ownerId, runId, characterId: character.id, sourceRevision: preview.sourceRevision,
+      ...(kindroidIncoming ? { reservedSourceRevision: snapshot.revision, incomingFingerprint: incomingDmFingerprint(kindroidIncoming) } : {}),
       universeId,
       opportunity, decision: preview.decision, contextHash: preview.contextAudit.contextHash,
       model: preview.model, liveEnabled, now,
