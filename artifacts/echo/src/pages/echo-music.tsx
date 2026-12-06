@@ -9,7 +9,7 @@ import { customFetch } from '@workspace/api-client-react';
 import { useSocial } from '@/store/social-store';
 import { VoiceIdentityComparison } from '@/components/echo/voice-identity-comparison';
 import { uploadPrivateFile, useMediaResolver } from '@/lib/media';
-import { MusicTrackDetails, emptyTrackDetails, parseMusicCredits, type TrackDetails } from '@/components/echo/music-track-details';
+import { MusicTrackDetails, emptyTrackDetails, parseMusicCredits, parseLyrics, type TrackDetails } from '@/components/echo/music-track-details';
 
 const musicEnglish: Record<string,string> = {
   "Elegí un archivo de audio compatible de hasta 30 MB.": "Choose a supported audio file up to 30 MB.",
@@ -325,6 +325,8 @@ export default function EchoMusicPage() {
   const [aligningLyrics,setAligningLyrics]=useState(false);
   const [alignmentNote,setAlignmentNote]=useState('');
   const [playerSync,setPlayerSync]=useState<{id:string;busy:boolean;note:string}|null>(null);
+  const autoSyncAttempts=useRef(new Set<string>());
+  const syncInFlight=useRef(false);
   const [savingTrackMetadata, setSavingTrackMetadata] = useState(false);
   const [coverUploadingId, setCoverUploadingId] = useState<string | null>(null);
   const [publishingId, setPublishingId] = useState<string | null>(null);
@@ -602,13 +604,14 @@ export default function EchoMusicPage() {
     setEditDetails({...emptyTrackDetails(),...item.trackDetails}); setAlignmentNote('');
   }
   async function syncSavedLyrics(item:MusicDraftRecord){
-    const original=item.trackDetails?.lyrics;if(!original?.trim()||playerSync?.busy)return;
+    const original=item.trackDetails?.lyrics;if(!original?.trim()||syncInFlight.current)return;
+    syncInFlight.current=true;
     setPlayerSync({id:item.id,busy:true,note:''});
     try{const data=await customFetch<{lyrics:string;saved:boolean}>('/api/music/library/'+encodeURIComponent(item.id)+'/align-lyrics',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lyrics:original,save:true}),responseType:'json'});
       if(!data.saved)throw Error('LYRICS_NOT_SAVED');
       setLibrary(old=>old.map(track=>track.id===item.id?{...track,trackDetails:{...emptyTrackDetails(),...track.trackDetails,lyrics:data.lyrics}}:track));
       setPlayerSync({id:item.id,busy:false,note:interfaceLanguage==='es'?'Letra sincronizada y guardada. Tiempos estimados.':'Lyrics synced and saved. Estimated timestamps.'});
-    }catch(error){setPlayerSync({id:item.id,busy:false,note:interfaceLanguage==='es'?'No se pudo sincronizar. Tu letra original sigue guardada. '+(error instanceof Error?error.message:''):'Could not sync. Original lyrics kept. '+(error instanceof Error?error.message:'')});}
+    }catch(error){setPlayerSync({id:item.id,busy:false,note:mt('No se pudo sincronizar. Tu letra original sigue guardada.','Could not sync. Original lyrics kept.')+' '+(error instanceof Error?error.message:'')});}finally{syncInFlight.current=false;}
   }
   async function alignLyrics() {
     if(!editingTrackId||aligningLyrics||!editDetails.lyrics.trim())return;
@@ -1024,7 +1027,7 @@ export default function EchoMusicPage() {
         </div>
       </section>
     </div>}
-    <audio ref={audioRef} src={audioUrl ?? undefined} preload="metadata" onLoadedMetadata={event => {setActualDuration(event.currentTarget.duration);setPlaybackError('');}} onError={()=>{if(audioUrl){setPlaying(false);setPlaybackError(mt("No se pudo reproducir este archivo.","Could not decode this audio."));}}} onTimeUpdate={event => { const time = event.currentTarget.currentTime; setElapsed(time); if (event.currentTarget.dataset.clipPreview === 'true' && time >= clipEnd) { event.currentTarget.pause(); delete event.currentTarget.dataset.clipPreview; } }} onPlay={() => { setPlaying(true); if(selectedTrack?.status==='saved_audio' && selectedTrack.characterId===me.id){try{const key='echo:phone:'+(user?.id??'local')+':'+universeId+':'+me.id;const prev=JSON.parse(localStorage.getItem(key)??'{}')??{};localStorage.setItem(key,JSON.stringify({...prev,lastTrack:selectedTrack}));}catch{/* playback continues even when storage unavailable */}} }} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); if (repeatTrack && audioRef.current) { audioRef.current.currentTime = 0; void audioRef.current.play().catch(() => setPlaying(false)); } else if (playableTracks.length > 1 && selectedTrackId) skipTrack(1); }} />
+    <audio ref={audioRef} src={audioUrl ?? undefined} preload="metadata" onLoadedMetadata={event => {setActualDuration(event.currentTarget.duration);setPlaybackError('');}} onError={()=>{if(audioUrl){setPlaying(false);setPlaybackError(mt("No se pudo reproducir este archivo.","Could not decode this audio."));}}} onTimeUpdate={event => { const time = event.currentTarget.currentTime; setElapsed(time); if (event.currentTarget.dataset.clipPreview === 'true' && time >= clipEnd) { event.currentTarget.pause(); delete event.currentTarget.dataset.clipPreview; } }} onPlay={() => { setPlaying(true); if(selectedTrackId&&selectedTrack?.id===selectedTrackId&&selectedTrack.status==='saved_audio'&&selectedTrack.trackDetails?.lyrics&&!parseLyrics(selectedTrack.trackDetails.lyrics).synced&&!syncInFlight.current&&!autoSyncAttempts.current.has(selectedTrack.id)){autoSyncAttempts.current.add(selectedTrack.id);void syncSavedLyrics(selectedTrack);} if(selectedTrack?.status==='saved_audio' && selectedTrack.characterId===me.id){try{const key='echo:phone:'+(user?.id??'local')+':'+universeId+':'+me.id;const prev=JSON.parse(localStorage.getItem(key)??'{}')??{};localStorage.setItem(key,JSON.stringify({...prev,lastTrack:selectedTrack}));}catch{/* playback continues even when storage unavailable */}} }} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); if (repeatTrack && audioRef.current) { audioRef.current.currentTime = 0; void audioRef.current.play().catch(() => setPlaying(false)); } else if (playableTracks.length > 1 && selectedTrackId) skipTrack(1); }} />
   </div>;
   if (musicAccess !== 'active') return <div>
     <TopBar title="ECHO Music" onBack={back} />
