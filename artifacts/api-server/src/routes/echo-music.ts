@@ -490,6 +490,25 @@ router.get("/music/library/:id/cover",async(req,res)=>{
     res.setHeader("Content-Type",mime);res.setHeader("Cache-Control","private, no-store");res.setHeader("X-Content-Type-Options","nosniff");pipeMedia(Readable.fromWeb(image.body as import("node:stream/web").ReadableStream),res,error=>req.log.warn({err:error},"Music cover read interrupted"));
   }catch(error){req.log.warn({err:error},"Music cover read failed");if(!res.headersSent)res.status(503).end();}
 });
+// Song DNA artwork belongs to this track, not the social avatar or artist banner.
+router.patch("/music/library/:id/dna-portrait",async(req,res)=>{
+  const id=z.string().uuid().safeParse(req.params.id);
+  const body=z.object({name:z.string().trim().min(1).max(160),path:z.string().regex(/^\/objects\/(?:uploads|r2)\/[a-f0-9-]{36}$/i).nullable()}).strict().safeParse(req.body);
+  if(!id.success||!body.success){res.status(400).json({error:"INVALID_DNA_PORTRAIT"});return;}
+  try{
+    const key=body.data.name.toLowerCase();
+    const found=await db.execute(sql`SELECT id FROM echo_music_library WHERE owner_id=${req.userId!} AND id=${id.data}`);
+    if(!found.rows.length){res.status(404).json({error:"MUSIC_TRACK_NOT_FOUND"});return;}
+    if(body.data.path){
+      const [media]=await db.select({path:echoMediaTable.objectPath}).from(echoMediaTable).where(and(eq(echoMediaTable.ownerId,req.userId!),eq(echoMediaTable.objectPath,body.data.path))).limit(1);
+      if(!media){res.status(403).json({error:"PORTRAIT_NOT_OWNED"});return;}
+      const image=await fetchStored(media.path);const mime=(image.headers.get("content-type")||"").split(";")[0].toLowerCase();await image.body?.cancel();
+      if(!image.ok||!["image/jpeg","image/png","image/webp"].includes(mime)){res.status(400).json({error:"INVALID_DNA_IMAGE"});return;}
+    }
+    const result=await db.execute(sql`UPDATE echo_music_library SET dna_portraits=CASE WHEN ${body.data.path}::text IS NULL THEN COALESCE(dna_portraits,'{}'::jsonb)-${key} ELSE COALESCE(dna_portraits,'{}'::jsonb)||jsonb_build_object(${key},${body.data.path}::text) END WHERE owner_id=${req.userId!} AND id=${id.data} RETURNING dna_portraits AS portraits`);
+    res.json({portraits:result.rows[0]?.portraits});
+  }catch(error){req.log.warn({err:error},"DNA portrait save failed");res.status(503).json({error:"DNA_PORTRAIT_UNAVAILABLE"});}
+});
 // Editable display credits are distinct from the owner and source character.
 // This endpoint cannot overwrite paid audio or transfer its ownership.
 router.patch("/music/library/:id/metadata", async (req, res) => {
