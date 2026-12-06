@@ -263,7 +263,8 @@ export default function EchoMusicPage() {
   const [dnaBusy,setDnaBusy]=useState<string|null>(null);
   const [dnaError,setDnaError]=useState('');
   const dnaNames=[currentArtist,...parseMusicCredits(selectedTrack?.trackDetails?.credits||'',currentArtist).map(person=>person.name)];
-  const dnaImage=(name:string)=>{if(sharedTrack)return sharedMusicImages['portrait:'+name.trim().toLowerCase()]||'';const path=selectedTrack?.dnaPortraits?.[name.trim().toLowerCase()];return path?resolvePrivateAudio(path):'';};
+  const [ownedMusicImages,setOwnedMusicImages]=useState<Record<string,string>>({});
+  const dnaImage=(name:string)=>{const key='portrait:'+name.trim().toLowerCase();if(sharedTrack)return sharedMusicImages[key]||'';return ownedMusicImages[key]||'';};
   async function saveDnaPortrait(name:string,file:File|null){
     if(!selectedTrackId||dnaBusy)return;
     const id=selectedTrackId;
@@ -290,11 +291,20 @@ export default function EchoMusicPage() {
   const artistKey=(name:string)=>name.trim().toLowerCase();
   const profileTrack=selectedTrackId ? library.find(item=>artistKey(item.artistName||me.name)===artistKey(currentArtist)&&(item.artistBio!=null||item.artistLogoPath)) : undefined;
   const artistLogo=(selectedTrack?.artistLogoPath??profileTrack?.artistLogoPath) || null;
+  const portraitSignature=JSON.stringify(selectedTrack?.dnaPortraits??{});
+  useEffect(()=>{
+    setOwnedMusicImages({});if(!selectedTrackId)return;
+    let active=true;const urls:string[]=[];const base='/api/music/library/'+encodeURIComponent(selectedTrackId)+'/artist-artwork';
+    const load=async(key:string,endpoint:string)=>{try{const blob=await customFetch<Blob>(endpoint,{responseType:'blob'});if(!active||!blob.size||!blob.type.startsWith('image/'))return;const url=URL.createObjectURL(blob);urls.push(url);setOwnedMusicImages(old=>({...old,[key]:url}));}catch{/* Default image remains available. */}};
+    if(artistLogo)void load('logo',base+'?kind=logo');
+    for(const name of Object.keys(JSON.parse(portraitSignature)).slice(0,40))void load('portrait:'+name,base+'?kind=portrait&name='+encodeURIComponent(name));
+    return()=>{active=false;urls.forEach(URL.revokeObjectURL);};
+  },[selectedTrackId,artistLogo,portraitSignature]);
   const [sharedArtistLogo,setSharedArtistLogo]=useState('');
   useEffect(()=>{setSharedArtistLogo('');if(!sharedTrack?.artistLogoAvailable)return;let active=true;let url='';void customFetch<Blob>('/api/music/published/'+encodeURIComponent(sharedTrack.id)+'/artist-logo',{responseType:'blob'}).then(blob=>{if(active&&blob.type.startsWith('image/')){url=URL.createObjectURL(blob);setSharedArtistLogo(url);}}).catch(()=>{});return()=>{active=false;if(url)URL.revokeObjectURL(url);};},[sharedTrack?.id,sharedTrack?.artistLogoAvailable]);
   const bandAccounts=selectedTrackId?socialState.characters.filter(c=>!c.archived&&!c.privateAccount&&c.accountType==='band'&&normalizedCreditName(c.name)===normalizedCreditName(currentArtist)):[];
   const bandAccount=bandAccounts.length===1?bandAccounts[0]:undefined;
-  const artistLogoUrl=sharedTrack?sharedArtistLogo:artistLogo?resolvePrivateAudio(artistLogo):bandAccount?.avatar?resolvePrivateAudio(bandAccount.avatar,{sourceType:'avatar',sourceContentId:bandAccount.id,sourceCharacterId:bandAccount.id}):'';
+  const artistLogoUrl=sharedTrack?sharedArtistLogo:ownedMusicImages.logo|| (bandAccount?.avatar?resolvePrivateAudio(bandAccount.avatar,{sourceType:'avatar',sourceContentId:bandAccount.id,sourceCharacterId:bandAccount.id}):'');
   const [artistEdit,setArtistEdit]=useState<MusicDraftRecord|null>(null);
   const [artistEditBio,setArtistEditBio]=useState('');
   const [artistEditLogo,setArtistEditLogo]=useState<string|null>(null);
@@ -610,7 +620,7 @@ export default function EchoMusicPage() {
     try{const data=await customFetch<{lyrics:string;saved:boolean}>('/api/music/library/'+encodeURIComponent(item.id)+'/align-lyrics',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lyrics:original,save:true}),responseType:'json'});
       if(!data.saved)throw Error('LYRICS_NOT_SAVED');
       setLibrary(old=>old.map(track=>track.id===item.id?{...track,trackDetails:{...emptyTrackDetails(),...track.trackDetails,lyrics:data.lyrics}}:track));
-      setPlayerSync({id:item.id,busy:false,note:mt('Letra sincronizada y guardada. Tiempos estimados.','Lyrics synced and saved. Estimated timestamps.')});
+      setPlayerSync({id:item.id,busy:false,note:parseLyrics(data.lyrics).synced?mt('Letra sincronizada y guardada. Tiempos estimados.','Lyrics synced and saved. Estimated timestamps.'):mt('Sincronización parcial','Partially synced')});
     }catch(error){setPlayerSync({id:item.id,busy:false,note:mt('No se pudo sincronizar. Tu letra original sigue guardada.','Could not sync. Original lyrics kept.')+' '+(error instanceof Error?error.message:'')});}finally{syncInFlight.current=false;}
   }
   async function alignLyrics() {
@@ -1027,7 +1037,7 @@ export default function EchoMusicPage() {
         </div>
       </section>
     </div>}
-    <audio ref={audioRef} src={audioUrl ?? undefined} preload="metadata" onLoadedMetadata={event => {setActualDuration(event.currentTarget.duration);setPlaybackError('');}} onError={()=>{if(audioUrl){setPlaying(false);setPlaybackError(mt("No se pudo reproducir este archivo.","Could not decode this audio."));}}} onTimeUpdate={event => { const time = event.currentTarget.currentTime; setElapsed(time); if (event.currentTarget.dataset.clipPreview === 'true' && time >= clipEnd) { event.currentTarget.pause(); delete event.currentTarget.dataset.clipPreview; } }} onPlay={() => { setPlaying(true); if(selectedTrackId&&selectedTrack?.id===selectedTrackId&&selectedTrack.status==='saved_audio'&&selectedTrack.trackDetails?.lyrics&&!parseLyrics(selectedTrack.trackDetails.lyrics).synced&&!syncInFlight.current&&!autoSyncAttempts.current.has(selectedTrack.id)){autoSyncAttempts.current.add(selectedTrack.id);void syncSavedLyrics(selectedTrack);} if(selectedTrack?.status==='saved_audio' && selectedTrack.characterId===me.id){try{const key='echo:phone:'+(user?.id??'local')+':'+universeId+':'+me.id;const prev=JSON.parse(localStorage.getItem(key)??'{}')??{};localStorage.setItem(key,JSON.stringify({...prev,lastTrack:selectedTrack}));}catch{/* playback continues even when storage unavailable */}} }} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); if (repeatTrack && audioRef.current) { audioRef.current.currentTime = 0; void audioRef.current.play().catch(() => setPlaying(false)); } else if (playableTracks.length > 1 && selectedTrackId) skipTrack(1); }} />
+    <audio ref={audioRef} src={audioUrl ?? undefined} preload="metadata" onLoadedMetadata={event => {setActualDuration(event.currentTarget.duration);setPlaybackError('');}} onError={()=>{if(audioUrl){setPlaying(false);setPlaybackError(mt("No se pudo reproducir este archivo.","Could not decode this audio."));}}} onTimeUpdate={event => { const time = event.currentTarget.currentTime; setElapsed(time); if (event.currentTarget.dataset.clipPreview === 'true' && time >= clipEnd) { event.currentTarget.pause(); delete event.currentTarget.dataset.clipPreview; } }} onPlay={() => { setPlaying(true); if(selectedTrackId&&selectedTrack?.id===selectedTrackId&&selectedTrack.status==='saved_audio'&&selectedTrack.trackDetails?.lyrics&&parseLyrics(selectedTrack.trackDetails.lyrics).timed===0&&!syncInFlight.current&&!autoSyncAttempts.current.has(selectedTrack.id)){autoSyncAttempts.current.add(selectedTrack.id);void syncSavedLyrics(selectedTrack);} if(selectedTrack?.status==='saved_audio' && selectedTrack.characterId===me.id){try{const key='echo:phone:'+(user?.id??'local')+':'+universeId+':'+me.id;const prev=JSON.parse(localStorage.getItem(key)??'{}')??{};localStorage.setItem(key,JSON.stringify({...prev,lastTrack:selectedTrack}));}catch{/* playback continues even when storage unavailable */}} }} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); if (repeatTrack && audioRef.current) { audioRef.current.currentTime = 0; void audioRef.current.play().catch(() => setPlaying(false)); } else if (playableTracks.length > 1 && selectedTrackId) skipTrack(1); }} />
   </div>;
   if (musicAccess !== 'active') return <div>
     <TopBar title="ECHO Music" onBack={back} />
