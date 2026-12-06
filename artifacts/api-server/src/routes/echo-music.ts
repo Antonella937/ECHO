@@ -720,16 +720,20 @@ router.post("/music/share-reference", async (req, res) => {
 });
 router.get("/music/published", async (req, res) => {
   try {
-    const items = await db.select({
-      id: echoMusicLibraryTable.id, characterId: echoMusicLibraryTable.characterId,
-      title: echoMusicLibraryTable.title, durationSeconds: echoMusicLibraryTable.durationSeconds,
-      publishedAt: echoMusicLibraryTable.publishedAt, trackDetails: echoMusicLibraryTable.trackDetails,
-    }).from(echoMusicLibraryTable).where(isNotNull(echoMusicLibraryTable.publishedAt))
-      .orderBy(desc(echoMusicLibraryTable.publishedAt)).limit(100);
-    const credits = await db.execute(sql`SELECT id,artist_name AS "artistName",cover_path AS "coverPath" FROM echo_music_library WHERE published_at IS NOT NULL`);
-    const byId = new Map(credits.rows.map(row => [String(row.id), { artistName: row.artistName, coverPath: row.coverPath }]));
-    res.json({ items: items.map(item => ({ ...item, artistName: byId.get(item.id)?.artistName ?? null, coverPath: byId.get(item.id)?.coverPath ?? null })) });
+    const items = await db.execute(sql`SELECT l.id,l.character_id AS "characterId",l.title,l.duration_seconds AS "durationSeconds",l.published_at AS "publishedAt",l.track_details AS "trackDetails",l.artist_name AS "artistName",l.cover_path AS "coverPath",p.bio AS "artistBio",(p.logo_path IS NOT NULL) AS "artistLogoAvailable" FROM echo_music_library l LEFT JOIN echo_music_artist_profiles p ON p.owner_id=l.owner_id AND p.artist_key=lower(btrim(l.artist_name)) WHERE l.published_at IS NOT NULL ORDER BY l.published_at DESC LIMIT 100`);
+    res.json({items:items.rows});
   } catch (error) { req.log.error({ err: error }, "Published music listing failed"); res.status(503).json({ error: "MUSIC_CATALOG_UNAVAILABLE" }); }
+});
+// Logo is readable only through an explicitly published track and the track owner's verified image.
+router.get("/music/published/:id/artist-logo",async(req,res)=>{
+  const id=z.string().uuid().safeParse(req.params.id);if(!id.success){res.status(400).end();return;}
+  try{
+    const matches=await db.execute(sql`SELECT p.logo_path FROM echo_music_library l JOIN echo_music_artist_profiles p ON p.owner_id=l.owner_id AND p.artist_key=lower(btrim(l.artist_name)) JOIN echo_media m ON m.owner_id=l.owner_id AND m.object_path=p.logo_path WHERE l.id=${id.data} AND l.published_at IS NOT NULL LIMIT 2`);
+    const path=matches.rows[0]?.logo_path;if(matches.rows.length!==1||typeof path!=="string"){res.status(404).end();return;}
+    const image=await fetchStored(path);const mime=(image.headers.get("content-type")||"").split(";")[0].toLowerCase();if(!image.ok||!image.body||!["image/jpeg","image/png","image/webp"].includes(mime)){await image.body?.cancel();res.status(404).end();return;}
+    res.setHeader("Content-Type",mime);res.setHeader("Cache-Control","private, no-store");res.setHeader("X-Content-Type-Options","nosniff");
+    pipeMedia(Readable.fromWeb(image.body as import("node:stream/web").ReadableStream),res,error=>req.log.warn({err:error},"Published artist logo interrupted"));
+  }catch{if(!res.headersSent)res.status(503).end();}
 });
 // A music clip can be streamed from a private library only when it is attached
 // to an existing, readable post/story. A library selection never publishes the song.
