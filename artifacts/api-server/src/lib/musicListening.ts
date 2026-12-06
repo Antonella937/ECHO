@@ -63,6 +63,7 @@ export function compactPcmWav(source:Buffer):Buffer|null{
 }
 async function listen(ownerId: string, path: string, clip: MusicClip | undefined, key: string, model: string, alignment?: string[]) {
   const folder = await mkdtemp(join(tmpdir(), "echo-listen-"));
+  let stage="ownership";
   try {
     const input = join(folder, "source");
     const output = join(folder, "excerpt.mp3");
@@ -76,11 +77,13 @@ async function listen(ownerId: string, path: string, clip: MusicClip | undefined
         .where(and(eq(echoMediaTable.ownerId, ownerId), eq(echoMediaTable.objectPath, path))).limit(1);
       if (!media) return null;
     }
+    stage="read-source";
     const source = path.startsWith("generated/") ? await fetchPrivateGeneratedMusic(path) : await fetchStored(path);
     if (!source.ok || !source.body || Number(source.headers.get("content-length")) > maxSourceBytes) {
       await source.body?.cancel();
       return null;
     }
+    stage="download";
     let size = 0;
     await pipeline(Readable.fromWeb(source.body as import("node:stream/web").ReadableStream), new Transform({
       transform(chunk, _encoding, done) {
@@ -90,6 +93,7 @@ async function listen(ownerId: string, path: string, clip: MusicClip | undefined
       },
     }), createWriteStream(input));
     // Restrict protocol access and pass only local paths and validated numeric offsets.
+    stage="convert";
     let audio:Buffer;let mime="audio/mp3";
     try{
       await run(ffmpeg.path, ["-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe",
@@ -104,6 +108,7 @@ async function listen(ownerId: string, path: string, clip: MusicClip | undefined
       console.info("ECHO_LYRICS_PCM_FALLBACK",{bytes:audio.length});
     }
     if(audio.length<512||audio.length>(alignment?20:4)*1024*1024)return null;
+    stage="provider";
     if(alignment){const timed=await whisperLyricTimes(audio,alignment,mime);if(timed)return timed;}
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
@@ -124,7 +129,7 @@ async function listen(ownerId: string, path: string, clip: MusicClip | undefined
     const data = await response.json() as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
     return data.candidates?.[0]?.content?.parts?.filter(p => !p.thought && typeof p.text === "string")
       .map(p => p.text).join(" ").replace(/\s+/g, " ").trim().slice(0, alignment ? 16000 : 1450) || null;
-  } finally {
+  } catch(error){console.warn("ECHO_MUSIC_PREPARATION_FAILED",{stage,code:(error as NodeJS.ErrnoException)?.code||"UNKNOWN",name:error instanceof Error?error.name:"UNKNOWN"});throw error;} finally {
     await rm(folder, { recursive: true, force: true }).catch(() => undefined);
   }
 }
