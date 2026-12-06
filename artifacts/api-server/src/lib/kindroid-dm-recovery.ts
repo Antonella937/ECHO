@@ -6,8 +6,10 @@ import type { Opportunity } from "../autonomy/policy";
 import { repairUniverseJson } from "./universeRepository";
 
 type Target = { ownerId: string; universeId: string; characterId: string; messageId: string; expiresAt: string };
-type Row = { id?: string; sender?: string; sender_type?: string; timestamp?: number; message?: string };
-const time = (r: Row) => typeof r.timestamp === "number" ? (r.timestamp < 1e11 ? r.timestamp * 1000 : r.timestamp) : NaN;
+type Row = { id?: string | number; sender?: string; sender_type?: string; timestamp?: number | string; message?: string; content?: string; text?: string };
+const time = (r: Row) => { const n = Number(r.timestamp); return r.timestamp != null && Number.isFinite(n) ? (n < 1e11 ? n * 1000 : n) : Date.parse(String(r.timestamp ?? "")); };
+const rowText = (r: Row) => r.message ?? r.content ?? r.text;
+const rowKey = (r: Row) => String(r.id ?? JSON.stringify([r.sender,r.sender_type,r.timestamp,rowText(r)]));
 const normalize = (s: string) => s.replace(/\r\n/g, "\n").trim();
 function matches(text: string, expected: string) {
   const t = normalize(text), e = normalize(expected);
@@ -15,16 +17,16 @@ function matches(text: string, expected: string) {
 }
 export function originalKindroidReply(rows: Row[], expected: string, kinId: string, sentAt: number) {
   const user = (r: Row) => ["user", "human"].includes(String(r.sender_type ?? r.sender).toLowerCase());
-  const ai = (r: Row) => r.sender === kinId || ["ai", "kindroid", "assistant"].includes(String(r.sender_type ?? "").toLowerCase());
+  const ai = (r: Row) => r.sender === kinId || ["ai", "kindroid", "assistant"].includes(String(r.sender_type ?? r.sender ?? "").toLowerCase());
   const ordered = rows.filter(r => Number.isFinite(time(r))).sort((a,b) => time(a)-time(b));
   const hits = ordered.map((r,i) => ({r,i})).filter(({r}) => user(r) &&
-    typeof r.message === "string" && Math.abs(time(r)-sentAt) <= 10*60_000 && matches(r.message,expected));
+    typeof rowText(r) === "string" && Math.abs(time(r)-sentAt) <= 10*60_000 && matches(rowText(r)!,expected));
   if (hits.length !== 1) return null;
   const next = ordered[hits[0].i+1];
-  if (!next || user(next) || !ai(next) || !next.id || typeof next.message !== "string" ||
-      !next.message.trim() || /^<<(?:HTTP_)?ERROR>>/.test(next.message.trim()) ||
+  if (!next || user(next) || !ai(next) || typeof rowText(next) !== "string" ||
+      !rowText(next)!.trim() || /^<<(?:HTTP_)?ERROR>>/.test(rowText(next)!.trim()) ||
       time(next) < time(hits[0].r) || time(next) > sentAt+30*60_000) return null;
-  return {text:next.message.trim(), timestamp:time(next), id:next.id};
+  return {text:rowText(next)!.trim(), timestamp:time(next), id:rowKey(next)};
 }
 
 // Explicit, short-lived operational recovery only. No generation or replay.
@@ -59,25 +61,27 @@ export async function recoverConfiguredKindroidDms() {
       const rows: Row[] = [];
       // Cursor uses provider timestamps; try both documented numeric representations
       // conservatively, then only accept a unique exact turn in the time window.
-      for (const start of [sentAt-10*60_000, Math.floor((sentAt-10*60_000)/1000)]) {
+      for (const start of [Math.floor((sentAt-10*60_000)/1000), sentAt-10*60_000, undefined]) {
         let cursor = start;
         for (let page=0;page<3;page++) {
           const url = new URL("https://api.kindroid.ai/v1/get-chat-messages");
           url.searchParams.set("ai_id",kinId);url.searchParams.set("limit","100");
-          url.searchParams.set("start_after_timestamp",String(cursor));
+          if (cursor !== undefined) url.searchParams.set("start_after_timestamp",String(cursor));
           const response = await fetch(url,{headers:{Authorization:`Bearer ${key}`},signal:AbortSignal.timeout(15000)});
           if (!response.ok) { await response.body?.cancel(); console.info("KINDROID_DM_RECOVERY", {characterId:target.characterId,status:"provider_error",providerStatus:response.status}); break; }
           const data = await response.json() as {messages?:Row[];pagination?:{hasMore?:boolean;lastTimestamp?:number}};
-          if (!Array.isArray(data.messages)) break;
-          rows.push(...data.messages);
-          if (originalKindroidReply([...new Map(rows.map(r=>[r.id,r])).values()],incoming.text,kinId,sentAt)) break;
+          const pageRows = Array.isArray(data) ? data as Row[] : data.messages;
+          if (!Array.isArray(pageRows)) break;
+          console.info("KINDROID_DM_RECOVERY_HISTORY",{characterId:target.characterId,count:pageRows.length,fields:pageRows[0]?Object.keys(pageRows[0]):[],matches:pageRows.filter(r=>typeof rowText(r)==="string"&&matches(rowText(r)!,incoming.text)).length,validTimes:pageRows.filter(r=>Number.isFinite(time(r))).length});
+          rows.push(...pageRows);
+          if (originalKindroidReply([...new Map(rows.map(r=>[rowKey(r),r])).values()],incoming.text,kinId,sentAt)) break;
           const next = data.pagination?.lastTimestamp;
-          if (!data.pagination?.hasMore || typeof next!=="number" || next<=cursor) break;
+          if (!data.pagination?.hasMore || typeof next!=="number" || (cursor !== undefined && next<=cursor)) break;
           cursor=next;
         }
-        if (originalKindroidReply([...new Map(rows.map(r=>[r.id,r])).values()],incoming.text,kinId,sentAt)) break;
+        if (originalKindroidReply([...new Map(rows.map(r=>[rowKey(r),r])).values()],incoming.text,kinId,sentAt)) break;
       }
-      const reply = originalKindroidReply([...new Map(rows.map(r=>[r.id,r])).values()],incoming.text,kinId,sentAt);
+      const reply = originalKindroidReply([...new Map(rows.map(r=>[rowKey(r),r])).values()],incoming.text,kinId,sentAt);
       if (!reply) { console.info("KINDROID_DM_RECOVERY",{characterId:target.characterId,status:"no_verified_reply"}); continue; }
       const committed = await db.transaction(async tx=>{
         const [fresh] = await tx.select().from(echoUniversesTable).where(and(
