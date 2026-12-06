@@ -8,6 +8,7 @@ import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { ObjectStorageService } from "../lib/objectStorage";
 import { pipeMedia } from "../lib/pipeMedia";
 import { fetchStored } from "./supabase-storage";
+import { alignOwnedTrackLyrics } from "../lib/musicListening";
 import { fetchPrivateGeneratedMusic } from "../lib/musicPrivateStorage";
 import { canReadSocialCharacter, readableUniverseFilter, storyIsStillVisible } from "../lib/socialContentAccess";
 import { storePrivateVocalSample, fetchOwnedPrivateVocalSample } from "../lib/musicVoiceSampleStorage";
@@ -438,6 +439,14 @@ router.patch("/music/library/:id/cover", async (req, res) => {
     if (!result.rows.length) { res.status(404).json({ error: "MUSIC_TRACK_NOT_FOUND" }); return; }
     res.json({ item: result.rows[0] });
   } catch (error) { req.log.error({ err: error }, "Music cover update failed"); res.status(503).json({ error: "MUSIC_COVER_UNAVAILABLE" }); }
+});
+// Explicit alignment of lyrics provided by the track owner. No automatic publication or saving.
+router.post("/music/library/:id/align-lyrics", async (req,res) => {
+  const id=z.string().uuid().safeParse(req.params.id);
+  const body=z.object({lyrics:z.string().trim().min(1).max(12000)}).strict().safeParse(req.body);
+  if(!id.success||!body.success){res.status(400).json({error:"INVALID_LYRICS"});return;}
+  try { const lyrics=await alignOwnedTrackLyrics(req.userId!,id.data,body.data.lyrics); if(!lyrics){res.status(422).json({error:"LYRICS_ALIGNMENT_UNAVAILABLE"});return;}res.json({lyrics,approximate:true}); }
+  catch {res.status(503).json({error:"LYRICS_ALIGNMENT_UNAVAILABLE"});}
 });
 // Editable display credits are distinct from the owner and source character.
 // This endpoint cannot overwrite paid audio or transfer its ownership.
