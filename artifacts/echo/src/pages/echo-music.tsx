@@ -252,8 +252,10 @@ export default function EchoMusicPage() {
   const normalizedCreditName=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[“”\"‘’]/g,' ').toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
   function contributorImage(name:string){
     if(!selectedTrackId)return ''; // Never guess identities for another account's published credits.
-    const full=normalizedCreditName(name), withoutNickname=normalizedCreditName(name.replace(/[“\"]([^”\"]+)[”\"]/g,''));
-    const candidates=socialState.characters.filter(c=>!c.archived&&!c.privateAccount&&c.accountType!=='band'&&c.accountType!=='business'&&c.accountType!=='organization'&&c.accountType!=='venue'&&!!c.avatar).filter(c=>{const n=normalizedCreditName(c.name);return n===full||n===withoutNickname;});
+    const full=normalizedCreditName(name), withoutNickname=normalizedCreditName(name.replace(/[“"]([^”"]+)[”"]/g,''));
+    const alias=name.match(/[“"]([^”"]+)[”"]\s+(.+)$/);
+    const nicknameWithSurname=alias?normalizedCreditName(alias[1]+' '+alias[2]):'';
+    const candidates=socialState.characters.filter(c=>!c.archived&&(!c.privateAccount||c.id===me.id)&&c.accountType!=='band'&&c.accountType!=='business'&&c.accountType!=='organization'&&c.accountType!=='venue'&&!!c.avatar).filter(c=>{const n=normalizedCreditName(c.name);return n===full||n===withoutNickname||n===nicknameWithSurname;});
     const identities=new Set(candidates.map(c=>c.personId||c.id));if(identities.size!==1)return '';
     const person=candidates.find(c=>c.accountType==='personal')||candidates[0];
     return resolvePrivateAudio(person.avatar,{sourceType:'avatar',sourceContentId:person.id,sourceCharacterId:person.id});
@@ -263,7 +265,9 @@ export default function EchoMusicPage() {
   const artistLogo=(selectedTrack?.artistLogoPath??profileTrack?.artistLogoPath) || null;
   const [sharedArtistLogo,setSharedArtistLogo]=useState('');
   useEffect(()=>{setSharedArtistLogo('');if(!sharedTrack?.artistLogoAvailable)return;let active=true;let url='';void customFetch<Blob>('/api/music/published/'+encodeURIComponent(sharedTrack.id)+'/artist-logo',{responseType:'blob'}).then(blob=>{if(active&&blob.type.startsWith('image/')){url=URL.createObjectURL(blob);setSharedArtistLogo(url);}}).catch(()=>{});return()=>{active=false;if(url)URL.revokeObjectURL(url);};},[sharedTrack?.id,sharedTrack?.artistLogoAvailable]);
-  const artistLogoUrl=sharedTrack?sharedArtistLogo:artistLogo?resolvePrivateAudio(artistLogo):'';
+  const bandAccounts=selectedTrackId?socialState.characters.filter(c=>!c.archived&&!c.privateAccount&&c.accountType==='band'&&normalizedCreditName(c.name)===normalizedCreditName(currentArtist)):[];
+  const bandAccount=bandAccounts.length===1?bandAccounts[0]:undefined;
+  const artistLogoUrl=sharedTrack?sharedArtistLogo:artistLogo?resolvePrivateAudio(artistLogo):bandAccount?.avatar?resolvePrivateAudio(bandAccount.avatar,{sourceType:'avatar',sourceContentId:bandAccount.id,sourceCharacterId:bandAccount.id}):'';
   const [artistEdit,setArtistEdit]=useState<MusicDraftRecord|null>(null);
   const [artistEditBio,setArtistEditBio]=useState('');
   const [artistEditLogo,setArtistEditLogo]=useState<string|null>(null);
