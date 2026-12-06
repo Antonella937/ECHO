@@ -247,7 +247,11 @@ export default function EchoMusicPage() {
   const [library, setLibrary] = useState<MusicDraftRecord[]>([]);
   const [sharedTrack, setSharedTrack] = useState<MusicDraftRecord | null>(null);
   const selectedTrack = library.find(item => item.id === selectedTrackId) ?? sharedTrack ?? undefined;
-  const coverUrl = coverFor(selectedTrack);
+  const [loadedTrackCover,setLoadedTrackCover]=useState<{id:string;path:string;url:string}|null>(null);
+  const [coverLoadError,setCoverLoadError]=useState(false);
+  const [coverRetry,setCoverRetry]=useState(0);
+  useEffect(()=>{setCoverLoadError(false);setLoadedTrackCover(null);if(!selectedTrackId||!selectedTrack?.coverPath)return;let current=true;let url='';const id=selectedTrackId,path=selectedTrack.coverPath;void customFetch<Blob>('/api/music/library/'+encodeURIComponent(id)+'/cover',{responseType:'blob'}).then(blob=>{if(!current)return;if(!blob.size||!blob.type.startsWith('image/'))throw Error('INVALID_COVER_IMAGE');url=URL.createObjectURL(blob);setLoadedTrackCover({id,path,url});}).catch(()=>{if(current)setCoverLoadError(true);});return()=>{current=false;if(url)URL.revokeObjectURL(url);};},[selectedTrackId,selectedTrack?.coverPath,coverRetry]);
+  const coverUrl=loadedTrackCover?.id===selectedTrackId&&loadedTrackCover?.path===selectedTrack?.coverPath?loadedTrackCover.url:coverFor(selectedTrack);
   const currentArtist = selectedTrack?.artistName || me.name;
   const normalizedCreditName=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[“”\"‘’]/g,' ').toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
   function contributorImage(name:string){
@@ -297,6 +301,7 @@ export default function EchoMusicPage() {
   const [editDetails, setEditDetails] = useState<TrackDetails>(emptyTrackDetails);
   const [aligningLyrics,setAligningLyrics]=useState(false);
   const [alignmentNote,setAlignmentNote]=useState('');
+  const [playerSync,setPlayerSync]=useState<{id:string;busy:boolean;note:string}|null>(null);
   const [savingTrackMetadata, setSavingTrackMetadata] = useState(false);
   const [coverUploadingId, setCoverUploadingId] = useState<string | null>(null);
   const [publishingId, setPublishingId] = useState<string | null>(null);
@@ -572,6 +577,15 @@ export default function EchoMusicPage() {
     setEditTrackTitle(item.title);
     setEditArtistName(item.artistName || me.name);
     setEditDetails({...emptyTrackDetails(),...item.trackDetails}); setAlignmentNote('');
+  }
+  async function syncSavedLyrics(item:MusicDraftRecord){
+    const original=item.trackDetails?.lyrics;if(!original?.trim()||playerSync?.busy)return;
+    setPlayerSync({id:item.id,busy:true,note:''});
+    try{const data=await customFetch<{lyrics:string;saved:boolean}>('/api/music/library/'+encodeURIComponent(item.id)+'/align-lyrics',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lyrics:original,save:true}),responseType:'json'});
+      if(!data.saved)throw Error('LYRICS_NOT_SAVED');
+      setLibrary(old=>old.map(track=>track.id===item.id?{...track,trackDetails:{...emptyTrackDetails(),...track.trackDetails,lyrics:data.lyrics}}:track));
+      setPlayerSync({id:item.id,busy:false,note:interfaceLanguage==='es'?'Letra sincronizada y guardada. Tiempos estimados.':'Lyrics synced and saved. Estimated timestamps.'});
+    }catch(error){setPlayerSync({id:item.id,busy:false,note:interfaceLanguage==='es'?'No se pudo sincronizar. Tu letra original sigue guardada. '+(error instanceof Error?error.message:''):'Could not sync. Original lyrics kept. '+(error instanceof Error?error.message:'')});}
   }
   async function alignLyrics() {
     if(!editingTrackId||aligningLyrics||!editDetails.lyrics.trim())return;
@@ -947,7 +961,7 @@ export default function EchoMusicPage() {
       <button type="button" onClick={() => setPlayerOptionsOpen(true)} aria-label={interfaceLanguage === 'es' ? 'Más opciones' : 'More options'} className="grid h-11 w-11 place-items-center"><MoreHorizontal className="h-6 w-6" /></button>
     </header>
     <div className="relative z-10 mx-auto flex w-full max-w-lg flex-col justify-start gap-5 pb-8 pt-5">
-      {coverUrl && <img src={coverUrl} alt={t("Portada de ")+title} className="mx-auto aspect-square w-full max-w-[300px] max-h-[42dvh] rounded-xl object-contain shadow-2xl"/>}
+      {coverUrl ? <img src={coverUrl} alt={t("Portada de ")+title} className="mx-auto aspect-square w-full max-w-[300px] max-h-[42dvh] rounded-xl object-contain shadow-2xl" onError={()=>{if(selectedTrack?.coverPath)setCoverLoadError(true);}}/>:selectedTrack?.coverPath?<div className="mx-auto grid aspect-square w-full max-w-[240px] place-items-center rounded-xl bg-white/5"><Music2 className="h-10 w-10 text-white/50"/><p className="text-xs text-white/60">{coverLoadError?(interfaceLanguage==='es'?'No se pudo cargar la portada':'Artwork unavailable'):(interfaceLanguage==='es'?'Cargando portada…':'Loading cover…')}</p></div>:null}{coverLoadError&&selectedTrackId&&<button type="button" onClick={()=>setCoverRetry(n=>n+1)} className="mx-auto text-xs text-violet-300">{interfaceLanguage==='es'?'Reintentar portada':'Retry artwork'}</button>}
       <div><h1 className="text-2xl font-bold">{title}</h1><p className="mt-1 text-sm text-white/70">{currentArtist} · ECHO Music</p></div>
       <div>
         <input type="range" min={0} max={Math.max(actualDuration, 1)} step={0.1} value={Math.min(elapsed, Math.max(actualDuration, 1))} disabled={!audioUrl || !actualDuration} onChange={event => { const audio = audioRef.current; if (audio) { audio.currentTime = Number(event.target.value); setElapsed(audio.currentTime); } }} aria-label={t("Progreso de la canción")} className="w-full accent-white disabled:opacity-40" />
@@ -962,7 +976,7 @@ export default function EchoMusicPage() {
         </div>
       </div>
     </div>
-    {selectedTrack && <div className="relative z-10 mx-auto w-full max-w-lg"><MusicTrackDetails key={selectedTrack.id} details={selectedTrack.trackDetails} title={selectedTrack.title} contributorImage={contributorImage} artist={currentArtist} cover={artistLogoUrl} artistBio={selectedTrack.artistBio??profileTrack?.artistBio??selectedTrack.trackDetails?.artistBio} editArtist={selectedTrackId&&library.some(item=>item.id===selectedTrackId)?()=>startArtistEdit(selectedTrack):undefined} elapsed={elapsed} seek={time=>{if(audioRef.current&&Number.isFinite(audioRef.current.duration)){audioRef.current.currentTime=Math.min(time,audioRef.current.duration);setElapsed(audioRef.current.currentTime);}}} es={interfaceLanguage==='es'} edit={selectedTrackId&&library.some(item=>item.id===selectedTrackId)?section=>{setPlayerOptionsOpen(false);startEditingTrack(selectedTrack,section??null);}:undefined} related={library.filter(item=>item.id!==selectedTrack.id&&item.status==='saved_audio'&&(item.artistName||me.name)===currentArtist)} onRelated={id=>{const track=library.find(item=>item.id===id);if(track)void openLibraryItem(track);}} /></div>}
+    {selectedTrack && <div className="relative z-10 mx-auto w-full max-w-lg"><MusicTrackDetails key={selectedTrack.id} details={selectedTrack.trackDetails} title={selectedTrack.title} syncLyrics={selectedTrackId&&selectedTrack.trackDetails?.lyrics?()=>void syncSavedLyrics(selectedTrack):undefined} syncing={playerSync?.id===selectedTrack.id&&playerSync.busy} syncNote={playerSync?.id===selectedTrack.id?playerSync.note:''} contributorImage={contributorImage} artist={currentArtist} cover={artistLogoUrl} artistBio={selectedTrack.artistBio??profileTrack?.artistBio??selectedTrack.trackDetails?.artistBio} editArtist={selectedTrackId&&library.some(item=>item.id===selectedTrackId)?()=>startArtistEdit(selectedTrack):undefined} elapsed={elapsed} seek={time=>{if(audioRef.current&&Number.isFinite(audioRef.current.duration)){audioRef.current.currentTime=Math.min(time,audioRef.current.duration);setElapsed(audioRef.current.currentTime);}}} es={interfaceLanguage==='es'} edit={selectedTrackId&&library.some(item=>item.id===selectedTrackId)?section=>{setPlayerOptionsOpen(false);startEditingTrack(selectedTrack,section??null);}:undefined} related={library.filter(item=>item.id!==selectedTrack.id&&item.status==='saved_audio'&&(item.artistName||me.name)===currentArtist)} onRelated={id=>{const track=library.find(item=>item.id===id);if(track)void openLibraryItem(track);}} /></div>}
     {trackEditor}{artistEditor}
     {playerOptionsOpen && <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/70" onClick={() => setPlayerOptionsOpen(false)}>
       <section role="dialog" aria-modal="true" aria-label={interfaceLanguage === 'es' ? 'Opciones del reproductor' : 'Player options'} onClick={event => event.stopPropagation()} className="w-full max-w-xl rounded-t-3xl border border-white/15 bg-[#252126] px-5 pb-[calc(env(safe-area-inset-bottom,0px)+24px)] pt-3 shadow-2xl">

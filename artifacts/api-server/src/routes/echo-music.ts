@@ -443,9 +443,21 @@ router.patch("/music/library/:id/cover", async (req, res) => {
 // Explicit alignment of lyrics provided by the track owner. No automatic publication or saving.
 router.post("/music/library/:id/align-lyrics", async (req,res) => {
   const id=z.string().uuid().safeParse(req.params.id);
-  const body=z.object({lyrics:z.string().trim().min(1).max(12000)}).strict().safeParse(req.body);
+  const body=z.object({lyrics:z.string().trim().min(1).max(12000),save:z.boolean().default(false)}).strict().safeParse(req.body);
   if(!id.success||!body.success){res.status(400).json({error:"INVALID_LYRICS"});return;}
-  try { const lyrics=await alignOwnedTrackLyrics(req.userId!,id.data,body.data.lyrics); if(!lyrics){res.status(422).json({error:"LYRICS_ALIGNMENT_UNAVAILABLE"});return;}res.json({lyrics,approximate:true}); }
+  try {
+    if(body.data.save){
+      const found=await db.execute(sql`SELECT track_details->>'lyrics' AS lyrics FROM echo_music_library WHERE owner_id=${req.userId!} AND id=${id.data}`);
+      if(found.rows[0]?.lyrics!==body.data.lyrics){res.status(409).json({error:"LYRICS_CHANGED"});return;}
+    }
+    const lyrics=await alignOwnedTrackLyrics(req.userId!,id.data,body.data.lyrics);
+    if(!lyrics){req.log.warn("Music lyric alignment returned no usable timestamps");res.status(422).json({error:"LYRICS_ALIGNMENT_UNAVAILABLE"});return;}
+    if(body.data.save){
+      const changed=await db.execute(sql`UPDATE echo_music_library SET track_details=jsonb_set(COALESCE(track_details,'{}'::jsonb),'{lyrics}',to_jsonb(${lyrics}::text),true) WHERE owner_id=${req.userId!} AND id=${id.data} AND track_details->>'lyrics'=${body.data.lyrics} RETURNING id`);
+      if(!changed.rows.length){res.status(409).json({error:"LYRICS_CHANGED"});return;}
+    }
+    res.json({lyrics,approximate:true,saved:body.data.save});
+  }
   catch {res.status(503).json({error:"LYRICS_ALIGNMENT_UNAVAILABLE"});}
 });
 // One private artist profile per owner and normalized artist name. Never transfer ownership.
@@ -466,6 +478,17 @@ router.patch("/music/library/:id/artist-profile", async (req,res) => {
     await db.execute(sql`INSERT INTO echo_music_artist_profiles(owner_id,artist_key,bio,logo_path) VALUES (${req.userId!},lower(btrim(${name})),${body.data.bio},${body.data.logoPath}) ON CONFLICT(owner_id,artist_key) DO UPDATE SET bio=EXCLUDED.bio,logo_path=EXCLUDED.logo_path`);
     res.json({artistBio:body.data.bio,artistLogoPath:body.data.logoPath});
   }catch(error){req.log.error({err:error},"Artist profile save failed");res.status(503).json({error:"ARTIST_PROFILE_UNAVAILABLE"});}
+});
+// Read stored artwork through the track ACL, independent of social media queues.
+router.get("/music/library/:id/cover",async(req,res)=>{
+  const id=z.string().uuid().safeParse(req.params.id);if(!id.success){res.status(400).end();return;}
+  try{
+    const result=await db.execute(sql`SELECT l.cover_path FROM echo_music_library l JOIN echo_media m ON m.owner_id=l.owner_id AND m.object_path=l.cover_path WHERE l.owner_id=${req.userId!} AND l.id=${id.data} LIMIT 1`);
+    const path=result.rows[0]?.cover_path;if(typeof path!=="string"){res.status(404).end();return;}
+    const image=await fetchStored(path);const mime=(image.headers.get("content-type")||"").split(";")[0].toLowerCase();
+    if(!image.ok||!image.body||!["image/jpeg","image/png","image/webp"].includes(mime)){await image.body?.cancel();res.status(502).end();return;}
+    res.setHeader("Content-Type",mime);res.setHeader("Cache-Control","private, no-store");res.setHeader("X-Content-Type-Options","nosniff");pipeMedia(Readable.fromWeb(image.body as import("node:stream/web").ReadableStream),res,error=>req.log.warn({err:error},"Music cover read interrupted"));
+  }catch(error){req.log.warn({err:error},"Music cover read failed");if(!res.headersSent)res.status(503).end();}
 });
 // Editable display credits are distinct from the owner and source character.
 // This endpoint cannot overwrite paid audio or transfer its ownership.
