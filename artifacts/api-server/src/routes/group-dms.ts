@@ -1,6 +1,7 @@
 import { isApartment4BKyruneUniverse } from "../ai-engine/kyrune";
 import { ProviderFailure } from "../ai-engine/contracts";
 import { describeGroupAttachment } from "../vision/service";
+import { describeSharedMusic, describeOwnedAudioPath } from "../lib/musicListening";
 import { sendKindroidSocialGroupContext } from "../ai-engine/kindroid-social-group";
 import { notifyNewGroupMessage } from "../lib/group-push-dispatch";
 import { privateConversationCandidates } from "../lib/canon-knowledge";
@@ -393,11 +394,16 @@ router.post("/group-dms/:groupId/messages", async (req, res) => {
     } else if (typeof target === "string" && target) {
       try {
         const visual: string[] = [];
-        for (const attachment of attachments.filter(a => a.type === "image").slice(0, 2)) {
-          try { visual.push(await describeGroupAttachment(req.userId!, attachment)); }
-          catch (error) { console.warn("[kindroid-group] vision failed", { groupId, messageId, code: error instanceof Error ? error.message : "UNKNOWN" }); visual.push("Image attached in ECHO; visual analysis unavailable."); }
+        for (const attachment of attachments.slice(0, 2)) {
+          try {
+            if (attachment.type === "audio") {
+              const observations = await describeOwnedAudioPath(req.userId!, attachment.url);
+              visual.push(observations ? `Audio: ${observations}` : "Audio shared; analysis unavailable.");
+            } else visual.push(await describeGroupAttachment(req.userId!, attachment));
+          }
+          catch (error) { console.warn("[kindroid-group] vision failed", { groupId, messageId, code: error instanceof Error ? error.message : "UNKNOWN" }); visual.push("Media attached in ECHO; analysis unavailable."); }
         }
-        const context = visual.length ? "\n[Attached image description: " + visual.join("; ").slice(0, 900) + "]" : "";
+        const context = visual.length ? "\n[Attached media observations: " + visual.join("; ").slice(0, 1050) + "]" : "";
         const message = text || (visual.length ? "" : "[Attachment shared in ECHO]");
         const available = 1500 - message.length;
         const visualContext = context.length <= available ? context : available > 40 ? context.slice(0, available - 1) + "]" : "";
@@ -464,7 +470,24 @@ router.post("/group-dms/:groupId/music", async (req, res) => {
     if (!inserted.rows.length) { res.status(404).json({ error: "GROUP_NOT_FOUND" }); return; }
     await db.execute(sql`UPDATE echo_group_conversations SET updated_at=now()
       WHERE owner_id=${req.userId!} AND universe_id=${universeId} AND id=${groupId}`);
-    res.status(201).json({ id: messageId, trackId, attachment, creditsUsed: 0, createdAt: inserted.rows[0].created_at });
+    let kindroidDelivery: "not_linked" | "sent" | "failed" = "not_linked";
+    if (req.userId! === "user_3LeoBfUicTthDVixNbkPlqXFkdZ" && !isApartment4BKyruneUniverse(req.userId!, universeId)) {
+      const linked = await db.execute(sql`SELECT kindroid_group_id FROM echo_group_conversations
+        WHERE owner_id=${req.userId!} AND universe_id=${universeId} AND id=${groupId}`);
+      const target = linked.rows[0]?.kindroid_group_id;
+      if (typeof target === "string" && target) {
+        try {
+          const observations = await describeSharedMusic(req.userId!, trackId).catch(() => null);
+          await sendKindroidSocialGroupContext(target, `[ECHO Music shared: ${title.slice(0,120)}. ${observations ? "Observed audio: " + observations.slice(0,1190) : "Audio analysis unavailable; do not invent details."}]`);
+          kindroidDelivery = "sent";
+        } catch { kindroidDelivery = "failed"; req.log.warn({ groupId, messageId }, "Group music Kindroid delivery failed"); }
+      }
+    }
+    res.status(201).json({ id: messageId, trackId, attachment, creditsUsed: 0, kindroidDelivery, createdAt: inserted.rows[0].created_at });
+    if (kindroidDelivery === "sent") {
+      void runGroupAutonomyOnce(req.userId!, universeId, groupId, false, undefined, messageId)
+        .catch(() => req.log.warn({ groupId, messageId }, "Group music reply failed"));
+    }
   } catch (error) {
     req.log.error({ err: error }, "Group music delivery failed");
     res.status(503).json({ error: "GROUP_MUSIC_UNAVAILABLE" });
