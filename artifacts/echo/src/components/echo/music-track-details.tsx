@@ -21,8 +21,19 @@ export function parseLyrics(value: string) {
   return {lines,synced};
 }
 
-export function MusicTrackDetails({details, artist, cover, artistBio, editArtist, elapsed, seek, edit, es, related, onRelated}: {
-  details?: TrackDetails | null; artist:string; cover?:string; artistBio?:string|null; editArtist?:()=>void; elapsed:number; seek:(time:number)=>void;
+export type MusicContributor = { name:string; roles:string; image?:string };
+export function parseMusicCredits(credits:string,artist:string):MusicContributor[]{
+  const people=new Map<string,MusicContributor>();
+  for(const row of credits.split(/\r?\n/)){
+    const match=row.trim().match(/^(.+?)\s+(?:—|–|-)\s+(.+)$/);if(!match)continue;
+    const name=match[1].trim(),roles=match[2].trim(),key=name.toLocaleLowerCase();
+    if(!name||!roles||key===artist.trim().toLocaleLowerCase())continue;
+    const previous=people.get(key);people.set(key,{name,roles:previous?Array.from(new Set([...previous.roles.split(',').map(x=>x.trim()),...roles.split(',').map(x=>x.trim())])).join(', '):roles});
+  }
+  return [...people.values()];
+}
+export function MusicTrackDetails({details, artist, cover, artistBio, editArtist, elapsed, seek, edit, es, related, onRelated, contributorImage, title}: {
+  details?: TrackDetails | null; artist:string; title:string; contributorImage?:(name:string)=>string; cover?:string; artistBio?:string|null; editArtist?:()=>void; elapsed:number; seek:(time:number)=>void;
   edit?:(section?:keyof TrackDetails)=>void; es:boolean; related:{id:string;title:string;durationSeconds:number}[]; onRelated:(id:string)=>void;
 }) {
   const data = details ?? emptyTrackDetails();
@@ -31,6 +42,7 @@ export function MusicTrackDetails({details, artist, cover, artistBio, editArtist
   const scroll = useRef<HTMLDivElement>(null);
   const activeLine = useRef<HTMLButtonElement>(null);
   const [expanded,setExpanded] = useState(false);
+  const [dnaExpanded,setDnaExpanded]=useState(false);
   const [triviaOpen,setTriviaOpen]=useState(false);
   const [revealed,setRevealed]=useState<number[]>([]);
   const quiz=data.trivia.split(/\r?\n/).map(line=>line.split('|').map(x=>x.trim())).filter(pair=>pair.length===2&&pair.every(Boolean));
@@ -44,6 +56,7 @@ export function MusicTrackDetails({details, artist, cover, artistBio, editArtist
   const card = 'rounded-2xl bg-[#25212f] p-5 space-y-3';
   const heading = 'text-lg font-bold';
   const editButton=(section:keyof TrackDetails)=>edit&&<button type="button" onClick={()=>edit(section)} className="text-xs font-semibold text-violet-300">{tr('Editar','Edit')}</button>;
+  const contributors:MusicContributor[]=[{name:artist,roles:tr('Artista principal','Primary artist'),image:cover},...parseMusicCredits(data.credits,artist).map(person=>({...person,image:contributorImage?.(person.name)}))];
   return <div className="space-y-4 pb-6">
     <section className="rounded-2xl bg-[#5b3b85] p-5 space-y-3">
       <header className="flex items-center justify-between gap-3"><h2 className={heading}>{tr('Letra','Lyrics')}</h2><button type="button" onClick={()=>setExpanded(!expanded)} aria-label={tr('Expandir letra','Expand lyrics')}>{expanded?<ChevronUp/>:<ChevronDown/>}</button></header>
@@ -52,7 +65,7 @@ export function MusicTrackDetails({details, artist, cover, artistBio, editArtist
       </div><p className="text-xs text-white/70">{synced?tr('Sincronizada con el audio','Synced to audio'):tr('Letra sin tiempos','Unsynced lyrics')}</p></>:<p className="text-sm text-white/75">{tr('Todavía no hay letra guardada.','No lyrics saved yet.')}</p>}
       {edit&&<button type="button" onClick={()=>edit('lyrics')} className="rounded-full border border-white/40 px-3 py-1.5 text-xs font-semibold">{tr('Editar letra','Edit lyrics')}</button>}
     </section>
-    <section className={card}><div className="flex items-center justify-between"><h2 className={heading}>ECHO Song DNA</h2>{editButton('credits')}</div><p className="text-xs text-white/60">{tr('Las personas detrás de la canción','The people behind the song')}</p><p className="text-xl font-bold">{artist}</p>{data.credits?<p className="whitespace-pre-wrap text-sm text-white/85">{data.credits}</p>:<p className="text-sm text-white/60">{tr('Sin colaboradores registrados.','No contributors recorded.')}</p>}</section>
+    <section className="rounded-2xl bg-gradient-to-br from-[#4c3469] to-[#272032] p-5 space-y-4"><div className="flex items-center justify-between"><h2 className={heading}>ECHO Song DNA</h2>{editButton('credits')}</div><div className={dnaExpanded?'grid grid-cols-2 gap-x-4 gap-y-6':'flex gap-5 overflow-x-auto snap-x snap-mandatory pb-3'}>{contributors.map((person,i)=><div key={person.name} className={dnaExpanded?'min-w-0 text-center':'w-[calc(50%-10px)] min-w-[calc(50%-10px)] snap-start text-center'}><div className="mx-auto aspect-square w-full max-w-36 overflow-hidden rounded-full bg-[#332449] grid place-items-center">{person.image?<img src={person.image} alt={person.name} className={'h-full w-full rounded-full '+(i===0?'object-contain p-2':'object-cover')}/>:<span className="text-4xl font-bold text-white/80">{person.name.trim().charAt(0).toUpperCase()}</span>}</div><p className="mt-3 font-semibold text-sm break-words">{person.name}</p><p className="mt-1 text-xs leading-relaxed text-white/70">{person.roles}</p></div>)}</div><div className="flex items-center justify-between gap-3"><div className="min-w-0"><p className="font-bold text-xl break-words">{title}</p><p className="mt-1 text-sm text-white/70">{contributors.length} {tr(contributors.length===1?'contribuidor':'contribuidores',contributors.length===1?'contributor':'contributors')}</p></div>{contributors.length>2&&<button type="button" onClick={()=>setDnaExpanded(value=>!value)} className="shrink-0 rounded-full border border-white/40 px-4 py-2 text-sm font-semibold">{dnaExpanded?tr('Ver menos','Show less'):tr('Explorar','Explore')}</button>}</div><p className="text-sm text-white/65">{tr('Descubrí a las personas detrás de la canción.','Discover the people behind the song.')}</p>{contributors.length===1&&data.credits&&<p className="whitespace-pre-wrap text-xs text-white/70">{data.credits}</p>}</section>
     <section className={card}><div className="flex items-center justify-between"><h2 className={heading}>{tr('Acerca del artista','About the artist')}</h2>{editArtist&&<button type="button" onClick={editArtist} className="text-xs font-semibold text-violet-300">{tr('Editar','Edit')}</button>}</div>{cover?<img src={cover} alt={tr('Logo del artista','Artist logo')} className="h-36 w-full rounded-xl object-contain bg-black/25"/>:<div className="grid h-28 place-items-center rounded-xl bg-black/20"><Music2 className="h-8 w-8 text-violet-300"/>{editArtist&&<button type="button" onClick={editArtist} className="text-xs text-violet-300">{tr('Subir logo','Upload logo')}</button>}</div>}<p className="text-xl font-bold">{artist}</p><p className="whitespace-pre-wrap text-sm text-white/75">{artistBio||tr('Biografía todavía no disponible.','Artist bio not available yet.')}</p></section>
     <section className={card}><div className="flex items-center justify-between"><h2 className={heading}>{tr('Trivia musical','Music trivia')}</h2>{editButton('trivia')}</div>{quiz.length ? <><p className="text-sm text-white/75">{tr('¿Qué tan bien conocés a','How well do you know')} {artist}?</p><button type="button" onClick={()=>{setTriviaOpen(!triviaOpen);setRevealed([]);}} className="rounded-full border border-white/40 px-4 py-2 text-sm font-semibold">{triviaOpen?tr('Cerrar trivia','Close trivia'):tr('Jugar trivia','Play trivia')}</button>{triviaOpen&&quiz.map(([question,answer],i)=><div key={i} className="space-y-2 rounded-xl bg-white/5 p-3"><p className="text-sm font-semibold">{question}</p>{revealed.includes(i)?<p className="text-sm text-violet-200">{answer}</p>:<button type="button" onClick={()=>setRevealed(old=>[...old,i])} className="text-xs font-semibold text-violet-300">{tr('Ver respuesta','Reveal answer')}</button>}</div>)}</>:<p className="whitespace-pre-wrap text-sm text-white/75">{data.trivia||tr('Todavía no hay curiosidades guardadas.','No trivia saved yet.')}</p>}</section>
     <section className={card}><div className="flex items-center justify-between"><h2 className={heading}>{tr('Acerca de esta canción','About this song')}</h2>{editButton('about')}</div><p className="whitespace-pre-wrap text-sm text-white/75">{data.about||tr('Todavía no hay información editorial de la canción.','No editorial notes for this song yet.')}</p></section>
