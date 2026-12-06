@@ -78,6 +78,32 @@ function relevantAuthor(state: SocialState, actorId: string, authorId: string, t
     !!actor?.configuration?.relationships?.some((relationship) => relationship.targetId === authorId));
 }
 
+// A provider reply is tied to its incoming turn, not to unrelated universe writes.
+export function incomingDmFingerprint(message: Message): string {
+  return JSON.stringify([message.id, message.senderId, message.recipientId, message.threadId,
+    timeOf(message.createdAt), message.text, message.storyId ?? null, message.postId ?? null,
+    message.musicTrackId ?? null, message.attachments ?? []]);
+}
+export function canCommitKindroidOwnerReply(state: SocialState, characterId: string,
+  opportunity: Opportunity, expectedFingerprint: string): boolean {
+  const recipientId = opportunity.recipientId;
+  if (opportunity.situation !== "dm" || !opportunity.messageId || opportunity.storyId ||
+      !recipientId || recipientId !== state.primaryCharacterId) return false;
+  if (!state.characters.some(c => c.id === characterId && !c.archived) ||
+      !state.characters.some(c => c.id === recipientId && !c.archived)) return false;
+  const target = state.messages.find(m => m.id === opportunity.messageId);
+  if (!target || target.senderId !== recipientId || target.recipientId !== characterId ||
+      target.origin !== "user" || target.storyId || target.hiddenForIds?.includes(characterId) ||
+      incomingDmFingerprint(target) !== expectedFingerprint) return false;
+  const targetTime = timeOf(target.createdAt);
+  if (!Number.isFinite(targetTime)) return false;
+  // Do not deliver a stale or duplicate answer if this very thread advanced.
+  return !state.messages.some(m => m.id !== target.id && m.threadId === target.threadId &&
+    ((m.senderId === characterId && m.recipientId === recipientId) ||
+     (m.senderId === recipientId && m.recipientId === characterId)) &&
+    timeOf(m.createdAt) >= targetTime);
+}
+
 export function applyAutonomyDecision(
   state: SocialState,
   characterId: string,
@@ -304,6 +330,8 @@ export async function executeAutonomyDecision(input: {
   runId: string;
   characterId: string;
   sourceRevision: number;
+  reservedSourceRevision?: number;
+  incomingFingerprint?: string;
   opportunity: Opportunity;
   decision: CharacterDecision;
   contextHash?: string | null;
@@ -325,7 +353,14 @@ export async function executeAutonomyDecision(input: {
     if (!run || run.characterId !== input.characterId) return { status: "blocked", reasonCode: "RUN_NOT_OWNED" };
     // The reserved run must belong to this exact source revision. Never let a
     // caller swap the revision associated with a persisted idempotency key.
-    if (run.sourceRevision !== input.sourceRevision) return { status: "blocked", reasonCode: "RUN_SOURCE_REVISION_MISMATCH" };
+    const rebaseKindroidReply = input.model === "kindroid" && input.decision.action === "draft" &&
+      input.decision.situation === "dm" && input.opportunity.situation === "dm" &&
+      !!input.opportunity.messageId && !input.opportunity.storyId && !!input.incomingFingerprint &&
+      input.reservedSourceRevision !== undefined;
+    if (run.sourceRevision !== (rebaseKindroidReply ? input.reservedSourceRevision : input.sourceRevision) ||
+        (rebaseKindroidReply && input.sourceRevision < run.sourceRevision)) {
+      return { status: "blocked", reasonCode: "RUN_SOURCE_REVISION_MISMATCH" };
+    }
     if (run.status === "executed") return { status: "duplicate", reasonCode: "ALREADY_EXECUTED" };
     if (run.status !== "running") return { status: "blocked", reasonCode: "RUN_NOT_RUNNING" };
 
@@ -356,7 +391,8 @@ export async function executeAutonomyDecision(input: {
         eq(echoUniversesTable.universeId, universeId),
       ),
     ).for("update").limit(1);
-    if (!universe || universe.archivedAt || universe.deletedAt || universe.revision !== input.sourceRevision) {
+    if (!universe || universe.archivedAt || universe.deletedAt ||
+        (universe.revision !== input.sourceRevision && !rebaseKindroidReply) || universe.revision < input.sourceRevision) {
       await tx.update(echoAutonomyRunsTable).set({
         status: "stale_revision", lastErrorCode: "UNIVERSE_REVISION_CHANGED", finishedAt: now, updatedAt: now,
       }).where(and(
@@ -394,6 +430,12 @@ export async function executeAutonomyDecision(input: {
       }
     }
     const state = stored.data.state;
+    if (rebaseKindroidReply && !canCommitKindroidOwnerReply(state, input.characterId, input.opportunity, input.incomingFingerprint!)) {
+      await tx.update(echoAutonomyRunsTable).set({
+        status: "blocked", lastErrorCode: "DM_THREAD_CHANGED_OR_ALREADY_ANSWERED", finishedAt: now, updatedAt: now,
+      }).where(eq(echoAutonomyRunsTable.id, run.id));
+      return { status: "blocked", reasonCode: "DM_THREAD_CHANGED_OR_ALREADY_ANSWERED" };
+    }
     const character = state.characters.find((item) => item.id === input.characterId && !item.archived);
     if (!character) return { status: "blocked", reasonCode: "CHARACTER_NOT_ACTIVE" };
     const minCooldownMinutes = Math.max(60, Math.min(1440, characterControl?.minCooldownMinutes ?? DEFAULT_CHARACTER_CONTROL.minCooldownMinutes));
@@ -481,7 +523,7 @@ export async function executeAutonomyDecision(input: {
     // DM messages and reactions never consume social caps or reset social cooldowns.
     const socialLimitHit = recent + history.filter((item) => item.situation !== "dm" && item.situation !== "dm_reaction").length >= maxActionsPerDay ||
       (latestActivity > 0 && now.getTime() - latestActivity < minCooldownMinutes * 60_000);
-    const totalLimitHit = isDm ? !isApartmentOwnerReply && !isAtelierOwnerReply && dmLimitHit : socialLimitHit;
+    const totalLimitHit = isDm ? !rebaseKindroidReply && !isApartmentOwnerReply && !isAtelierOwnerReply && dmLimitHit : socialLimitHit;
     if (totalLimitHit || (!isDm && !input.opportunity.publishStory && input.opportunity.situation &&
       situationCount + stateTypeCount >= (typeCaps[input.opportunity.situation] ?? 0))) {
       await tx.update(echoAutonomyRunsTable).set({
@@ -501,7 +543,7 @@ export async function executeAutonomyDecision(input: {
           !(atelier && atelierSocialEnabled())) {
         throw new SocialExecutionError("GALLERY_PHOTO_REQUIRED");
       }
-      mutation = applyAutonomyDecision(state, input.characterId, input.opportunity, input.decision, now);
+      mutation = applyAutonomyDecision(state, input.characterId, input.opportunity, input.decision, rebaseKindroidReply ? new Date() : now);
     } catch (error) {
       const reasonCode = error instanceof SocialExecutionError ? error.reasonCode : "ACTION_REVALIDATION_FAILED";
       await tx.update(echoAutonomyRunsTable).set({
@@ -579,7 +621,7 @@ export async function executeAutonomyDecision(input: {
     }).where(and(
       eq(echoUniversesTable.ownerId, input.ownerId),
       eq(echoUniversesTable.universeId, universeId),
-      eq(echoUniversesTable.revision, input.sourceRevision),
+      eq(echoUniversesTable.revision, universe.revision),
     )).returning({ revision: echoUniversesTable.revision });
     if (!saved) throw new SocialExecutionError("UNIVERSE_REVISION_CHANGED");
 
