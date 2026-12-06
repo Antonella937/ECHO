@@ -610,7 +610,7 @@ export default function EchoMusicPage() {
     try{const data=await customFetch<{lyrics:string;saved:boolean}>('/api/music/library/'+encodeURIComponent(item.id)+'/align-lyrics',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lyrics:original,save:true}),responseType:'json'});
       if(!data.saved)throw Error('LYRICS_NOT_SAVED');
       setLibrary(old=>old.map(track=>track.id===item.id?{...track,trackDetails:{...emptyTrackDetails(),...track.trackDetails,lyrics:data.lyrics}}:track));
-      setPlayerSync({id:item.id,busy:false,note:interfaceLanguage==='es'?'Letra sincronizada y guardada. Tiempos estimados.':'Lyrics synced and saved. Estimated timestamps.'});
+      setPlayerSync({id:item.id,busy:false,note:mt('Letra sincronizada y guardada. Tiempos estimados.','Lyrics synced and saved. Estimated timestamps.')});
     }catch(error){setPlayerSync({id:item.id,busy:false,note:mt('No se pudo sincronizar. Tu letra original sigue guardada.','Could not sync. Original lyrics kept.')+' '+(error instanceof Error?error.message:'')});}finally{syncInFlight.current=false;}
   }
   async function alignLyrics() {
