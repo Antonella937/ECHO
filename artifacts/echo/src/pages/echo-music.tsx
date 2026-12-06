@@ -263,7 +263,8 @@ export default function EchoMusicPage() {
   const [dnaBusy,setDnaBusy]=useState<string|null>(null);
   const [dnaError,setDnaError]=useState('');
   const dnaNames=[currentArtist,...parseMusicCredits(selectedTrack?.trackDetails?.credits||'',currentArtist).map(person=>person.name)];
-  const dnaImage=(name:string)=>{if(sharedTrack)return sharedMusicImages['portrait:'+name.trim().toLowerCase()]||'';const path=selectedTrack?.dnaPortraits?.[name.trim().toLowerCase()];return path?resolvePrivateAudio(path):'';};
+  const [ownedMusicImages,setOwnedMusicImages]=useState<Record<string,string>>({});
+  const dnaImage=(name:string)=>{const key='portrait:'+name.trim().toLowerCase();if(sharedTrack)return sharedMusicImages[key]||'';return ownedMusicImages[key]||'';};
   async function saveDnaPortrait(name:string,file:File|null){
     if(!selectedTrackId||dnaBusy)return;
     const id=selectedTrackId;
@@ -290,11 +291,20 @@ export default function EchoMusicPage() {
   const artistKey=(name:string)=>name.trim().toLowerCase();
   const profileTrack=selectedTrackId ? library.find(item=>artistKey(item.artistName||me.name)===artistKey(currentArtist)&&(item.artistBio!=null||item.artistLogoPath)) : undefined;
   const artistLogo=(selectedTrack?.artistLogoPath??profileTrack?.artistLogoPath) || null;
+  const portraitSignature=JSON.stringify(selectedTrack?.dnaPortraits??{});
+  useEffect(()=>{
+    setOwnedMusicImages({});if(!selectedTrackId)return;
+    let active=true;const urls:string[]=[];const base='/api/music/library/'+encodeURIComponent(selectedTrackId)+'/artist-artwork';
+    const load=async(key:string,endpoint:string)=>{try{const blob=await customFetch<Blob>(endpoint,{responseType:'blob'});if(!active||!blob.size||!blob.type.startsWith('image/'))return;const url=URL.createObjectURL(blob);urls.push(url);setOwnedMusicImages(old=>({...old,[key]:url}));}catch{/* Default image remains available. */}};
+    if(artistLogo)void load('logo',base+'?kind=logo');
+    for(const name of Object.keys(JSON.parse(portraitSignature)).slice(0,40))void load('portrait:'+name,base+'?kind=portrait&name='+encodeURIComponent(name));
+    return()=>{active=false;urls.forEach(URL.revokeObjectURL);};
+  },[selectedTrackId,artistLogo,portraitSignature]);
   const [sharedArtistLogo,setSharedArtistLogo]=useState('');
   useEffect(()=>{setSharedArtistLogo('');if(!sharedTrack?.artistLogoAvailable)return;let active=true;let url='';void customFetch<Blob>('/api/music/published/'+encodeURIComponent(sharedTrack.id)+'/artist-logo',{responseType:'blob'}).then(blob=>{if(active&&blob.type.startsWith('image/')){url=URL.createObjectURL(blob);setSharedArtistLogo(url);}}).catch(()=>{});return()=>{active=false;if(url)URL.revokeObjectURL(url);};},[sharedTrack?.id,sharedTrack?.artistLogoAvailable]);
   const bandAccounts=selectedTrackId?socialState.characters.filter(c=>!c.archived&&!c.privateAccount&&c.accountType==='band'&&normalizedCreditName(c.name)===normalizedCreditName(currentArtist)):[];
   const bandAccount=bandAccounts.length===1?bandAccounts[0]:undefined;
-  const artistLogoUrl=sharedTrack?sharedArtistLogo:artistLogo?resolvePrivateAudio(artistLogo):bandAccount?.avatar?resolvePrivateAudio(bandAccount.avatar,{sourceType:'avatar',sourceContentId:bandAccount.id,sourceCharacterId:bandAccount.id}):'';
+  const artistLogoUrl=sharedTrack?sharedArtistLogo:ownedMusicImages.logo|| (bandAccount?.avatar?resolvePrivateAudio(bandAccount.avatar,{sourceType:'avatar',sourceContentId:bandAccount.id,sourceCharacterId:bandAccount.id}):'');
   const [artistEdit,setArtistEdit]=useState<MusicDraftRecord|null>(null);
   const [artistEditBio,setArtistEditBio]=useState('');
   const [artistEditLogo,setArtistEditLogo]=useState<string|null>(null);
