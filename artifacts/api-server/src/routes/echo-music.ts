@@ -505,7 +505,7 @@ router.patch("/music/library/:id/dna-portrait",async(req,res)=>{
       const image=await fetchStored(media.path);const mime=(image.headers.get("content-type")||"").split(";")[0].toLowerCase();await image.body?.cancel();
       if(!image.ok||!["image/jpeg","image/png","image/webp"].includes(mime)){res.status(400).json({error:"INVALID_DNA_IMAGE"});return;}
     }
-    const result=await db.execute(sql`UPDATE echo_music_library SET dna_portraits=CASE WHEN ${body.data.path}::text IS NULL THEN COALESCE(dna_portraits,'{}'::jsonb)-${key} ELSE COALESCE(dna_portraits,'{}'::jsonb)||jsonb_build_object(${key},${body.data.path}::text) END WHERE owner_id=${req.userId!} AND id=${id.data} RETURNING dna_portraits AS portraits`);
+    const result=await db.execute(sql`UPDATE echo_music_library SET dna_portraits=CASE WHEN ${body.data.path}::text IS NULL THEN COALESCE(dna_portraits,'{}'::jsonb)-${key}::text ELSE COALESCE(dna_portraits,'{}'::jsonb)||jsonb_build_object(${key}::text,${body.data.path}::text) END WHERE owner_id=${req.userId!} AND id=${id.data} RETURNING dna_portraits AS portraits`);
     res.json({portraits:result.rows[0]?.portraits});
   }catch(error){req.log.warn({err:error},"DNA portrait save failed");res.status(503).json({error:"DNA_PORTRAIT_UNAVAILABLE"});}
 });
