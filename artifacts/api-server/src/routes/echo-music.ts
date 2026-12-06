@@ -572,10 +572,11 @@ router.get("/music/library/character/:characterId", async (req, res) => {
   try {
     const result = await db.execute(sql`
       SELECT l.id,l.title,l.prompt,l.duration_seconds AS "durationSeconds",
-        l.audio_path AS "audioPath",l.status,l.character_id AS "originalCharacterId",
+        l.audio_path AS "audioPath",l.status,l.character_id AS "originalCharacterId",l.cover_path AS "coverPath",l.artist_name AS "artistName",l.track_details AS "trackDetails",l.dna_portraits AS "dnaPortraits",p.bio AS "artistBio",p.logo_path AS "artistLogoPath",
         s.character_id AS "characterId",s.saved_at AS "savedAt"
       FROM echo_music_character_saves s
       JOIN echo_music_library l ON l.owner_id=s.owner_id AND l.id=s.track_id
+      LEFT JOIN echo_music_artist_profiles p ON p.owner_id=l.owner_id AND p.artist_key=lower(btrim(l.artist_name))
       WHERE s.owner_id=${req.userId!} AND s.character_id=${parsed.data}
       ORDER BY s.saved_at DESC LIMIT 100
     `);
