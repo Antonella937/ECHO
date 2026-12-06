@@ -135,11 +135,11 @@ function incomingDmKey(ownerId:string, universeId:string, characterId:string, me
   return `${hash.slice(0,8)}-${hash.slice(8,12)}-5${hash.slice(13,16)}-a${hash.slice(17,20)}-${hash.slice(20,32)}`;
 }
 /** Event-driven fast path for an incoming DM. Never scans unrelated characters. */
-export async function triggerImmediateDmReply(ownerId: string, universeId: string, characterId: string, messageId: string, recovery = false): Promise<void> {
+export async function triggerImmediateDmReply(ownerId: string, universeId: string, characterId: string, messageId: string, recovery = false, bypassTiming = false): Promise<void> {
   if (!AUTONOMY_LIVE_EXECUTION_ENABLED) return;
   const preference = await db.execute(sql`SELECT preferences FROM echo_dm_conversation_preferences
     WHERE owner_id = ${ownerId} AND universe_id = ${universeId} AND character_id = ${characterId} LIMIT 1`);
-  if (!recovery && (preference.rows[0]?.preferences as { responseTiming?: string } | undefined)?.responseTiming !== "instant") return;
+  if (!recovery && !bypassTiming && (preference.rows[0]?.preferences as { responseTiming?: string } | undefined)?.responseTiming !== "instant") return;
   // Coalesce rapid consecutive saves before contacting the AI provider.
   // Only the latest incoming DM in the same thread is allowed to trigger.
   // This is a best-effort debounce, not a durable delivery queue.
@@ -331,6 +331,7 @@ export function startAutonomyBackgroundWorker() {
             FROM echo_universes u
             JOIN echo_kindroid_character_links k ON k.owner_id=u.owner_id AND k.universe_id=u.universe_id AND k.enabled=true
             JOIN echo_ai_autonomy_owners o ON o.owner_id=u.owner_id AND o.kill_switch_engaged=false
+            JOIN echo_ai_autonomy_characters c ON c.owner_id=u.owner_id AND c.universe_id=u.universe_id AND c.character_id=k.character_id AND c.dm_enabled=false
             LEFT JOIN echo_dm_conversation_preferences p ON p.owner_id=u.owner_id AND p.universe_id=u.universe_id AND p.character_id=k.character_id
             CROSS JOIN LATERAL (
               SELECT msg AS m FROM jsonb_array_elements(u.state->'messages') msg
@@ -354,7 +355,7 @@ export function startAutonomyBackgroundWorker() {
             // message. Never auto-replay those, even if the local answer is absent.
             const existing=await db.execute(sql`SELECT 1 FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId} AND (idempotency_key IN (${normalKey},${recoveryKey}) OR (character_id=${characterId} AND status='running')) LIMIT 1`);
             if(existing.rows.length) continue;
-            await triggerImmediateDmReply(ownerId,universeId,characterId,messageId,true);
+            await triggerImmediateDmReply(ownerId,universeId,characterId,messageId,false,true);
             break;
           }
         } catch(error) { logger.warn({code:error instanceof Error?error.name:"UNKNOWN"},"Kindroid pending DM scan skipped"); }
