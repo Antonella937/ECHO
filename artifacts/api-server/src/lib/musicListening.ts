@@ -19,6 +19,35 @@ const recent = new Map<string, { expires: number; result: Promise<string | null>
 let active = 0;
 type MusicClip = { startSeconds: number; clipSeconds: 15 | 30 };
 
+// Use actual word onsets from the configured transcription provider, never
+// evenly spaced guesses. Sequence alignment disambiguates repeated choruses.
+async function whisperLyricTimes(audio:Buffer, lines:string[]):Promise<string|null>{
+  const key=process.env.GROQ_API_KEY;if(!key)return null;
+  const normalize=(text:string)=>text.toLowerCase().normalize("NFKC").replace(/[’']/g,"").match(/[\p{L}\p{N}]+/gu)||[];
+  const form=new FormData();form.append("file",new Blob([new Uint8Array(audio)],{type:"audio/mpeg"}),"track.mp3");form.append("model","whisper-large-v3");form.append("response_format","verbose_json");form.append("timestamp_granularities[]","word");
+  try{
+    const response=await fetch("https://api.groq.com/openai/v1/audio/transcriptions",{method:"POST",headers:{Authorization:"Bearer "+key},body:form,signal:AbortSignal.timeout(25000),redirect:"error"});
+    if(!response.ok){await response.body?.cancel();console.warn("ECHO_LYRICS_WHISPER_UNAVAILABLE",{status:response.status});return null;}
+    const data=await response.json() as {words?:{word:string;start:number;end:number}[]};
+    const heard=(data.words||[]).filter(w=>typeof w.word==="string"&&Number.isFinite(w.start)&&w.start>=0).flatMap(w=>normalize(w.word).map(word=>({word,time:w.start})));
+    const expected=lines.flatMap((line,i)=>normalize(line).map((word,j)=>({word,line:i,first:j===0})));
+    if(!heard.length||!expected.length||heard.length>5000||expected.length>5000)return null;
+    const width=heard.length+1, dp=new Uint16Array((expected.length+1)*width);
+    for(let i=1;i<=expected.length;i++)for(let j=1;j<=heard.length;j++)dp[i*width+j]=expected[i-1].word===heard[j-1].word?dp[(i-1)*width+j-1]+1:Math.max(dp[(i-1)*width+j],dp[i*width+j-1]);
+    const matches=new Map<number,number>();let i=expected.length,j=heard.length;
+    while(i>0&&j>0){if(expected[i-1].word===heard[j-1].word&&dp[i*width+j]===dp[(i-1)*width+j-1]+1){matches.set(i-1,j-1);i--;j--;}else if(dp[(i-1)*width+j]>=dp[i*width+j-1])i--;else j--;}
+    const times:(number|null)[]=lines.map(()=>null);
+    for(let k=0;k<expected.length;k++){
+      const e=expected[k];if(!e.first)continue;const first=matches.get(k);if(first===undefined)continue;
+      let count=0,matched=0,last=first;
+      for(let n=k;n<expected.length&&expected[n].line===e.line;n++){count++;const h=matches.get(n);if(h!==undefined){matched++;last=h;}}
+      if(matched>=Math.min(3,count)&&matched/count>=0.6&&heard[last].time-heard[first].time<=15)times[e.line]=heard[first].time;
+    }
+    if(times.filter(t=>t!==null).length<Math.ceil(lines.length*0.5))return null;
+    return JSON.stringify({times});
+  }catch(error){console.warn("ECHO_LYRICS_WHISPER_FAILED",{reason:error instanceof Error?error.name:"UNKNOWN"});return null;}
+}
+
 async function listen(ownerId: string, path: string, clip: MusicClip | undefined, key: string, model: string, alignment?: string[]) {
   const folder = await mkdtemp(join(tmpdir(), "echo-listen-"));
   try {
@@ -54,6 +83,8 @@ async function listen(ownerId: string, path: string, clip: MusicClip | undefined
     { timeout: 25000, maxBuffer: 16_384 });
     const audio = await readFile(output);
     if (audio.length < 512 || audio.length > 4 * 1024 * 1024) return null;
+    // For lyric timing prefer word-level audio evidence; Gemini remains the fallback.
+    if(alignment){const timed=await whisperLyricTimes(audio,alignment);if(timed)return timed;}
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
       {
@@ -135,7 +166,7 @@ export async function describeOwnedAudioPath(ownerId: string, path: string, clip
 /** Explicit owner-requested alignment of supplied lyrics, never automatic transcription. */
 export async function alignOwnedTrackLyrics(ownerId: string, trackId: string, text: string): Promise<string | null> {
   const key=process.env.GEMINI_API_KEY;
-  if(process.env.ECHO_MUSIC_ANALYSIS_ENABLED !== "true" || !key || active >= 2) return null;
+  if(process.env.ECHO_MUSIC_ANALYSIS_ENABLED !== "true" || !key || active >= 2){console.warn("ECHO_LYRICS_ALIGNMENT_NOT_READY",{enabled:process.env.ECHO_MUSIC_ANALYSIS_ENABLED==="true",configured:!!key,busy:active>=2});return null;}
   const lines=text.split(/\r?\n/).map(line=>line.replace(/\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]/g,"").trim()).filter(line=>line && !/^\[[^\]]+\]$/.test(line));
   if(!lines.length || lines.length>200 || lines.some(line=>line.length>500)) return null;
   const [track]=await db.select({path:echoMusicLibraryTable.audioPath,duration:echoMusicLibraryTable.durationSeconds}).from(echoMusicLibraryTable).where(and(eq(echoMusicLibraryTable.ownerId,ownerId),eq(echoMusicLibraryTable.id,trackId),eq(echoMusicLibraryTable.status,"saved_audio"))).limit(1);
@@ -146,7 +177,7 @@ export async function alignOwnedTrackLyrics(ownerId: string, trackId: string, te
     if(!answer)return null;
     const parsed:unknown=JSON.parse(answer);
     const times:unknown=Array.isArray(parsed)?parsed:(parsed&&typeof parsed==="object"&&"times" in parsed?parsed.times:null);
-    if(!Array.isArray(times)||times.length!==lines.length||times.some((t,i)=>typeof t!=="number"||!Number.isFinite(t)||t<0||t>track.duration||(i>0&&t<times[i-1]))){console.warn("ECHO_LYRICS_ALIGNMENT_INVALID",{expected:lines.length,received:Array.isArray(times)?times.length:0});return null;}
-    let index=0;return text.split(/\r?\n/).map(row=>{const line=row.replace(/\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]/g,"").trim();if(!line||/^\[[^\]]+\]$/.test(line))return row;const cs=Math.round(times[index++]*100);return `[${String(Math.floor(cs/6000)).padStart(2,"0")}:${String(Math.floor(cs/100)%60).padStart(2,"0")}.${String(cs%100).padStart(2,"0")}]${line}`;}).join("\n");
+    if(!Array.isArray(times)||times.length!==lines.length||times.some(t=>t!==null&&(typeof t!=="number"||!Number.isFinite(t)||t<0||t>track.duration))||times.filter(t=>t!==null).length<Math.ceil(lines.length*0.5)||times.filter(t=>t!==null).some((t,i,a)=>i>0&&t<a[i-1])){console.warn("ECHO_LYRICS_ALIGNMENT_INVALID",{expected:lines.length,received:Array.isArray(times)?times.length:0});return null;}
+    let index=0;return text.split(/\r?\n/).map(row=>{const line=row.replace(/\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]/g,"").trim();if(!line||/^\[[^\]]+\]$/.test(line))return row;const time=times[index++];if(time===null)return line;const cs=Math.round(time*100);return `[${String(Math.floor(cs/6000)).padStart(2,"0")}:${String(Math.floor(cs/100)%60).padStart(2,"0")}.${String(cs%100).padStart(2,"0")}]${line}`;}).join("\n");
   } catch(error) {console.warn("ECHO_LYRICS_ALIGNMENT_FAILED",{reason:error instanceof Error?error.name:"UNKNOWN"});return null;} finally {active--;}
 }
