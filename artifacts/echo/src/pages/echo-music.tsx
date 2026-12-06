@@ -266,6 +266,8 @@ export default function EchoMusicPage() {
   const [editTrackTitle, setEditTrackTitle] = useState('');
   const [editArtistName, setEditArtistName] = useState('');
   const [editDetails, setEditDetails] = useState<TrackDetails>(emptyTrackDetails);
+  const [aligningLyrics,setAligningLyrics]=useState(false);
+  const [alignmentNote,setAlignmentNote]=useState('');
   const [savingTrackMetadata, setSavingTrackMetadata] = useState(false);
   const [coverUploadingId, setCoverUploadingId] = useState<string | null>(null);
   const [publishingId, setPublishingId] = useState<string | null>(null);
@@ -538,10 +540,16 @@ export default function EchoMusicPage() {
     setEditingTrackId(item.id);
     setEditTrackTitle(item.title);
     setEditArtistName(item.artistName || me.name);
-    setEditDetails({...emptyTrackDetails(),...item.trackDetails});
+    setEditDetails({...emptyTrackDetails(),...item.trackDetails}); setAlignmentNote('');
+  }
+  async function alignLyrics() {
+    if(!editingTrackId||aligningLyrics||!editDetails.lyrics.trim())return;
+    const original=editDetails.lyrics;
+    setAligningLyrics(true);setAlignmentNote('');
+    try{const data=await customFetch<{lyrics:string}>('/api/music/library/'+encodeURIComponent(editingTrackId)+'/align-lyrics',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lyrics:original}),responseType:'json'});setEditDetails(prev=>prev.lyrics===original?{...prev,lyrics:data.lyrics}:prev);setAlignmentNote(interfaceLanguage==='es'?'Tiempos estimados. Revisalos antes de guardar.':'Estimated timestamps. Review before saving.');}catch{setAlignmentNote(interfaceLanguage==='es'?'No se pudo alinear toda la letra con confianza. Conservamos tu texto original.':'Could not confidently align all lyrics. Your original text was kept.');}finally{setAligningLyrics(false);}
   }
   async function saveTrackMetadata() {
-    if (!editingTrackId || savingTrackMetadata) return;
+    if (!editingTrackId || savingTrackMetadata || aligningLyrics) return;
     const nextTitle = editTrackTitle.trim();
     const nextArtist = editArtistName.trim();
     if (!nextTitle || !nextArtist || nextTitle.length > 120 || nextArtist.length > 120) return;
@@ -1039,10 +1047,11 @@ export default function EchoMusicPage() {
           <label className="block space-y-2 text-sm"><span>{interfaceLanguage === 'es' ? 'Título' : 'Title'}</span><input required maxLength={120} value={editTrackTitle} onChange={event => setEditTrackTitle(event.target.value)} className="w-full rounded-xl border border-border bg-secondary px-4 py-3" /></label>
           <label className="block space-y-2 text-sm"><span>{interfaceLanguage === 'es' ? 'Artista' : 'Artist'}</span><input required maxLength={120} value={editArtistName} onChange={event => setEditArtistName(event.target.value)} placeholder="Pretty Violence" className="w-full rounded-xl border border-border bg-secondary px-4 py-3" /></label>
           {([{key:'lyrics',es:'Letra (texto o LRC con tiempos)',en:'Lyrics (text or timed LRC)',max:15000},{key:'about',es:'Acerca de esta canción',en:'About this song',max:3000},{key:'artistBio',es:'Acerca del artista',en:'About the artist',max:3000},{key:'credits',es:'Créditos y colaboradores',en:'Credits and contributors',max:3000},{key:'trivia',es:'Trivia musical',en:'Music trivia',max:2000}] as const).map(field=><label key={field.key} className="block space-y-2 text-sm"><span>{interfaceLanguage==='es'?field.es:field.en}</span><textarea rows={field.key==='lyrics'?7:3} maxLength={field.max} value={editDetails[field.key]} onChange={event=>setEditDetails(prev=>({...prev,[field.key]:event.target.value}))} className="w-full rounded-xl border border-border bg-secondary px-4 py-3" /></label>)}
+          <button type="button" disabled={aligningLyrics||!editDetails.lyrics.trim()} onClick={()=>void alignLyrics()} className="w-full rounded-xl border border-primary px-4 py-3 text-sm font-semibold text-primary disabled:opacity-50">{aligningLyrics?(interfaceLanguage==='es'?'Analizando audio…':'Analyzing audio…'):(interfaceLanguage==='es'?'Sincronizar letra con el audio':'Sync lyrics to audio')}</button>{alignmentNote&&<p role="status" className="text-xs text-muted-foreground">{alignmentNote}</p>}
           <p className="text-xs text-muted-foreground">{interfaceLanguage==='es'?'Para sincronizar la letra, usá una marca [00:15.50] al inicio de cada línea. El texto sin marcas no se sincroniza automáticamente.':'Use a [00:15.50] timestamp at the start of each lyric line to synchronize. Plain text is not automatically synced.'}</p>
           {libraryError && <p role="alert" className="text-sm text-destructive">{libraryError}</p>}
           <p className="text-xs text-muted-foreground">{interfaceLanguage === 'es' ? 'Solo cambia los créditos visibles. El audio y su propietario permanecen iguales.' : 'Only visible credits change. Audio and ownership remain unchanged.'}</p>
-          <button type="submit" disabled={savingTrackMetadata || !editTrackTitle.trim() || !editArtistName.trim()} className="w-full rounded-xl bg-primary px-4 py-3 font-semibold text-primary-foreground disabled:opacity-40">{savingTrackMetadata ? (interfaceLanguage === 'es' ? 'Guardando…' : 'Saving…') : (interfaceLanguage === 'es' ? 'Guardar cambios' : 'Save changes')}</button>
+          <button type="submit" disabled={savingTrackMetadata || aligningLyrics || !editTrackTitle.trim() || !editArtistName.trim()} className="w-full rounded-xl bg-primary px-4 py-3 font-semibold text-primary-foreground disabled:opacity-40">{savingTrackMetadata ? (interfaceLanguage === 'es' ? 'Guardando…' : 'Saving…') : (interfaceLanguage === 'es' ? 'Guardar cambios' : 'Save changes')}</button>
         </form>
       </div>}
       <section className="space-y-3 rounded-2xl border border-border bg-card/60 p-4"><h2 className="text-base font-semibold">{t("Canciones compartidas en ECHO")}</h2><p className="text-xs text-muted-foreground">{t("Solo se escuchan las canciones que sus propietarios publicaron expresamente.")}</p>{publishedTracks.length === 0 ? <p className="text-sm text-muted-foreground">{t("Todavía no hay canciones compartidas.")}</p> : publishedTracks.map(item => <button key={item.id} type="button" disabled={!!loadingSharedId} onClick={() => void playSharedTrack(item)} className="flex w-full items-center gap-3 rounded-xl bg-secondary p-3 text-left"><Play className="h-5 w-5 text-primary"/><span className="min-w-0 flex-1 truncate text-sm font-medium">{item.title}</span><span className="text-xs text-muted-foreground">{loadingSharedId === item.id ? t("Cargando…") : formatTime(item.durationSeconds)}</span></button>)}</section>
