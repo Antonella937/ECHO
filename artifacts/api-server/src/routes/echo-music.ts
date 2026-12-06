@@ -403,9 +403,9 @@ router.get("/music/library", async (req, res) => {
     const items = await db.select().from(echoMusicLibraryTable)
       .where(eq(echoMusicLibraryTable.ownerId, req.userId!))
       .orderBy(desc(echoMusicLibraryTable.createdAt)).limit(100);
-    const metadata = await db.execute(sql`SELECT id, cover_path AS "coverPath", artist_name AS "artistName" FROM echo_music_library WHERE owner_id=${req.userId!}`);
-    const metadataMap = new Map(metadata.rows.map(row => [String(row.id), { coverPath: row.coverPath, artistName: row.artistName }]));
-    res.json({ items: items.map(item => ({ ...item, coverPath: metadataMap.get(item.id)?.coverPath ?? null, artistName: metadataMap.get(item.id)?.artistName ?? null })) });
+    const metadata = await db.execute(sql`SELECT l.id, l.cover_path AS "coverPath", l.artist_name AS "artistName", p.bio AS "artistBio", p.logo_path AS "artistLogoPath" FROM echo_music_library l LEFT JOIN echo_music_artist_profiles p ON p.owner_id=l.owner_id AND p.artist_key=lower(btrim(l.artist_name)) WHERE l.owner_id=${req.userId!}`);
+    const metadataMap = new Map(metadata.rows.map(row => [String(row.id), { coverPath: row.coverPath, artistName: row.artistName, artistBio: row.artistBio, artistLogoPath: row.artistLogoPath }]));
+    res.json({ items: items.map(item => ({ ...item, coverPath: metadataMap.get(item.id)?.coverPath ?? null, artistName: metadataMap.get(item.id)?.artistName ?? null, artistBio: metadataMap.get(item.id)?.artistBio ?? null, artistLogoPath: metadataMap.get(item.id)?.artistLogoPath ?? null })) });
   } catch (error) {
     req.log.error({ err: error }, "Music library read failed");
     res.status(503).json({ error: "MUSIC_LIBRARY_UNAVAILABLE" });
@@ -447,6 +447,25 @@ router.post("/music/library/:id/align-lyrics", async (req,res) => {
   if(!id.success||!body.success){res.status(400).json({error:"INVALID_LYRICS"});return;}
   try { const lyrics=await alignOwnedTrackLyrics(req.userId!,id.data,body.data.lyrics); if(!lyrics){res.status(422).json({error:"LYRICS_ALIGNMENT_UNAVAILABLE"});return;}res.json({lyrics,approximate:true}); }
   catch {res.status(503).json({error:"LYRICS_ALIGNMENT_UNAVAILABLE"});}
+});
+// One private artist profile per owner and normalized artist name. Never transfer ownership.
+router.patch("/music/library/:id/artist-profile", async (req,res) => {
+  const id=z.string().uuid().safeParse(req.params.id);
+  const body=z.object({bio:z.string().max(3000),logoPath:z.string().regex(/^\/objects\/(?:uploads|r2)\/[a-f0-9-]{36}$/i).nullable()}).strict().safeParse(req.body);
+  if(!id.success||!body.success){res.status(400).json({error:"INVALID_ARTIST_PROFILE"});return;}
+  try {
+    const found=await db.execute(sql`SELECT artist_name FROM echo_music_library WHERE owner_id=${req.userId!} AND id=${id.data}`);
+    const name=found.rows[0]?.artist_name;
+    if(typeof name!=="string"||!name.trim()){res.status(404).json({error:"ARTIST_NOT_FOUND"});return;}
+    if(body.data.logoPath){
+      const [media]=await db.select({path:echoMediaTable.objectPath}).from(echoMediaTable).where(and(eq(echoMediaTable.ownerId,req.userId!),eq(echoMediaTable.objectPath,body.data.logoPath))).limit(1);
+      if(!media){res.status(403).json({error:"LOGO_NOT_OWNED"});return;}
+      const image=await fetchStored(media.path);const mime=(image.headers.get("content-type")||"").split(";")[0].toLowerCase();await image.body?.cancel();
+      if(!image.ok||!["image/jpeg","image/png","image/webp"].includes(mime)){res.status(400).json({error:"INVALID_ARTIST_LOGO"});return;}
+    }
+    await db.execute(sql`INSERT INTO echo_music_artist_profiles(owner_id,artist_key,bio,logo_path) VALUES (${req.userId!},lower(btrim(${name})),${body.data.bio},${body.data.logoPath}) ON CONFLICT(owner_id,artist_key) DO UPDATE SET bio=EXCLUDED.bio,logo_path=EXCLUDED.logo_path`);
+    res.json({artistBio:body.data.bio,artistLogoPath:body.data.logoPath});
+  }catch(error){req.log.error({err:error},"Artist profile save failed");res.status(503).json({error:"ARTIST_PROFILE_UNAVAILABLE"});}
 });
 // Editable display credits are distinct from the owner and source character.
 // This endpoint cannot overwrite paid audio or transfer its ownership.
