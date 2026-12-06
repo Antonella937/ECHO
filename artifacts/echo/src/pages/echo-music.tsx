@@ -250,7 +250,7 @@ export default function EchoMusicPage() {
   const coverUrl = coverFor(selectedTrack);
   const currentArtist = selectedTrack?.artistName || me.name;
   const artistKey=(name:string)=>name.trim().toLowerCase();
-  const profileTrack=library.find(item=>artistKey(item.artistName||me.name)===artistKey(currentArtist)&&(item.artistBio!=null||item.artistLogoPath));
+  const profileTrack=selectedTrackId ? library.find(item=>artistKey(item.artistName||me.name)===artistKey(currentArtist)&&(item.artistBio!=null||item.artistLogoPath)) : undefined;
   const artistLogo=(selectedTrack?.artistLogoPath??profileTrack?.artistLogoPath) || null;
   const artistLogoUrl=artistLogo?resolvePrivateAudio(artistLogo):'';
   const [artistEdit,setArtistEdit]=useState<MusicDraftRecord|null>(null);
@@ -323,7 +323,7 @@ export default function EchoMusicPage() {
   }
   async function playSharedTrack(item: typeof publishedTracks[number]) {
     if (loadingSharedId) return;
-    setLoadingSharedId(item.id); setLibraryError('');
+    setLoadingSharedId(item.id); setLibraryError(''); setPlaybackError('');
     try {
       const blob = await customFetch<Blob>('/api/music/published/' + encodeURIComponent(item.id) + '/audio', { responseType: 'blob' });
       if (!blob.type.startsWith('audio/')) throw new Error('Formato de audio no compatible');
@@ -931,8 +931,8 @@ export default function EchoMusicPage() {
       <span className="text-center text-sm font-semibold">ECHO Music · {loadingSharedId?(interfaceLanguage==='es'?'Cargando audio…':'Loading audio…'):selectedTrack?.status==='saved_audio'||audioUrl?(playing?t("Reproduciendo"):(interfaceLanguage==='es'?'Canción':'Track')):t("Preparada")}</span>
       <button type="button" onClick={() => setPlayerOptionsOpen(true)} aria-label={interfaceLanguage === 'es' ? 'Más opciones' : 'More options'} className="grid h-11 w-11 place-items-center"><MoreHorizontal className="h-6 w-6" /></button>
     </header>
-    <div className="relative z-10 mx-auto flex w-full max-w-lg flex-col justify-end gap-7 pb-12 pt-6 min-h-[calc(100dvh-110px)]">
-      {coverUrl && <img src={coverUrl} alt={t("Portada de ")+title} className="mx-auto aspect-square w-full max-w-[340px] rounded-xl object-contain shadow-2xl"/>}
+    <div className="relative z-10 mx-auto flex w-full max-w-lg flex-col justify-start gap-5 pb-8 pt-5">
+      {coverUrl && <img src={coverUrl} alt={t("Portada de ")+title} className="mx-auto aspect-square w-full max-w-[300px] max-h-[42dvh] rounded-xl object-contain shadow-2xl"/>}
       <div><h1 className="text-2xl font-bold">{title}</h1><p className="mt-1 text-sm text-white/70">{currentArtist} · ECHO Music</p></div>
       <div>
         <input type="range" min={0} max={Math.max(actualDuration, 1)} step={0.1} value={Math.min(elapsed, Math.max(actualDuration, 1))} disabled={!audioUrl || !actualDuration} onChange={event => { const audio = audioRef.current; if (audio) { audio.currentTime = Number(event.target.value); setElapsed(audio.currentTime); } }} aria-label={t("Progreso de la canción")} className="w-full accent-white disabled:opacity-40" />
@@ -958,7 +958,7 @@ export default function EchoMusicPage() {
       {savedAudioPath && <p className="text-center text-xs text-white/70">{t("Audio guardado en almacenamiento privado. Aparece en tu biblioteca de este dispositivo.")}</p>}
       <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/25 p-3 text-sm font-semibold"><Upload className="h-4 w-4" /> {t("Probar con un audio propio")}<input type="file" accept="audio/mpeg,audio/wav,audio/ogg,audio/mp4,audio/aac,audio/webm" className="sr-only" onChange={event => { importAudio(event.target.files?.[0]); event.target.value = ''; }} /></label>
       {localAudioError && <p role="alert" className="text-sm text-red-200">{localAudioError}</p>}
-      {audioUrl && !savedAudioPath && <p className="text-center text-xs text-white/60">{t("Audio local de prueba: no se guarda hasta que elijas guardarlo.")}</p>}
+      {audioUrl && !savedAudioPath && selectedTrack?.status !== 'saved_audio' && <p className="text-center text-xs text-white/60">{t("Audio local de prueba: no se guarda hasta que elijas guardarlo.")}</p>}
       {!audioUrl && <div className="rounded-xl border border-white/20 bg-white/10 p-4 text-center text-sm"><LockKeyhole className="mx-auto mb-2 h-5 w-5" />{t("Esto es una vista previa del prompt, no una canción generada. Volvé al estudio y tocá «Generar canción de prueba» para solicitar audio real mediante Mureka.")}</div>}
       <details className="rounded-xl border border-white/15 p-3 text-sm"><summary className="cursor-pointer font-semibold">{t("Elegir fragmento para compartir")}</summary><div className="mt-3">{audioUrl && actualDuration > 0 && <section className="rounded-xl border border-white/20 bg-white/10 p-4 space-y-3">
         <p className="text-sm font-semibold">{t("Elegir fragmento para compartir")}</p>
@@ -1144,7 +1144,7 @@ export default function EchoMusicPage() {
     {preview && <section className="rounded-2xl border border-border bg-card/60 p-4" aria-live="polite"><h2 className="text-sm font-semibold">Solicitud preparada · {title} · {durationSeconds}s</h2><pre className="mt-3 whitespace-pre-wrap break-words font-sans text-xs text-muted-foreground">{preview}</pre><p className="mt-3 flex items-center gap-2 text-xs text-muted-foreground"><LockKeyhole className="h-4 w-4"/> {t("Generación no activada. Sin cargos.")}</p></section>}
     <section className="hidden rounded-2xl border border-border bg-card/60 p-4"><h2 className="text-sm font-semibold">{t("Mi biblioteca · borradores")}</h2><p className="mt-1 text-xs text-muted-foreground">Los audios se guardan en almacenamiento privado. {cloudLibraryAvailable ? t("Biblioteca conectada a tu cuenta.") : t("Biblioteca local; sincronización en la nube pendiente.")}</p>
       {libraryError && <p role="alert" className="mt-2 text-xs text-destructive">{libraryError}</p>}
-      {library.length === 0 ? <p className="mt-3 text-xs text-muted-foreground">{t("Todavía no preparaste canciones.")}</p> : <div className="mt-3 space-y-2">{library.map(item => <div key={item.id} className="flex items-center gap-2 rounded-xl border border-border p-3"><Music2 className="h-4 w-4 shrink-0 text-primary"/><button type="button" onClick={() => { setTitle(item.title); setPreview(item.prompt); setDurationSeconds(item.durationSeconds); setSavedAudioPath(item.audioPath ?? null); setLocalAudioUrl(null); setSelectedAudioFile(null); setElapsed(0); setActualDuration(0); setPlayerOpen(true); }} className="min-w-0 flex-1 text-left"><span className="block truncate text-sm font-semibold">{item.title}</span><span className="text-xs text-muted-foreground">{item.status === 'saved_audio' ? t("Audio privado guardado") : t("Borrador")} · {item.durationSeconds}s</span></button><button type="button" onClick={() => deleteDraft(item.id)} className="text-xs text-muted-foreground underline">{t("Eliminar")}</button></div>)}</div>}
+      {library.length === 0 ? <p className="mt-3 text-xs text-muted-foreground">{t("Todavía no preparaste canciones.")}</p> : <div className="mt-3 space-y-2">{library.map(item => <div key={item.id} className="flex items-center gap-2 rounded-xl border border-border p-3"><Music2 className="h-4 w-4 shrink-0 text-primary"/><button type="button" onClick={() => { void openLibraryItem(item); }} className="min-w-0 flex-1 text-left"><span className="block truncate text-sm font-semibold">{item.title}</span><span className="text-xs text-muted-foreground">{item.status === 'saved_audio' ? t("Audio privado guardado") : t("Borrador")} · {item.durationSeconds}s</span></button><button type="button" onClick={() => deleteDraft(item.id)} className="text-xs text-muted-foreground underline">{t("Eliminar")}</button></div>)}</div>}
     </section>
     
     </>}
