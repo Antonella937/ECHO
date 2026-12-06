@@ -509,6 +509,19 @@ router.patch("/music/library/:id/dna-portrait",async(req,res)=>{
     res.json({portraits:result.rows[0]?.portraits});
   }catch(error){req.log.warn({err:error},"DNA portrait save failed");res.status(503).json({error:"DNA_PORTRAIT_UNAVAILABLE"});}
 });
+// Owner-scoped artist and contributor artwork, using the same media checks as cover playback.
+router.get("/music/library/:id/artist-artwork",async(req,res)=>{
+  const id=z.string().uuid().safeParse(req.params.id);
+  const query=z.object({kind:z.enum(["logo","portrait"]),name:z.string().max(160).optional()}).strict().safeParse(req.query);
+  if(!id.success||!query.success){res.status(400).end();return;}
+  try{
+    const result=await db.execute(sql`SELECT m.object_path FROM echo_music_library l LEFT JOIN echo_music_artist_profiles p ON p.owner_id=l.owner_id AND p.artist_key=lower(btrim(l.artist_name)) JOIN echo_media m ON m.owner_id=l.owner_id AND m.object_path=CASE WHEN ${query.data.kind}='logo' THEN p.logo_path ELSE l.dna_portraits->>${query.data.name?.trim().toLowerCase()||''} END WHERE l.owner_id=${req.userId!} AND l.id=${id.data} LIMIT 1`);
+    const path=result.rows[0]?.object_path;if(typeof path!=="string"){res.status(404).end();return;}
+    const image=await fetchStored(path);const mime=(image.headers.get("content-type")||"").split(";")[0].toLowerCase();
+    if(!image.ok||!image.body||!["image/jpeg","image/png","image/webp"].includes(mime)){await image.body?.cancel();res.status(502).end();return;}
+    res.setHeader("Content-Type",mime);res.setHeader("Cache-Control","private, no-store");res.setHeader("X-Content-Type-Options","nosniff");pipeMedia(Readable.fromWeb(image.body as import("node:stream/web").ReadableStream),res,error=>req.log.warn({err:error},"Music artist image interrupted"));
+  }catch(error){req.log.warn({err:error},"Music artist image failed");if(!res.headersSent)res.status(503).end();}
+});
 // Editable display credits are distinct from the owner and source character.
 // This endpoint cannot overwrite paid audio or transfer its ownership.
 router.patch("/music/library/:id/metadata", async (req, res) => {
