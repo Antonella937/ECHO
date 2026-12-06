@@ -1,0 +1,58 @@
+import { useEffect, useRef, useState } from 'react';
+import { Music2, ChevronDown, ChevronUp } from 'lucide-react';
+
+export type TrackDetails = { lyrics: string; about: string; artistBio: string; credits: string; trivia: string };
+export const emptyTrackDetails = (): TrackDetails => ({ lyrics: '', about: '', artistBio: '', credits: '', trivia: '' });
+
+export function parseLyrics(value: string) {
+  const lines: { text: string; time: number | null }[] = [];
+  for (const row of value.split(/\r?\n/)) {
+    const text = row.replace(/\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g, '').trim();
+    if (!text || /^\[[a-z]+:/i.test(text)) continue;
+    const stamps = [...row.matchAll(/\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g)];
+    if (!stamps.length) lines.push({text,time:null});
+    else for (const stamp of stamps) {
+      if (Number(stamp[2]) >= 60) continue;
+      lines.push({text,time:Number(stamp[1])*60+Number(stamp[2])+Number('0.'+(stamp[3]||'0'))});
+    }
+  }
+  const synced = lines.length > 0 && lines.every(line => line.time !== null);
+  if (synced) lines.sort((a,b) => a.time!-b.time!);
+  return {lines,synced};
+}
+
+export function MusicTrackDetails({details, artist, cover, elapsed, seek, edit, es, related, onRelated}: {
+  details?: TrackDetails | null; artist:string; cover?:string; elapsed:number; seek:(time:number)=>void;
+  edit?:()=>void; es:boolean; related:{id:string;title:string;durationSeconds:number}[]; onRelated:(id:string)=>void;
+}) {
+  const data = details ?? emptyTrackDetails();
+  const {lines,synced} = parseLyrics(data.lyrics);
+  const active = synced ? lines.reduce((index,line,i) => line.time! <= elapsed ? i : index,-1) : -1;
+  const scroll = useRef<HTMLDivElement>(null);
+  const activeLine = useRef<HTMLButtonElement>(null);
+  const [expanded,setExpanded] = useState(false);
+  useEffect(()=> {
+    if (activeLine.current && scroll.current && active >= 0) {
+      const parent=scroll.current, child=activeLine.current;
+      parent.scrollTo({top:child.offsetTop-parent.offsetTop-parent.clientHeight/3,behavior:'smooth'});
+    }
+  },[active]);
+  const tr = (a:string,b:string)=>es?a:b;
+  const card = 'rounded-2xl bg-[#25212f] p-5 space-y-3';
+  const heading = 'text-lg font-bold';
+  return <div className="space-y-4 pb-6">
+    <section className="rounded-2xl bg-[#5b3b85] p-5 space-y-3">
+      <header className="flex items-center justify-between gap-3"><h2 className={heading}>{tr('Letra','Lyrics')}</h2><button type="button" onClick={()=>setExpanded(!expanded)} aria-label={tr('Expandir letra','Expand lyrics')}>{expanded?<ChevronUp/>:<ChevronDown/>}</button></header>
+      {lines.length ? <><div ref={scroll} className={'relative space-y-4 overflow-y-auto '+(expanded?'max-h-[70dvh]':'max-h-72')} aria-label={tr('Letra de la canción','Song lyrics')}>
+        {lines.map((line,i)=><button key={i} ref={i===active?activeLine:undefined} type="button" disabled={line.time===null} onClick={()=>line.time!==null&&seek(line.time)} className={'block w-full text-left text-xl font-bold leading-snug '+(synced?(i===active?'text-white':'text-white/45'):'text-white')}>{line.text}</button>)}
+      </div><p className="text-xs text-white/70">{synced?tr('Sincronizada con el audio','Synced to audio'):tr('Letra sin tiempos','Unsynced lyrics')}</p></>:<p className="text-sm text-white/75">{tr('Todavía no hay letra guardada.','No lyrics saved yet.')}</p>}
+      {edit&&<button type="button" onClick={edit} className="rounded-full border border-white/40 px-3 py-1.5 text-xs font-semibold">{tr('Editar letra','Edit lyrics')}</button>}
+    </section>
+    <section className={card}><h2 className={heading}>ECHO Song DNA</h2><p className="text-xs text-white/60">{tr('Las personas detrás de la canción','The people behind the song')}</p><p className="text-xl font-bold">{artist}</p>{data.credits?<p className="whitespace-pre-wrap text-sm text-white/85">{data.credits}</p>:<p className="text-sm text-white/60">{tr('Sin colaboradores registrados.','No contributors recorded.')}</p>}</section>
+    <section className={card}><h2 className={heading}>{tr('Acerca del artista','About the artist')}</h2>{cover&&<img src={cover} alt={tr('Arte del single','Single artwork')} className="h-36 w-full rounded-xl object-cover"/>}<p className="text-xl font-bold">{artist}</p><p className="whitespace-pre-wrap text-sm text-white/75">{data.artistBio||tr('Biografía todavía no disponible.','Artist bio not available yet.')}</p></section>
+    <section className={card}><h2 className={heading}>{tr('Trivia musical','Music trivia')}</h2><p className="whitespace-pre-wrap text-sm text-white/75">{data.trivia||tr('Todavía no hay curiosidades guardadas.','No trivia saved yet.')}</p></section>
+    <section className={card}><h2 className={heading}>{tr('Acerca de esta canción','About this song')}</h2><p className="whitespace-pre-wrap text-sm text-white/75">{data.about||tr('Todavía no hay información editorial de la canción.','No editorial notes for this song yet.')}</p></section>
+    <section className={card}><div className="flex items-center justify-between"><h2 className={heading}>{tr('Créditos','Credits')}</h2>{edit&&<button type="button" onClick={edit} className="text-xs font-semibold text-violet-300">{tr('Editar','Edit')}</button>}</div><p className="font-semibold">{artist}</p><p className="text-xs text-white/60">{tr('Artista principal','Main artist')}</p>{data.credits&&<p className="whitespace-pre-wrap text-sm text-white/80">{data.credits}</p>}</section>
+    <section className={card}><h2 className={heading}>{tr('Explorá','Explore')} {artist}</h2>{related.length?related.map(track=><button type="button" key={track.id} onClick={()=>onRelated(track.id)} className="flex w-full items-center gap-3 rounded-xl bg-white/5 p-3 text-left"><Music2 className="h-5 w-5 shrink-0 text-violet-300"/><span className="min-w-0 flex-1 truncate text-sm">{track.title}</span></button>):<p className="text-sm text-white/60">{tr('No hay más canciones de este artista en tu biblioteca.','No more tracks by this artist in your library.')}</p>}</section>
+  </div>;
+}
