@@ -83,6 +83,7 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
   const resolveMedia = useMediaResolver();
   const [failedStoryImage, setFailedStoryImage] = useState<string | null>(null);
   const [mutedVideo, setMutedVideo] = useState(true);
+  const [musicLoad, setMusicLoad] = useState<{ id: string; loading: boolean }>();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [videoDuration, setVideoDuration] = useState<{ id: string; ms: number }>();
   const [storyImageWaitExpired, setStoryImageWaitExpired] = useState(false);
@@ -201,7 +202,8 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
     field.style.height = `${Math.min(Math.max(field.scrollHeight, 48), 176)}px`;
   }, [reply, story.id]);
 
-  const isPaused = paused || replyFocused || reply.length > 0 || showViewers || showShare || editingMetrics || confirmDelete || (imageIsPrivate && imageUnavailable);
+  const musicLoading = Boolean(liveStory.musicClip && (musicLoad?.id !== story.id || musicLoad.loading));
+  const isPaused = musicLoading || paused || replyFocused || reply.length > 0 || showViewers || showShare || editingMetrics || confirmDelete || (imageIsPrivate && imageUnavailable);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -485,7 +487,7 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
         </div>
 
         <div className="pointer-events-none absolute inset-x-0 bottom-[calc(max(env(safe-area-inset-bottom),14px)+112px)] z-10 flex max-h-[38dvh] flex-col items-center gap-3 overflow-y-auto px-6 text-center">
-          {liveStory.musicClip && <div className="pointer-events-auto max-w-[80%] min-w-0"><MusicClipPlayer key={liveStory.id} clip={liveStory.musicClip} compact autoPlay paused={isPaused} artist={liveStory.music?.artist} source={{ universeId, surface: 'story', contentId: liveStory.id, viewerUniverseId: universeId, viewerCharacterId: me.id }} /></div>}
+          {liveStory.musicClip && <div className="pointer-events-auto max-w-[80%] min-w-0"><MusicClipPlayer key={liveStory.id} clip={liveStory.musicClip} compact autoPlay paused={isPaused} onLoadingChange={loading => setMusicLoad({ id: story.id, loading })} artist={liveStory.music?.artist} source={{ universeId, surface: 'story', contentId: liveStory.id, viewerUniverseId: universeId, viewerCharacterId: me.id }} /></div>}
           {liveStory.music && !liveStory.musicClip && (
             <span className="inline-flex max-w-full items-center gap-2 rounded-full bg-[hsl(240_8%_3%/0.6)] px-3 py-1.5 text-xs backdrop-blur" title={t("Solo metadatos: no se reproduce audio")} data-testid={`text-story-music-${story.id}`}>
               <Music2 className="h-3.5 w-3.5 shrink-0 text-primary" />
