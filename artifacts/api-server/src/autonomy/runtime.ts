@@ -28,6 +28,7 @@ import { sql } from "drizzle-orm";
 import { dispatchAutonomousVoice, getVoiceOwnerControls, resolveAutonomousVoiceId } from "./voice-adapter";
 import { dispatchHyunPrivateSketch } from "./hyun-private-sketch-delivery";
 import { visionService } from "../vision/service";
+import { recoverKindroidDmFromHistory } from "./kindroid-dm-recovery";
 
 
 const repository: LiveAutonomyRepository = {
@@ -291,10 +292,11 @@ async function recoverApartmentGroupReply(): Promise<void> {
 // unreserved turn. Ambiguous provider results are never blindly replayed.
 // Separate from social ticks so a slow character cannot cancel or postpone
 // the recovery of another conversation.
+const kindroidHistoryChecks = new Map<string, number>();
 async function scanPendingKindroidDms(): Promise<void> {
         try {
           const pending = await db.execute(sql`SELECT u.owner_id,u.universe_id,k.character_id,
-              m->>'id' AS message_id
+              m->>'id' AS message_id, m->>'createdAt' AS message_created_at
             FROM echo_universes u
             JOIN echo_kindroid_character_links k ON k.owner_id=u.owner_id AND k.universe_id=u.universe_id AND k.enabled=true
             JOIN echo_ai_autonomy_owners o ON o.owner_id=u.owner_id AND o.kill_switch_engaged=false
@@ -314,6 +316,8 @@ async function scanPendingKindroidDms(): Promise<void> {
                 AND other->>'recipientId'=m->>'senderId' AND other->>'storyId' IS NULL
                 AND (other->>'createdAt')::timestamptz >= (m->>'createdAt')::timestamptz)
             ORDER BY (m->>'createdAt')::timestamptz ASC LIMIT 100`);
+          for (const [key,expires] of kindroidHistoryChecks) if (expires<=Date.now()) kindroidHistoryChecks.delete(key);
+          let historyChecksThisTick=0;
           for (const row of pending.rows) {
             const ownerId=String(row.owner_id), universeId=String(row.universe_id), characterId=String(row.character_id), messageId=String(row.message_id);
             if (isApartment4BKyruneUniverse(ownerId,universeId) || isAtelierUniverse(ownerId,universeId,atelierLink())) continue;
@@ -331,7 +335,21 @@ async function scanPendingKindroidDms(): Promise<void> {
               existing.rows[0]?.status === "provider_failed" && existing.rows[0]?.last_error_code === "KINDROID_RATE_LIMITED" &&
               Number(existing.rows[0]?.attempt_count) < 3 &&
               Date.now() - new Date(String(existing.rows[0]?.updated_at)).getTime() >= 120_000;
-            if(existing.rows.length && !safeRetry) continue;
+            if (existing.rows.length && !safeRetry) {
+              // A still-running request owns the turn. Do not race its response.
+              if (existing.rows.some(r=>r.status==="running" &&
+                Date.now()-new Date(String(r.updated_at)).getTime()<15*60_000)) continue;
+              if (historyChecksThisTick>=1) continue;
+              const checkKey=normalKey;
+              if ((kindroidHistoryChecks.get(checkKey) ?? 0)>Date.now()) continue;
+              kindroidHistoryChecks.set(checkKey,Date.now()+120_000);
+              historyChecksThisTick++;
+              // Reconcile only a known matching turn; never resend an ambiguous
+              // request just because history is unavailable or incomplete.
+              const recovered=await recoverKindroidDmFromHistory(ownerId,universeId,characterId,messageId);
+              logger.info({status:recovered,characterId},"Kindroid pending DM history reconciliation");
+              continue;
+            }
             await triggerImmediateDmReply(ownerId,universeId,characterId,messageId,false,true);
             break;
           }
