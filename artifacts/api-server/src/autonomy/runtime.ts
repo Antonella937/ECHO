@@ -316,8 +316,8 @@ async function recoverLongKindroidGroupTurn():Promise<void>{
   const owner=String(r.owner_id),universe=String(r.universe_id),group=String(r.group_id),message=String(r.message_id),actor=String(r.sender_id);
   if(!await deliverLongKindroidGroupMessage(owner,universe,group,message,String(r.kindroid_group_id),actor,String(r.body)))return;
   const key="kindroid-group-turn:"+createHash("sha256").update(JSON.stringify([group,message])).digest("hex");
-  const claimed=await db.execute(sql`INSERT INTO echo_ai_autonomy_runs(owner_id,universe_id,character_id,idempotency_key,status,situation,target_id,attempt_count,created_at,updated_at)
-    VALUES(${owner},${universe},${actor},${key},'group_turn_started','group_dm',${message},1,now(),now())
+  const claimed=await db.execute(sql`INSERT INTO echo_ai_autonomy_runs(owner_id,universe_id,character_id,idempotency_key,status,situation,target_id,source_revision,attempt_count,created_at,updated_at)
+    VALUES(${owner},${universe},${actor},${key},'group_turn_started','group_dm',${message},(SELECT revision FROM echo_universes WHERE owner_id=${owner} AND universe_id=${universe}),1,now(),now())
     ON CONFLICT(owner_id,universe_id,idempotency_key) DO NOTHING RETURNING id`);
   if(!claimed.rows.length)return;
   let previous:{id:string;speakerId:string}|undefined;
