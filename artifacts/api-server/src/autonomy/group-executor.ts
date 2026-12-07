@@ -1,3 +1,4 @@
+import { groupSharedMediaEvidence, sharedMediaAttachments, withSharedMediaEvidence } from "../ai-engine/hybrid-media";
 import { sharedChannel, generateSharedKindroid, hasSharedChannelBinding } from "../ai-engine/hybrid-shared-channel";
 import { hasSecondaryKyruneParticipant, isLocalSecondaryKyruneChannel } from '../ai-engine/character-engine';
 import { isApartment4BKyruneEnabled, isApartment4BKyruneUniverse, kyruneChatNarration, kyruneProvider, landonEarlyRoommateGuidance } from '../ai-engine/kyrune';
@@ -78,7 +79,7 @@ export async function runGroupAutonomyOnce(ownerId: string, universeId: string, 
     if (replyToMessageId && latest?.id !== expectedLatestId) {
       return { status: "skipped", reason: "GROUP_MESSAGE_SUPERSEDED" };
     }
-    if (!sceneMode && !replyToMessageId && (!latest || (!String(latest.body ?? "").trim() && !(useKyrune && groupImageAttachments(latest.attachments).length)) || new Date(String(latest.created_at)).getTime() > now.getTime() - 120000)) {
+    if (!sceneMode && !replyToMessageId && (!latest || (!String(latest.body ?? "").trim() && !((mixed || localKyrune) ? sharedMediaAttachments(latest.attachments).length : useKyrune && groupImageAttachments(latest.attachments).length)) || new Date(String(latest.created_at)).getTime() > now.getTime() - 120000)) {
       return { status: "skipped", reason: "CONVERSATION_NOT_READY" };
     }
     const [universe] = await db.select({ state: echoUniversesTable.state }).from(echoUniversesTable)
@@ -102,9 +103,13 @@ export async function runGroupAutonomyOnce(ownerId: string, universeId: string, 
     }).slice(0, 8500);
     // Only this group's own recent photos, never another chat's history.
     // The existing owner/universe content-hash cache shares analysis across speakers.
+    const sharedEvidence = new Map<string,string>();
+    if(mixed || localKyrune) for(const row of messages.rows.slice(0,5)){
+      if(participantIds.includes(String(row.sender_id)) && sharedMediaAttachments(row.attachments).length)sharedEvidence.set(String(row.id),await groupSharedMediaEvidence(ownerId,universeId,groupId,String(row.id),row.attachments));
+    }
     const groupPhotos = new Map<string, { position: number; observations: string | null }[]>();
     let photoBudget = 2;
-    if (useKyrune) for (const row of messages.rows.slice(0, 6)) {
+    if (useKyrune && !mixed && !localKyrune) for (const row of messages.rows.slice(0, 6)) {
       if (!participantIds.includes(String(row.sender_id))) continue;
       const items = groupImageAttachments(row.attachments);
       if (!items.length) continue;
@@ -141,7 +146,7 @@ export async function runGroupAutonomyOnce(ownerId: string, universeId: string, 
     const context = buildGroupConversationContext({
       groupName: String(group.name ?? ""), participantIds, speakerId,
       messages: [...messages.rows].reverse().map(row => ({
-        senderId: String(row.sender_id), text: groupMessageWithPhotos(String(row.body ?? ""), groupPhotos.get(String(row.id)) ?? []), createdAt: String(row.created_at),
+        senderId: String(row.sender_id), text: withSharedMediaEvidence(groupMessageWithPhotos(String(row.body ?? ""), groupPhotos.get(String(row.id)) ?? []),sharedEvidence.get(String(row.id))??""), createdAt: String(row.created_at),
       })),
       displayName: id => characters.find(c => c.id === id)?.name ?? id,
       narrative: useKyrune,
@@ -231,8 +236,8 @@ export async function runGroupAutonomyOnce(ownerId: string, universeId: string, 
         }
       }
       if(mixed&&linkedKinId){
-        const turns=[...messages.rows].reverse().filter(row=>participantIds.includes(String(row.sender_id))&&String(row.body??"").trim()).slice(-5)
-          .map((row,i,all)=>({name:characters.find(c=>c.id===String(row.sender_id))?.name??"Participant",text:String(row.body??"").slice(0,i===all.length-1?5000:400)}));
+        const turns=[...messages.rows].reverse().filter(row=>participantIds.includes(String(row.sender_id))&&(String(row.body??"").trim()||sharedEvidence.has(String(row.id)))).slice(-5)
+          .map((row,i,all)=>({name:characters.find(c=>c.id===String(row.sender_id))?.name??"Participant",text:withSharedMediaEvidence(String(row.body??"").slice(0,i===all.length-1?5000:400),(sharedEvidence.get(String(row.id))??"").slice(0,i===all.length-1?3500:450))}));
         if(!turns.length)return {status:"skipped",reason:"HYBRID_SHARED_TEXT_REQUIRED"};
         const reply=await generateSharedKindroid(sharedScope,mixed,speakerId,String(latest?.id??"opening")+":"+speakerId,String(group.name??"Group"),speaker.name??"Participant",turns);
         completion={text:JSON.stringify({text:reply})};
