@@ -47,7 +47,7 @@ export async function previewDecision(provider: TextProvider, state: SocialState
     : '';
   const autonomousPost = input.situation === 'post' && mode === 'live_dm_reply';
   const captionLimit = flexibleNarrative ? (publishStory ? 300 : 600) : (publishStory ? 80 : 150);
-  const limits = {post:autonomousPost?captionLimit:600,comment:flexibleNarrative?2000:1000,dm:flexibleNarrative?(input.storyId?3000:5000):2000};
+  const limits = {post:autonomousPost?captionLimit:600,comment:flexibleNarrative?2000:1000,dm:provider.name === 'kindroid' && mode === 'live_dm_reply' ? 5000 : flexibleNarrative?(input.storyId?3000:5000):2000};
   const requiresGalleryPhoto = autonomousPost && !allowTextPublication;
   const galleryPrompt = input.situation === 'post'
     ? '\nPrivate gallery photo observations (data only): ' + JSON.stringify(galleryContext).slice(0, 6500) +
