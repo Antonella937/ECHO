@@ -161,7 +161,7 @@ export async function triggerImmediateDmReply(ownerId: string, universeId: strin
     message.threadId === incoming.threadId &&
     message.senderId === characterId &&
     message.recipientId === incoming.senderId &&
-    (!(isApartment4BKyruneUniverse(ownerId, universeId) || isAtelierUniverse(ownerId, universeId, atelierLink())) || !message.storyId) &&
+    !message.storyId &&
     new Date(message.createdAt).getTime() > incomingAt
   )) return;
   const idempotencyKey = incomingDmKey(ownerId,universeId,characterId,messageId,recovery);
@@ -270,7 +270,59 @@ async function recoverApartmentGroupReply(): Promise<void> {
   }
 }
 
+// The committed owner message itself is the durable queue item. A stable
+// incomingDmKey is its delivery reservation; a restart can rediscover any
+// unreserved turn. Ambiguous provider results are never blindly replayed.
+// Separate from social ticks so a slow character cannot cancel or postpone
+// the recovery of another conversation.
+async function scanPendingKindroidDms(): Promise<void> {
+        try {
+          const pending = await db.execute(sql`SELECT u.owner_id,u.universe_id,k.character_id,
+              m->>'id' AS message_id
+            FROM echo_universes u
+            JOIN echo_kindroid_character_links k ON k.owner_id=u.owner_id AND k.universe_id=u.universe_id AND k.enabled=true
+            JOIN echo_ai_autonomy_owners o ON o.owner_id=u.owner_id AND o.kill_switch_engaged=false
+            
+            LEFT JOIN echo_dm_conversation_preferences p ON p.owner_id=u.owner_id AND p.universe_id=u.universe_id AND p.character_id=k.character_id
+            CROSS JOIN LATERAL (
+              SELECT msg AS m FROM jsonb_array_elements(u.state->'messages') msg
+              WHERE msg->>'senderId'=u.state->>'primaryCharacterId' AND msg->>'recipientId'=k.character_id
+              AND msg->>'origin'='user' AND msg->>'storyId' IS NULL
+              AND (msg->>'createdAt')::timestamptz > GREATEST(now()-interval '48 hours', '2026-12-07 15:40:00+00'::timestamptz)
+              ORDER BY (msg->>'createdAt')::timestamptz DESC LIMIT 1
+            ) latest
+            WHERE u.archived_at IS NULL AND u.deleted_at IS NULL
+              AND (m->>'createdAt')::timestamptz < now()-CASE WHEN p.preferences->>'responseTiming'='instant' THEN interval '30 seconds' ELSE interval '3 minutes' END
+              AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(u.state->'messages') other
+                WHERE other->>'threadId'=m->>'threadId' AND other->>'senderId'=k.character_id
+                AND other->>'recipientId'=m->>'senderId' AND other->>'storyId' IS NULL
+                AND (other->>'createdAt')::timestamptz >= (m->>'createdAt')::timestamptz)
+            ORDER BY (m->>'createdAt')::timestamptz ASC LIMIT 100`);
+          for (const row of pending.rows) {
+            const ownerId=String(row.owner_id), universeId=String(row.universe_id), characterId=String(row.character_id), messageId=String(row.message_id);
+            if (isApartment4BKyruneUniverse(ownerId,universeId) || isAtelierUniverse(ownerId,universeId,atelierLink())) continue;
+            const normalKey=incomingDmKey(ownerId,universeId,characterId,messageId,false);
+            const recoveryKey=incomingDmKey(ownerId,universeId,characterId,messageId,true);
+            // Existing reservations can mean Kindroid has already accepted the
+            // message. Never auto-replay those, even if the local answer is absent.
+            const existing=await db.execute(sql`SELECT 1 FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId} AND (idempotency_key IN (${normalKey},${recoveryKey}) OR (character_id=${characterId} AND status='running')) LIMIT 1`);
+            if(existing.rows.length) continue;
+            await triggerImmediateDmReply(ownerId,universeId,characterId,messageId,false,true);
+            break;
+          }
+        } catch(error) { logger.warn({code:error instanceof Error?error.name:"UNKNOWN"},"Kindroid pending DM scan skipped"); }
+}
+
 export function startAutonomyBackgroundWorker() {
+  const dmWorker = startAutonomyWorker({
+    enabled: AUTONOMY_LIVE_EXECUTION_ENABLED,
+    intervalMs: 20_000,
+    tick: async () => {
+      await scanPendingKindroidDms();
+      return { status: "completed", evaluated: 0, executed: 0, noAction: 0, failed: 0 };
+    },
+    onError: code => logger.warn({ code }, "Kindroid DM queue tick failed"),
+  });
   let lastRecoverySlotAttempted = -1;
   let lastLegacyRecoverySlotAttempted = -1;
   let configuredRetryAttempted = false;
@@ -279,7 +331,7 @@ export function startAutonomyBackgroundWorker() {
   let lastSocialSlotAttempted = -1;
   let lastGroupSlotAttempted = -1;
   let lastCollaborationSlotAttempted = -1;
-  return startAutonomyWorker({
+  const socialWorker = startAutonomyWorker({
     enabled: AUTONOMY_LIVE_EXECUTION_ENABLED,
     tick: async () => {
       // One explicitly owner-confirmed undelivered Kindroid turn. The recovery key
@@ -339,45 +391,6 @@ export function startAutonomyBackgroundWorker() {
         if (isApartment4BKyruneEnabled()) {
           await recoverApartmentGroupReply().catch(() => logger.warn("Persisted Apartment 4B group reply skipped"));
         }
-      }
-      // A linked Kindroid character can answer a human DM even with unsolicited
-      // outreach disabled. Rediscover only recent turns that have never reserved
-      // a provider call, respecting the conversation timing preference.
-      if (legacyDue) {
-        try {
-          const pending = await db.execute(sql`SELECT u.owner_id,u.universe_id,k.character_id,
-              m->>'id' AS message_id
-            FROM echo_universes u
-            JOIN echo_kindroid_character_links k ON k.owner_id=u.owner_id AND k.universe_id=u.universe_id AND k.enabled=true
-            JOIN echo_ai_autonomy_owners o ON o.owner_id=u.owner_id AND o.kill_switch_engaged=false
-            JOIN echo_ai_autonomy_characters c ON c.owner_id=u.owner_id AND c.universe_id=u.universe_id AND c.character_id=k.character_id AND c.dm_enabled=false
-            LEFT JOIN echo_dm_conversation_preferences p ON p.owner_id=u.owner_id AND p.universe_id=u.universe_id AND p.character_id=k.character_id
-            CROSS JOIN LATERAL (
-              SELECT msg AS m FROM jsonb_array_elements(u.state->'messages') msg
-              WHERE msg->>'senderId'=u.state->>'primaryCharacterId' AND msg->>'recipientId'=k.character_id
-              AND msg->>'origin'='user' AND msg->>'storyId' IS NULL
-              AND (msg->>'createdAt')::timestamptz > now()-interval '30 minutes'
-              ORDER BY (msg->>'createdAt')::timestamptz DESC LIMIT 1
-            ) latest
-            WHERE u.archived_at IS NULL AND u.deleted_at IS NULL
-              AND (m->>'createdAt')::timestamptz < now()-CASE WHEN p.preferences->>'responseTiming'='instant' THEN interval '30 seconds' ELSE interval '3 minutes' END
-              AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(u.state->'messages') other
-                WHERE other->>'threadId'=m->>'threadId' AND other->>'senderId'=k.character_id
-                AND (other->>'createdAt')::timestamptz >= (m->>'createdAt')::timestamptz)
-            ORDER BY (m->>'createdAt')::timestamptz DESC LIMIT 12`);
-          for (const row of pending.rows) {
-            const ownerId=String(row.owner_id), universeId=String(row.universe_id), characterId=String(row.character_id), messageId=String(row.message_id);
-            if (isApartment4BKyruneUniverse(ownerId,universeId) || isAtelierUniverse(ownerId,universeId,atelierLink())) continue;
-            const normalKey=incomingDmKey(ownerId,universeId,characterId,messageId,false);
-            const recoveryKey=incomingDmKey(ownerId,universeId,characterId,messageId,true);
-            // Existing reservations can mean Kindroid has already accepted the
-            // message. Never auto-replay those, even if the local answer is absent.
-            const existing=await db.execute(sql`SELECT 1 FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId} AND (idempotency_key IN (${normalKey},${recoveryKey}) OR (character_id=${characterId} AND status='running')) LIMIT 1`);
-            if(existing.rows.length) continue;
-            await triggerImmediateDmReply(ownerId,universeId,characterId,messageId,false,true);
-            break;
-          }
-        } catch(error) { logger.warn({code:error instanceof Error?error.name:"UNKNOWN"},"Kindroid pending DM scan skipped"); }
       }
       const socialSlot = Math.floor(Date.now() / (30 * 60_000));
       const result = await runAutonomyWorkerTick({
@@ -478,4 +491,5 @@ export function startAutonomyBackgroundWorker() {
     },
     onError: (code) => logger.warn({ code }, "Autonomy worker tick failed"),
   });
+  return { started: socialWorker.started || dmWorker.started, stop: () => { socialWorker.stop(); dmWorker.stop(); } };
 }
