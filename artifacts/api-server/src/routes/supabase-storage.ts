@@ -22,17 +22,17 @@ const storageUrl = (base: string, path: string) => `${base}/storage/v1/object/${
 const validPath = (path: string) => /^\/objects\/(?:uploads|r2)\/[0-9a-f-]{36}$/i.test(path);
 const isR2Path = (path: string) => path.startsWith("/objects/r2/");
 const useR2 = () => process.env.ECHO_STORAGE_PROVIDER === "r2";
-export const fetchStored = (path: string, range?: string) => {
+export const fetchStored = (path: string, range?: string, timeoutMs = 30000) => {
   if (isR2Path(path)) {
     const config = configuredR2();
     if (!config) throw Error("R2_NOT_CONFIGURED");
     return fetch(signR2Request(config, "GET", path.slice("/objects/".length)), {
-      headers: range ? { Range: range } : undefined, signal: AbortSignal.timeout(30000),
+      headers: range ? { Range: range } : undefined, signal: AbortSignal.timeout(timeoutMs),
     });
   }
   const { base, key } = config();
   return fetch(storageUrl(base, path.slice("/objects/".length)), {
-    headers: { ...authHeaders(key), ...(range ? { Range: range } : {}) }, signal: AbortSignal.timeout(30000),
+    headers: { ...authHeaders(key), ...(range ? { Range: range } : {}) }, signal: AbortSignal.timeout(timeoutMs),
   });
 };
 
@@ -377,6 +377,21 @@ export function createSupabaseStorageRouter(): IRouter {
       if (media.ownerId !== req.userId! && !voiceAccess.rowCount && !publicationAccess.rowCount && !await canReadSocialMedia(req.userId!, media.ownerId, objectPath, source, viewer)) {
         res.status(404).end(); return;
       }
+      // Native video playback needs byte ranges and must not wait for the entire
+      // video to download through the photo queue. Issue an object-specific,
+      // short-lived signed GET only AFTER the existing authorization checks.
+      if (query.playback === "video") {
+        if (!isR2Path(objectPath)) { res.status(422).json({error:"NATIVE_VIDEO_UNAVAILABLE"}); return; }
+        const r2 = configuredR2();
+        if (!r2) throw Error("R2_NOT_CONFIGURED");
+        const objectKey = objectPath.slice("/objects/".length);
+        const head = await fetch(signR2Request(r2,"HEAD",objectKey,60),{method:"HEAD",signal:AbortSignal.timeout(10000)});
+        if (!head.ok || !["video/mp4","video/webm"].includes((head.headers.get("content-type")??"").split(";")[0].trim().toLowerCase())) {res.status(422).json({error:"NATIVE_VIDEO_UNAVAILABLE"});return;}
+        res.setHeader("Cache-Control","private, no-store");
+        res.setHeader("Referrer-Policy","no-referrer");
+        res.json({url:signR2Request(r2,"GET",objectKey,600)});
+        return;
+      }
       // Opt-in direct R2 delivery: authorization above still runs on every API
       // request, but the large response body bypasses Render bandwidth.
       // Keep disabled until R2 GET CORS and Safari/desktop tests pass.
@@ -388,7 +403,7 @@ export function createSupabaseStorageRouter(): IRouter {
         res.redirect(302, signR2Request(r2, "GET", objectPath.slice("/objects/".length), 60));
         return;
       }
-      const response = await fetchStored(objectPath, req.headers.range);
+      const response = await fetchStored(objectPath, req.headers.range, 120000);
       if (!response.ok) { res.status(response.status === 404 ? 404 : 502).end(); return; }
       res.status(response.status);
       for (const header of ["content-type", "content-length", "content-range", "accept-ranges"]) {
