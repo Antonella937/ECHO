@@ -189,6 +189,21 @@ export async function sharedTrackLyricReference(ownerId:string, trackId:string, 
   return selected.join(" / ").slice(0,380);
 }
 
+/** Exact creator-confirmed video assets, not a title guess or audio fingerprint.
+ * Call only for an already-authorized media attachment. Both track and object
+ * must belong to the current owner. A match is a written lyric reference,
+ * never proof that words were audible or that a video excerpt contains them.
+ */
+export async function officialVideoLyricReference(ownerId: string, path: string): Promise<string | null> {
+  const result = await db.execute(sql`SELECT l.id FROM echo_music_library l
+    JOIN echo_media m ON m.owner_id=l.owner_id AND m.object_path=${path}
+    WHERE l.owner_id=${ownerId} AND l.status='saved_audio'
+      AND jsonb_typeof(l.track_details->'officialVideoPaths')='array'
+      AND (l.track_details->'officialVideoPaths') ? ${path} LIMIT 2`);
+  const id = result.rows.length === 1 ? result.rows[0]?.id : null;
+  return typeof id === 'string' ? sharedTrackLyricReference(ownerId,id) : null;
+}
+
 /** Only call after the current message, group or social target is access-checked. The underlying reader rechecks media ownership. */
 export async function describeOwnedAudioPath(ownerId: string, path: string, clip?: MusicClip): Promise<string | null> {
   const key = process.env.GEMINI_API_KEY;

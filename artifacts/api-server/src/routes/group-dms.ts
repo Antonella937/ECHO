@@ -1,7 +1,7 @@
 import { isApartment4BKyruneUniverse } from "../ai-engine/kyrune";
 import { ProviderFailure } from "../ai-engine/contracts";
 import { describeGroupAttachment } from "../vision/service";
-import { describeSharedMusic, describeOwnedAudioPath, sharedTrackLyricReference } from "../lib/musicListening";
+import { describeSharedMusic, describeOwnedAudioPath, sharedTrackLyricReference, officialVideoLyricReference } from "../lib/musicListening";
 import { sendKindroidSocialGroupContext } from "../ai-engine/kindroid-social-group";
 import { notifyNewGroupMessage } from "../lib/group-push-dispatch";
 import { privateConversationCandidates } from "../lib/canon-knowledge";
@@ -399,7 +399,13 @@ router.post("/group-dms/:groupId/messages", async (req, res) => {
             if (attachment.type === "audio") {
               const observations = await describeOwnedAudioPath(req.userId!, attachment.url);
               visual.push(observations ? `Audio: ${observations}` : "Audio shared; analysis unavailable.");
-            } else visual.push(await describeGroupAttachment(req.userId!, attachment));
+            } else {
+              if (attachment.type === 'video') {
+                const lyrics = await officialVideoLyricReference(req.userId!, attachment.url).catch(() => null);
+                if (lyrics) visual.unshift("Official written lyrics for this video (not a transcription): " + lyrics + ". Discuss their meaning naturally; never invent lyrics or assume author intent.");
+              }
+              visual.push(await describeGroupAttachment(req.userId!, attachment));
+            }
           }
           catch (error) { console.warn("[kindroid-group] vision failed", { groupId, messageId, code: error instanceof Error ? error.message : "UNKNOWN" }); visual.push("Media attached in ECHO; analysis unavailable."); }
         }
