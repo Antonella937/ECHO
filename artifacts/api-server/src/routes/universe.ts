@@ -1,3 +1,5 @@
+import { supportsCharacterRouting } from "../ai-engine/character-routing";
+import { sql } from "drizzle-orm";
 import { checkWorldJournalAfterDm } from "../lib/worldJournalAuto";
 import { triggerImmediateDmReply } from "../autonomy/runtime";
 import {
@@ -32,6 +34,45 @@ import { ownerMessageBadge } from "../lib/push-badge";
 const router: IRouter = Router();
 
 router.use("/universe", requireAuth);
+
+// Explicit opt-in only: missing rows preserve the previous engine behavior.
+// No Kin identifiers or secrets are exposed to the client.
+router.get("/universe/character-engines",async(req,res)=>{
+ const owner=req.userId!, universeId=typeof req.query.universeId==="string"?req.query.universeId:"primary";
+ if(!supportsCharacterRouting(owner,universeId)){res.status(403).json({error:"CHARACTER_ROUTING_UNAVAILABLE"});return;}
+ try{
+  const result=await db.execute(sql`SELECT c->>'id' AS "characterId",CASE WHEN k.enabled=true THEN 'kindroid' WHEN a.engine='kyrune' THEN 'kyrune' ELSE 'unassigned' END AS engine
+    FROM echo_universes u CROSS JOIN LATERAL jsonb_array_elements(u.state->'characters') c
+    LEFT JOIN echo_kindroid_character_links k ON k.owner_id=u.owner_id AND k.universe_id=u.universe_id AND k.character_id=c->>'id'
+    LEFT JOIN echo_character_engine_assignments a ON a.owner_id=u.owner_id AND a.universe_id=u.universe_id AND a.character_id=c->>'id'
+    WHERE u.owner_id=${owner} AND u.universe_id=${universeId} AND u.archived_at IS NULL AND u.deleted_at IS NULL
+    AND c->>'id'<>u.state->>'primaryCharacterId' AND coalesce(c->>'archived','false')<>'true'`);
+  res.set("Cache-Control","no-store");res.json({characters:result.rows});
+ }catch{res.status(503).json({error:"CHARACTER_ROUTING_UNAVAILABLE"});}
+});
+router.put("/universe/character-engines/:characterId",async(req,res)=>{
+ const owner=req.userId!,universeId=req.body?.universeId??"primary",characterId=req.params.characterId,engine=req.body?.engine;
+ if(typeof universeId!=="string"||!supportsCharacterRouting(owner,universeId)){res.status(403).json({error:"CHARACTER_ROUTING_UNAVAILABLE"});return;}
+ if(typeof characterId!=="string"||!characterId||characterId.length>160||!["kyrune","unassigned"].includes(engine)){res.status(400).json({error:"INVALID_ENGINE"});return;}
+ try{
+ const result=await db.transaction(async tx=>{
+  const rows=await tx.execute(sql`SELECT 1 FROM echo_universes u WHERE u.owner_id=${owner} AND u.universe_id=${universeId}
+    AND u.archived_at IS NULL AND u.deleted_at IS NULL AND u.state->>'primaryCharacterId'<>${characterId}
+    AND EXISTS(SELECT 1 FROM jsonb_array_elements(u.state->'characters') c WHERE c->>'id'=${characterId} AND coalesce(c->>'archived','false')<>'true')
+    FOR UPDATE`);
+  if(!rows.rows.length)return "missing";
+  const links=await tx.execute(sql`SELECT 1 FROM echo_kindroid_character_links WHERE owner_id=${owner} AND universe_id=${universeId} AND character_id=${characterId} AND enabled=true`);
+  if(links.rows.length)return "linked";
+  if(engine==="kyrune")await tx.execute(sql`INSERT INTO echo_character_engine_assignments(owner_id,universe_id,character_id,engine) VALUES(${owner},${universeId},${characterId},'kyrune')
+    ON CONFLICT(owner_id,universe_id,character_id) DO UPDATE SET engine='kyrune',updated_at=now()`);
+  else await tx.execute(sql`DELETE FROM echo_character_engine_assignments WHERE owner_id=${owner} AND universe_id=${universeId} AND character_id=${characterId}`);
+  return "ok";
+ });
+ if(result!=="ok"){res.status(result==="linked"?409:404).json({error:result==="linked"?"KINDROID_LINK_ACTIVE":"CHARACTER_NOT_FOUND"});return;}
+ res.json({characterId,engine});
+ }catch{res.status(503).json({error:"CHARACTER_ROUTING_UNAVAILABLE"});}
+});
+
 router.get("/universe/push-badge",async(req,res)=>{try{res.set("Cache-Control","no-store");res.json(await ownerMessageBadge(req.userId!,typeof req.query.universeId==="string"?req.query.universeId:undefined));}catch{res.status(503).json({error:"PUSH_BADGE_UNAVAILABLE"});}});
 router.put("/universe/push-preferences",async(req,res)=>{try{const categories=req.body?.categories;const enabled=req.body?.enabled;if(typeof enabled!=="boolean"||!categories||!["messages","likes","comments","mentions"].every(k=>typeof categories[k]==="boolean")){res.status(400).json({error:"INVALID_PUSH_PREFERENCES"});return;}const {clerkClient}=await import("@clerk/express");await clerkClient.users.updateUserMetadata(req.userId!,{privateMetadata:{echoSocialPush:{enabled,categories:Object.fromEntries(["messages","likes","comments","mentions"].map(k=>[k,categories[k]]))}}});res.json({ok:true});}catch{res.status(503).json({error:"PUSH_PREFERENCES_UNAVAILABLE"});}});
 
