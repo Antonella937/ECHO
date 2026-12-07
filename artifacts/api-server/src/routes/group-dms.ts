@@ -387,7 +387,7 @@ router.post("/group-dms/:groupId/messages", async (req, res) => {
   const localKyrune = await isLocalSecondaryKyruneChannel(req.userId!,universeId,legacyGroup.rows[0]?.participant_ids,legacyGroup.rows[0]?.kindroid_group_id);
   const mixed=await sharedChannel({ownerId:req.userId!,universeId,kind:"group",channelId:groupId},legacyGroup.rows[0]?.participant_ids,legacyGroup.rows[0]?.kindroid_group_id);
   if(!mixed&&await hasSharedChannelBinding({ownerId:req.userId!,universeId,kind:"group",channelId:groupId})){res.status(409).json({error:"HYBRID_SHARED_ROSTER_CHANGED"});return;}
-  if(mixed&&(attachments.length||text.length>5000)){res.status(400).json({error:"HYBRID_TEXT_ONLY",maxLength:5000});return;}
+  if(mixed&&(attachments.length>2||text.length>5000)){res.status(400).json({error:"HYBRID_MEDIA_LIMIT",maxLength:5000,maxAttachments:2});return;}
   if (!localKyrune && !mixed && await hasSecondaryKyruneParticipant(req.userId!,universeId,legacyGroup.rows[0]?.participant_ids)) {
     res.status(409).json({error:"HYBRID_GROUP_BRIDGE_REQUIRED"});return;
   }
@@ -475,8 +475,12 @@ router.post("/group-dms/:groupId/music", async (req, res) => {
   }
   const groupId = String(req.params.groupId);
   try {
-    const channel=await db.execute(sql`SELECT participant_ids FROM echo_group_conversations WHERE owner_id=${req.userId!} AND universe_id=${universeId} AND id=${groupId} AND participant_ids ? ${actorId}`);
-    if(await hasSecondaryKyruneParticipant(req.userId!,universeId,channel.rows[0]?.participant_ids)){res.status(409).json({error:"HYBRID_GROUP_BRIDGE_REQUIRED"});return;}
+    const channel=await db.execute(sql`SELECT participant_ids,kindroid_group_id FROM echo_group_conversations WHERE owner_id=${req.userId!} AND universe_id=${universeId} AND id=${groupId} AND participant_ids ? ${actorId}`);
+    const scope={ownerId:req.userId!,universeId,kind:"group" as const,channelId:groupId};
+    const mixed=await sharedChannel(scope,channel.rows[0]?.participant_ids,channel.rows[0]?.kindroid_group_id);
+    const localKyrune=await isLocalSecondaryKyruneChannel(req.userId!,universeId,channel.rows[0]?.participant_ids,channel.rows[0]?.kindroid_group_id);
+    if(!mixed&&await hasSharedChannelBinding(scope)){res.status(409).json({error:"HYBRID_SHARED_ROSTER_CHANGED"});return;}
+    if(!mixed&&!localKyrune&&await hasSecondaryKyruneParticipant(req.userId!,universeId,channel.rows[0]?.participant_ids)){res.status(409).json({error:"HYBRID_GROUP_BRIDGE_REQUIRED"});return;}
     const track = await db.execute(sql`
       SELECT id,title,duration_seconds FROM echo_music_library
       WHERE owner_id=${req.userId!} AND id=${trackId}
@@ -519,7 +523,7 @@ router.post("/group-dms/:groupId/music", async (req, res) => {
       }
     }
     res.status(201).json({ id: messageId, trackId, attachment, creditsUsed: 0, kindroidDelivery, createdAt: inserted.rows[0].created_at });
-    if (kindroidDelivery === "sent") {
+    if (kindroidDelivery === "sent" || mixed || localKyrune) {
       void runGroupAutonomyOnce(req.userId!, universeId, groupId, false, undefined, messageId)
         .catch(() => req.log.warn({ groupId, messageId }, "Group music reply failed"));
     }
