@@ -1,7 +1,9 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, ImageIcon, Expand, Shrink } from 'lucide-react';
 import { GracefulImage } from './graceful-image';
-import { useMediaResolver } from '@/lib/media';
+import { MediaScopeContext, retryPrivateMedia, useMediaResolver } from '@/lib/media';
+import { mediaSourceFor, objectPathForMedia, privateMediaUrl } from '@/lib/media-source';
+import { customFetch } from '@workspace/api-client-react';
 import { cn } from '@/lib/utils';
 import type { PostMedia } from '@/domain/types';
 
@@ -13,6 +15,43 @@ interface Props {
   /** Called on a deliberate tap (not after a swipe). */
   onTap(): void;
   overlay?: ReactNode;
+}
+
+/** Native signed range reads avoid buffering a whole movie in the image queue.
+ * The existing authenticated blob resolver remains a fallback for older storage.
+ */
+function PostVideo({postId,media,alt,testId}:{postId:string;media:PostMedia;alt:string;testId:string}) {
+  const scope=useContext(MediaScopeContext);
+  const resolve=useMediaResolver();
+  const hint={sourceType:'post' as const,sourceContentId:postId};
+  const source=mediaSourceFor(scope,media.url,hint);
+  const url=privateMediaUrl(media.url,source);
+  const nativeEligible=objectPathForMedia(media.url)?.startsWith('/objects/r2/') ?? false;
+  const [signed,setSigned]=useState('');
+  const [fallback,setFallback]=useState(!nativeEligible);
+  const [failed,setFailed]=useState(false);
+  const [attempt,setAttempt]=useState(0);
+  const [ready,setReady]=useState(false);
+  useEffect(()=>{
+    let cancelled=false;
+    setSigned('');setFallback(!nativeEligible);setReady(false);setFailed(false);
+    if(nativeEligible) void customFetch<{url:string}>(url+(url.includes('?')?'&':'?')+'playback=video',{responseType:'json'})
+      .then(result=>{if(!cancelled){if(typeof result.url==='string'&&/^https:\/\/[a-f0-9]{32}\.r2\.cloudflarestorage\.com\//i.test(result.url))setSigned(result.url);else setFallback(true);}})
+      .catch(()=>{if(!cancelled)setFallback(true);});
+    return()=>{cancelled=true;};
+  },[url,nativeEligible,attempt]);
+  const src=fallback?resolve(media.url,hint):signed;
+  function retry(){if(fallback)retryPrivateMedia(media.url,source);setAttempt(n=>n+1);}
+  return <div className="relative aspect-video w-full bg-black">
+    {src && !failed && <video key={src} src={src} controls playsInline preload="metadata" aria-label={alt||'Video'} className="absolute inset-0 h-full w-full object-contain" data-testid={testId}
+      onLoadedMetadata={()=>setReady(true)}
+      onClick={e=>e.stopPropagation()}
+      onError={()=>{if(!fallback){setFallback(true);setReady(false);}else setFailed(true);}}/>}
+    {(!src||!ready||failed)&&<div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-center gap-2 bg-black/60 px-3 py-2 text-xs text-white">
+      <span>{failed?'No se pudo cargar el video.':'Cargando video…'}</span>
+      <button type="button" className="pointer-events-auto underline" onClick={e=>{e.stopPropagation();retry();}}>Reintentar</button>
+    </div>}
+  </div>;
 }
 
 /** Single photo renders exactly like legacy posts; 2+ becomes a native scroll-snap carousel. */
@@ -36,7 +75,7 @@ export function PostMediaView({ postId, media, alt, eager, onTap, overlay }: Pro
   if (count <= 1 && media[0]?.type === 'video') {
     return (
       <div className="relative w-full overflow-hidden bg-card sm:rounded-[22px]">
-        <video src={resolveMedia(media[0].url)} controls playsInline preload="metadata" aria-label={alt || 'Video'} className="aspect-[4/5] w-full bg-black object-contain" data-testid={`video-post-${postId}`} />
+        <PostVideo key={media[0].id} postId={postId} media={media[0]} alt={alt} testId={`video-post-${postId}`} />
         {overlay}
       </div>
     );
@@ -85,16 +124,7 @@ export function PostMediaView({ postId, media, alt, eager, onTap, overlay }: Pro
         {media.map((m, i) => (
           <div key={m.id} className="relative h-full w-full shrink-0 snap-center snap-always" data-testid={`slide-post-${postId}-${i}`}>
             {m.type === 'video' ? (
-              <video
-                src={resolveMedia(m.url)}
-                controls
-                playsInline
-                preload="metadata"
-                onClick={(e) => e.stopPropagation()}
-                aria-label={`${alt} · video ${i + 1} de ${count}`}
-                className="aspect-[4/5] w-full bg-black object-contain"
-                data-testid={`video-post-${postId}-${i}`}
-              />
+              <PostVideo postId={postId} media={m} alt={`${alt} · video ${i + 1} de ${count}`} testId={`video-post-${postId}-${i}`} />
             ) : (
               <GracefulImage key={resolveMedia(m.url)} src={resolveMedia(m.url)} alt={`${alt} · foto ${i + 1} de ${count}`} loading={eager && i === 0 ? 'eager' : 'lazy'} draggable={false} containerClassName="relative h-full w-full" onLoad={event => rememberRatio(m.id, event.currentTarget)} className={`absolute inset-0 h-full w-full ${fit ? 'object-contain' : 'object-cover'}`} fallback={imageFallback} data-testid={i === 0 ? `img-post-${postId}` : `img-post-${postId}-${i}`} />
             )}
