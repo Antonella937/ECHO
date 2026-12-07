@@ -225,6 +225,7 @@ export function chooseAutonomyOpportunity(input: {
   /** Restrict an immediate reply to the exact incoming DM, never another thread. */
   targetIncomingMessageId?: string;
   ignoreStoryRepliesForIncoming?: boolean;
+  deferOwnerIncomingToQueue?: boolean;
 }): Opportunity {
   const { state, character } = input;
   const now = input.now ?? new Date();
@@ -256,6 +257,7 @@ export function chooseAutonomyOpportunity(input: {
   const incoming = [...state.messages]
     .filter((message) => message.recipientId === character.id &&
       message.senderId !== character.id &&
+      (!input.deferOwnerIncomingToQueue || message.senderId !== state.primaryCharacterId) &&
       (!input.allowedDmRecipientIds || input.allowedDmRecipientIds.has(message.senderId) || (input.allowOwnerIncomingReplies && message.senderId === state.primaryCharacterId)) &&
       !message.hiddenForIds?.includes(character.id) &&
       (message.text.trim().length > 0 || (message.attachments?.length ?? 0) > 0 || Boolean(message.musicTrackId)) &&
