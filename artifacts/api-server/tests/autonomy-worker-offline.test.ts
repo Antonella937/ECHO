@@ -93,3 +93,13 @@ test("explicit secondary engine cannot replace an active Kindroid or silently fa
   assert.equal(supportsCharacterEngine("another-owner","primary"),false);
   assert.equal(supportsCharacterEngine("user_3LeoBfUicTthDVixNbkPlqXFkdZ","another-universe"),false);
 });
+
+import { isLocalKyruneRoster } from "../src/ai-engine/character-engine";
+test("local secondary channels never bypass mixed or previously linked Kindroid rosters",()=>{
+ const kyrune=new Set(["friend-a","friend-b"]);
+ assert.equal(isLocalKyruneRoster(["nela","friend-a","friend-b"],"nela",kyrune,null),true);
+ assert.equal(isLocalKyruneRoster(["friend-a","friend-b"],"nela",kyrune,null),true);
+ assert.equal(isLocalKyruneRoster(["nela","friend-a","mar"],"nela",kyrune,null),false);
+ assert.equal(isLocalKyruneRoster(["nela","friend-a"],"nela",kyrune,"old-kindroid-group"),false);
+ assert.equal(isLocalKyruneRoster(["nela"],"nela",kyrune,null),false);
+});
