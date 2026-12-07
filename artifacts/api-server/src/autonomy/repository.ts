@@ -182,6 +182,21 @@ export async function reserveDryRun(
 ): Promise<Reservation> {
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${ownerId}), hashtext(${universeId}))`);
+    // Linked Kindroid conversations are stateful. Serialize all reservations
+    // for this character (not the whole universe) across processes. The
+    // provider may still be working after a local timeout, so do not reclaim
+    // an ambiguous reservation automatically.
+    const linked = await tx.execute(sql`SELECT 1 FROM echo_kindroid_character_links
+      WHERE owner_id=${ownerId} AND universe_id=${universeId}
+      AND character_id=${characterId} AND enabled=true LIMIT 1`);
+    const kindroidLinked = linked.rows.length > 0;
+    if (kindroidLinked) {
+      const active = await tx.execute(sql`SELECT 1 FROM echo_ai_autonomy_runs
+        WHERE owner_id=${ownerId} AND universe_id=${universeId}
+        AND character_id=${characterId} AND status='running'
+        AND updated_at>now()-interval '15 minutes' AND idempotency_key<>${idempotencyKey} LIMIT 1`);
+      if (active.rows.length) return { kind: "rate_limited" };
+    }
     // Prevent a background scan and a direct trigger from spending two Kyrune calls at once.
     if (lane === "dm" && universeId === "94a3f816-b207-4bb6-9e08-c3db955a82e8") {
       const active=await tx.execute(sql`SELECT 1 FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND status='running' AND updated_at>now()-interval '120 seconds' AND idempotency_key<>${idempotencyKey} LIMIT 1`);
@@ -193,6 +208,7 @@ export async function reserveDryRun(
       characterId: echoAutonomyRunsTable.characterId,
       updatedAt: echoAutonomyRunsTable.updatedAt,
       attemptCount: echoAutonomyRunsTable.attemptCount,
+      lastErrorCode: echoAutonomyRunsTable.lastErrorCode,
     }).from(echoAutonomyRunsTable).where(and(
       eq(echoAutonomyRunsTable.ownerId, ownerId),
       eq(echoAutonomyRunsTable.universeId, universeId),
@@ -205,7 +221,7 @@ export async function reserveDryRun(
       }
       // Retry a persisted failed DM reservation within the universe's attempt limit. A new attempt
       // still rechecks the saved conversation before contacting the provider.
-      if (lane === "dm" && (existing.status === "provider_failed" || existing.status === "live_failed" || (universeId === "94a3f816-b207-4bb6-9e08-c3db955a82e8" && existing.status === "stale_revision")) && existing.attemptCount < dmAttemptLimit &&
+      if (lane === "dm" && (!kindroidLinked || existing.lastErrorCode === "KINDROID_RATE_LIMITED") && (existing.status === "provider_failed" || existing.status === "live_failed" || (universeId === "94a3f816-b207-4bb6-9e08-c3db955a82e8" && existing.status === "stale_revision")) && existing.attemptCount < dmAttemptLimit &&
           Date.now() - existing.updatedAt.getTime() >= (universeId === "94a3f816-b207-4bb6-9e08-c3db955a82e8" ? 60_000 : 120_000)) {
         const [reclaimed] = await tx.update(echoAutonomyRunsTable).set({
           status: "running", sourceRevision, updatedAt: new Date(),
@@ -220,7 +236,7 @@ export async function reserveDryRun(
       }
       // Social group prompts are not idempotent on Kindroid: never replay a
       // potentially delivered prompt after a timeout or server restart.
-      if (lane === "dm" && existing.status === "running" && Date.now() - existing.updatedAt.getTime() >= 120_000 &&
+      if (!kindroidLinked && lane === "dm" && existing.status === "running" && Date.now() - existing.updatedAt.getTime() >= 120_000 &&
         existing.attemptCount < dmAttemptLimit) {
         const [reclaimed] = await tx.update(echoAutonomyRunsTable).set({
           status: "running", sourceRevision, updatedAt: new Date(),
@@ -234,7 +250,7 @@ export async function reserveDryRun(
         )).returning({ id: echoAutonomyRunsTable.id });
         if (reclaimed) return { kind: "created", runId: String(existing.id) };
       }
-      if (existing.status === "running" && Date.now() - existing.updatedAt.getTime() >= 120_000) {
+      if (existing.status === "running" && Date.now() - existing.updatedAt.getTime() >= (kindroidLinked ? 15 * 60_000 : 120_000)) {
         await tx.update(echoAutonomyRunsTable).set({
           status: "stale_failed", lastErrorCode: "LEASE_EXPIRED", finishedAt: new Date(), updatedAt: new Date(),
         }).where(and(
