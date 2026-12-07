@@ -1,4 +1,4 @@
-import { characterEngine } from '../ai-engine/character-engine';
+import { characterEngine, supportsCharacterEngine } from '../ai-engine/character-engine';
 import { createHash } from "node:crypto";
 import { atelierLink, isAtelierUniverse, atelierSocialEnabled, isAtelierIncomingDm } from '../ai-engine/atelier-bridge';
 import { isApartment4BKyruneEnabled, isApartment4BKyruneUniverse } from '../ai-engine/kyrune';
@@ -460,6 +460,34 @@ export async function runAutonomyLiveCycle(
           Array.isArray(permissionFor(peer.id)?.allowed_peer_ids) &&
           (permissionFor(peer.id)?.allowed_peer_ids as string[]).includes(character.id)
         )))).map(peer => peer.id));
+    }
+    // Hybrid peer channels need explicit dedicated binding in BOTH directions.
+    // Bound autonomous exchanges so the two engines cannot reply indefinitely.
+    if(liveAllowedDmRecipientIds && supportsCharacterEngine(ownerId,universeId)){
+      const bridges=await db.execute(sql`SELECT b.kindroid_character_id,b.kyrune_character_id,b.created_at
+        FROM echo_hybrid_peer_bridges b JOIN echo_kindroid_character_links k
+          ON k.owner_id=b.owner_id AND k.universe_id=b.universe_id AND k.character_id=b.kindroid_character_id AND k.kin_id=b.kin_id AND k.enabled=true
+        JOIN echo_character_engine_overrides e ON e.owner_id=b.owner_id AND e.universe_id=b.universe_id AND e.character_id=b.kyrune_character_id AND e.engine='kyrune'
+        WHERE b.owner_id=${ownerId} AND b.universe_id=${universeId} AND (b.kindroid_character_id=${character.id} OR b.kyrune_character_id=${character.id})
+        AND NOT EXISTS(SELECT 1 FROM echo_kindroid_character_links x WHERE x.owner_id=b.owner_id AND x.universe_id=b.universe_id AND x.character_id=b.kyrune_character_id AND x.enabled=true)`);
+      const overrides=await db.execute(sql`SELECT a.character_id FROM echo_character_engine_overrides a WHERE a.owner_id=${ownerId} AND a.universe_id=${universeId}
+        AND a.engine='kyrune' AND NOT EXISTS(SELECT 1 FROM echo_kindroid_character_links k WHERE k.owner_id=a.owner_id AND k.universe_id=a.universe_id AND k.character_id=a.character_id AND k.enabled=true)`);
+      const kyruneIds=new Set(overrides.rows.map(r=>String(r.character_id)));
+      const activeLinks=await db.execute(sql`SELECT character_id FROM echo_kindroid_character_links WHERE owner_id=${ownerId} AND universe_id=${universeId} AND enabled=true`);
+      const kinIds=new Set(activeLinks.rows.map(r=>String(r.character_id)));
+      const filtered=new Set(liveAllowedDmRecipientIds);
+      for(const peer of filtered){
+        if(peer===state.primaryCharacterId)continue;
+        if(!((kyruneIds.has(character.id)&&kinIds.has(peer))||(kinIds.has(character.id)&&kyruneIds.has(peer))))continue;
+        const bridge=bridges.rows.find(b=>(b.kindroid_character_id===character.id&&b.kyrune_character_id===peer)||(b.kyrune_character_id===character.id&&b.kindroid_character_id===peer));
+        if(!bridge){filtered.delete(peer);continue;}
+        const since=Math.max(now.getTime()-30*60_000,new Date(String(bridge.created_at)).getTime());
+        const turns=state.messages.filter(m=>!m.storyId&&((m.senderId===character.id&&m.recipientId===peer)||(m.senderId===peer&&m.recipientId===character.id))&&new Date(m.createdAt).getTime()>=since);
+        // This first bridge accepts text-only incoming turns; a Kyrune actor
+        // may initiate an exchange. Do not generate blind Kindroid outreach.
+        if(turns.length>=4||(kinIds.has(character.id)&&!turns.some(m=>m.senderId===peer&&m.text.trim())))filtered.delete(peer);
+      }
+      liveAllowedDmRecipientIds=filtered;
     }
     // Read the permission from persisted JSON: legacy Zod universe parsing may
     // strip settings extensions from the in-memory state projection.

@@ -9,6 +9,33 @@ const words:Record<string,[string,string,string,string,string,string,string]> = 
  es:['Motor de respuestas · Kindroid','Kin ID del personaje','Usar Kindroid para responder DM','Guardar conexión','Conexión guardada','No se pudo guardar','Solo afecta a los DM. Las publicaciones y demás funciones siguen usando ECHO.'],
  en:['Reply engine · Kindroid','Character Kin ID','Use Kindroid for DM replies','Save connection','Connection saved','Could not save','Only affects DMs. Posts and other features continue using ECHO.'],
 };
+
+function HybridPeerPanel({characterId,universeId,es}:{characterId:string;universeId:string;es:boolean}){
+ const [peers,setPeers]=useState<Array<{id:string;name:string;linked:boolean}>>([]);
+ const [peer,setPeer]=useState('');const [link,setLink]=useState('');const [confirmed,setConfirmed]=useState(false);
+ const [busy,setBusy]=useState(false);const [message,setMessage]=useState('');
+ const query=`/api/ai-engine/hybrid-peer?characterId=${encodeURIComponent(characterId)}&universeId=${encodeURIComponent(universeId)}`;
+ useEffect(()=>{let active=true;void customFetch<{peers:typeof peers}>(query,{responseType:'json'}).then(r=>{if(active)setPeers(r.peers)}).catch(()=>{if(active)setMessage(es?'No se pudieron cargar los personajes.':'Could not load characters.');});return()=>{active=false;};},[query,es]);
+ async function save(){
+  if(busy||!confirmed||!peer)return;
+  const id=link.trim().match(/^(?:https:\/\/kindroid\.ai\/v2\/chat\/group\/)?([A-Za-z0-9_-]{10,120})\/?$/)?.[1];
+  if(!id){setMessage(es?'Link de grupo inválido.':'Invalid group link.');return;}
+  setBusy(true);setMessage('');
+  try{await customFetch('/api/ai-engine/hybrid-peer',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({universeId,characterId,kindroidCharacterId:peer,kindroidGroupId:id,confirmDedicatedGroup:true}),responseType:'json'});
+    setPeers(v=>v.map(p=>p.id===peer?{...p,linked:true}:p));setLink('');setConfirmed(false);setMessage(es?'Puente guardado. Activá los permisos bilaterales de DM.':'Bridge saved. Enable bilateral DM permissions.');
+  }catch{setMessage(es?'No se pudo vincular. Usá un grupo nuevo y exclusivo para esta pareja.':'Could not link. Use a new dedicated group for this pair.');}finally{setBusy(false);}
+ }
+ return <div className="mt-4 space-y-2 rounded-xl border border-border p-3">
+ <p className="text-sm font-semibold">{es?'DM mixto con Kindroid':'Mixed Kindroid DM'}</p>
+ <p className="text-xs text-muted-foreground">{es?'Creá un grupo nuevo en Kindroid con solo el Kin elegido, sin memoria compartida con chats privados. ECHO le transmite los mensajes del personaje Kyrune identificados por nombre. No uses un grupo existente.':'Create a fresh Kindroid group containing only the chosen Kin, with private-chat memory sharing disabled. ECHO relays attributed Kyrune messages. Do not reuse an existing group.'}</p>
+ <select value={peer} onChange={e=>{setPeer(e.target.value);setConfirmed(false);}} className="h-10 w-full rounded-xl border border-border bg-background px-2 text-sm"><option value="">{es?'Elegí un personaje Kindroid':'Choose a Kindroid character'}</option>{peers.map(p=><option key={p.id} value={p.id} disabled={p.linked}>{p.name}{p.linked?' ✓':''}</option>)}</select>
+ <input value={link} onChange={e=>setLink(e.target.value)} placeholder="https://kindroid.ai/v2/chat/group/…" className="h-10 w-full rounded-xl border border-border bg-background px-2 text-sm"/>
+ <label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>{es?'Confirmo que es un grupo nuevo, exclusivo y con el Kin correcto; sin memoria compartida con DMs.':'I confirm a fresh dedicated group, correct Kin and no shared DM memory.'}</label>
+ <button type="button" disabled={busy||!peer||!link.trim()||!confirmed} onClick={()=>void save()} className="h-10 w-full rounded-xl border border-border text-sm disabled:opacity-50">{es?'Vincular puente privado':'Link private bridge'}</button>
+ {message&&<p role="status" className="text-xs">{message}</p>}
+ </div>;
+}
+
 export function KindroidLinkPanel({characterId}:{characterId:string}) {
  const language=useLanguage();
  const {user}=useUser();
@@ -124,6 +151,7 @@ export function KindroidLinkPanel({characterId}:{characterId:string}) {
        {engine==='kyrune'&&<button type="button" disabled={engineBusy||busy} onClick={()=>void changeEngine('default')} className="h-10 w-full rounded-xl border border-border text-sm">{language==='es'?'Quitar asignación Kyrune':'Remove Kyrune assignment'}</button>}
        <p className="text-xs text-muted-foreground">{language==='es'?'Kyrune usa la personalidad y el historial de ECHO para DM y texto social. Los chats grupales y escenas mixtas aún requieren vinculación adicional. Para volver a Kindroid, verificá y activá una conexión válida abajo.':'Kyrune uses ECHO personality and history for DMs and social text. Mixed groups and scenes still require additional bridging. To return to Kindroid, verify and enable a valid link below.'}</p>
      </div>}
+     {engine==='kyrune'&&<HybridPeerPanel key={characterId} characterId={characterId} universeId={universeId} es={language==='es'}/>}
      <label htmlFor="kindroid-kin-id" className="mb-2 block text-sm">{t[1]}</label>
      <input id="kindroid-kin-id" value={data.kinId} onChange={e=>{setData(v=>({...v,kinId:e.target.value}));setStatus('');}}
        autoComplete="off" spellCheck={false} className="h-12 w-full rounded-xl border border-border bg-background px-3 text-sm" />

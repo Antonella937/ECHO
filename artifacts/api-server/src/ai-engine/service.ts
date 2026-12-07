@@ -1,3 +1,4 @@
+import { hybridPeerProvider } from "./hybrid-peer-bridge";
 import { characterEngine } from './character-engine';
 import { kindroidDmDispatchReceipt } from '../autonomy/kindroid-dm-recovery';
 import { atelierLink, isAtelierUniverse, atelierProvider, atelierSocialEnabled, isAtelierIncomingDm } from './atelier-bridge';
@@ -448,7 +449,14 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
       // separate Kindroid group_id is mapped to this peer thread, never send
       // character-to-character traffic into that private conversation.
       if (recipientId !== parsed.data.state.primaryCharacterId) {
-        if(await characterEngine(ownerId,input.universeId??"primary",recipientId)==="kyrune")throw new EngineError("HYBRID_PEER_GROUP_REQUIRED",409);
+        if(await characterEngine(ownerId,input.universeId??"primary",recipientId)==="kyrune"){
+          const incoming=parsed.data.state.messages.find(m=>m.id===input.messageId&&m.senderId===recipientId&&m.recipientId===actor.id&&!m.storyId&&!m.hiddenForIds?.includes(actor.id));
+          if(!incoming||!incoming.text.trim()||input.storyId)throw new EngineError("HYBRID_PEER_INCOMING_TEXT_REQUIRED",409);
+          const peer=parsed.data.state.characters.find(c=>c.id===recipientId&&!c.archived);
+          if(!peer)throw new EngineError("CHARACTER_NOT_FOUND",404);
+          selectedProvider=hybridPeerProvider({ownerId,universeId:input.universeId??"primary",kindroidId:actor.id,kyruneId:recipientId,kinId,
+            incomingId:incoming.id,incomingAt:new Date(incoming.createdAt).toISOString(),senderName:peer.name,recipientName:actor.name,text:incoming.text});
+        }else{
         const pair = [input.characterId, recipientId].sort().join(':');
         // Peer groups are explicitly allowlisted. Never fall back to /send-message:
         // that endpoint would put a private peer conversation in Nela's Kin chat.
@@ -485,6 +493,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
           if (!targetStory) throw new EngineError('STORY_REPLY_TARGET_UNAVAILABLE', 404);
         }
         selectedProvider = kindroidPeerGroupProvider(peerGroupId, kinId, input.characterId);
+        }
       } else {
       const thread = parsed.data.state.messages
         .filter(m => (m.senderId === recipientId && m.recipientId === input.characterId) ||
