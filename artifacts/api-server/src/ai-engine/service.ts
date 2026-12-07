@@ -388,6 +388,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
           .map(item => `Media ${item.position + 1}: ${item.description.slice(0, 260)}`)
           .join(' | ')
       : undefined;
+    const videoObservations = threadPost?.media?.filter(item => item.type === 'video').map(item => vision.analyses[`post:${threadPost.id}:${item.id}`]).filter((a): a is VisionAnalysis => !!a).map(a => [a.sceneDescription, ...a.notableDetails].join('; ')).join(' | ');
     const musicClip = (story ?? threadPost)?.musicClip;
     const musicContext = musicClip && input.situation === 'comment'
       ? await describeSharedMusic(ownerId, musicClip.trackId, musicClip).catch(() => null) : null;
@@ -407,8 +408,10 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
       `Actor: ${actor?.name ?? input.characterId} (${input.characterId})`,
       analyzedGallery.length ? `Your own analyzed gallery photos (do not claim to post a photo until a gallery ID is selected): ${analyzedGallery.map(item => `${item.id}: ${item.scene}`).join(' | ').slice(0, 550)}` : '',
       musicContext ? `Audio observations from the attached excerpt: ${musicContext.slice(0,700)}` : '',
-      videoAudio ? `Video audio observations: ${videoAudio.slice(0,550)}` : '',
-      postVisual ? `Visual observations from the post (reference data): ${JSON.stringify(postVisual)}` : '',
+      threadPost?.media?.some(m => m.type === 'video') ? 'This published post contains video. Use verified sampled visual/audio observations; do not invent unseen shots.' : '',
+      videoObservations ? `Video observations: ${videoObservations.slice(0,500)}` : '',
+      videoAudio ? `Video audio observations: ${videoAudio.slice(0,250)}` : '',
+      postVisual && !videoObservations ? `Visual observations from the post (reference data): ${JSON.stringify(postVisual)}` : '',
       threadPost ? `Visible post by ${parsed.data.state.characters.find(c => c.id === threadPost.authorId)?.name ?? threadPost.authorId}: ${(threadPost.caption?.trim() || '[no caption]').slice(0, postVisual ? 240 : 500)}` : '',
       comment ? `Visible comment by ${parsed.data.state.characters.find(c => c.id === comment.authorId)?.name ?? comment.authorId}: ${comment.text.slice(0,300)}` : '',
       story ? `Visible story by ${parsed.data.state.characters.find(c => c.id === story.authorId)?.name ?? story.authorId}: ${(story.caption ?? '[story without caption; visual content not analyzed]').slice(0,400)}` : '',
@@ -602,6 +605,15 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
           : `[ECHO PRIVATE THREAD — ROLE BOUNDARY]\nYou are ${actorName}. You are writing a PRIVATE DM to ${recipientName}, not to ${ownerName} unless those names refer to the same person. The other participant in this thread is ${recipientName}. Any earlier Kindroid conversation with ${ownerName} or another contact is NOT the current conversation. Never address the account owner or narrate their actions unless they are the actual recipient. Use only this thread's messages as conversation history. Keep your established personality, voice and relationships. Write in English.\nRecent messages in this exact ECHO thread:\n${peerHistory || '(No previous messages)'}\n[END ECHO THREAD CONTEXT]\n`;
         // Reuse cached, access-controlled vision observations; never request a new
         // paid analysis just to generate an autonomous story reply.
+        const sourcePostId = storyForReply?.repostOfPostId;
+        const sourcePost = sourcePostId ? parsed.data.state.posts.find(p => p.id === sourcePostId && parsed.data.state.characters.some(c => c.id === p.authorId && !c.privateAccount && !c.archived)) : undefined;
+        const sourceVideo = sourcePost?.media?.find(m => m.type === 'video');
+        let sharedVideoContext = '';
+        if (sourcePost && sourceVideo) {
+          const sourceVision = await visionService.ensureForDecision(ownerId, parsed.data.state, { ...input, storyId: undefined, postId: sourcePost.id }).catch(() => null);
+          const observed = sourceVision?.analyses[`post:${sourcePost.id}:${sourceVideo.id}`];
+          sharedVideoContext = `This story shares a public feed VIDEO by ${parsed.data.state.characters.find(c => c.id === sourcePost.authorId)?.name ?? 'the original publisher'}. Original caption: ${(sourcePost.caption ?? '').slice(0,180)}. ${observed ? 'Sampled source video observations: '+[observed.sceneDescription,...observed.notableDetails].join('; ').slice(0,550) : 'The source video has no verified visual analysis.'} Seeing a shared card is not proof you watched the entire video. `;
+        }
         const storyVisual = storyForReply
           ? vision.analyses[`story:${storyForReply.id}:story:${storyForReply.id}`]
           : undefined;
@@ -621,7 +633,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
           ? `Media type: ${storyForReply.image ? (storyForReply.mediaMimeType?.startsWith('video/') || storyForReply.mediaMimeType === 'image/gif' ? 'VIDEO OR ANIMATED CLIP' : 'PHOTO (still image)') : 'text-only story (no media)'}. Tagged accounts: ${storyMentions || 'none'}. Tagged accounts are explicitly named people, but a tag alone does not prove a face's identity. ${namedStorySubject ? `The story explicitly tags ${namedStorySubject}. If the caption refers to a singular person being teased or photographed and the visual observations are consistent, understand that ${namedStorySubject} is the intended subject; refer to ${namedStorySubject} by name, not yourself. If visual evidence conflicts or multiple people make the subject ambiguous, distinguish the tag from what can be seen instead of asserting identity. ` : ''}`
           : '';
         let outgoingPrompt = peerContext + (storyForReply
-          ? `[ECHO story reply: You (${actorName}) are viewing ${recipientName}'s story, not appearing in it. ${storyMetadata} Caption: ${(storyForReply.caption ?? '').slice(0,250)}. ${visualContext} ${storyMusic ? `Audio observations from the shared excerpt: ${storyMusic}` : ''} When relevant, respond to a distinctive visual detail such as the observed hair shade or outfit. Tags do not verify faces. Do not claim the photo is yours or invent details. Reply as yourself to ${recipientName}, naturally, with your usual narration and dialogue when appropriate; do not shorten your style.]`
+          ? `[ECHO story reply: You (${actorName}) are viewing ${recipientName}'s story, not appearing in it. ${storyMetadata} Caption: ${(storyForReply.caption ?? '').slice(0,250)}. ${sharedVideoContext || visualContext} ${storyMusic ? `Audio observations from the shared excerpt: ${storyMusic}` : ''} When relevant, respond to a distinctive visual detail such as the observed hair shade or outfit. Tags do not verify faces. Do not claim the photo is yours or invent details. Reply as yourself to ${recipientName}, naturally, with your usual narration and dialogue when appropriate; do not shorten your style.]`
           : isDirectReply
             ? (recipientId === parsed.data.state.primaryCharacterId
                 ? latestIncomingText // Send the owner's actual message, not a fabricated ECHO instruction.
@@ -796,6 +808,18 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
         } catch {
           // A memory read failure must not block or fabricate a DM reply.
           console.warn('[kindroid] scene memory lookup unavailable');
+        }
+        // Use the actual publication state for a release-related DM, not a prior unsupported claim.
+        if (!storyForReply && isDirectReply && (input.universeId ?? 'primary') === 'primary' && /mouthful of glass|\b(?:music video|videoclip|premiere|video|mv)\b/i.test(currentWords)) {
+          const band = parsed.data.state.characters.find(c => c.handle?.toLowerCase() === 'prettyviolence' && !c.privateAccount && !c.archived);
+          const released = band && parsed.data.state.posts.find(p => p.authorId === band.id && /mouthful of glass/i.test(p.caption ?? '') && p.media?.some(m => m.type === 'video') && new Date(p.createdAt).getTime() <= Date.now());
+          if (band) {
+            const note = released
+              ? 'Mouthful of Glass has a published video post. Publication alone is not evidence you watched it. Do not claim prior viewing without a confirmed interaction or direct sharing.'
+              : 'Mouthful of Glass full music video is not published on the Pretty Violence feed yet; existing promotional images are not the video. Do not claim you watched the finished video unless the user explicitly establishes a private screening. Correct unsupported earlier claims naturally.';
+            const block = '[ECHO verified release state: ' + note + ']';
+            if (outgoingPrompt.length + block.length + 1 <= 2800) outgoingPrompt = block + '\n' + outgoingPrompt;
+          }
         }
         selectedProvider = kindroidDmProvider(outgoingPrompt, kinId,
           // Only a story reply may require fresh visual/social context. Ordinary
