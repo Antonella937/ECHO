@@ -240,8 +240,8 @@ export async function runAutonomyDryRun(
         const eventKey = "kindroid-story:" + createHash("sha256")
           .update(JSON.stringify([character.id, opportunity.storyId, opportunity.situation])).digest("hex");
         const claimed = await db.execute(sql`INSERT INTO echo_ai_autonomy_runs
-          (owner_id,universe_id,character_id,idempotency_key,status,source_revision,attempt_count,created_at,updated_at)
-          VALUES (${ownerId},${universeId},${character.id},${eventKey},'story_dispatched',${snapshot.revision},1,now(),now())
+          (owner_id,universe_id,character_id,idempotency_key,status,source_revision,attempt_count,created_at,updated_at,situation,target_id)
+          VALUES (${ownerId},${universeId},${character.id},${eventKey},'story_dispatched',${snapshot.revision},1,now(),now(),${opportunity.situation},${opportunity.storyId})
           ON CONFLICT (owner_id,universe_id,idempotency_key) DO NOTHING RETURNING id`);
         if (!claimed.rows.length) {
           await dependencies.repository.complete(ownerId, runId, {
@@ -392,12 +392,12 @@ export async function runAutonomyLiveCycle(
   const unscriptedInbound = isAtelierUniverse(ownerId, universeId, bridge) && !atelier && control.enabled && dependencies.lane === 'dm' && !!dependencies.targetIncomingMessageId;
   let linkedInboundReply = (apartment4B && control.enabled && dependencies.lane === "dm") || Boolean(atelierTarget) || unscriptedInbound;
   let kindroidLinked = false;
-  if (!apartment4B && !atelier && !unscriptedInbound && dependencies.lane === "dm") {
+  if (!apartment4B && !atelier && !unscriptedInbound) {
     const link = await db.execute(sql`SELECT 1 FROM echo_kindroid_character_links
       WHERE owner_id = ${ownerId} AND universe_id = ${universeId}
         AND character_id = ${character.id} AND enabled = true LIMIT 1`);
     kindroidLinked = link.rows.length > 0;
-    linkedInboundReply = kindroidLinked && !!dependencies.targetIncomingMessageId;
+    linkedInboundReply = kindroidLinked && dependencies.lane === "dm" && !!dependencies.targetIncomingMessageId;
   }
   // Peer DM autonomy is authorized by the separate bilateral permissions table.
   // The dmEnabled switch only controls spontaneous outreach to the human owner.
@@ -426,7 +426,7 @@ export async function runAutonomyLiveCycle(
   // Only the durable incoming-message path may initiate a linked owner's DM.
   // An unrelated story/outreach tick must not make a pending user turn look
   // answered, bypass its realistic delay, or reserve a second provider call.
-  if (kindroidLinked && !dependencies.targetIncomingMessageId) {
+  if (kindroidLinked && dependencies.lane === "dm" && !dependencies.targetIncomingMessageId) {
     const pending = state.messages.filter(m => m.senderId === state.primaryCharacterId &&
       m.recipientId === character.id && m.origin === "user" && !m.storyId &&
       !m.hiddenForIds?.includes(character.id) &&
@@ -486,6 +486,15 @@ export async function runAutonomyLiveCycle(
     // Read the permission from persisted JSON: legacy Zod universe parsing may
     // strip settings extensions from the in-memory state projection.
     const allowStoryInteractions = storyInteractionsEnabled;
+    const dispatchedKindroidStories = new Set<string>();
+    if (kindroidLinked) {
+      const dispatched = await db.execute(sql`SELECT situation,target_id FROM echo_ai_autonomy_runs
+        WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${character.id}
+        AND status='story_dispatched' AND created_at>now()-interval '2 days'`);
+      for (const row of dispatched.rows) {
+        if (row.situation && row.target_id) dispatchedKindroidStories.add(`${row.situation}:${row.target_id}`);
+      }
+    }
     const opportunity = chooseAutonomyOpportunity({
       state, character, history, now, random: dependencies.random,
       minCooldownMinutes: control.minCooldownMinutes, maxActionsPerDay: ownerId === "user_3LeoBfUicTthDVixNbkPlqXFkdZ" ? Number.POSITIVE_INFINITY : control.maxActionsPerDay, lane: dependencies.lane, dmFrequency: control.dmFrequency === 'frequently' || control.dmFrequency === 'rarely' ? control.dmFrequency : 'sometimes',
@@ -501,6 +510,7 @@ export async function runAutonomyLiveCycle(
       targetIncomingMessageId: dependencies.targetIncomingMessageId,
       ignoreStoryRepliesForIncoming: kindroidLinked,
       deferOwnerIncomingToQueue: kindroidLinked && !dependencies.targetIncomingMessageId,
+      dispatchedKindroidStories,
     });
     if (dependencies.targetIncomingMessageId) {
       const target = state.messages.find(message => message.id === dependencies.targetIncomingMessageId);
