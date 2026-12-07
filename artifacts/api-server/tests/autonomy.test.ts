@@ -1719,3 +1719,16 @@ test("Kindroid history reconciliation only imports a unique reply to the exact i
   assert.equal(findVerifiedKindroidReply([...history,{sender_type:"user",message:"Hi Evan",timestamp:sent+10}],"kin-id","Hi Evan",sent*1000),null);
   assert.equal(findVerifiedKindroidReply(history.filter(m=>m.id!=="answer"),"kin-id","Hi Evan",sent*1000),null);
 });
+
+
+test("live Kindroid DM preserves a reply longer than the generic 2000 character limit", async () => {
+  const {state,mar}=fixture();
+  const reply="A detailed musical observation. ".repeat(100).trim();
+  const payload=JSON.stringify({action:"draft",situation:"dm",text:reply,reason:"Detailed reply",suggestedDelayMinutes:0,galleryPhotoId:null,reaction:null,contextSections:[]});
+  const fake:TextProvider={name:"kindroid",complete:async input=>{
+    input.validate?.(payload);
+    return {text:payload,model:"kindroid"};
+  }};
+  const result=await previewDecision(fake,state,{characterId:mar.id,situation:"dm",recipientId:state.primaryCharacterId!},1,NOW,"provided_snapshot",undefined,[],"live_dm_reply");
+  assert.equal(result.decision.text,reply);
+});
