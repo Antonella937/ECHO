@@ -1,4 +1,3 @@
-import { deliverLongKindroidGroupMessage } from "../autonomy/kindroid-group-delivery";
 import { claimKindroidHistoryRead, backoffKindroidHistory } from "../lib/kindroid-history-budget";
 import { isApartment4BKyruneUniverse } from "../ai-engine/kyrune";
 import { ProviderFailure } from "../ai-engine/contracts";
@@ -388,13 +387,13 @@ router.post("/group-dms/:groupId/messages", async (req, res) => {
   if (!inserted.rows.length) { res.status(404).json({ error: "GROUP_NOT_FOUND" }); return; }
   await db.execute(sql`UPDATE echo_group_conversations SET updated_at = now()
     WHERE owner_id = ${req.userId!} AND universe_id = ${universeId} AND id = ${groupId}`);
-  let kindroidDelivery: "not_linked" | "sent" | "failed" | "too_long" = "not_linked";
+  let kindroidDelivery: "not_linked" | "sent" | "failed" | "too_long" | "queued" = "not_linked";
   if (req.userId! === "user_3LeoBfUicTthDVixNbkPlqXFkdZ" && !isApartment4BKyruneUniverse(req.userId!, universeId)) {
     const linked = await db.execute(sql`SELECT kindroid_group_id FROM echo_group_conversations
       WHERE owner_id = ${req.userId!} AND universe_id = ${universeId} AND id = ${groupId}`);
     const target = linked.rows[0]?.kindroid_group_id;
     if (typeof target === "string" && target && text.length > 1500) {
-      kindroidDelivery = await deliverLongKindroidGroupMessage(req.userId!, universeId, groupId, messageId, target, actorId, text) ? "sent" : "failed";
+      // The persistent worker owns long text delivery and reply generation.\n      // Return promptly; do not run the immediate reply path a second time.\n      kindroidDelivery = "queued";
     } else if (typeof target === "string" && target) {
       try {
         const visual: string[] = [];
