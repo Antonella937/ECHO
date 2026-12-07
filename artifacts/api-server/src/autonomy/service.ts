@@ -366,11 +366,13 @@ export async function runAutonomyLiveCycle(
   // A socially enabled Apartment 4B character can answer owner-initiated DMs without enabling cold outreach.
   const unscriptedInbound = isAtelierUniverse(ownerId, universeId, bridge) && !atelier && control.enabled && dependencies.lane === 'dm' && !!dependencies.targetIncomingMessageId;
   let linkedInboundReply = (apartment4B && control.enabled && dependencies.lane === "dm") || Boolean(atelierTarget) || unscriptedInbound;
-  if (!apartment4B && !atelier && !unscriptedInbound && dependencies.lane === "dm" && dependencies.targetIncomingMessageId && !control.dmEnabled) {
+  let kindroidLinked = false;
+  if (!apartment4B && !atelier && !unscriptedInbound && dependencies.lane === "dm") {
     const link = await db.execute(sql`SELECT 1 FROM echo_kindroid_character_links
       WHERE owner_id = ${ownerId} AND universe_id = ${universeId}
         AND character_id = ${character.id} AND enabled = true LIMIT 1`);
-    linkedInboundReply = link.rows.length > 0;
+    kindroidLinked = link.rows.length > 0;
+    linkedInboundReply = kindroidLinked && !!dependencies.targetIncomingMessageId;
   }
   // Peer DM autonomy is authorized by the separate bilateral permissions table.
   // The dmEnabled switch only controls spontaneous outreach to the human owner.
@@ -394,6 +396,21 @@ export async function runAutonomyLiveCycle(
   if (!controls.liveExecutionEnabled || controls.globalKillSwitchEngaged ||
       !(dependencies.lane === "dm" ? (control.dmEnabled || linkedInboundReply || peerDmEnabled || storyReplyEligible) : (control.enabled || storyInteractionsEnabled))) {
     return { status: "disabled", reasonCode: "OPT_IN_OR_KILL_SWITCH", characterId: character.id, runId: null, model: null };
+  }
+
+  // Only the durable incoming-message path may initiate a linked owner's DM.
+  // An unrelated story/outreach tick must not make a pending user turn look
+  // answered, bypass its realistic delay, or reserve a second provider call.
+  if (kindroidLinked && !dependencies.targetIncomingMessageId) {
+    const pending = state.messages.filter(m => m.senderId === state.primaryCharacterId &&
+      m.recipientId === character.id && m.origin === "user" && !m.storyId &&
+      !m.hiddenForIds?.includes(character.id) &&
+      Date.parse(m.createdAt) > Math.max(Date.now() - 48 * 60 * 60_000, Date.parse("2026-12-07T15:40:00Z")))
+      .some(m => !state.messages.some(reply => reply.threadId === m.threadId &&
+        reply.senderId === character.id && reply.recipientId === m.senderId && !reply.storyId &&
+        Date.parse(reply.createdAt) >= Date.parse(m.createdAt)));
+    if (pending) return { status: "no_action", reasonCode: "OWNER_DM_QUEUED",
+      characterId: character.id, runId: null, model: null };
   }
 
   // DM replies must not wait for a narrow hourly phase. The policy already
@@ -452,11 +469,12 @@ export async function runAutonomyLiveCycle(
       allowSocialActions: control.enabled,
       allowSpontaneousOutreach: !atelier && (control.dmEnabled || peerDmEnabled),
       allowOwnerStoryReplies: allowStoryInteractions,
-      allowOwnerIncomingReplies: linkedInboundReply || (!atelier && control.dmEnabled),
+      allowOwnerIncomingReplies: linkedInboundReply || (!kindroidLinked && !atelier && control.dmEnabled),
       linkedStoryPeerId: atelierSocial ? bridge?.peerId : undefined,
       preferNewestStories: apartment4B,
       allowOwnerSpontaneousDm: control.dmEnabled,
       targetIncomingMessageId: dependencies.targetIncomingMessageId,
+      ignoreStoryRepliesForIncoming: kindroidLinked,
     });
     if (dependencies.targetIncomingMessageId) {
       const target = state.messages.find(message => message.id === dependencies.targetIncomingMessageId);
@@ -465,7 +483,7 @@ export async function runAutonomyLiveCycle(
         message.threadId === target.threadId &&
         message.senderId === character.id &&
         message.recipientId === target.senderId &&
-        (!(apartment4B || atelier) || !message.storyId) &&
+        (!(apartment4B || atelier || kindroidLinked) || !message.storyId) &&
         new Date(message.createdAt).getTime() > targetTime);
       // Never redirect a targeted incoming-DM trigger to another conversation.
       if (!target || target.recipientId !== character.id ||
