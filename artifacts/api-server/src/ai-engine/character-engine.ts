@@ -16,3 +16,15 @@ export async function characterEngine(ownerId:string,universeId:string,character
     (SELECT engine FROM echo_character_engine_overrides WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId}) AS engine`);
   return resolveCharacterEngineChoice(result.rows[0]?.linked===true,result.rows[0]?.engine);
 }
+
+/** Block legacy remote-group delivery after an explicit engine switch until a
+ * dedicated mixed-channel relay has been set up. Do not expose old slot owners
+ * to the new ECHO character's private conversations. */
+export async function hasSecondaryKyruneParticipant(ownerId:string,universeId:string,participantIds:unknown):Promise<boolean>{
+  if(!supportsCharacterEngine(ownerId,universeId)||!Array.isArray(participantIds)||!participantIds.length)return false;
+  const rows=await db.execute(sql`SELECT 1 FROM echo_character_engine_overrides e
+    WHERE e.owner_id=${ownerId} AND e.universe_id=${universeId} AND e.engine='kyrune'
+      AND ${JSON.stringify(participantIds)}::jsonb ? e.character_id
+      AND NOT EXISTS(SELECT 1 FROM echo_kindroid_character_links k WHERE k.owner_id=e.owner_id AND k.universe_id=e.universe_id AND k.character_id=e.character_id AND k.enabled=true) LIMIT 1`);
+  return rows.rows.length>0;
+}
