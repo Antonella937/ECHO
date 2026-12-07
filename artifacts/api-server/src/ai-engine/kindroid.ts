@@ -85,7 +85,7 @@ function queuedKindroidRequest(kinId: string, priority: number, run: () => Promi
 }
 
 /** Private, opt-in Kindroid DM adapter. No profile changes, chat breaks, or social autonomy. */
-export function kindroidDmProvider(message: string, kinId: string, socialContext = '', request: typeof fetch = fetch, situation: 'dm' | 'comment' | 'post' = 'dm', echoCharacterId?: string): TextProvider {
+export function kindroidDmProvider(message: string, kinId: string, socialContext = '', request: typeof fetch = fetch, situation: 'dm' | 'comment' | 'post' = 'dm', echoCharacterId?: string, receipt?: {beforeSend(payload:string):Promise<void>; rejected(status:number):Promise<void>}): TextProvider {
   return {
     name: 'kindroid',
     async complete(input) {
@@ -122,12 +122,17 @@ export function kindroidDmProvider(message: string, kinId: string, socialContext
       console.info('[kindroid] generation dispatch', { traceId, situation, payloadChars: requestMessage.length });
       let response: Response;
       try {
-        response = await queuedKindroidRequest(kinId, situation === 'dm' ? 30 : 10, () => request('https://api.kindroid.ai/v1/send-message', {
-          method: 'POST',
-          signal: AbortSignal.timeout(90000),
-          headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ai_id: kinId, message: requestMessage, stream: false }),
-        }), echoCharacterId);
+        response = await queuedKindroidRequest(kinId, situation === 'dm' ? 30 : 10, async () => {
+          await receipt?.beforeSend(requestMessage);
+          const result = await request('https://api.kindroid.ai/v1/send-message', {
+            method: 'POST',
+            signal: AbortSignal.timeout(90000),
+            headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ai_id: kinId, message: requestMessage, stream: false }),
+          });
+          if (result.status === 429) await receipt?.rejected(result.status);
+          return result;
+        }, echoCharacterId);
       } catch (error) {
         console.warn('[kindroid] generation transport failure', { traceId, situation, elapsedMs: Date.now() - startedAt, kind: error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError') ? 'timeout' : 'network' });
         // No automatic retry: the provider might have received the message
