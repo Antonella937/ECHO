@@ -1,4 +1,4 @@
-import { characterEngine } from '../ai-engine/character-engine';
+import { characterEngine, supportsCharacterEngine } from '../ai-engine/character-engine';
 import { createHash } from "node:crypto";
 import { atelierLink, isAtelierUniverse, atelierSocialEnabled, isAtelierIncomingDm } from '../ai-engine/atelier-bridge';
 import { isApartment4BKyruneEnabled, isApartment4BKyruneUniverse } from '../ai-engine/kyrune';
@@ -463,7 +463,7 @@ export async function runAutonomyLiveCycle(
     }
     // Hybrid peer channels need explicit dedicated binding in BOTH directions.
     // Bound autonomous exchanges so the two engines cannot reply indefinitely.
-    if(liveAllowedDmRecipientIds && universeId==="primary"){
+    if(liveAllowedDmRecipientIds && supportsCharacterEngine(ownerId,universeId)){
       const bridges=await db.execute(sql`SELECT b.kindroid_character_id,b.kyrune_character_id,b.created_at
         FROM echo_hybrid_peer_bridges b JOIN echo_kindroid_character_links k
           ON k.owner_id=b.owner_id AND k.universe_id=b.universe_id AND k.character_id=b.kindroid_character_id AND k.kin_id=b.kin_id AND k.enabled=true
