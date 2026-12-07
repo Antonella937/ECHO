@@ -1,3 +1,4 @@
+import { deliverLongKindroidGroupMessage } from "./kindroid-group-delivery";
 import { atelierLink, atelierSocialEnabled, isAtelierUniverse } from "../ai-engine/atelier-bridge";
 import { createHash } from "node:crypto";
 import { isApartment4BKyruneEnabled, isApartment4BKyruneUniverse } from "../ai-engine/kyrune";
@@ -293,6 +294,40 @@ async function recoverApartmentGroupReply(): Promise<void> {
 // Separate from social ticks so a slow character cannot cancel or postpone
 // the recovery of another conversation.
 const kindroidHistoryChecks = new Map<string, number>();
+// A linked group message over the old limit was never sent by the old route.
+// Resume only the explicit rollout incident or new messages with durable part receipts.
+async function recoverLongKindroidGroupTurn():Promise<void>{
+  const pending=await db.execute(sql`SELECT g.owner_id,g.universe_id,g.id AS group_id,g.kindroid_group_id,m.id AS message_id,m.sender_id,m.body
+    FROM echo_group_conversations g JOIN echo_universes u USING(owner_id,universe_id)
+    JOIN echo_ai_autonomy_owners o ON o.owner_id=g.owner_id AND o.kill_switch_engaged=false
+    CROSS JOIN LATERAL (SELECT id,sender_id,body,created_at FROM echo_group_messages
+      WHERE owner_id=g.owner_id AND universe_id=g.universe_id AND group_id=g.id
+      ORDER BY created_at DESC,id DESC LIMIT 1) m
+    WHERE g.kindroid_group_id IS NOT NULL AND g.universe_id='primary'
+      AND u.archived_at IS NULL AND u.deleted_at IS NULL
+      AND m.sender_id=u.state->>'primaryCharacterId' AND length(m.body)>1500
+      AND (g.autonomy_claim_until IS NULL OR g.autonomy_claim_until<now())
+      AND m.created_at<now()-interval '2 minutes'
+      AND (m.id='d8a6f180-9ff0-412d-a905-80642181cbfa' OR m.created_at>'2026-12-07 17:10:05+00')
+      AND NOT EXISTS(SELECT 1 FROM echo_ai_autonomy_runs r WHERE r.owner_id=g.owner_id AND r.universe_id=g.universe_id
+        AND r.target_id=m.id AND r.situation='group_dm' AND r.status IN('group_part_ambiguous','group_part_dispatching','group_turn_started'))
+    ORDER BY m.created_at LIMIT 1`);
+  const r=pending.rows[0];if(!r)return;
+  const owner=String(r.owner_id),universe=String(r.universe_id),group=String(r.group_id),message=String(r.message_id),actor=String(r.sender_id);
+  if(!await deliverLongKindroidGroupMessage(owner,universe,group,message,String(r.kindroid_group_id),actor,String(r.body)))return;
+  const key="kindroid-group-turn:"+createHash("sha256").update(JSON.stringify([group,message])).digest("hex");
+  const claimed=await db.execute(sql`INSERT INTO echo_ai_autonomy_runs(owner_id,universe_id,character_id,idempotency_key,status,situation,target_id,attempt_count,created_at,updated_at)
+    VALUES(${owner},${universe},${actor},${key},'group_turn_started','group_dm',${message},1,now(),now())
+    ON CONFLICT(owner_id,universe_id,idempotency_key) DO NOTHING RETURNING id`);
+  if(!claimed.rows.length)return;
+  let previous:{id:string;speakerId:string}|undefined;
+  for(let turn=0;turn<2;turn++){
+    const result=await runGroupAutonomyOnce(owner,universe,group,false,undefined,message,previous);
+    if(result.status!=="sent"||!("replyId" in result)||!result.replyId||!result.speakerId)break;
+    previous={id:result.replyId,speakerId:result.speakerId};
+  }
+}
+
 async function scanPendingKindroidDms(): Promise<void> {
         try {
           const pending = await db.execute(sql`SELECT u.owner_id,u.universe_id,k.character_id,
@@ -362,6 +397,7 @@ export function startAutonomyBackgroundWorker() {
     intervalMs: 20_000,
     tick: async () => {
       await scanPendingKindroidDms();
+      await recoverLongKindroidGroupTurn().catch(error=>logger.warn({code:error instanceof Error?error.message:"UNKNOWN"},"Long Kindroid group recovery failed"));
       return { status: "completed", evaluated: 0, executed: 0, noAction: 0, failed: 0 };
     },
     onError: code => logger.warn({ code }, "Kindroid DM queue tick failed"),
