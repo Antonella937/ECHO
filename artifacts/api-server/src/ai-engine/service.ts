@@ -213,7 +213,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
   // Apartment 4B is an isolated routing boundary, not a universal Kyrune lane.
   // Story reactions cover views (none), hearts (like), and other emoji reactions.
   // A written story reply is a DM and must remain on Kyrune.
-  const lightweightDecision = isNonTextSocial || (atelierSocial && input.situation === 'dm_reaction');
+  const lightweightDecision = isNonTextSocial || ((atelierSocial || characterKyrune) && input.situation === 'dm_reaction');
   let selectedProvider = characterKyrune || useKyrune || atelierSocial || unscriptedOther
     ? lightweightDecision
       ? (dependencies.provider.name === 'openrouter' ? dependencies.provider : new MeteredTextProvider(
@@ -448,6 +448,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
       // separate Kindroid group_id is mapped to this peer thread, never send
       // character-to-character traffic into that private conversation.
       if (recipientId !== parsed.data.state.primaryCharacterId) {
+        if(await characterEngine(ownerId,input.universeId??"primary",recipientId)==="kyrune")throw new EngineError("HYBRID_PEER_GROUP_REQUIRED",409);
         const pair = [input.characterId, recipientId].sort().join(':');
         // Peer groups are explicitly allowlisted. Never fall back to /send-message:
         // that endpoint would put a private peer conversation in Nela's Kin chat.
