@@ -6,6 +6,37 @@ import { readUniverse, writeUniverse } from "../lib/universeRepository";
 
 type HistoryMessage = { id?: string | number; sender?: string; sender_type?: string; message?: string; timestamp?: number };
 export type RecoveryMatch = { reply: HistoryMessage; text: string };
+const hashText = (value:string) => createHash("sha256").update(value.trim()).digest("hex");
+const payloadKey = (characterId:string,messageId:string) =>
+  "kindroid-dm-payload:"+hashText(JSON.stringify([characterId,messageId]));
+
+// Record the exact payload fingerprint before the network write. No private
+// message body is added to the operational log. The same message cannot be
+// dispatched twice unless the provider explicitly rejected the first write.
+export function kindroidDmDispatchReceipt(ownerId:string,universeId:string,characterId:string,messageId:string,revision:number) {
+  const key=payloadKey(characterId,messageId);
+  return {
+    async beforeSend(payload:string) {
+      const claimed=await db.execute(sql`INSERT INTO echo_ai_autonomy_runs
+        (owner_id,universe_id,character_id,idempotency_key,status,source_revision,context_hash,attempt_count,created_at,updated_at)
+        VALUES (${ownerId},${universeId},${characterId},${key},'kindroid_payload',${revision},${hashText(payload)},1,now(),now())
+        ON CONFLICT (owner_id,universe_id,idempotency_key) DO UPDATE SET
+          status='kindroid_payload',context_hash=EXCLUDED.context_hash,updated_at=now(),
+          attempt_count=echo_ai_autonomy_runs.attempt_count+1
+        WHERE echo_ai_autonomy_runs.status='kindroid_payload_rejected'
+        AND echo_ai_autonomy_runs.attempt_count<3
+        RETURNING id`);
+      if (!claimed.rows.length) throw new Error("KINDROID_DM_ALREADY_DISPATCHED");
+    },
+    async rejected(status:number) {
+      if(status!==429)return;
+      await db.execute(sql`UPDATE echo_ai_autonomy_runs SET status='kindroid_payload_rejected',updated_at=now()
+        WHERE owner_id=${ownerId} AND universe_id=${universeId} AND idempotency_key=${key}
+        AND status='kindroid_payload'`);
+    },
+  };
+}
+
 const role = (m: HistoryMessage, kinId: string) =>
   m.sender === kinId || m.sender_type?.toLowerCase() === "ai" || m.sender?.toLowerCase() === "ai" ? "ai" :
     ["user", "human"].includes(m.sender_type?.toLowerCase() ?? "") ||
@@ -15,12 +46,13 @@ const timeMs = (m: HistoryMessage) => typeof m.timestamp === "number" && Number.
 
 // Fail closed on repeated text, uncertain attribution or missing timestamps.
 // Do not mistake a technical story prompt for the owner's private message.
-export function findVerifiedKindroidReply(history: HistoryMessage[], kinId: string, text: string, sentAt: number): RecoveryMatch | null {
+export function findVerifiedKindroidReply(history: HistoryMessage[], kinId: string, text: string, sentAt: number, payloadHash?: string): RecoveryMatch | null {
   const expected = text.trim();
-  if (!expected || !Number.isFinite(sentAt)) return null;
+  if ((!expected && !payloadHash) || !Number.isFinite(sentAt)) return null;
   const ordered = [...history].sort((a,b) => timeMs(a) - timeMs(b));
   const matches = ordered.map((m,i) => ({ m,i })).filter(({m}) =>
-    role(m,kinId) === "user" && m.message?.trim() === expected &&
+    role(m,kinId) === "user" && typeof m.message === "string" &&
+    (payloadHash ? hashText(m.message)===payloadHash : m.message.trim() === expected) &&
     timeMs(m) >= sentAt - 5000);
   if (matches.length !== 1) return null;
   const {m,i} = matches[0]!;
@@ -41,7 +73,7 @@ export async function recoverKindroidDmFromHistory(ownerId: string, universeId: 
   if (!parsed.success) return "not_verified";
   const incoming = parsed.data.messages.find(m => m.id === messageId && m.recipientId === characterId &&
     m.senderId === parsed.data.primaryCharacterId && m.origin === "user" && !m.storyId && !m.hiddenForIds?.includes(characterId));
-  if (!incoming || !incoming.text.trim()) return "not_verified";
+  if (!incoming) return "not_verified";
   const sentAt = new Date(incoming.createdAt).getTime();
   const hasAdvanced = (state: typeof parsed.data) => state.messages.some(m => m.id !== incoming.id &&
     m.threadId === incoming.threadId && !m.storyId &&
@@ -74,7 +106,11 @@ export async function recoverKindroidDmFromHistory(ownerId: string, universeId: 
     if (typeof next !== "number" || next <= cursor || page === 4) return "unavailable";
     cursor = next;
   }
-  const match = findVerifiedKindroidReply(history,kinId,incoming.text,sentAt);
+  const receipt=await db.execute(sql`SELECT context_hash FROM echo_ai_autonomy_runs WHERE
+    owner_id=${ownerId} AND universe_id=${universeId} AND idempotency_key=${payloadKey(characterId,messageId)}
+    AND status='kindroid_payload' LIMIT 1`);
+  const payloadHash=typeof receipt.rows[0]?.context_hash==="string"?receipt.rows[0].context_hash:undefined;
+  const match = findVerifiedKindroidReply(history,kinId,incoming.text,sentAt,payloadHash);
   if (!match) return "not_verified";
   const replyId = "kindroid_recovered_" + createHash("sha256").update(JSON.stringify([characterId,messageId,match.reply.id ?? match.reply.timestamp])).digest("hex").slice(0,40);
   // Re-read and compare-and-swap: unrelated conversation activity is harmless.
