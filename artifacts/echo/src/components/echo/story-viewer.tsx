@@ -116,8 +116,8 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
   const editingMetrics = editingMetricsId === story.id;
   // A music story stays open for the full selected clip (15 or 30 seconds).
   // Stories without a valid music clip retain their standard duration.
-  const storyDurationMs = videoDuration?.id === story.id ? videoDuration.ms : liveStory.musicClip && (liveStory.musicClip.clipSeconds === 15 || liveStory.musicClip.clipSeconds === 30)
-    ? liveStory.musicClip.clipSeconds * 1000 : DEFAULT_STORY_DURATION_MS;
+  const storyDurationMs = liveStory.musicClip && (liveStory.musicClip.clipSeconds === 15 || liveStory.musicClip.clipSeconds === 30)
+    ? liveStory.musicClip.clipSeconds * 1000 : videoDuration?.id === story.id ? videoDuration.ms : DEFAULT_STORY_DURATION_MS;
   const isStoryRepost = Boolean(liveStory.repostOfStoryId);
   const originalStory = liveStory.repostOfStoryId ? state.stories.find(s => s.id === liveStory.repostOfStoryId) : undefined;
   const originalAuthor = originalStory ? state.characters.find(c => c.id === originalStory.authorId) : undefined;
@@ -211,7 +211,7 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
   }, [isPaused, story.id, storyImage]);
 
   const storyVideo = (className: string) => (
-    <video key={story.id} ref={videoRef} src={storyImage} muted={mutedVideo} playsInline preload="metadata"
+    <video key={story.id} ref={videoRef} src={storyImage} muted={liveStory.musicClip ? true : mutedVideo} loop={Boolean(liveStory.musicClip)} playsInline preload="metadata"
       className={className} aria-label={story.caption || t('Video')}
       onLoadedMetadata={event => {
         const duration = event.currentTarget.duration;
@@ -427,7 +427,7 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
             <span className="text-sm text-foreground/60">{timeAgo(story.createdAt)}</span>
           </button>
           {liveStory.closeFriendsOnly && <span className="ml-auto rounded-full bg-primary px-2 py-1 text-[10px] font-semibold text-primary-foreground" data-testid="badge-close-friends-story">★ {t("Mejores amigos")}</span>}
-          {isVideo && <button type="button" onClick={() => setMutedVideo(value => !value)}
+          {isVideo && !liveStory.musicClip && <button type="button" onClick={() => setMutedVideo(value => !value)}
             aria-label={mutedVideo ? 'Activar sonido del video' : 'Silenciar video'}
             className="tap grid h-11 w-11 shrink-0 place-items-center rounded-full text-foreground">
             {mutedVideo ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
@@ -485,7 +485,7 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
         </div>
 
         <div className="pointer-events-none absolute inset-x-0 bottom-[calc(max(env(safe-area-inset-bottom),14px)+112px)] z-10 flex max-h-[38dvh] flex-col items-center gap-3 overflow-y-auto px-6 text-center">
-          {liveStory.musicClip && <div className="pointer-events-auto max-w-[80%] min-w-0"><MusicClipPlayer key={liveStory.id} clip={liveStory.musicClip} compact autoPlay artist={liveStory.music?.artist} source={{ universeId, surface: 'story', contentId: liveStory.id, viewerUniverseId: universeId, viewerCharacterId: me.id }} /></div>}
+          {liveStory.musicClip && <div className="pointer-events-auto max-w-[80%] min-w-0"><MusicClipPlayer key={liveStory.id} clip={liveStory.musicClip} compact autoPlay paused={isPaused} artist={liveStory.music?.artist} source={{ universeId, surface: 'story', contentId: liveStory.id, viewerUniverseId: universeId, viewerCharacterId: me.id }} /></div>}
           {liveStory.music && !liveStory.musicClip && (
             <span className="inline-flex max-w-full items-center gap-2 rounded-full bg-[hsl(240_8%_3%/0.6)] px-3 py-1.5 text-xs backdrop-blur" title={t("Solo metadatos: no se reproduce audio")} data-testid={`text-story-music-${story.id}`}>
               <Music2 className="h-3.5 w-3.5 shrink-0 text-primary" />
