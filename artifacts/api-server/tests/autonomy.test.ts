@@ -1732,3 +1732,12 @@ test("live Kindroid DM preserves a reply longer than the generic 2000 character 
   const result=await previewDecision(fake,state,{characterId:mar.id,situation:"dm",recipientId:state.primaryCharacterId!},1,NOW,"provided_snapshot",undefined,[],"live_dm_reply");
   assert.equal(result.decision.text,reply);
 });
+
+import { splitKindroidGroupMessage } from "../src/autonomy/kindroid-group-delivery";
+test("long Kindroid group messages preserve every character in bounded chunks",()=>{
+ const text=("a".repeat(1369)+"😅\n"+"lyrics\n").repeat(4);
+ const parts=splitKindroidGroupMessage(text);
+ assert.equal(parts.join(""),text);
+ assert.ok(parts.every(p=>p.length<=1370));
+ assert.deepEqual(splitKindroidGroupMessage("hello"),["hello"]);
+});
