@@ -1,4 +1,4 @@
-import { characterEngine } from '../ai-engine/character-engine';
+import { characterEngine, hasSecondaryKyruneParticipant } from '../ai-engine/character-engine';
 import { deliverLongKindroidGroupMessage } from "./kindroid-group-delivery";
 import { atelierLink, atelierSocialEnabled, isAtelierUniverse } from "../ai-engine/atelier-bridge";
 import { createHash } from "node:crypto";
@@ -299,7 +299,7 @@ const kindroidHistoryChecks = new Map<string, number>();
 // A linked group message over the old limit was never sent by the old route.
 // Resume only the explicit rollout incident or new messages with durable part receipts.
 async function recoverLongKindroidGroupTurn():Promise<void>{
-  const pending=await db.execute(sql`SELECT g.owner_id,g.universe_id,g.id AS group_id,g.kindroid_group_id,m.id AS message_id,m.sender_id,m.body
+  const pending=await db.execute(sql`SELECT g.owner_id,g.universe_id,g.id AS group_id,g.kindroid_group_id,g.participant_ids,m.id AS message_id,m.sender_id,m.body
     FROM echo_group_conversations g JOIN echo_universes u USING(owner_id,universe_id)
     JOIN echo_ai_autonomy_owners o ON o.owner_id=g.owner_id AND o.kill_switch_engaged=false
     CROSS JOIN LATERAL (SELECT id,sender_id,body,created_at FROM echo_group_messages
@@ -316,6 +316,7 @@ async function recoverLongKindroidGroupTurn():Promise<void>{
     ORDER BY m.created_at LIMIT 1`);
   const r=pending.rows[0];if(!r)return;
   const owner=String(r.owner_id),universe=String(r.universe_id),group=String(r.group_id),message=String(r.message_id),actor=String(r.sender_id);
+  if(await hasSecondaryKyruneParticipant(owner,universe,r.participant_ids))return;
   if(!await deliverLongKindroidGroupMessage(owner,universe,group,message,String(r.kindroid_group_id),actor,String(r.body)))return;
   const key="kindroid-group-turn:"+createHash("sha256").update(JSON.stringify([group,message])).digest("hex");
   const claimed=await db.execute(sql`INSERT INTO echo_ai_autonomy_runs(owner_id,universe_id,character_id,idempotency_key,status,situation,target_id,source_revision,attempt_count,created_at,updated_at)
