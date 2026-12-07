@@ -83,3 +83,13 @@ test("worker refuses concurrent ticks and respects stop", async () => {
   await new Promise<void>(resolve => setImmediate(resolve));
   assert.equal(count, 2);
 });
+
+import { resolveCharacterEngineChoice, supportsCharacterEngine } from "../src/ai-engine/character-engine";
+test("explicit secondary engine cannot replace an active Kindroid or silently fall back",()=>{
+  assert.equal(resolveCharacterEngineChoice(true,"kyrune"),"kindroid");
+  assert.equal(resolveCharacterEngineChoice(false,"kyrune"),"kyrune");
+  assert.equal(resolveCharacterEngineChoice(false,null),"default");
+  assert.equal(resolveCharacterEngineChoice(false,"unknown"),"default");
+  assert.equal(supportsCharacterEngine("another-owner","primary"),false);
+  assert.equal(supportsCharacterEngine("user_3LeoBfUicTthDVixNbkPlqXFkdZ","another-universe"),false);
+});

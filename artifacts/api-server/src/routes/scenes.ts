@@ -1,3 +1,4 @@
+import { hasSecondaryKyruneParticipant } from '../ai-engine/character-engine';
 import { isApartment4BKyruneEnabled, isApartment4BKyruneUniverse, kyruneChatNarration, kyruneProvider, landonEarlyRoommateGuidance } from '../ai-engine/kyrune';
 import { narrateSceneTurn } from "../autonomy/voice-adapter";
 import { describeGroupAttachment, visionService } from "../vision/service";
@@ -293,6 +294,7 @@ scenesRouter.post("/scenes/events", async (req, res) => {
         audienceIds.some(a => !participants.includes(a))) {
       res.status(403).json({ error: "SCENE_EVENT_NOT_ALLOWED" }); return;
     }
+    if(await hasSecondaryKyruneParticipant(req.userId!,universeId,participants)){res.status(409).json({error:"HYBRID_SCENE_BRIDGE_REQUIRED"});return;}
     const groupId = (scene.turn_settings as { kindroidGroupId?: unknown } | null)?.kindroidGroupId;
     const shared = visibility === "public" || (visibility === "participants" && audienceIds.length === 0);
     const linkedGroup = !isApartment4BKyruneUniverse(req.userId!, universeId) && shared && typeof groupId === "string" && /^[a-zA-Z0-9_-]{10,120}$/.test(groupId) ? groupId : null;
@@ -492,6 +494,7 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
     if (!character || scene?.status !== "active" || !participants.includes(characterId)) {
       res.status(403).json({ error: "SCENE_REPLY_NOT_ALLOWED" }); return;
     }
+    if(await hasSecondaryKyruneParticipant(ownerId,universeId,participants)){res.status(409).json({error:"HYBRID_SCENE_BRIDGE_REQUIRED"});return;}
     const presenceRows = await db.execute(sql`SELECT presence FROM echo_scene_presence
       WHERE owner_id = ${ownerId} AND universe_id = ${universeId}
         AND scene_id = ${sceneId.data} AND character_id = ${characterId}`);

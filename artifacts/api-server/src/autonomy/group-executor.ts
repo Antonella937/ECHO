@@ -1,3 +1,4 @@
+import { hasSecondaryKyruneParticipant } from '../ai-engine/character-engine';
 import { isApartment4BKyruneEnabled, isApartment4BKyruneUniverse, kyruneChatNarration, kyruneProvider, landonEarlyRoommateGuidance } from '../ai-engine/kyrune';
 import { notifyNewGroupMessage } from "../lib/group-push-dispatch";
 import { randomUUID } from "node:crypto";
@@ -52,6 +53,7 @@ export async function runGroupAutonomyOnce(ownerId: string, universeId: string, 
   try {
     const group = claimed.rows[0];
     const participantIds = Array.isArray(group.participant_ids) ? group.participant_ids.filter((x): x is string => typeof x === "string") : [];
+    if(await hasSecondaryKyruneParticipant(ownerId,universeId,participantIds))return {status:"skipped",reason:"HYBRID_GROUP_BRIDGE_REQUIRED"};
     const messages = await db.execute(sql`SELECT id, sender_id, body, attachments, created_at FROM echo_group_messages
       WHERE owner_id = ${ownerId} AND universe_id = ${universeId} AND group_id = ${groupId}
       ORDER BY created_at DESC, id DESC LIMIT 16`);

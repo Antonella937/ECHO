@@ -1,3 +1,4 @@
+import { hasSecondaryKyruneParticipant } from '../ai-engine/character-engine';
 import { claimKindroidHistoryRead, backoffKindroidHistory } from "../lib/kindroid-history-budget";
 import { isApartment4BKyruneUniverse } from "../ai-engine/kyrune";
 import { ProviderFailure } from "../ai-engine/contracts";
@@ -131,6 +132,7 @@ export async function reconcileKindroidGroupHistory(ownerId: string, universeId:
     const members = group.rows[0]?.participant_ids;
     const groupIdOnKindroid = String(group.rows[0]?.kindroid_group_id ?? "");
     if (!/^[a-zA-Z0-9_-]{10,120}$/.test(groupIdOnKindroid) || !Array.isArray(members)) return;
+    if (await hasSecondaryKyruneParticipant(ownerId,universeId,members)) return;
     const links = await db.execute(sql`SELECT character_id, kin_id FROM echo_kindroid_character_links
       WHERE owner_id=${ownerId} AND universe_id=${universeId} AND enabled=true`);
     const byKin = new Map<string, string>();
@@ -377,6 +379,11 @@ router.post("/group-dms/:groupId/messages", async (req, res) => {
   const { universeId, actorId, text, attachments } = parsed.data;
   if (!await getUniverse(req.userId!, universeId, actorId)) { res.status(403).json({ error: "INVALID_IDENTITY" }); return; }
   const groupId = String(req.params.groupId);
+  const legacyGroup = await db.execute(sql`SELECT participant_ids,kindroid_group_id FROM echo_group_conversations
+    WHERE owner_id=${req.userId!} AND universe_id=${universeId} AND id=${groupId} AND participant_ids ? ${actorId} LIMIT 1`);
+  if (await hasSecondaryKyruneParticipant(req.userId!,universeId,legacyGroup.rows[0]?.participant_ids)) {
+    res.status(409).json({error:"HYBRID_GROUP_BRIDGE_REQUIRED"});return;
+  }
   const messageId = randomUUID();
   const inserted = await db.execute(sql`INSERT INTO echo_group_messages
     (owner_id, universe_id, id, group_id, sender_id, body, attachments, read_by)
@@ -461,6 +468,8 @@ router.post("/group-dms/:groupId/music", async (req, res) => {
   }
   const groupId = String(req.params.groupId);
   try {
+    const channel=await db.execute(sql`SELECT participant_ids FROM echo_group_conversations WHERE owner_id=${req.userId!} AND universe_id=${universeId} AND id=${groupId} AND participant_ids ? ${actorId}`);
+    if(await hasSecondaryKyruneParticipant(req.userId!,universeId,channel.rows[0]?.participant_ids)){res.status(409).json({error:"HYBRID_GROUP_BRIDGE_REQUIRED"});return;}
     const track = await db.execute(sql`
       SELECT id,title,duration_seconds FROM echo_music_library
       WHERE owner_id=${req.userId!} AND id=${trackId}

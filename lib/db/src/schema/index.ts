@@ -24,3 +24,5 @@ export * from "./echo-interface-languages";
 export * from './echo-character-gallery';
 
 export * from './echo-scheduled-posts';
+
+export * from "./echo-character-engine";

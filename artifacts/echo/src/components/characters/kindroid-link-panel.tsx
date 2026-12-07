@@ -16,10 +16,30 @@ export function KindroidLinkPanel({characterId}:{characterId:string}) {
  const t=words[language]??words.en;
  const [data,setData]=useState<LinkState>({kinId:'',enabled:false,socialContextEnabled:false});
  const [busy,setBusy]=useState(false);
+ const [engine,setEngine]=useState<'kindroid'|'kyrune'|'default'|null>(null);
+ const [engineBusy,setEngineBusy]=useState(false);
  const [status,setStatus]=useState('');
  const [checking,setChecking]=useState(false);
  const [checkingHistory,setCheckingHistory]=useState(false);
- useEffect(()=>{setData({kinId:'',enabled:false,socialContextEnabled:false});setStatus('');},[characterId,universeId]);
+ useEffect(()=>{setData({kinId:'',enabled:false,socialContextEnabled:false});setStatus('');setEngine(null);},[characterId,universeId]);
+ useEffect(()=>{
+   if(universeId!=='primary')return;
+   let active=true;
+   void customFetch<{engine:'kindroid'|'kyrune'|'default'}>(`/api/ai-engine/character-engine?characterId=${encodeURIComponent(characterId)}&universeId=${encodeURIComponent(universeId)}`,{responseType:'json'}).then(v=>{if(active)setEngine(v.engine);}).catch(()=>{});
+   return ()=>{active=false;};
+ },[characterId,universeId]);
+ async function changeEngine(next:'kyrune'|'default'){
+   if(engineBusy||busy||checking||checkingHistory)return;
+   const detach=next==='kyrune'&&engine==='kindroid';
+   if(detach&&!window.confirm(language==='es'?'¿Desactivar esta conexión de Kindroid y usar Kyrune? El personaje, sus mensajes y el Kin ID guardado se conservan.':'Disable this Kindroid link and use Kyrune? The character, messages and saved Kin ID are preserved.'))return;
+   setEngineBusy(true);setStatus('');
+   try{
+     const result=await customFetch<{engine:'kindroid'|'kyrune'|'default'}>('/api/ai-engine/character-engine',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({characterId,universeId,engine:next,detachKindroid:detach}),responseType:'json'});
+     setEngine(result.engine);
+     if(detach)setData(v=>({...v,enabled:false}));
+     setStatus(language==='es'?'Motor guardado.':'Engine saved.');
+   }catch{setStatus(language==='es'?'No se pudo cambiar el motor.':'Could not change engine.');}finally{setEngineBusy(false);}
+ }
  useEffect(()=>{
    let active=true;
    void customFetch<LinkState>(`/api/characters/kindroid-link?characterId=${encodeURIComponent(characterId)}&universeId=${encodeURIComponent(universeId)}`,{responseType:'json'})
@@ -27,10 +47,12 @@ export function KindroidLinkPanel({characterId}:{characterId:string}) {
    return ()=>{active=false;};
  },[characterId,universeId]);
  async function save(){
-   if(!data.kinId.trim()||busy)return;
+   if(!data.kinId.trim()||busy||engineBusy)return;
    setBusy(true);setStatus('');
    try{
      await customFetch('/api/characters/kindroid-link',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({characterId,universeId,kinId:data.kinId.trim(),enabled:data.enabled,socialContextEnabled:data.socialContextEnabled}),responseType:'json'});
+     if(engine!==null&&data.enabled)setEngine('kindroid');
+     else if(engine!==null){const v=await customFetch<{engine:'kindroid'|'kyrune'|'default'}>(`/api/ai-engine/character-engine?characterId=${encodeURIComponent(characterId)}&universeId=${encodeURIComponent(universeId)}`,{responseType:'json'}).catch(()=>null);if(v)setEngine(v.engine);}
      setStatus(t[4]);
    }catch{setStatus(t[5]);}finally{setBusy(false);}
  }
@@ -73,7 +95,7 @@ export function KindroidLinkPanel({characterId}:{characterId:string}) {
    }finally{setCheckingHistory(false);}
  }
  async function disconnect(){
-   if(busy||!data.kinId.trim())return;
+   if(busy||engineBusy||!data.kinId.trim())return;
    setBusy(true);setStatus('');
    try{
      const result=await customFetch<LinkState>('/api/characters/kindroid-link',{
@@ -81,6 +103,7 @@ export function KindroidLinkPanel({characterId}:{characterId:string}) {
        body:JSON.stringify({characterId,universeId}),responseType:'json'
      });
      setData(result);
+     if(engine!==null){const v=await customFetch<{engine:'kindroid'|'kyrune'|'default'}>(`/api/ai-engine/character-engine?characterId=${encodeURIComponent(characterId)}&universeId=${encodeURIComponent(universeId)}`,{responseType:'json'}).catch(()=>null);if(v)setEngine(v.engine);}
      setStatus(language==='es'?'Kindroid desvinculado. El personaje de ECHO sigue intacto.':
        language==='pt'?'Kindroid desvinculado. O personagem do ECHO foi preservado.':
        language==='fr'?'Kindroid dissocié. Le personnage ECHO est conservé.':
@@ -93,8 +116,14 @@ export function KindroidLinkPanel({characterId}:{characterId:string}) {
    }catch{setStatus(t[5]);}finally{setBusy(false);}
  }
  return <details className="mt-5 rounded-2xl border border-border bg-card/40" data-testid="kindroid-link-panel">
-   <summary className="cursor-pointer px-4 py-4 text-sm font-semibold">{t[0]}</summary>
+   <summary className="cursor-pointer px-4 py-4 text-sm font-semibold">{engine!==null?(language==='es'?'Motor de IA del personaje':'Character AI engine'):t[0]}</summary>
    <div className="border-t border-border p-4">
+     {engine!==null&&<div className="mb-4 space-y-2 rounded-xl border border-border p-3">
+       <p className="text-sm font-semibold">{language==='es'?'Motor activo':'Active engine'}: {engine==='kyrune'?'Kyrune Mini':engine==='kindroid'?'Kindroid':(language==='es'?'Sin asignación':'Unassigned')}</p>
+       <button type="button" disabled={engineBusy||busy||checking||checkingHistory||engine==='kyrune'} onClick={()=>void changeEngine('kyrune')} className="h-10 w-full rounded-xl border border-border text-sm font-semibold disabled:opacity-50">{language==='es'?'Usar Kyrune Mini':'Use Kyrune Mini'}</button>
+       {engine==='kyrune'&&<button type="button" disabled={engineBusy||busy} onClick={()=>void changeEngine('default')} className="h-10 w-full rounded-xl border border-border text-sm">{language==='es'?'Quitar asignación Kyrune':'Remove Kyrune assignment'}</button>}
+       <p className="text-xs text-muted-foreground">{language==='es'?'Kyrune usa la personalidad y el historial de ECHO para DM y texto social. Los chats grupales y escenas mixtas aún requieren vinculación adicional. Para volver a Kindroid, verificá y activá una conexión válida abajo.':'Kyrune uses ECHO personality and history for DMs and social text. Mixed groups and scenes still require additional bridging. To return to Kindroid, verify and enable a valid link below.'}</p>
+     </div>}
      <label htmlFor="kindroid-kin-id" className="mb-2 block text-sm">{t[1]}</label>
      <input id="kindroid-kin-id" value={data.kinId} onChange={e=>{setData(v=>({...v,kinId:e.target.value}));setStatus('');}}
        autoComplete="off" spellCheck={false} className="h-12 w-full rounded-xl border border-border bg-background px-3 text-sm" />
