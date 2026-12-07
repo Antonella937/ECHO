@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { ArrowDown, ArrowUp, Check, Copy, Link2, MessageCircleOff, MessageCircle, Pencil, Pin, PinOff, Share, Trash2, User, BookImage } from 'lucide-react';
 import { EditPostSheet } from './edit-post-sheet';
+import { MusicSelectorPreview } from './music-selector-preview';
 import { useSocial } from '@/store/social-store';
 import { Sheet } from './sheet';
 import { CharacterAvatar } from './avatar';
@@ -72,6 +73,9 @@ export function ShareSheet({ post, open, onClose }: { post: Post; open: boolean;
   const [sentTo, setSentTo] = useState<string[]>([]);
   const [storyComposerOpen, setStoryComposerOpen] = useState(false);
   const [storyText, setStoryText] = useState('');
+  const [musicTitle, setMusicTitle] = useState('');
+  const [musicArtist, setMusicArtist] = useState('');
+  const [selectedTrack, setSelectedTrack] = useState<{ id: string; title: string; characterId: string; durationSeconds: number; startSeconds: number; clipSeconds: 15 | 30 } | null>(null);
   const url = postUrl(post.id);
   const author = character(post.authorId);
   const canNativeShare = typeof navigator !== 'undefined' && 'share' in navigator;
@@ -100,10 +104,11 @@ export function ShareSheet({ post, open, onClose }: { post: Post; open: boolean;
   const addToStory = () => {
     try {
       if (!coverUrl) throw new Error('Esta publicación no tiene una foto o video para compartir.');
-      actions.createStory({ image: coverUrl, mediaMimeType: coverIsVideo ? cover.mimeType ?? 'video/mp4' : cover?.mimeType, caption: storyText.trim(), repostOfPostId: post.id });
+      actions.createStory({ image: coverUrl, mediaMimeType: coverIsVideo ? cover.mimeType ?? 'video/mp4' : cover?.mimeType, caption: storyText.trim(), repostOfPostId: post.id, ...(selectedTrack ? { musicClip: { trackId: selectedTrack.id, title: selectedTrack.title, startSeconds: selectedTrack.startSeconds, clipSeconds: selectedTrack.clipSeconds }, ...(musicArtist.trim() ? { music: { title: selectedTrack.title, artist: musicArtist.trim() } } : {}) } : {}) });
       toast({ title: 'Publicación compartida en tu historia' });
       setStoryComposerOpen(false);
       setStoryText('');
+      setSelectedTrack(null); setMusicTitle(''); setMusicArtist('');
       onClose();
     } catch (error) {
       toast({ title: 'No se pudo compartir', description: (error as Error).message });
@@ -131,6 +136,7 @@ export function ShareSheet({ post, open, onClose }: { post: Post; open: boolean;
             {storyText.trim() && <p className="relative mt-4 max-w-full break-words text-center text-sm font-medium">{storyText}</p>}
           </div>
           <textarea value={storyText} onChange={e => setStoryText(e.target.value.slice(0, 500))} placeholder="Escribí algo sobre esta publicación..." aria-label="Texto de tu historia" maxLength={500} rows={3} className="w-full resize-none rounded-xl border border-border bg-secondary p-3 text-sm outline-none" data-testid="input-repost-story-text" />
+          <MusicSelectorPreview story selectedTrack={selectedTrack} onTrackChange={setSelectedTrack} title={musicTitle} artist={musicArtist} onTitleChange={setMusicTitle} onArtistChange={setMusicArtist} />
           <div className="flex gap-2">
             <button type="button" onClick={() => setStoryComposerOpen(false)} className="h-11 flex-1 rounded-xl border border-border text-sm">Cancelar</button>
             <button type="button" onClick={addToStory} className="h-11 flex-1 rounded-xl bg-primary px-3 text-sm font-semibold text-primary-foreground" data-testid="button-publish-repost-story">Publicar historia</button>
