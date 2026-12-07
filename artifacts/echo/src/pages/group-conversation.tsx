@@ -1,3 +1,4 @@
+import { HybridChannelPanel } from '@/components/echo/hybrid-channel-panel';
 import { useAutosizeComposer } from '@/hooks/use-autosize-composer';
 import { GroupCanonReview } from '@/components/echo/group-canon-review';
 import { FormattingToolbar } from '@/components/echo/formatting-toolbar';
@@ -401,6 +402,7 @@ export default function GroupConversationPage() {
       {!!searchResults.length && <div className="mt-2 max-h-44 space-y-2 overflow-y-auto">{searchResults.map(m => <div key={m.id} className="rounded-lg bg-secondary p-2 text-xs"><strong>{character(m.senderId)?.name ?? m.senderId}</strong><p className="break-words"><SocialText text={m.text} /></p></div>)}</div>}
     </div>}
     {settingsOpen && <div role="region" aria-label="Configuración del grupo" className="relative z-40 mx-3 min-h-0 max-h-[min(75dvh,720px)] shrink-0 overflow-y-auto overscroll-contain rounded-2xl border border-white/20 bg-background/90 p-4 pb-8 shadow-xl backdrop-blur-xl [-webkit-overflow-scrolling:touch]">
+      {group&&id&&user&&<HybridChannelPanel key={id} universeId={getActiveUniverseId(user.id)} kind="group" channelId={id}/>}
       <div className="mb-3 flex items-center justify-between"><h2 className="font-semibold">Información del grupo</h2><button onClick={() => setSettingsOpen(false)} className="text-sm text-muted-foreground">Cerrar</button></div>
       <details className="group mb-3 rounded-xl border border-border/70 bg-background/40"><summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">Información y participantes <span className="text-muted-foreground group-open:rotate-180">⌄</span></summary><div className="border-t border-border/70 p-3">
       <button type="button" onClick={()=>{setSettingsOpen(false);setWallpaperOpen(true);}} className="mb-4 flex w-full items-center justify-between rounded-xl border border-white/20 bg-white/5 px-3 py-3 text-left text-sm">Cambiar fondo del chat <span aria-hidden="true">›</span></button>

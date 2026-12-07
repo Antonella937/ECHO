@@ -1,3 +1,4 @@
+import { HybridChannelPanel } from '@/components/echo/hybrid-channel-panel';
 import { useAutosizeComposer } from '@/hooks/use-autosize-composer';
 import { SceneStage } from '@/components/echo/scene-stage';
 import { uploadPrivateFile, useMediaResolver } from '@/lib/media';
@@ -360,6 +361,7 @@ export default function ScenesPage() {
           {showSceneSettings&&sceneWallpaper&&<button type="button" onClick={()=>changeSceneWallpaper()} className="rounded-full border border-white/20 bg-background/40 px-3 py-2 text-xs backdrop-blur-xl">{es?'Quitar':'Remove'}</button>}</div><details className="relative z-10 rounded-2xl border border-white/15 bg-background/35 p-2 backdrop-blur-xl"><summary className="cursor-pointer text-xs font-medium">{es?"Descripción e instrucciones":"Description and instructions"}</summary><p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{active.premise}</p></details><details className="relative z-10 rounded-2xl border border-white/15 bg-background/50 p-3 backdrop-blur-xl"><summary className="cursor-pointer text-sm font-semibold">{st("Turnos y estado")}</summary>
         <div className="space-y-3 pt-3">
           <div className="space-y-2 rounded-xl border border-white/15 p-3 text-sm">
+            <HybridChannelPanel key={active.sceneId} universeId={universeId} kind="scene" channelId={active.sceneId}/>
             <label htmlFor="scene-kindroid-group" className="block font-medium">{es?'Grupo Kindroid exclusivo de esta escena':'Dedicated Kindroid group for this scene'}</label>
             <p className="text-xs text-muted-foreground">{es?'Creá un grupo separado en Kindroid con los personajes de la escena y pegá su ID. No uses el grupo de un DM privado.':'Create a separate Kindroid group with the scene characters and paste its ID. Do not reuse a private DM group.'}</p>
             <input id="scene-kindroid-group" value={sceneKindroidGroupId} onChange={e=>setSceneKindroidGroupId(e.target.value)} placeholder="Kindroid group ID" className="w-full rounded-xl border border-border bg-background p-2" />

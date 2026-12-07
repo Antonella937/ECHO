@@ -113,3 +113,14 @@ test("local secondary channels never bypass mixed or previously linked Kindroid 
  assert.equal(isLocalKyruneRoster(["nela","friend-a"],"nela",kyrune,"old-kindroid-group"),false);
  assert.equal(isLocalKyruneRoster(["nela"],"nela",kyrune,null),false);
 });
+
+import { sharedRelayPayload } from "../src/ai-engine/hybrid-shared-channel";
+test("shared relay keeps speaker attribution, complete text, and bounded chunks",()=>{
+ const turns=[{name:"Mar",text:"Hello"},{name:"Kyrune friend",text:"🎸".repeat(800)+"\nEnd"}];
+ const parts=sharedRelayPayload("Warehouse","Evan",turns);
+ assert.ok(parts.length>1);
+ assert.ok(parts.every(p=>p.length<=1500&&p.includes("NOT messages from the owner")&&p.includes('"Evan"')));
+ const transcript=parts.map(p=>p.slice(p.indexOf("]\n",p.indexOf("[Part "))+2)).join("");
+ assert.deepEqual(transcript.split("\n").map(p=>JSON.parse(p)),turns.map(t=>({speaker:t.name,text:t.text})));
+ assert.throws(()=>sharedRelayPayload("Warehouse","Evan",[]));
+});

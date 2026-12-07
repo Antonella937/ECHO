@@ -95,7 +95,8 @@ characterEngineRouter.put('/ai-engine/hybrid-peer',requireAuth,async(req,res)=>{
    if(!a.rows.length)return 'missing';
    const used=await tx.execute(sql`SELECT 1 FROM echo_group_conversations WHERE kindroid_group_id=${kindroidGroupId}
      UNION ALL SELECT 1 FROM echo_scenes WHERE turn_settings->>'kindroidGroupId'=${kindroidGroupId}
-     UNION ALL SELECT 1 FROM echo_hybrid_peer_bridges WHERE kindroid_group_id=${kindroidGroupId}`);
+     UNION ALL SELECT 1 FROM echo_hybrid_peer_bridges WHERE kindroid_group_id=${kindroidGroupId}
+     UNION ALL SELECT 1 FROM echo_hybrid_shared_channels WHERE kindroid_group_id=${kindroidGroupId}`);
    const old=await tx.execute(sql`SELECT kindroid_group_id,kin_id FROM echo_hybrid_peer_bridges WHERE owner_id=${owner} AND universe_id=${universeId} AND kindroid_character_id=${kindroidCharacterId} AND kyrune_character_id=${characterId}`);
    if(old.rows[0]?.kindroid_group_id===kindroidGroupId&&old.rows[0]?.kin_id===k.rows[0].kin_id)return 'saved';
    if(used.rows.length||old.rows.length)return 'used';

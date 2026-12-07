@@ -5,6 +5,7 @@ import { brainPreviewRouter } from './brain-preview';
 import { visionAnalysisRouter } from './vision-analysis';
 import { kindroidConnectionCheckRouter } from './kindroid-connection-check';
 
+import { hybridSharedChannelRouter } from './hybrid-shared-channel';
 import { characterEngineRouter } from './character-engine';
 
 const router: IRouter = Router();
@@ -14,5 +15,6 @@ router.use(visionAnalysisRouter);
 router.use(brainPreviewRouter);
 router.use(kindroidConnectionCheckRouter);
 router.use(characterEngineRouter);
+router.use(hybridSharedChannelRouter);
 
 export default router;
