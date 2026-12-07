@@ -227,30 +227,6 @@ export async function runAutonomyDryRun(
       });
     }
 
-    // Story selection uses periodic run keys, which are not unique per story.
-    // Reserve a durable event key before any provider call, even when the
-    // previous attempt timed out or its local state commit failed. Distinct
-    // reaction and private-reply actions remain possible, but each only once.
-    if (opportunity.storyId && (opportunity.situation === "dm" || opportunity.situation === "story_reaction") &&
-        !apartment4B && !atelier && !unscriptedInbound) {
-      const link = await db.execute(sql`SELECT 1 FROM echo_kindroid_character_links
-        WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${character.id}
-        AND enabled=true LIMIT 1`);
-      if (link.rows.length) {
-        const eventKey = "kindroid-story:" + createHash("sha256")
-          .update(JSON.stringify([character.id, opportunity.storyId, opportunity.situation])).digest("hex");
-        const claimed = await db.execute(sql`INSERT INTO echo_ai_autonomy_runs
-          (owner_id,universe_id,character_id,idempotency_key,status,source_revision,attempt_count,created_at,updated_at,situation,target_id)
-          VALUES (${ownerId},${universeId},${character.id},${eventKey},'story_dispatched',${snapshot.revision},1,now(),now(),${opportunity.situation},${opportunity.storyId})
-          ON CONFLICT (owner_id,universe_id,idempotency_key) DO NOTHING RETURNING id`);
-        if (!claimed.rows.length) {
-          await dependencies.repository.complete(ownerId, runId, {
-            status: "no_action", sourceRevision: snapshot.revision, lastErrorCode: null,
-          }, universeId);
-          return { status: "no_action", reasonCode: "KINDROID_STORY_ALREADY_DISPATCHED", characterId: character.id, runId, model: null };
-        }
-      }
-    }
     const decisionInput = {
       characterId: character.id,
       situation: opportunity.situation,
@@ -607,6 +583,30 @@ export async function runAutonomyLiveCycle(
       }
     }
 
+    // Story selection uses periodic run keys, which are not unique per story.
+    // Reserve a durable event key before any provider call, even when the
+    // previous attempt timed out or its local state commit failed. Distinct
+    // reaction and private-reply actions remain possible, but each only once.
+    if (opportunity.storyId && (opportunity.situation === "dm" || opportunity.situation === "story_reaction") &&
+        !apartment4B && !atelier && !unscriptedInbound) {
+      const link = await db.execute(sql`SELECT 1 FROM echo_kindroid_character_links
+        WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${character.id}
+        AND enabled=true LIMIT 1`);
+      if (link.rows.length) {
+        const eventKey = "kindroid-story:" + createHash("sha256")
+          .update(JSON.stringify([character.id, opportunity.storyId, opportunity.situation])).digest("hex");
+        const claimed = await db.execute(sql`INSERT INTO echo_ai_autonomy_runs
+          (owner_id,universe_id,character_id,idempotency_key,status,source_revision,attempt_count,created_at,updated_at,situation,target_id)
+          VALUES (${ownerId},${universeId},${character.id},${eventKey},'story_dispatched',${snapshot.revision},1,now(),now(),${opportunity.situation},${opportunity.storyId})
+          ON CONFLICT (owner_id,universe_id,idempotency_key) DO NOTHING RETURNING id`);
+        if (!claimed.rows.length) {
+          await dependencies.repository.complete(ownerId, runId, {
+            status: "no_action", sourceRevision: snapshot.revision, lastErrorCode: null,
+          }, universeId);
+          return { status: "no_action", reasonCode: "KINDROID_STORY_ALREADY_DISPATCHED", characterId: character.id, runId, model: null };
+        }
+      }
+    }
     const decisionInput = {
       characterId: character.id,
       situation: opportunity.situation,
