@@ -165,6 +165,30 @@ export async function describeSharedMusic(ownerId: string, trackId: string, clip
   return description;
 }
 
+/** Official creator-supplied lyrics, distinct from what was actually heard.
+ * Only call for a track already authorized by the current social target.
+ * For excerpts, include only explicitly timed lines within the selected interval.
+ */
+export async function sharedTrackLyricReference(ownerId:string, trackId:string, clip?:MusicClip):Promise<string|null>{
+  const [track]=await db.select({details:echoMusicLibraryTable.trackDetails}).from(echoMusicLibraryTable)
+    .where(and(eq(echoMusicLibraryTable.ownerId,ownerId),eq(echoMusicLibraryTable.id,trackId),eq(echoMusicLibraryTable.status,"saved_audio"))).limit(1);
+  const lyrics=track?.details?.lyrics;
+  if(typeof lyrics!=="string"||!lyrics.trim())return null;
+  const rows=lyrics.split(/\r?\n/).flatMap(line=>{
+    const match=line.match(/^\[(\d{1,3}):(\d{2}(?:[.:]\d{1,3})?)\]\s*(.*)$/);
+    const words=(match?match[3]:line).trim();
+    if(!words||/^\[[^\]]+\]$/.test(words))return [];
+    const time=match?Number(match[1])*60+Number(match[2].replace(":", ".")):null;
+    if(clip&&(time===null||time<clip.startSeconds||time>=clip.startSeconds+clip.clipSeconds))return [];
+    return [words];
+  });
+  if(!rows.length)return null;
+  // Keep the reference representative rather than always selecting only the opening verse.
+  const unique=[...new Set(rows)];
+  const selected=clip?unique.slice(0,5):unique.length<=6?unique:Array.from({length:6},(_,i)=>unique[Math.round(i*(unique.length-1)/5)]);
+  return selected.join(" / ").slice(0,380);
+}
+
 /** Only call after the current message, group or social target is access-checked. The underlying reader rechecks media ownership. */
 export async function describeOwnedAudioPath(ownerId: string, path: string, clip?: MusicClip): Promise<string | null> {
   const key = process.env.GEMINI_API_KEY;
