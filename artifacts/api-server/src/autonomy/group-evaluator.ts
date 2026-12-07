@@ -1,3 +1,4 @@
+import { sharedMediaAttachments } from "../ai-engine/hybrid-media";
 import { isLocalSecondaryKyruneChannel } from "../ai-engine/character-engine";
 import { sharedChannel, hasSharedChannelBinding } from "../ai-engine/hybrid-shared-channel";
 import { and, eq, sql } from "drizzle-orm";
@@ -70,7 +71,7 @@ export async function evaluateGroupAutonomy(ownerId: string, universeId: string,
     participantIds: participants, candidates, now,
     lastSenderId: last?.sender_id as string | undefined,
     lastMessageAt: last?.created_at as Date | undefined,
-    lastMessageText: (last?.body as string | undefined)?.trim() || (useKyrune && groupImageAttachments(last?.attachments).length ? "[Photo attached]" : undefined),
+    lastMessageText: (last?.body as string | undefined)?.trim() || ((mixed || localKyrune) && sharedMediaAttachments(last?.attachments).length ? "[Shared media attached]" : useKyrune && groupImageAttachments(last?.attachments).length ? "[Photo attached]" : undefined),
   };
   if (replyToMessageId && !useKyrune) {
     const eligible=eligibleGroupSpeakers(policyInput);
