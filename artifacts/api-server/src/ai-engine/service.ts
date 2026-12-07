@@ -455,7 +455,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
           const peer=parsed.data.state.characters.find(c=>c.id===recipientId&&!c.archived);
           if(!peer)throw new EngineError("CHARACTER_NOT_FOUND",404);
           selectedProvider=hybridPeerProvider({ownerId,universeId:input.universeId??"primary",kindroidId:actor.id,kyruneId:recipientId,kinId,
-            incomingId:incoming.id,incomingAt:incoming.createdAt,senderName:peer.name,recipientName:actor.name,text:incoming.text});
+            incomingId:incoming.id,incomingAt:new Date(incoming.createdAt).toISOString(),senderName:peer.name,recipientName:actor.name,text:incoming.text});
         }else{
         const pair = [input.characterId, recipientId].sort().join(':');
         // Peer groups are explicitly allowlisted. Never fall back to /send-message:
