@@ -5,11 +5,14 @@ import { brainPreviewRouter } from './brain-preview';
 import { visionAnalysisRouter } from './vision-analysis';
 import { kindroidConnectionCheckRouter } from './kindroid-connection-check';
 
+import { characterEngineRouter } from './character-engine';
+
 const router: IRouter = Router();
 router.use(imageGenerationRouter);
 router.use(aiTweakRouter);
 router.use(visionAnalysisRouter);
 router.use(brainPreviewRouter);
 router.use(kindroidConnectionCheckRouter);
+router.use(characterEngineRouter);
 
 export default router;
