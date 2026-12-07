@@ -96,7 +96,10 @@ export async function recoverKindroidDmFromHistory(ownerId: string, universeId: 
     let data: {messages?:HistoryMessage[];pagination?:{hasMore?:boolean;lastTimestamp?:number}};
     try {
       const response = await fetch(url,{headers:{Authorization:`Bearer ${key}`},signal:AbortSignal.timeout(15000)});
-      if (!response.ok) return "unavailable";
+      if (!response.ok) {
+        console.warn("Kindroid history reconciliation upstream unavailable", {status:response.status});
+        return "unavailable";
+      }
       data = await response.json() as typeof data;
     } catch { return "unavailable"; }
     if (!Array.isArray(data.messages)) return "unavailable";
