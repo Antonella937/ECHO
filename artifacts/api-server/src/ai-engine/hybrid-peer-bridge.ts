@@ -6,7 +6,7 @@ import { characterEngine } from './character-engine';
 import { sendKindroidSocialGroupContext, withGroupLock } from './kindroid-social-group';
 import { kindroidPeerGroupProvider } from './kindroid';
 
-type PeerTurn={ownerId:string;universeId:string;kindroidId:string;kyruneId:string;kinId:string;incomingId:string;senderName:string;recipientName:string;text:string};
+type PeerTurn={ownerId:string;universeId:string;kindroidId:string;kyruneId:string;kinId:string;incomingId:string;incomingAt:string;senderName:string;recipientName:string;text:string};
 export function hybridPeerPayload(senderName:string,recipientName:string,text:string){
   const header='[ECHO private conversation relay; this is NOT a message from the human owner.]\n'+
     'Sender: '+JSON.stringify(senderName)+'; recipient: '+JSON.stringify(recipientName)+'. Reply only as the recipient to the attributed message.\n';
@@ -26,6 +26,14 @@ export function hybridPeerProvider(turn:PeerTurn):TextProvider{
       AND kyrune_character_id=${turn.kyruneId} AND kin_id=${turn.kinId}`);
   const groupId=mapping.rows[0]?.kindroid_group_id;
   if(typeof groupId!=='string')throw new EngineError('HYBRID_PEER_GROUP_REQUIRED',409);
+  if(Date.parse(turn.incomingAt)<new Date(String(mapping.rows[0]?.created_at)).getTime())throw new EngineError('HYBRID_PEER_PRE_BINDING_MESSAGE',409);
+  const permission=await db.execute(sql`SELECT 1 FROM echo_character_dm_permissions a JOIN echo_character_dm_permissions b USING(owner_id,universe_id)
+    WHERE a.owner_id=${turn.ownerId} AND a.universe_id=${turn.universeId} AND a.character_id=${turn.kindroidId} AND b.character_id=${turn.kyruneId}
+      AND a.enabled=true AND b.enabled=true AND a.allowed_peer_ids ? b.character_id AND b.allowed_peer_ids ? a.character_id
+      AND NOT EXISTS(SELECT 1 FROM echo_character_blocks x WHERE x.blocker_owner_id=a.owner_id AND x.blocked_owner_id=a.owner_id
+        AND x.blocker_universe_id=a.universe_id AND x.blocked_universe_id=a.universe_id
+        AND ((x.blocker_character_id=a.character_id AND x.blocked_character_id=b.character_id) OR (x.blocker_character_id=b.character_id AND x.blocked_character_id=a.character_id)))`);
+  if(!permission.rows.length)throw new EngineError('HYBRID_PEER_NOT_ALLOWED',403);
   const payloads=hybridPeerPayload(turn.senderName,turn.recipientName,turn.text);
   const hash=createHash('sha256').update(JSON.stringify(payloads)).digest('hex');
   return withGroupLock(groupId,async()=>{
