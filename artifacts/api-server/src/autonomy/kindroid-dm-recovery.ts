@@ -1,3 +1,4 @@
+import { claimKindroidHistoryRead, backoffKindroidHistory } from "../lib/kindroid-history-budget";
 import { createHash } from "node:crypto";
 import { db } from "@workspace/db";
 import { SaveUniverseBody } from "@workspace/api-zod";
@@ -66,6 +67,9 @@ export function findVerifiedKindroidReply(history: HistoryMessage[], kinId: stri
   return {reply, text: answer};
 }
 
+// Preserve the cursor between budgeted reads; a multi-page history must
+// not restart from page one forever when the shared gate denies a request.
+const historyProgress = new Map<string,{cursor:number;history:HistoryMessage[];expires:number}>();
 /** History-only recovery. Never writes to Kindroid or asks it to generate. */
 export async function recoverKindroidDmFromHistory(ownerId: string, universeId: string, characterId: string, messageId: string): Promise<"recovered"|"not_verified"|"unavailable"> {
   const snapshot = await readUniverse(ownerId, universeId);
@@ -86,8 +90,11 @@ export async function recoverKindroidDmFromHistory(ownerId: string, universeId: 
   const kinId = link.rows[0]?.kin_id;
   const key = process.env.ECHO_KINDROID_API_KEY;
   if (typeof kinId !== "string" || !key) return "unavailable";
-  let cursor = Math.floor(sentAt / 1000) - 300;
-  const history: HistoryMessage[] = [];
+  const progressKey=JSON.stringify([ownerId,universeId,characterId,messageId]);
+  for(const [k,v] of historyProgress) if(v.expires<=Date.now()) historyProgress.delete(k);
+  const progress=historyProgress.get(progressKey);
+  let cursor = progress?.cursor ?? Math.floor(sentAt / 1000) - 300;
+  const history: HistoryMessage[] = progress?.history ?? [];
   for (let page=0; page<5; page++) {
     const url = new URL("https://api.kindroid.ai/v1/get-chat-messages");
     url.searchParams.set("ai_id",kinId);
@@ -95,8 +102,10 @@ export async function recoverKindroidDmFromHistory(ownerId: string, universeId: 
     url.searchParams.set("start_after_timestamp",String(cursor));
     let data: {messages?:HistoryMessage[];pagination?:{hasMore?:boolean;lastTimestamp?:number}};
     try {
+      if (!await claimKindroidHistoryRead()) return "unavailable";
       const response = await fetch(url,{headers:{Authorization:`Bearer ${key}`},signal:AbortSignal.timeout(15000)});
       if (!response.ok) {
+        await backoffKindroidHistory(response);
         console.warn("Kindroid history reconciliation upstream unavailable", {status:response.status});
         return "unavailable";
       }
@@ -104,10 +113,12 @@ export async function recoverKindroidDmFromHistory(ownerId: string, universeId: 
     } catch { return "unavailable"; }
     if (!Array.isArray(data.messages)) return "unavailable";
     history.push(...data.messages);
-    if (!data.pagination?.hasMore) break;
+    if (!data.pagination?.hasMore) { historyProgress.delete(progressKey); break; }
     const next = data.pagination.lastTimestamp;
-    if (typeof next !== "number" || next <= cursor || page === 4) return "unavailable";
+    if (typeof next !== "number" || next <= cursor || history.length>=500) { historyProgress.delete(progressKey); return "unavailable"; }
     cursor = next;
+    historyProgress.set(progressKey,{cursor,history,expires:Date.now()+24*60*60_000});
+    return "unavailable";
   }
   const receipt=await db.execute(sql`SELECT context_hash FROM echo_ai_autonomy_runs WHERE
     owner_id=${ownerId} AND universe_id=${universeId} AND idempotency_key=${payloadKey(characterId,messageId)}

@@ -1,3 +1,4 @@
+import { claimKindroidHistoryRead, backoffKindroidHistory } from "../lib/kindroid-history-budget";
 import { isApartment4BKyruneUniverse } from "../ai-engine/kyrune";
 import { ProviderFailure } from "../ai-engine/contracts";
 import { describeGroupAttachment } from "../vision/service";
@@ -111,7 +112,7 @@ const kindroidHistoryPending = new Map<string, Promise<void>>();
 // A provider-wide 429 must pause ALL history readers, including UI-triggered reads.
 // This does not delay DM generation or mutate any Kindroid conversation.
 const kindroidHistoryCursors = new Map<string, number>();
-const KINDROID_HISTORY_POLL_MS = 2 * 60_000;
+const KINDROID_HISTORY_POLL_MS = 15 * 60_000;
 let kindroidHistoryRateLimitedUntil = 0;
 const KINDROID_HISTORY_RATE_LIMIT_BACKOFF_MS = 5 * 60_000;
 export async function reconcileKindroidGroupHistory(ownerId: string, universeId: string, groupId: string) {
@@ -156,12 +157,14 @@ export async function reconcileKindroidGroupHistory(ownerId: string, universeId:
       url.searchParams.set("group_id", groupIdOnKindroid);
       url.searchParams.set("limit", "100");
       if (cursor !== undefined) url.searchParams.set("start_after_timestamp", String(cursor));
+      if (!await claimKindroidHistoryRead()) return;
       const response = await fetch(url, {
         headers: { Authorization: `Bearer ${apiKey}` },
         signal: AbortSignal.timeout(15000),
       });
       if (!response.ok) {
         if (response.status === 429) {
+          await backoffKindroidHistory(response);
           const retryAfter = response.headers.get("retry-after");
           const seconds = retryAfter && /^\d+$/.test(retryAfter.trim()) ? Number(retryAfter.trim()) : NaN;
           const retryDate = retryAfter && !Number.isFinite(seconds) ? Date.parse(retryAfter) : NaN;
