@@ -93,3 +93,13 @@ test("explicit secondary engine cannot replace an active Kindroid or silently fa
   assert.equal(supportsCharacterEngine("another-owner","primary"),false);
   assert.equal(supportsCharacterEngine("user_3LeoBfUicTthDVixNbkPlqXFkdZ","another-universe"),false);
 });
+
+import { hybridPeerPayload } from "../src/ai-engine/hybrid-peer-bridge";
+test("hybrid peer relay attributes the sender and preserves complete long text in bounded chunks",()=>{
+ const text=("a".repeat(1200)+"🎸\n").repeat(3);
+ const parts=hybridPeerPayload("Kyrune friend","Mar",text);
+ assert.ok(parts.length>1);
+ assert.ok(parts.every(p=>p.length<=1500&&p.includes("NOT a message from the human owner")&&p.includes('Sender: "Kyrune friend"')));
+ assert.equal(parts.map(p=>p.slice(p.indexOf("]\n",p.indexOf("[Part "))+2)).join(""),text);
+ assert.throws(()=>hybridPeerPayload("A","B","   "));
+});
