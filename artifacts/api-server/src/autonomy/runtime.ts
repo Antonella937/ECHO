@@ -282,12 +282,12 @@ async function scanPendingKindroidDms(): Promise<void> {
             FROM echo_universes u
             JOIN echo_kindroid_character_links k ON k.owner_id=u.owner_id AND k.universe_id=u.universe_id AND k.enabled=true
             JOIN echo_ai_autonomy_owners o ON o.owner_id=u.owner_id AND o.kill_switch_engaged=false
-            
             LEFT JOIN echo_dm_conversation_preferences p ON p.owner_id=u.owner_id AND p.universe_id=u.universe_id AND p.character_id=k.character_id
             CROSS JOIN LATERAL (
               SELECT msg AS m FROM jsonb_array_elements(u.state->'messages') msg
               WHERE msg->>'senderId'=u.state->>'primaryCharacterId' AND msg->>'recipientId'=k.character_id
               AND msg->>'origin'='user' AND msg->>'storyId' IS NULL
+              AND NOT (COALESCE(msg->'hiddenForIds', '[]'::jsonb) ? k.character_id)
               AND (msg->>'createdAt')::timestamptz > GREATEST(now()-interval '48 hours', '2026-12-07 15:40:00+00'::timestamptz)
               ORDER BY (msg->>'createdAt')::timestamptz DESC LIMIT 1
             ) latest
@@ -305,8 +305,17 @@ async function scanPendingKindroidDms(): Promise<void> {
             const recoveryKey=incomingDmKey(ownerId,universeId,characterId,messageId,true);
             // Existing reservations can mean Kindroid has already accepted the
             // message. Never auto-replay those, even if the local answer is absent.
-            const existing=await db.execute(sql`SELECT 1 FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId} AND (idempotency_key IN (${normalKey},${recoveryKey}) OR (character_id=${characterId} AND status='running')) LIMIT 1`);
-            if(existing.rows.length) continue;
+            const existing=await db.execute(sql`SELECT idempotency_key,status,last_error_code,attempt_count,updated_at
+              FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId}
+              AND (idempotency_key IN (${normalKey},${recoveryKey}) OR
+                (character_id=${characterId} AND status='running' AND updated_at>now()-interval '15 minutes'))`);
+            // A 429 is an explicit provider rejection. Retry that same reservation
+            // after backoff, never a timeout/connection loss or an unknown result.
+            const safeRetry = existing.rows.length === 1 && existing.rows[0]?.idempotency_key === normalKey &&
+              existing.rows[0]?.status === "provider_failed" && existing.rows[0]?.last_error_code === "KINDROID_RATE_LIMITED" &&
+              Number(existing.rows[0]?.attempt_count) < 3 &&
+              Date.now() - new Date(String(existing.rows[0]?.updated_at)).getTime() >= 120_000;
+            if(existing.rows.length && !safeRetry) continue;
             await triggerImmediateDmReply(ownerId,universeId,characterId,messageId,false,true);
             break;
           }
