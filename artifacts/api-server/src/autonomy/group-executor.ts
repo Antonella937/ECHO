@@ -56,6 +56,13 @@ export async function runGroupAutonomyOnce(ownerId: string, universeId: string, 
       WHERE owner_id = ${ownerId} AND universe_id = ${universeId} AND group_id = ${groupId}
       ORDER BY created_at DESC, id DESC LIMIT 16`);
     const latest = messages.rows[0];
+    // Never generate from a linked long owner turn until the delivery worker
+    // has confirmed every chunk. Ordinary periodic autonomy cannot bypass it.
+    if (group.kindroid_group_id && latest && !replyToMessageId && String(latest.body??"").length>1500) {
+      const ready=await db.execute(sql`SELECT 1 FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId}
+        AND target_id=${String(latest.id)} AND status='group_turn_started' LIMIT 1`);
+      if(!ready.rows.length)return {status:"skipped",reason:"LONG_GROUP_DELIVERY_PENDING"};
+    }
     if (replyToMessageId && latest?.id !== expectedLatestId) {
       return { status: "skipped", reason: "GROUP_MESSAGE_SUPERSEDED" };
     }
