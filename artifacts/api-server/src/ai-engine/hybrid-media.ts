@@ -7,7 +7,7 @@ import {describeSharedMusic,describeOwnedAudioPath,sharedTrackLyricReference,off
 type SharedAttachment={id:string;type:'image'|'video'|'audio'|'music';url?:string;trackId?:string};
 export function sharedMediaAttachments(raw:unknown):SharedAttachment[]{
  if(!Array.isArray(raw))return [];
- return raw.flatMap(a=>{
+ return raw.flatMap<SharedAttachment>(a=>{
   if(!a||typeof a.id!=='string')return [];
   if(a.type==='music'&&typeof a.trackId==='string'&&/^[a-f0-9-]{36}$/i.test(a.trackId))return [{id:a.id,type:'music' as const,trackId:a.trackId}];
   if(!['image','video','audio'].includes(a.type)||typeof a.url!=='string')return [];
