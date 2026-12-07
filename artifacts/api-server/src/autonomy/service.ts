@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { atelierLink, isAtelierUniverse, atelierSocialEnabled, isAtelierIncomingDm } from '../ai-engine/atelier-bridge';
 import { isApartment4BKyruneEnabled, isApartment4BKyruneUniverse } from '../ai-engine/kyrune';
 import { deliverNarratedDmPhoto } from "./dm-camera-delivery";
@@ -366,11 +367,13 @@ export async function runAutonomyLiveCycle(
   // A socially enabled Apartment 4B character can answer owner-initiated DMs without enabling cold outreach.
   const unscriptedInbound = isAtelierUniverse(ownerId, universeId, bridge) && !atelier && control.enabled && dependencies.lane === 'dm' && !!dependencies.targetIncomingMessageId;
   let linkedInboundReply = (apartment4B && control.enabled && dependencies.lane === "dm") || Boolean(atelierTarget) || unscriptedInbound;
-  if (!apartment4B && !atelier && !unscriptedInbound && dependencies.lane === "dm" && dependencies.targetIncomingMessageId && !control.dmEnabled) {
+  let kindroidLinked = false;
+  if (!apartment4B && !atelier && !unscriptedInbound) {
     const link = await db.execute(sql`SELECT 1 FROM echo_kindroid_character_links
       WHERE owner_id = ${ownerId} AND universe_id = ${universeId}
         AND character_id = ${character.id} AND enabled = true LIMIT 1`);
-    linkedInboundReply = link.rows.length > 0;
+    kindroidLinked = link.rows.length > 0;
+    linkedInboundReply = kindroidLinked && dependencies.lane === "dm" && !!dependencies.targetIncomingMessageId;
   }
   // Peer DM autonomy is authorized by the separate bilateral permissions table.
   // The dmEnabled switch only controls spontaneous outreach to the human owner.
@@ -394,6 +397,21 @@ export async function runAutonomyLiveCycle(
   if (!controls.liveExecutionEnabled || controls.globalKillSwitchEngaged ||
       !(dependencies.lane === "dm" ? (control.dmEnabled || linkedInboundReply || peerDmEnabled || storyReplyEligible) : (control.enabled || storyInteractionsEnabled))) {
     return { status: "disabled", reasonCode: "OPT_IN_OR_KILL_SWITCH", characterId: character.id, runId: null, model: null };
+  }
+
+  // Only the durable incoming-message path may initiate a linked owner's DM.
+  // An unrelated story/outreach tick must not make a pending user turn look
+  // answered, bypass its realistic delay, or reserve a second provider call.
+  if (kindroidLinked && dependencies.lane === "dm" && !dependencies.targetIncomingMessageId) {
+    const pending = state.messages.filter(m => m.senderId === state.primaryCharacterId &&
+      m.recipientId === character.id && m.origin === "user" && !m.storyId &&
+      !m.hiddenForIds?.includes(character.id) &&
+      new Date(m.createdAt).getTime() > Math.max(Date.now() - 30 * 60_000, Date.parse("2026-12-07T15:40:00Z")))
+      .some(m => !state.messages.some(reply => reply.threadId === m.threadId &&
+        reply.senderId === character.id && reply.recipientId === m.senderId && !reply.storyId &&
+        new Date(reply.createdAt).getTime() >= new Date(m.createdAt).getTime()));
+    if (pending) return { status: "no_action", reasonCode: "OWNER_DM_QUEUED",
+      characterId: character.id, runId: null, model: null };
   }
 
   // DM replies must not wait for a narrow hourly phase. The policy already
@@ -444,6 +462,15 @@ export async function runAutonomyLiveCycle(
     // Read the permission from persisted JSON: legacy Zod universe parsing may
     // strip settings extensions from the in-memory state projection.
     const allowStoryInteractions = storyInteractionsEnabled;
+    const dispatchedKindroidStories = new Set<string>();
+    if (kindroidLinked) {
+      const dispatched = await db.execute(sql`SELECT situation,target_id FROM echo_ai_autonomy_runs
+        WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${character.id}
+        AND status='story_dispatched' AND created_at>now()-interval '2 days'`);
+      for (const row of dispatched.rows) {
+        if (row.situation && row.target_id) dispatchedKindroidStories.add(`${row.situation}:${row.target_id}`);
+      }
+    }
     const opportunity = chooseAutonomyOpportunity({
       state, character, history, now, random: dependencies.random,
       minCooldownMinutes: control.minCooldownMinutes, maxActionsPerDay: ownerId === "user_3LeoBfUicTthDVixNbkPlqXFkdZ" ? Number.POSITIVE_INFINITY : control.maxActionsPerDay, lane: dependencies.lane, dmFrequency: control.dmFrequency === 'frequently' || control.dmFrequency === 'rarely' ? control.dmFrequency : 'sometimes',
@@ -452,11 +479,14 @@ export async function runAutonomyLiveCycle(
       allowSocialActions: control.enabled,
       allowSpontaneousOutreach: !atelier && (control.dmEnabled || peerDmEnabled),
       allowOwnerStoryReplies: allowStoryInteractions,
-      allowOwnerIncomingReplies: linkedInboundReply || (!atelier && control.dmEnabled),
+      allowOwnerIncomingReplies: linkedInboundReply || (!kindroidLinked && !atelier && control.dmEnabled),
       linkedStoryPeerId: atelierSocial ? bridge?.peerId : undefined,
       preferNewestStories: apartment4B,
       allowOwnerSpontaneousDm: control.dmEnabled,
       targetIncomingMessageId: dependencies.targetIncomingMessageId,
+      ignoreStoryRepliesForIncoming: kindroidLinked,
+      deferOwnerIncomingToQueue: kindroidLinked && !dependencies.targetIncomingMessageId,
+      dispatchedKindroidStories,
     });
     if (dependencies.targetIncomingMessageId) {
       const target = state.messages.find(message => message.id === dependencies.targetIncomingMessageId);
@@ -465,7 +495,7 @@ export async function runAutonomyLiveCycle(
         message.threadId === target.threadId &&
         message.senderId === character.id &&
         message.recipientId === target.senderId &&
-        (!(apartment4B || atelier) || !message.storyId) &&
+        (!(apartment4B || atelier || kindroidLinked) || !message.storyId) &&
         new Date(message.createdAt).getTime() > targetTime);
       // Never redirect a targeted incoming-DM trigger to another conversation.
       if (!target || target.recipientId !== character.id ||
@@ -553,6 +583,30 @@ export async function runAutonomyLiveCycle(
       }
     }
 
+    // Story selection uses periodic run keys, which are not unique per story.
+    // Reserve a durable event key before any provider call, even when the
+    // previous attempt timed out or its local state commit failed. Distinct
+    // reaction and private-reply actions remain possible, but each only once.
+    if (opportunity.storyId && (opportunity.situation === "dm" || opportunity.situation === "story_reaction") &&
+        !apartment4B && !atelier && !unscriptedInbound) {
+      const link = await db.execute(sql`SELECT 1 FROM echo_kindroid_character_links
+        WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${character.id}
+        AND enabled=true LIMIT 1`);
+      if (link.rows.length) {
+        const eventKey = "kindroid-story:" + createHash("sha256")
+          .update(JSON.stringify([character.id, opportunity.storyId, opportunity.situation])).digest("hex");
+        const claimed = await db.execute(sql`INSERT INTO echo_ai_autonomy_runs
+          (owner_id,universe_id,character_id,idempotency_key,status,source_revision,attempt_count,created_at,updated_at,situation,target_id)
+          VALUES (${ownerId},${universeId},${character.id},${eventKey},'story_dispatched',${snapshot.revision},1,now(),now(),${opportunity.situation},${opportunity.storyId})
+          ON CONFLICT (owner_id,universe_id,idempotency_key) DO NOTHING RETURNING id`);
+        if (!claimed.rows.length) {
+          await dependencies.repository.complete(ownerId, runId, {
+            status: "no_action", sourceRevision: snapshot.revision, lastErrorCode: null,
+          }, universeId);
+          return { status: "no_action", reasonCode: "KINDROID_STORY_ALREADY_DISPATCHED", characterId: character.id, runId, model: null };
+        }
+      }
+    }
     const decisionInput = {
       characterId: character.id,
       situation: opportunity.situation,

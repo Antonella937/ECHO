@@ -224,6 +224,9 @@ export function chooseAutonomyOpportunity(input: {
   preferNewestStories?: boolean;
   /** Restrict an immediate reply to the exact incoming DM, never another thread. */
   targetIncomingMessageId?: string;
+  ignoreStoryRepliesForIncoming?: boolean;
+  deferOwnerIncomingToQueue?: boolean;
+  dispatchedKindroidStories?: ReadonlySet<string>;
 }): Opportunity {
   const { state, character } = input;
   const now = input.now ?? new Date();
@@ -255,6 +258,7 @@ export function chooseAutonomyOpportunity(input: {
   const incoming = [...state.messages]
     .filter((message) => message.recipientId === character.id &&
       message.senderId !== character.id &&
+      (!input.deferOwnerIncomingToQueue || message.senderId !== state.primaryCharacterId) &&
       (!input.allowedDmRecipientIds || input.allowedDmRecipientIds.has(message.senderId) || (input.allowOwnerIncomingReplies && message.senderId === state.primaryCharacterId)) &&
       !message.hiddenForIds?.includes(character.id) &&
       (message.text.trim().length > 0 || (message.attachments?.length ?? 0) > 0 || Boolean(message.musicTrackId)) &&
@@ -274,7 +278,7 @@ export function chooseAutonomyOpportunity(input: {
     const sentAt = asTime(message.createdAt) ?? 0;
     const latestOwnReply = state.messages
       .filter((item) => item.threadId === message.threadId &&
-        item.senderId === character.id && item.recipientId === message.senderId && (!(input.preferNewestStories || input.linkedStoryPeerId) || !item.storyId))
+        item.senderId === character.id && item.recipientId === message.senderId && (!(input.preferNewestStories || input.linkedStoryPeerId || input.ignoreStoryRepliesForIncoming) || !item.storyId))
       .reduce((latest, item) => Math.max(latest, asTime(item.createdAt) ?? 0), 0);
     return latestOwnReply < sentAt;
   });
@@ -322,6 +326,7 @@ export function chooseAutonomyOpportunity(input: {
       (asTime(story.createdAt) ?? 0) <= now.getTime() &&
       // De-duplicate by story, not by recipient: an earlier ordinary DM must not
       // suppress a later eligible story reply. Daily caps and cooldown still apply.
+      !input.dispatchedKindroidStories?.has(`dm:${story.id}`) &&
       !state.messages.some(message => message.senderId === character.id && message.storyId === story.id));
     if (candidate) {
       return { situation: "dm", recipientId: candidate.authorId, storyId: candidate.id,
@@ -450,7 +455,8 @@ export function chooseAutonomyOpportunity(input: {
       following.has(item.authorId) &&
       canCharacterViewCloseFriendsStory(state, item, character.id) &&
       !(item.likes ?? []).includes(character.id) &&
-      !item.reactions?.some(reaction => reaction.actorId === character.id) && storyOpportunityAllowed(history, item.id, now));
+      !item.reactions?.some(reaction => reaction.actorId === character.id) &&
+      !input.dispatchedKindroidStories?.has(`story_reaction:${item.id}`) && storyOpportunityAllowed(history, item.id, now));
   const targetMessage = [...state.messages].sort((a, b) => (asTime(b.createdAt) ?? 0) - (asTime(a.createdAt) ?? 0))
     .find(item => item.recipientId === character.id && item.senderId !== character.id &&
       !item.hiddenForIds?.includes(character.id) && !!item.text?.trim() && recent30d(item.createdAt) &&

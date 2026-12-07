@@ -99,6 +99,7 @@ export function canCommitKindroidOwnerReply(state: SocialState, characterId: str
   if (!Number.isFinite(targetTime)) return false;
   // Do not deliver a stale or duplicate answer if this very thread advanced.
   return !state.messages.some(m => m.id !== target.id && m.threadId === target.threadId &&
+    !m.storyId &&
     ((m.senderId === characterId && m.recipientId === recipientId) ||
      (m.senderId === recipientId && m.recipientId === characterId)) &&
     timeOf(m.createdAt) >= targetTime);
