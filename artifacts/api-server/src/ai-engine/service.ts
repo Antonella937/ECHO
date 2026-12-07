@@ -22,7 +22,7 @@ import { fictionalSelfPerspective, confirmedAfterpartyComposition } from './fict
 import { loadStoryChronology, storyChronologyRule } from './story-chronology';
 import { resolveMediaCast, mediaPerspective, fictionalDisplayName, sharedPhotoAttribution } from './visual-narrative-context';
 import { visibleSeenStoriesForKindroid, kindroidMemoryAllowed } from '../lib/kindroidSocialPrivacy';
-import { describeSharedMusic, describeOwnedAudioPath } from '../lib/musicListening';
+import { describeSharedMusic, describeOwnedAudioPath, sharedTrackLyricReference } from '../lib/musicListening';
 import { relevantWorldJournals } from '../lib/worldJournalRecall';
 import { recentEncounter, recentKnownStories, encounterContinuityRule } from './conversation-continuity';
 import { loadChatPhotoChoices,chatPhotoPrompt,chatPhotoRule } from '../lib/chat-photo-choices';
@@ -593,6 +593,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
         const storyMusic = storyClip
           ? await describeSharedMusic(ownerId, storyClip.trackId, storyClip).catch(() => null)
           : null;
+        const storyLyrics = storyClip ? await sharedTrackLyricReference(ownerId, storyClip.trackId, storyClip).catch(() => null) : null;
         const recallNote = recalledMusic ? `\n[Previously shared track in this same private thread; observed audio: ${recalledMusic.slice(0,800)}]` : '';
         // Preserve all actual user words; optional media evidence may be shortened, not the DM.
         const currentWords = incomingBatch.slice().reverse().map(message => message.text ?? '').filter(Boolean).join('\n');
@@ -609,7 +610,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
         // paid analysis just to generate an autonomous story reply.
         const sourcePostId = storyForReply?.repostOfPostId;
         const sourcePost = sourcePostId ? parsed.data.state.posts.find(p => p.id === sourcePostId && parsed.data.state.characters.some(c => c.id === p.authorId && !c.privateAccount && !c.archived)) : undefined;
-        const sourceVideo = sourcePost?.media?.find(m => m.type === 'video');
+        const sourceVideo = sourcePost?.media?.find(m => m.type === 'video' && m.url === storyForReply?.image);
         let sharedVideoContext = '';
         if (sourcePost && sourceVideo) {
           const sourceVision = await visionService.ensureForDecision(ownerId, parsed.data.state, { ...input, storyId: undefined, postId: sourcePost.id }).catch(() => null);
@@ -620,28 +621,36 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
         const storyVisual = storyForReply
           ? vision.analyses[`story:${storyForReply.id}:story:${storyForReply.id}`]
           : undefined;
+        const storyIsAnimated = Boolean(storyForReply?.mediaMimeType?.startsWith('video/') || storyForReply?.mediaMimeType === 'image/gif' || storyVisual?.notableDetails.some(d => /^Media type: (animated GIF|video clip)/.test(d)));
+        const storyHeard = storyVisual?.notableDetails.filter(d => d.startsWith('Audio: ')).join(' ');
         const visualContext = storyVisual
-          ? `Media observations: ${storyForReply?.mediaMimeType?.startsWith('video/') ? [storyVisual.sceneDescription, ...storyVisual.notableDetails].join('; ').slice(0,1100) : describePhoto(storyVisual)}`
+          ? `Media observations: ${storyIsAnimated ? ['ANIMATED MEDIA, not a still photo. Observed movement:', storyVisual.sceneDescription, ...storyVisual.activities, ...storyVisual.notableDetails.filter(d => !d.startsWith('Audio: '))].join('; ').slice(0,700) + (storyHeard ? ' Heard audio: ' + storyHeard.slice(0,420) : ' No verified clip audio.') : describePhoto(storyVisual)}`
           : 'No verified visual description is available for this story. Do not claim to see specific objects, people, places or actions from the image.';
+        // A directly uploaded excerpt must use its own observed audio, not the full source post.
+        // Retry audio separately if the visual cache was created during an unavailable audio analysis.
+        const directStoryAudio = storyForReply && !sourceVideo && !storyHeard && storyIsAnimated &&
+          (storyForReply.mediaMimeType?.startsWith('video/') || storyVisual?.notableDetails.some(d=>d.startsWith('Media type: video clip')))
+          ? await describeOwnedAudioPath(ownerId,storyForReply.image).catch(()=>null) : null;
         const storyMentions = storyForReply
           ? (storyForReply.mentionedAccountIds ?? []).map(id => {
               const tagged = parsed.data.state.characters.find(c => c.id === id);
               return tagged ? `${tagged.name} (account ${id})` : id;
-            }).slice(0, 10).join(', ')
+            }).slice(0, 4).join(', ')
           : '';
         const namedStorySubject = storyForReply && (storyForReply.mentionedAccountIds ?? []).length === 1
           ? parsed.data.state.characters.find(c => c.id === (storyForReply.mentionedAccountIds ?? [])[0])?.name
           : undefined;
         const storyMetadata = storyForReply
-          ? `Media type: ${sourceVideo ? 'SHARED VIDEO POST (preview of original)' : storyForReply.image ? (storyForReply.mediaMimeType?.startsWith('video/') || storyForReply.mediaMimeType === 'image/gif' ? 'VIDEO OR ANIMATED CLIP' : 'PHOTO (still image)') : 'text-only story (no media)'}. Tagged accounts: ${storyMentions || 'none'}. Tagged accounts are explicitly named people, but a tag alone does not prove a face's identity. ${namedStorySubject ? `The story explicitly tags ${namedStorySubject}. If the caption refers to a singular person being teased or photographed and the visual observations are consistent, understand that ${namedStorySubject} is the intended subject; refer to ${namedStorySubject} by name, not yourself. If visual evidence conflicts or multiple people make the subject ambiguous, distinguish the tag from what can be seen instead of asserting identity. ` : ''}`
+          ? `Media type: ${sourceVideo ? 'SHARED VIDEO POST (preview of original)' : storyForReply.image ? (storyIsAnimated ? 'VIDEO OR ANIMATED GIF WITH MOTION' : 'PHOTO (still image)') : 'text-only story (no media)'}. Tagged accounts: ${storyMentions || 'none'}. Tagged accounts are explicitly named people, but a tag alone does not prove a face's identity. ${namedStorySubject ? `The story explicitly tags ${namedStorySubject}. If the caption refers to a singular person being teased or photographed and the visual observations are consistent, understand that ${namedStorySubject} is the intended subject; refer to ${namedStorySubject} by name, not yourself. If visual evidence conflicts or multiple people make the subject ambiguous, distinguish the tag from what can be seen instead of asserting identity. ` : ''}`
           : '';
-        let outgoingPrompt = peerContext + (storyForReply
-          ? `[ECHO story reply: You (${actorName}) are viewing ${recipientName}'s story, not appearing in it. ${storyMetadata} Caption: ${(storyForReply.caption ?? '').slice(0,250)}. ${sharedVideoContext || visualContext} ${storyMusic ? `Audio observations from the shared excerpt: ${storyMusic}` : ''} When relevant, respond to a distinctive visual detail such as the observed hair shade or outfit. Tags do not verify faces. Do not claim the photo is yours or invent details. Reply as yourself to ${recipientName}, naturally, with your usual narration and dialogue when appropriate; do not shorten your style.]`
+        let outgoingPrompt = (storyForReply ? peerContext.slice(0,500) : peerContext) + (storyForReply
+          ? `[ECHO story reply: You (${actorName}) are viewing ${recipientName}'s story, not appearing in it. ${storyMetadata} Caption: ${(storyForReply.caption ?? '').slice(0,250)}. ${sharedVideoContext || visualContext} ${directStoryAudio ? `Additional observed video audio: ${directStoryAudio.slice(0,320)}` : ''} ${storyMusic ? `Audio observations from the shared excerpt: ${storyMusic.slice(0,340)}` : ''} ${storyLyrics ? `Official lyric reference for the selected music interval (not a verified transcription): ${storyLyrics.slice(0,220)}.` : ''} For animated media, react to observed motion, performance, camera or sound rather than calling it a photo. For audio, a distinctive riff or short verified lyric may stand out naturally. Never pretend a silent GIF has sound or claim the excerpt is the entire song. Tags do not verify faces. Do not invent details. Reply as yourself to ${recipientName}, naturally, with your usual narration and dialogue when appropriate; do not shorten your style.]`
           : isDirectReply
             ? (recipientId === parsed.data.state.primaryCharacterId
                 ? latestIncomingText // Send the owner's actual message, not a fabricated ECHO instruction.
                 : `[ECHO incoming private DM from ${recipientName}. Reply to ${recipientName}, not to another contact. Latest message:]\n${latestIncomingText}`)
             : `Start a new private DM from ${actorName} to ${recipientName} only. No new message from ${recipientName} is pending. This is not a group chat or scene turn. Do not continue or answer a previous group conversation, address another participant, or narrate sending a group message. Write a natural private message to ${recipientName}.`);
+        if (storyForReply && outgoingPrompt.length > 2800) outgoingPrompt = outgoingPrompt.slice(0,2600) + '\nReact only to verified observations and the selected story; keep your own voice. Do not invent lyrics, motion or prior viewing.';
         // A profile card shared in this exact private thread grants a one-time
         // read of that profile's public posts; it does not create a follow.
         const sharedProfileIds = [...incomingBatch.flatMap(message => [...(message.text ?? '').matchAll(/\[ECHO_PROFILE:([a-zA-Z0-9_-]{1,120})\]/g)])]
