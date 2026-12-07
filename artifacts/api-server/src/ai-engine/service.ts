@@ -885,7 +885,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
         selectedProvider = kindroidDmProvider(outgoingPrompt, kinId,
           // The selected story already has its exact visual and audio evidence.
           // Never inject previously viewed stories again as a new DM event.
-          storyForReply ? '' : socialContext && recipientId !== parsed.data.state.primaryCharacterId ? socialContext : '', undefined, 'dm', input.characterId);
+          storyForReply ? socialContext : '', undefined, 'dm', input.characterId);
       }
       }
     }
