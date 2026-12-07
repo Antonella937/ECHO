@@ -486,10 +486,21 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
         .filter(m => (m.senderId === recipientId && m.recipientId === input.characterId) ||
                      (m.senderId === input.characterId && m.recipientId === recipientId))
         .sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-      const newest = thread[0];
+      // A targeted reply must use the exact saved incoming message, not the
+      // newest story response or a message from another conversation.
+      const requested = input.messageId && !input.storyId ? thread.find(m =>
+        m.id === input.messageId && m.senderId === recipientId && m.recipientId === input.characterId &&
+        !m.hiddenForIds?.includes(input.characterId)) : undefined;
+      if (input.messageId && !input.storyId && !requested) throw new EngineError('INCOMING_DM_NOT_FOUND', 404);
+      if (requested && thread.some(m => m.id !== requested.id && m.threadId === requested.threadId &&
+        !m.storyId && new Date(m.createdAt).getTime() > new Date(requested.createdAt).getTime())) {
+        throw new EngineError('INCOMING_DM_SUPERSEDED', 409);
+      }
+      const newest = requested || thread[0];
       // A pair of identities can have multiple conversation threads.
       // Never pass messages from a different thread to the linked Kin.
-      const activeThread = newest ? thread.filter(m => m.threadId === newest.threadId) : [];
+      const activeThread = newest ? thread.filter(m => m.threadId === newest.threadId &&
+        (!requested || new Date(m.createdAt).getTime() <= new Date(requested.createdAt).getTime())) : [];
       // The SocialState DM schema may not expose an attachment array.
       // Read optional metadata defensively without assuming media bytes exist.
       const describeDmMessage = (message: (typeof thread)[number], omitImageMarker = false, musicDescription?: string, includeText = true) => {
@@ -677,7 +688,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
           ? `Media type: ${sourceVideo ? 'SHARED VIDEO POST (preview of original)' : storyForReply.image ? (storyIsAnimated ? 'VIDEO OR ANIMATED GIF WITH MOTION' : 'PHOTO (still image)') : 'text-only story (no media)'}. Tagged accounts: ${storyMentions || 'none'}. Tagged accounts are explicitly named people, but a tag alone does not prove a face's identity. ${namedStorySubject ? `The story explicitly tags ${namedStorySubject}. If the caption refers to a singular person being teased or photographed and the visual observations are consistent, understand that ${namedStorySubject} is the intended subject; refer to ${namedStorySubject} by name, not yourself. If visual evidence conflicts or multiple people make the subject ambiguous, distinguish the tag from what can be seen instead of asserting identity. ` : ''}`
           : '';
         let outgoingPrompt = (storyForReply ? peerContext.slice(0,500) : peerContext) + (storyForReply
-          ? `[ECHO story reply: You (${actorName}) are viewing ${recipientName}'s story, not appearing in it. ${storyMetadata} Caption: ${(storyForReply.caption ?? '').slice(0,250)}. ${sharedVideoContext || visualContext} ${directStoryAudio ? `Additional observed video audio: ${directStoryAudio.slice(0,320)}` : ''} ${storyMusic ? `Audio observations from the shared excerpt: ${storyMusic.slice(0,340)}` : ''} ${sourceVideoLyrics ? `Official written lyrics for original video (not a transcription of this excerpt): ${sourceVideoLyrics.slice(0,250)}.` : ''} ${storyLyrics ? `Official lyric reference for the selected music interval (not a verified transcription): ${storyLyrics.slice(0,220)}.` : ''} For animated media, react to observed motion, performance, camera or sound rather than calling it a photo. For audio, a distinctive riff or short verified lyric may stand out naturally. Never pretend a silent GIF has sound or claim the excerpt is the entire song. Tags do not verify faces. Do not invent details. Reply as yourself to ${recipientName}, naturally, with your usual narration and dialogue when appropriate; do not shorten your style.]`
+          ? `[ECHO story reply: Story ID ${storyForReply.id}. This is the selected story, not a repeat delivery of an earlier story. You (${actorName}) are reacting to ${recipientName}'s story, not appearing in it. Do not invent a second viewing, an algorithm replay, or a previous reply. If similar media was shared earlier, distinguish this story by its ID and caption. ${storyMetadata} Caption: ${(storyForReply.caption ?? '').slice(0,250)}. ${sharedVideoContext || visualContext} ${directStoryAudio ? `Additional observed video audio: ${directStoryAudio.slice(0,320)}` : ''} ${storyMusic ? `Audio observations from the shared excerpt: ${storyMusic.slice(0,340)}` : ''} ${sourceVideoLyrics ? `Official written lyrics for original video (not a transcription of this excerpt): ${sourceVideoLyrics.slice(0,250)}.` : ''} ${storyLyrics ? `Official lyric reference for the selected music interval (not a verified transcription): ${storyLyrics.slice(0,220)}.` : ''} For animated media, react to observed motion, performance, camera or sound rather than calling it a photo. For audio, a distinctive riff or short verified lyric may stand out naturally. Never pretend a silent GIF has sound or claim the excerpt is the entire song. Tags do not verify faces. Do not invent details. Reply as yourself to ${recipientName}, naturally, with your usual narration and dialogue when appropriate; do not shorten your style.]`
           : isDirectReply
             ? (recipientId === parsed.data.state.primaryCharacterId
                 ? latestIncomingText // Send the owner's actual message, not a fabricated ECHO instruction.
@@ -750,7 +761,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
           }
         }
         let socialContext = '';
-        if (links.rows[0]?.social_context_enabled === true) {
+        if (links.rows[0]?.social_context_enabled === true && !storyForReply && recipientId !== parsed.data.state.primaryCharacterId) {
           // Reuse ECHO's actor-visible context builder, not a raw global feed dump.
           // Exclude private DMs and ECHO personality: Kindroid owns the character voice.
           const resetAtRaw = links.rows[0]?.context_reset_at;
@@ -872,9 +883,9 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
           }
         }
         selectedProvider = kindroidDmProvider(outgoingPrompt, kinId,
-          // Only a story reply may require fresh visual/social context. Ordinary
-          // DMs rely on Kindroid's own memory instead of replaying ECHO history.
-          storyForReply ? socialContext : '', undefined, 'dm', input.characterId);
+          // The selected story already has its exact visual and audio evidence.
+          // Never inject previously viewed stories again as a new DM event.
+          storyForReply ? '' : socialContext && recipientId !== parsed.data.state.primaryCharacterId ? socialContext : '', undefined, 'dm', input.characterId);
       }
       }
     }
