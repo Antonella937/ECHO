@@ -45,6 +45,7 @@ import {
   startAutonomyWorker,
 } from "../src/autonomy/worker";
 import { startAutonomyBackgroundWorker } from "../src/autonomy/runtime";
+import { findVerifiedKindroidReply } from "../src/autonomy/kindroid-dm-recovery";
 
 const NOW = new Date("2026-11-03T12:00:00.000Z");
 const dbOwners = [`autonomy-synthetic-${crypto.randomUUID()}`, `autonomy-synthetic-${crypto.randomUUID()}`];
@@ -1699,4 +1700,22 @@ test("a periodic autonomy tick cannot consume a direct owner turn reserved for t
     allowedDmRecipientIds: new Set([owner]),
   });
   assert.notEqual(opportunity.messageId, "queued-owner");
+});
+
+
+test("Kindroid history reconciliation only imports a unique reply to the exact incoming turn", () => {
+  const sent = Math.floor(NOW.getTime()/1000);
+  const history = [
+    {sender_type:"user",message:"old text",timestamp:sent-60},
+    {sender_type:"ai",message:"old response",timestamp:sent-55,id:"old"},
+    {sender_type:"user",message:"Hi Evan",timestamp:sent+1},
+    {sender_type:"ai",message:"Hey Nela",timestamp:sent+3,id:"answer"},
+    {sender_type:"user",message:"[ECHO story reply: unrelated]",timestamp:sent+5},
+    {sender_type:"ai",message:"Nice story",timestamp:sent+8,id:"story"},
+  ];
+  assert.equal(findVerifiedKindroidReply(history,"kin-id","Hi Evan",sent*1000)?.text,"Hey Nela");
+  assert.equal(findVerifiedKindroidReply(history,"kin-id","old text",sent*1000),null);
+  assert.equal(findVerifiedKindroidReply(history,"kin-id","Hi Evan",sent*1000+60_000),null);
+  assert.equal(findVerifiedKindroidReply([...history,{sender_type:"user",message:"Hi Evan",timestamp:sent+10}],"kin-id","Hi Evan",sent*1000),null);
+  assert.equal(findVerifiedKindroidReply(history.filter(m=>m.id!=="answer"),"kin-id","Hi Evan",sent*1000),null);
 });
