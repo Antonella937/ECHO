@@ -1,3 +1,4 @@
+import { characterEngine } from '../ai-engine/character-engine';
 import { createHash } from "node:crypto";
 import { atelierLink, isAtelierUniverse, atelierSocialEnabled, isAtelierIncomingDm } from '../ai-engine/atelier-bridge';
 import { isApartment4BKyruneEnabled, isApartment4BKyruneUniverse } from '../ai-engine/kyrune';
@@ -367,13 +368,14 @@ export async function runAutonomyLiveCycle(
   // A socially enabled Apartment 4B character can answer owner-initiated DMs without enabling cold outreach.
   const unscriptedInbound = isAtelierUniverse(ownerId, universeId, bridge) && !atelier && control.enabled && dependencies.lane === 'dm' && !!dependencies.targetIncomingMessageId;
   let linkedInboundReply = (apartment4B && control.enabled && dependencies.lane === "dm") || Boolean(atelierTarget) || unscriptedInbound;
+  const characterKyrune = !apartment4B && !atelier && !unscriptedInbound && await characterEngine(ownerId,universeId,character.id)==="kyrune";
   let kindroidLinked = false;
   if (!apartment4B && !atelier && !unscriptedInbound) {
     const link = await db.execute(sql`SELECT 1 FROM echo_kindroid_character_links
       WHERE owner_id = ${ownerId} AND universe_id = ${universeId}
         AND character_id = ${character.id} AND enabled = true LIMIT 1`);
     kindroidLinked = link.rows.length > 0;
-    linkedInboundReply = kindroidLinked && dependencies.lane === "dm" && !!dependencies.targetIncomingMessageId;
+    linkedInboundReply = (kindroidLinked || characterKyrune) && dependencies.lane === "dm" && !!dependencies.targetIncomingMessageId;
   }
   // Peer DM autonomy is authorized by the separate bilateral permissions table.
   // The dmEnabled switch only controls spontaneous outreach to the human owner.
@@ -484,7 +486,7 @@ export async function runAutonomyLiveCycle(
       preferNewestStories: apartment4B,
       allowOwnerSpontaneousDm: control.dmEnabled,
       targetIncomingMessageId: dependencies.targetIncomingMessageId,
-      ignoreStoryRepliesForIncoming: kindroidLinked,
+      ignoreStoryRepliesForIncoming: kindroidLinked || characterKyrune,
       deferOwnerIncomingToQueue: kindroidLinked && !dependencies.targetIncomingMessageId,
       dispatchedKindroidStories,
     });
@@ -495,7 +497,7 @@ export async function runAutonomyLiveCycle(
         message.threadId === target.threadId &&
         message.senderId === character.id &&
         message.recipientId === target.senderId &&
-        (!(apartment4B || atelier || kindroidLinked) || !message.storyId) &&
+        (!(apartment4B || atelier || kindroidLinked || characterKyrune) || !message.storyId) &&
         new Date(message.createdAt).getTime() > targetTime);
       // Never redirect a targeted incoming-DM trigger to another conversation.
       if (!target || target.recipientId !== character.id ||
