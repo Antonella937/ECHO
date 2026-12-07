@@ -22,7 +22,7 @@ import { fictionalSelfPerspective, confirmedAfterpartyComposition } from './fict
 import { loadStoryChronology, storyChronologyRule } from './story-chronology';
 import { resolveMediaCast, mediaPerspective, fictionalDisplayName, sharedPhotoAttribution } from './visual-narrative-context';
 import { visibleSeenStoriesForKindroid, kindroidMemoryAllowed } from '../lib/kindroidSocialPrivacy';
-import { describeSharedMusic, describeOwnedAudioPath } from '../lib/musicListening';
+import { describeSharedMusic, describeOwnedAudioPath, sharedTrackLyricReference } from '../lib/musicListening';
 import { relevantWorldJournals } from '../lib/worldJournalRecall';
 import { recentEncounter, recentKnownStories, encounterContinuityRule } from './conversation-continuity';
 import { loadChatPhotoChoices,chatPhotoPrompt,chatPhotoRule } from '../lib/chat-photo-choices';
@@ -593,6 +593,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
         const storyMusic = storyClip
           ? await describeSharedMusic(ownerId, storyClip.trackId, storyClip).catch(() => null)
           : null;
+        const storyLyrics = storyClip ? await sharedTrackLyricReference(ownerId, storyClip.trackId, storyClip).catch(() => null) : null;
         const recallNote = recalledMusic ? `\n[Previously shared track in this same private thread; observed audio: ${recalledMusic.slice(0,800)}]` : '';
         // Preserve all actual user words; optional media evidence may be shortened, not the DM.
         const currentWords = incomingBatch.slice().reverse().map(message => message.text ?? '').filter(Boolean).join('\n');
@@ -638,7 +639,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
           ? `Media type: ${sourceVideo ? 'SHARED VIDEO POST (preview of original)' : storyForReply.image ? (storyIsAnimated ? 'VIDEO OR ANIMATED GIF WITH MOTION' : 'PHOTO (still image)') : 'text-only story (no media)'}. Tagged accounts: ${storyMentions || 'none'}. Tagged accounts are explicitly named people, but a tag alone does not prove a face's identity. ${namedStorySubject ? `The story explicitly tags ${namedStorySubject}. If the caption refers to a singular person being teased or photographed and the visual observations are consistent, understand that ${namedStorySubject} is the intended subject; refer to ${namedStorySubject} by name, not yourself. If visual evidence conflicts or multiple people make the subject ambiguous, distinguish the tag from what can be seen instead of asserting identity. ` : ''}`
           : '';
         let outgoingPrompt = peerContext + (storyForReply
-          ? `[ECHO story reply: You (${actorName}) are viewing ${recipientName}'s story, not appearing in it. ${storyMetadata} Caption: ${(storyForReply.caption ?? '').slice(0,250)}. ${sharedVideoContext || visualContext} ${storyMusic ? `Audio observations from the shared excerpt: ${storyMusic.slice(0,420)}` : ''} For animated media, react to observed motion, performance, camera or sound rather than calling it a photo. For audio, a distinctive riff or short verified lyric may stand out naturally. Never pretend a silent GIF has sound or claim the excerpt is the entire song. Tags do not verify faces. Do not invent details. Reply as yourself to ${recipientName}, naturally, with your usual narration and dialogue when appropriate; do not shorten your style.]`
+          ? `[ECHO story reply: You (${actorName}) are viewing ${recipientName}'s story, not appearing in it. ${storyMetadata} Caption: ${(storyForReply.caption ?? '').slice(0,250)}. ${sharedVideoContext || visualContext} ${storyMusic ? `Audio observations from the shared excerpt: ${storyMusic.slice(0,340)}` : ''} ${storyLyrics ? `Official lyric reference for the selected music interval (not a verified transcription): ${storyLyrics.slice(0,220)}.` : ''} For animated media, react to observed motion, performance, camera or sound rather than calling it a photo. For audio, a distinctive riff or short verified lyric may stand out naturally. Never pretend a silent GIF has sound or claim the excerpt is the entire song. Tags do not verify faces. Do not invent details. Reply as yourself to ${recipientName}, naturally, with your usual narration and dialogue when appropriate; do not shorten your style.]`
           : isDirectReply
             ? (recipientId === parsed.data.state.primaryCharacterId
                 ? latestIncomingText // Send the owner's actual message, not a fabricated ECHO instruction.
