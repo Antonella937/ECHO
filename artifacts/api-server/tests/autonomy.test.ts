@@ -18,7 +18,7 @@ import {
 } from "@workspace/db";
 import { createSeedState } from "../../echo/src/store/seed";
 import { defaultCharacterConfig } from "../../echo/src/domain/character-core";
-import { applyAutonomyDecision, executeAutonomyDecision } from "../src/autonomy/executor";
+import { applyAutonomyDecision, executeAutonomyDecision, canCommitKindroidOwnerReply, incomingDmFingerprint } from "../src/autonomy/executor";
 import { chooseAutonomyOpportunity, liveEligibility, type Opportunity } from "../src/autonomy/policy";
 import { runAutonomyDryRun, runAutonomyLiveCycle } from "../src/autonomy/service";
 import { readUniverse } from "../src/lib/universeRepository";
@@ -1645,4 +1645,51 @@ test("production autonomy requires explicit flag AND available legal documents",
   assert.equal(autonomyProductionGate({ NODE_ENV: "development", ECHO_AUTONOMY_LIVE_ENABLED: "true" }, true), false);
   assert.equal(autonomyProductionGate({ NODE_ENV: "production", ECHO_AUTONOMY_LIVE_ENABLED: "true" }, true), true);
   assert.equal(AUTONOMY_LIVE_EXECUTION_ENABLED, false);
+});
+
+
+test("a pending Kindroid DM is not invalidated by a message to another character or a story reply", () => {
+  const { state, mar } = fixture();
+  const owner = state.primaryCharacterId!;
+  const noah = state.characters.find(c => c.id === "noah")!;
+  const incoming = {
+    id: "queued-mar", threadId: "owner-mar", senderId: owner, recipientId: mar.id,
+    text: "Hello Mar", createdAt: new Date(NOW.getTime() - 60_000),
+    storyId: null, postId: null, readBy: [], reactions: [], origin: "user" as const,
+  };
+  state.messages.push(incoming, {
+    ...incoming, id: "queued-noah", threadId: "owner-noah", recipientId: noah.id,
+    createdAt: new Date(NOW.getTime() - 40_000),
+  }, {
+    ...incoming, id: "story-reply-mar", senderId: mar.id, recipientId: owner,
+    storyId: "other-story", origin: "autonomy", createdAt: new Date(NOW.getTime() - 30_000),
+  });
+  const opportunity = chooseAutonomyOpportunity({
+    state, character: mar, history: [], now: NOW, random: () => 0.99,
+    lane: "dm", allowOwnerIncomingReplies: true, targetIncomingMessageId: incoming.id,
+    ignoreStoryRepliesForIncoming: true,
+  });
+  assert.equal(opportunity.messageId, incoming.id);
+  assert.equal(canCommitKindroidOwnerReply(state, mar.id, opportunity, incomingDmFingerprint(incoming)), true);
+  state.messages.push({
+    ...incoming, id: "already-answered", senderId: mar.id, recipientId: owner,
+    origin: "autonomy", createdAt: new Date(NOW.getTime() - 10_000),
+  });
+  assert.equal(canCommitKindroidOwnerReply(state, mar.id, opportunity, incomingDmFingerprint(incoming)), false);
+});
+
+test("a periodic autonomy tick cannot consume a direct owner turn reserved for the queue", () => {
+  const { state, mar } = fixture();
+  const owner = state.primaryCharacterId!;
+  state.messages.push({
+    id: "queued-owner", threadId: "owner-mar", senderId: owner, recipientId: mar.id,
+    text: "Wait for the queue", createdAt: new Date(NOW.getTime() - 60_000),
+    storyId: null, postId: null, readBy: [], reactions: [], origin: "user",
+  });
+  const opportunity = chooseAutonomyOpportunity({
+    state, character: mar, history: [], now: NOW, random: () => 0.99,
+    lane: "dm", allowOwnerIncomingReplies: true, deferOwnerIncomingToQueue: true,
+    allowedDmRecipientIds: new Set([owner]),
+  });
+  assert.notEqual(opportunity.messageId, "queued-owner");
 });
