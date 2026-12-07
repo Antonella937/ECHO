@@ -1,3 +1,4 @@
+import { claimKindroidHistoryRead, backoffKindroidHistory } from "../lib/kindroid-history-budget";
 import {
   GetAutonomySettingsResponse,
   RunAutonomyDryRunBody,
@@ -197,7 +198,9 @@ router.get("/autonomy/kindroid-pending-reply", requireAuth, async (req, res): Pr
       url.searchParams.set("ai_id", kinId);
       url.searchParams.set("limit", "100");
       if (cursor !== undefined) url.searchParams.set("start_after_timestamp", String(cursor));
+      if (!await claimKindroidHistoryRead()) { res.status(429).json({ error: "KINDROID_HISTORY_RATE_LIMITED" }); return; }
       const response = await fetch(url, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(20000) });
+      if (response.status === 429) await backoffKindroidHistory(response);
       if (!response.ok) { res.status(502).json({ error: "KINDROID_HISTORY_UNAVAILABLE", upstreamStatus: response.status }); return; }
       const data = await response.json() as {messages?: typeof lastMessages; pagination?:{hasMore?:boolean;lastTimestamp?:number}};
       if (!Array.isArray(data.messages)) { res.status(502).json({ error: "KINDROID_HISTORY_INVALID" }); return; }
@@ -271,7 +274,9 @@ router.post("/autonomy/recover-kindroid-reply", requireAuth, async (req, res): P
       url.searchParams.set("ai_id", kinId);
       url.searchParams.set("limit", "100");
       if (cursor !== undefined) url.searchParams.set("start_after_timestamp", String(cursor));
+      if (!await claimKindroidHistoryRead()) { res.status(429).json({ error: "KINDROID_HISTORY_RATE_LIMITED" }); return; }
       const response = await fetch(url, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(20000) });
+      if (response.status === 429) await backoffKindroidHistory(response);
       if (!response.ok) { req.log.warn({ upstreamStatus: response.status, page }, "Kindroid recovery history request failed"); res.status(response.status === 429 ? 429 : 502).json({ error: response.status === 429 ? "KINDROID_RATE_LIMITED" : "KINDROID_HISTORY_UNAVAILABLE", upstreamStatus: response.status }); return; }
       const data = await response.json() as {messages?: HistoryMessage[]; pagination?: {hasMore?: boolean;lastTimestamp?: number}};
       if (!Array.isArray(data.messages)) { res.status(502).json({ error: "KINDROID_HISTORY_INVALID" }); return; }
