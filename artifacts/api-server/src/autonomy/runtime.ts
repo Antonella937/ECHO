@@ -139,7 +139,14 @@ export async function triggerImmediateDmReply(ownerId: string, universeId: strin
   if (!AUTONOMY_LIVE_EXECUTION_ENABLED) return;
   const preference = await db.execute(sql`SELECT preferences FROM echo_dm_conversation_preferences
     WHERE owner_id = ${ownerId} AND universe_id = ${universeId} AND character_id = ${characterId} LIMIT 1`);
-  if (!recovery && !bypassTiming && (preference.rows[0]?.preferences as { responseTiming?: string } | undefined)?.responseTiming !== "instant") return;
+  const linked = await db.execute(sql`SELECT 1 FROM echo_kindroid_character_links
+    WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId}
+    AND enabled=true LIMIT 1`);
+  const kindroidLinked = linked.rows.length > 0 &&
+    !isApartment4BKyruneUniverse(ownerId, universeId) && !isAtelierUniverse(ownerId, universeId, atelierLink());
+  const timing = (preference.rows[0]?.preferences as { responseTiming?: string } | undefined)?.responseTiming ??
+    (kindroidLinked && universeId === "primary" ? "instant" : "realistic");
+  if (!recovery && !bypassTiming && timing !== "instant") return;
   // Coalesce rapid consecutive saves before contacting the AI provider.
   // Only the latest incoming DM in the same thread is allowed to trigger.
   // This is a best-effort debounce, not a durable delivery queue.
@@ -164,7 +171,16 @@ export async function triggerImmediateDmReply(ownerId: string, universeId: strin
     !message.storyId &&
     new Date(message.createdAt).getTime() > incomingAt
   )) return;
-  const idempotencyKey = incomingDmKey(ownerId,universeId,characterId,messageId,recovery);
+  // Direct and retry paths share the same reservation for linked Kindroids.
+  // Keep recognizing older recovery keys so a previously sent turn is never
+  // replayed after deploying this change.
+  if (kindroidLinked) {
+    const legacyKey = incomingDmKey(ownerId,universeId,characterId,messageId,true);
+    const legacy = await db.execute(sql`SELECT 1 FROM echo_ai_autonomy_runs WHERE
+      owner_id=${ownerId} AND universe_id=${universeId} AND idempotency_key=${legacyKey} LIMIT 1`);
+    if (legacy.rows.length) return;
+  }
+  const idempotencyKey = incomingDmKey(ownerId,universeId,characterId,messageId,kindroidLinked ? false : recovery);
   const outcome = await runAutonomyLiveCycle(ownerId, { universeId, characterId, idempotencyKey }, {
     repository, provider: new MeteredTextProvider(ownerId, "autonomy", new GeminiDmProvider(undefined, fetch, ownerId)),
     liveExecutionEnabled: AUTONOMY_LIVE_EXECUTION_ENABLED, lane: "dm",
@@ -292,7 +308,7 @@ async function scanPendingKindroidDms(): Promise<void> {
               ORDER BY (msg->>'createdAt')::timestamptz DESC LIMIT 1
             ) latest
             WHERE u.archived_at IS NULL AND u.deleted_at IS NULL
-              AND (m->>'createdAt')::timestamptz < now()-CASE WHEN p.preferences->>'responseTiming'='instant' THEN interval '30 seconds' ELSE interval '3 minutes' END
+              AND (m->>'createdAt')::timestamptz < now()-CASE WHEN COALESCE(p.preferences->>'responseTiming', CASE WHEN u.universe_id='primary' THEN 'instant' ELSE 'realistic' END)='instant' THEN interval '30 seconds' ELSE interval '3 minutes' END
               AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(u.state->'messages') other
                 WHERE other->>'threadId'=m->>'threadId' AND other->>'senderId'=k.character_id
                 AND other->>'recipientId'=m->>'senderId' AND other->>'storyId' IS NULL
