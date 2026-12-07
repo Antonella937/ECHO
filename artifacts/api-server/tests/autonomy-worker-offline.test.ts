@@ -103,3 +103,13 @@ test("hybrid peer relay attributes the sender and preserves complete long text i
  assert.equal(parts.map(p=>p.slice(p.indexOf("]\n",p.indexOf("[Part "))+2)).join(""),text);
  assert.throws(()=>hybridPeerPayload("A","B","   "));
 });
+
+import { isLocalKyruneRoster } from "../src/ai-engine/character-engine";
+test("local secondary channels never bypass mixed or previously linked Kindroid rosters",()=>{
+ const kyrune=new Set(["friend-a","friend-b"]);
+ assert.equal(isLocalKyruneRoster(["nela","friend-a","friend-b"],"nela",kyrune,null),true);
+ assert.equal(isLocalKyruneRoster(["friend-a","friend-b"],"nela",kyrune,null),true);
+ assert.equal(isLocalKyruneRoster(["nela","friend-a","mar"],"nela",kyrune,null),false);
+ assert.equal(isLocalKyruneRoster(["nela","friend-a"],"nela",kyrune,"old-kindroid-group"),false);
+ assert.equal(isLocalKyruneRoster(["nela"],"nela",kyrune,null),false);
+});

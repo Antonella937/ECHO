@@ -28,3 +28,22 @@ export async function hasSecondaryKyruneParticipant(ownerId:string,universeId:st
       AND NOT EXISTS(SELECT 1 FROM echo_kindroid_character_links k WHERE k.owner_id=e.owner_id AND k.universe_id=e.universe_id AND k.character_id=e.character_id AND k.enabled=true) LIMIT 1`);
   return rows.rows.length>0;
 }
+
+/** Pure-local channels are allowed only if every non-owner participant has
+ * explicitly opted into Kyrune and no legacy remote group is attached. */
+export function isLocalKyruneRoster(participantIds:readonly string[],primaryId:string,kyruneIds:ReadonlySet<string>,remoteGroup:unknown){
+  if(remoteGroup!==null&&remoteGroup!==undefined&&remoteGroup!=="")return false;
+  const actors=participantIds.filter(id=>id!==primaryId);
+  return actors.length>0&&actors.every(id=>kyruneIds.has(id));
+}
+export async function isLocalSecondaryKyruneChannel(ownerId:string,universeId:string,participantIds:unknown,remoteGroup:unknown):Promise<boolean>{
+  if(!supportsCharacterEngine(ownerId,universeId)||!Array.isArray(participantIds)||!participantIds.every(id=>typeof id==="string"))return false;
+  if(remoteGroup!==null&&remoteGroup!==undefined&&remoteGroup!=="")return false;
+  const rows=await db.execute(sql`SELECT u.state->>'primaryCharacterId' AS primary_id, e.character_id
+    FROM echo_universes u JOIN echo_character_engine_overrides e USING(owner_id,universe_id)
+    WHERE u.owner_id=${ownerId} AND u.universe_id=${universeId} AND u.archived_at IS NULL AND u.deleted_at IS NULL AND e.engine='kyrune'
+      AND EXISTS(SELECT 1 FROM jsonb_array_elements(u.state->'characters') c WHERE c->>'id'=e.character_id AND c->>'archived' IS DISTINCT FROM 'true')
+      AND NOT EXISTS(SELECT 1 FROM echo_kindroid_character_links k WHERE k.owner_id=e.owner_id AND k.universe_id=e.universe_id AND k.character_id=e.character_id AND k.enabled=true)`);
+  const primary=rows.rows[0]?.primary_id;
+  return typeof primary==="string"&&isLocalKyruneRoster(participantIds,primary,new Set(rows.rows.map(r=>String(r.character_id))),remoteGroup);
+}

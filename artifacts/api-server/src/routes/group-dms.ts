@@ -1,4 +1,4 @@
-import { hasSecondaryKyruneParticipant } from '../ai-engine/character-engine';
+import { hasSecondaryKyruneParticipant, isLocalSecondaryKyruneChannel } from '../ai-engine/character-engine';
 import { claimKindroidHistoryRead, backoffKindroidHistory } from "../lib/kindroid-history-budget";
 import { isApartment4BKyruneUniverse } from "../ai-engine/kyrune";
 import { ProviderFailure } from "../ai-engine/contracts";
@@ -381,7 +381,8 @@ router.post("/group-dms/:groupId/messages", async (req, res) => {
   const groupId = String(req.params.groupId);
   const legacyGroup = await db.execute(sql`SELECT participant_ids,kindroid_group_id FROM echo_group_conversations
     WHERE owner_id=${req.userId!} AND universe_id=${universeId} AND id=${groupId} AND participant_ids ? ${actorId} LIMIT 1`);
-  if (await hasSecondaryKyruneParticipant(req.userId!,universeId,legacyGroup.rows[0]?.participant_ids)) {
+  const localKyrune = await isLocalSecondaryKyruneChannel(req.userId!,universeId,legacyGroup.rows[0]?.participant_ids,legacyGroup.rows[0]?.kindroid_group_id);
+  if (!localKyrune && await hasSecondaryKyruneParticipant(req.userId!,universeId,legacyGroup.rows[0]?.participant_ids)) {
     res.status(409).json({error:"HYBRID_GROUP_BRIDGE_REQUIRED"});return;
   }
   const messageId = randomUUID();
@@ -432,7 +433,7 @@ router.post("/group-dms/:groupId/messages", async (req, res) => {
     }
   }
   res.status(201).json({ id: messageId, groupId, senderId: actorId, text, attachments, createdAt: inserted.rows[0].created_at, kindroidDelivery });
-  const kyruneGroup = isApartment4BKyruneUniverse(req.userId!, universeId);
+  const kyruneGroup = localKyrune || isApartment4BKyruneUniverse(req.userId!, universeId);
   if (kindroidDelivery === "sent" || kyruneGroup) {
     void runGroupAutonomyOnce(req.userId!, universeId, groupId, false, undefined, messageId)
       .then(async result => {
