@@ -1,3 +1,4 @@
+import { claimKindroidHistoryRead, backoffKindroidHistory } from "../lib/kindroid-history-budget";
 import { createHash } from "node:crypto";
 import { db } from "@workspace/db";
 import { SaveUniverseBody } from "@workspace/api-zod";
@@ -95,8 +96,10 @@ export async function recoverKindroidDmFromHistory(ownerId: string, universeId: 
     url.searchParams.set("start_after_timestamp",String(cursor));
     let data: {messages?:HistoryMessage[];pagination?:{hasMore?:boolean;lastTimestamp?:number}};
     try {
+      if (!await claimKindroidHistoryRead()) return "unavailable";
       const response = await fetch(url,{headers:{Authorization:`Bearer ${key}`},signal:AbortSignal.timeout(15000)});
       if (!response.ok) {
+        await backoffKindroidHistory(response);
         console.warn("Kindroid history reconciliation upstream unavailable", {status:response.status});
         return "unavailable";
       }
