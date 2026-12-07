@@ -301,7 +301,7 @@ scenesRouter.post("/scenes/events", async (req, res) => {
     const localKyrune = await isLocalSecondaryKyruneChannel(req.userId!,universeId,participants,groupId);
     const mixed=await sharedChannel({ownerId:req.userId!,universeId,kind:"scene",channelId:sceneId},participants,groupId);
     if(!mixed&&await hasSharedChannelBinding({ownerId:req.userId!,universeId,kind:"scene",channelId:sceneId})){res.status(409).json({error:"HYBRID_SHARED_ROSTER_CHANGED"});return;}
-    if(mixed&&(photo||text.length>5000||!(visibility==="public"||(visibility==="participants"&&!audienceIds.length)))){res.status(400).json({error:"HYBRID_SHARED_TEXT_ONLY",maxLength:5000});return;}
+    if(mixed&&(text.length>5000||!(visibility==="public"||(visibility==="participants"&&!audienceIds.length)))){res.status(400).json({error:"HYBRID_SHARED_VISIBILITY_REQUIRED",maxLength:5000});return;}
     if(!localKyrune && !mixed && await hasSecondaryKyruneParticipant(req.userId!,universeId,participants)){res.status(409).json({error:"HYBRID_SCENE_BRIDGE_REQUIRED"});return;}
     const shared = visibility === "public" || (visibility === "participants" && audienceIds.length === 0);
     const linkedGroup = !isApartment4BKyruneUniverse(req.userId!, universeId) && shared && typeof groupId === "string" && /^[a-zA-Z0-9_-]{10,120}$/.test(groupId) ? groupId : null;
@@ -546,7 +546,7 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
     // Keep a generous recent window; summarize only events the character could see.
     const oldEvents = unsummarized.length > 30 ? unsummarized.slice(0, -20) : [];
     const trigger = visible.at(-1);
-    if (useKyrune && trigger?.photo_path && !trigger.photo_description) {
+    if ((useKyrune || mixed) && trigger?.photo_path && !trigger.photo_description) {
       res.status(503).json({ error: 'SCENE_IMAGE_ANALYSIS_UNAVAILABLE' }); return;
     }
     // An empty scene may be started by tapping a character avatar in manual mode.
@@ -601,7 +601,7 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
     let replyText: string;
     if(mixed&&!useKyrune&&!kinId)throw new EngineError("HYBRID_SHARED_ROSTER_CHANGED",409);
     if(mixed&&kinId){
-      const turns=visible.filter(e=>String(e.text??"").trim()).slice(-5).map((e,i,all)=>({name:people.find(p=>p.id===e.actor_id)?.name??"Participant",text:String(e.text??"").slice(0,i===all.length-1?5000:400)}));
+      const turns=visible.filter(e=>String(e.text??"").trim()||e.photo_description).slice(-5).map((e,i,all)=>({name:people.find(p=>p.id===e.actor_id)?.name??"Participant",text:[String(e.text??"").slice(0,i===all.length-1?5000:400),e.photo_description?"[Photo observations, not dialogue: "+String(e.photo_description).slice(0,i===all.length-1?2000:350)+"]":""].filter(Boolean).join("\n")}));
       if(!turns.length)throw new EngineError("HYBRID_SHARED_TEXT_REQUIRED",409);
       replyText=await generateSharedKindroid(mixedScope,mixed,characterId,String(trigger?.event_id??"opening")+":"+characterId,String(scene.title??"Scene"),character.name,turns);
     }else if (kinId) {
