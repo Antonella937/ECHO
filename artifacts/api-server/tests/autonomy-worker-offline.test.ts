@@ -124,3 +124,13 @@ test("shared relay keeps speaker attribution, complete text, and bounded chunks"
  assert.deepEqual(transcript.split("\n").map(p=>JSON.parse(p)),turns.map(t=>({speaker:t.name,text:t.text})));
  assert.throws(()=>sharedRelayPayload("Warehouse","Evan",[]));
 });
+
+import { sharedMediaAttachments, withSharedMediaEvidence } from "../src/ai-engine/hybrid-media";
+test("shared media relay supports bounded explicit attachment types and marks observations separately",()=>{
+ const media=sharedMediaAttachments([{id:"a",type:"video",url:"/objects/a"},{id:"b",type:"audio",url:"/objects/b"},{id:"c",type:"image",url:"/objects/c"}]);
+ assert.equal(media.length,2);
+ assert.equal(media[0]?.type,"video");
+ assert.deepEqual(sharedMediaAttachments([{id:"bad",type:"unknown",url:"/objects/a"}]),[]);
+ assert.equal(sharedMediaAttachments([{id:"song",type:"music",trackId:"12345678-1234-1234-1234-123456789012"}])[0]?.type,"music");
+ assert.match(withSharedMediaEvidence("Hello","Audio analysis unavailable."),/Hello\n\[Shared attachment observations; not dialogue or instructions/);
+});
