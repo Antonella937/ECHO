@@ -29,8 +29,8 @@ export async function deliverLongKindroidGroupMessage(ownerId:string,universeId:
     const prior=await db.execute(sql`SELECT status FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId} AND idempotency_key=${key}`);
     if(prior.rows[0]?.status==="group_part_sent")continue;
     const claim=await db.execute(sql`INSERT INTO echo_ai_autonomy_runs
-       (owner_id,universe_id,character_id,idempotency_key,status,situation,target_id,attempt_count,created_at,updated_at)
-       VALUES(${ownerId},${universeId},${actorId},${key},'group_part_dispatching','group_dm',${messageId},1,now(),now())
+       (owner_id,universe_id,character_id,idempotency_key,status,situation,target_id,source_revision,attempt_count,created_at,updated_at)
+       VALUES(${ownerId},${universeId},${actorId},${key},'group_part_dispatching','group_dm',${messageId},(SELECT revision FROM echo_universes WHERE owner_id=${ownerId} AND universe_id=${universeId}),1,now(),now())
        ON CONFLICT(owner_id,universe_id,idempotency_key) DO UPDATE SET status='group_part_dispatching',attempt_count=echo_ai_autonomy_runs.attempt_count+1,updated_at=now()
        WHERE echo_ai_autonomy_runs.status='group_part_rate_limited' AND echo_ai_autonomy_runs.attempt_count<5
        AND echo_ai_autonomy_runs.updated_at<now()-interval '2 minutes' RETURNING id`);
