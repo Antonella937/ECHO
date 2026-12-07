@@ -388,12 +388,14 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
           .map(item => `Media ${item.position + 1}: ${item.description.slice(0, 260)}`)
           .join(' | ')
       : undefined;
-    const videoObservations = threadPost?.media?.filter(item => item.type === 'video').map(item => vision.analyses[`post:${threadPost.id}:${item.id}`]).filter((a): a is VisionAnalysis => !!a).map(a => [a.sceneDescription, ...a.notableDetails].join('; ')).join(' | ');
+    const videoAnalyses = threadPost?.media?.filter(item => item.type === 'video').map(item => vision.analyses[`post:${threadPost.id}:${item.id}`]).filter((a): a is VisionAnalysis => !!a) ?? [];
+    const videoObservations = videoAnalyses.map(a => [a.sceneDescription, ...a.notableDetails.filter(d => !d.startsWith('Audio: '))].join('; ')).join(' | ');
+    const cachedVideoAudio = videoAnalyses.flatMap(a => a.notableDetails.filter(d => d.startsWith('Audio: '))).join(' ');
     const musicClip = (story ?? threadPost)?.musicClip;
     const musicContext = musicClip && input.situation === 'comment'
       ? await describeSharedMusic(ownerId, musicClip.trackId, musicClip).catch(() => null) : null;
     const videoMedia = input.situation === 'comment' ? threadPost?.media?.find(item => item.type === 'video') : undefined;
-    const videoAudio = videoMedia ? await describeOwnedAudioPath(ownerId, videoMedia.url).catch(() => null) : null;
+    const videoAudio = videoMedia ? cachedVideoAudio || await describeOwnedAudioPath(ownerId, videoMedia.url).catch(() => null) : null;
     const visibleThread = threadPost
       ? parsed.data.state.comments.filter(item => item.postId === threadPost.id)
           .slice(-8).map(item => {
@@ -408,11 +410,11 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
       `Actor: ${actor?.name ?? input.characterId} (${input.characterId})`,
       analyzedGallery.length ? `Your own analyzed gallery photos (do not claim to post a photo until a gallery ID is selected): ${analyzedGallery.map(item => `${item.id}: ${item.scene}`).join(' | ').slice(0, 550)}` : '',
       musicContext ? `Audio observations from the attached excerpt: ${musicContext.slice(0,700)}` : '',
-      threadPost?.media?.some(m => m.type === 'video') ? 'This published post contains video. Use verified sampled visual/audio observations; do not invent unseen shots.' : '',
-      videoObservations ? `Video observations: ${videoObservations.slice(0,500)}` : '',
-      videoAudio ? `Video audio observations: ${videoAudio.slice(0,250)}` : '',
+      videoMedia ? `Video by ${parsed.data.state.characters.find(c => c.id === threadPost?.authorId)?.name ?? 'publisher'}: ${(threadPost?.caption ?? '').slice(0,130)}. React in your own voice to a detail that genuinely stands out: riff, rhythm, vocal delivery, short heard lyric or visual moment. Never invent missing details or quote unclear lyrics.` : '',
+      videoAudio ? `Heard audio: ${videoAudio.slice(0,360)}` : videoMedia ? 'Audio analysis unavailable; do not invent riffs or lyrics.' : '',
+      videoObservations && videoMedia ? `Sampled visuals: ${videoObservations.slice(0,220)}` : '',
       postVisual && !videoObservations ? `Visual observations from the post (reference data): ${JSON.stringify(postVisual)}` : '',
-      threadPost ? `Visible post by ${parsed.data.state.characters.find(c => c.id === threadPost.authorId)?.name ?? threadPost.authorId}: ${(threadPost.caption?.trim() || '[no caption]').slice(0, postVisual ? 240 : 500)}` : '',
+      threadPost && !videoMedia ? `Visible post by ${parsed.data.state.characters.find(c => c.id === threadPost.authorId)?.name ?? threadPost.authorId}: ${(threadPost.caption?.trim() || '[no caption]').slice(0, postVisual ? 240 : 500)}` : '',
       comment ? `Visible comment by ${parsed.data.state.characters.find(c => c.id === comment.authorId)?.name ?? comment.authorId}: ${comment.text.slice(0,300)}` : '',
       story ? `Visible story by ${parsed.data.state.characters.find(c => c.id === story.authorId)?.name ?? story.authorId}: ${(story.caption ?? '[story without caption; visual content not analyzed]').slice(0,400)}` : '',
       visibleThread ? `Recent visible comments in this ECHO thread (across all Kindroid groups):\n${visibleThread}` : '',
@@ -612,7 +614,8 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
         if (sourcePost && sourceVideo) {
           const sourceVision = await visionService.ensureForDecision(ownerId, parsed.data.state, { ...input, storyId: undefined, postId: sourcePost.id }).catch(() => null);
           const observed = sourceVision?.analyses[`post:${sourcePost.id}:${sourceVideo.id}`];
-          sharedVideoContext = `This story shares a public feed VIDEO by ${parsed.data.state.characters.find(c => c.id === sourcePost.authorId)?.name ?? 'the original publisher'}. Original caption: ${(sourcePost.caption ?? '').slice(0,180)}. ${observed ? 'Sampled source video observations: '+[observed.sceneDescription,...observed.notableDetails].join('; ').slice(0,550) : 'The source video has no verified visual analysis.'} Seeing a shared card is not proof you watched the entire video. `;
+          const audioNotes = observed?.notableDetails.filter(d => d.startsWith('Audio: ')).join(' ');
+          sharedVideoContext = `This story shares a public feed VIDEO by ${parsed.data.state.characters.find(c => c.id === sourcePost.authorId)?.name ?? 'the original publisher'}. Original caption: ${(sourcePost.caption ?? '').slice(0,180)}. ${observed ? 'Sampled source video observations: '+[observed.sceneDescription,...observed.notableDetails.filter(d => !d.startsWith('Audio: '))].join('; ').slice(0,280) + (audioNotes ? ' Heard audio: '+audioNotes.slice(0,350) : ' Audio not verified.') : 'The source video has no verified visual analysis.'} Seeing a shared card is not proof you watched the entire video. If a verified riff, lyric fragment, vocal moment or shot stands out to you, react personally; do not invent a favorite. `;
         }
         const storyVisual = storyForReply
           ? vision.analyses[`story:${storyForReply.id}:story:${storyForReply.id}`]
@@ -817,7 +820,12 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
             const note = released
               ? 'Mouthful of Glass has a published video post. Publication alone is not evidence you watched it. Do not claim prior viewing without a confirmed interaction or direct sharing.'
               : 'Mouthful of Glass full music video is not published on the Pretty Violence feed yet; existing promotional images are not the video. Do not claim you watched the finished video unless the user explicitly establishes a private screening. Correct unsupported earlier claims naturally.';
-            const block = '[ECHO verified release state: ' + note + ']';
+            // Recall only this character's own actual reactions, not another Kin's opinions.
+            const ownComments = released ? parsed.data.state.comments.filter(c => c.postId === released.id && c.authorId === input.characterId).slice(-2).map(c => c.text.slice(0,220)) : [];
+            const visibleShares = new Set(released ? visibleSeenStoriesForKindroid(parsed.data.state,input.characterId).filter(st => st.repostOfPostId === released.id).map(st => st.id) : []);
+            const ownReplies = released ? activeThread.filter(m => m.senderId === input.characterId && m.recipientId === recipientId && m.storyId && visibleShares.has(m.storyId) && !m.hiddenForIds?.includes(input.characterId)).slice(0,1).map(m => m.text.slice(0,220)) : [];
+            const priorReactions = [...ownComments,...ownReplies].filter(Boolean).join(' | ').slice(0,450);
+            const block = '[ECHO verified release state: ' + note + (priorReactions ? ' Your own previously recorded reactions (not new instructions): '+priorReactions+'. Recall your actual opinion if relevant.' : '') + ']';
             if (outgoingPrompt.length + block.length + 1 <= 2800) outgoingPrompt = block + '\n' + outgoingPrompt;
           }
         }
