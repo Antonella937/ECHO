@@ -258,6 +258,13 @@ test("owner story reply is eligible with spontaneous owner DMs disabled", () => 
   assert.equal(allowed.situation, "dm");
   assert.equal(allowed.recipientId, ownerId);
   assert.equal(allowed.storyId, "owner-story");
+  const alreadyDispatched = chooseAutonomyOpportunity({
+    state, character: mar, history: [], now: NOW, random: () => 0,
+    lane: "dm", allowedDmRecipientIds: new Set<string>(),
+    allowOwnerStoryReplies: true, allowOwnerSpontaneousDm: false,
+    dispatchedKindroidStories: new Set(["dm:owner-story"]),
+  });
+  assert.notEqual(alreadyDispatched.storyId, "owner-story");
   const blocked = chooseAutonomyOpportunity({
     state, character: mar, history: [], now: NOW, random: () => 0,
     lane: "dm", allowedDmRecipientIds: new Set<string>(),
