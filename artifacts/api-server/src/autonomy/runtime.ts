@@ -1,3 +1,4 @@
+import { isCharacterKyrune } from "../ai-engine/character-routing";
 import { deliverLongKindroidGroupMessage } from "./kindroid-group-delivery";
 import { atelierLink, atelierSocialEnabled, isAtelierUniverse } from "../ai-engine/atelier-bridge";
 import { createHash } from "node:crypto";
@@ -130,9 +131,9 @@ async function prewarmSocialVision() {
     }
   }
 }
-function incomingDmKey(ownerId:string, universeId:string, characterId:string, messageId:string, recovery:boolean) {
+function incomingDmKey(ownerId:string, universeId:string, characterId:string, messageId:string, recovery:boolean, hybridKyrune=false) {
   // Kyrune is stateless; a single message reservation survives restarts and retries.
-  const suffix = isApartment4BKyruneUniverse(ownerId,universeId) ? "" : recovery ? ":recovery-v1" : "";
+  const suffix = (hybridKyrune || isApartment4BKyruneUniverse(ownerId,universeId)) ? "" : recovery ? ":recovery-v1" : "";
   const hash=createHash("sha256").update(`incoming-dm:${ownerId}:${universeId}:${characterId}:${messageId}${suffix}`).digest("hex");
   return `${hash.slice(0,8)}-${hash.slice(8,12)}-5${hash.slice(13,16)}-a${hash.slice(17,20)}-${hash.slice(20,32)}`;
 }
@@ -146,8 +147,9 @@ export async function triggerImmediateDmReply(ownerId: string, universeId: strin
     AND enabled=true LIMIT 1`);
   const kindroidLinked = linked.rows.length > 0 &&
     !isApartment4BKyruneUniverse(ownerId, universeId) && !isAtelierUniverse(ownerId, universeId, atelierLink());
+  const hybridKyrune = await isCharacterKyrune(ownerId,universeId,characterId);
   const timing = (preference.rows[0]?.preferences as { responseTiming?: string } | undefined)?.responseTiming ??
-    (kindroidLinked && universeId === "primary" ? "instant" : "realistic");
+    ((kindroidLinked || hybridKyrune) && universeId === "primary" ? "instant" : "realistic");
   if (!recovery && !bypassTiming && timing !== "instant") return;
   // Coalesce rapid consecutive saves before contacting the AI provider.
   // Only the latest incoming DM in the same thread is allowed to trigger.
@@ -182,7 +184,7 @@ export async function triggerImmediateDmReply(ownerId: string, universeId: strin
       owner_id=${ownerId} AND universe_id=${universeId} AND idempotency_key=${legacyKey} LIMIT 1`);
     if (legacy.rows.length) return;
   }
-  const idempotencyKey = incomingDmKey(ownerId,universeId,characterId,messageId,kindroidLinked ? false : recovery);
+  const idempotencyKey = incomingDmKey(ownerId,universeId,characterId,messageId,kindroidLinked ? false : recovery,hybridKyrune);
   const outcome = await runAutonomyLiveCycle(ownerId, { universeId, characterId, idempotencyKey }, {
     repository, provider: new MeteredTextProvider(ownerId, "autonomy", new GeminiDmProvider(undefined, fetch, ownerId)),
     liveExecutionEnabled: AUTONOMY_LIVE_EXECUTION_ENABLED, lane: "dm",
