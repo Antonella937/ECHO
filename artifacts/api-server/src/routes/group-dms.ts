@@ -1,3 +1,4 @@
+import { sharedChannel, hasSharedChannelBinding } from "../ai-engine/hybrid-shared-channel";
 import { hasSecondaryKyruneParticipant, isLocalSecondaryKyruneChannel } from '../ai-engine/character-engine';
 import { claimKindroidHistoryRead, backoffKindroidHistory } from "../lib/kindroid-history-budget";
 import { isApartment4BKyruneUniverse } from "../ai-engine/kyrune";
@@ -75,6 +76,8 @@ router.put("/group-dms/:groupId/kindroid-link", async (req, res) => {
   const {universeId,actorId,kindroidGroupId}=parsed.data;
   if (!await getUniverse(req.userId!,universeId,actorId)) {res.status(403).json({error:"INVALID_IDENTITY"});return;}
   const groupId=String(req.params.groupId);
+  if(await hasSharedChannelBinding({ownerId:req.userId!,universeId,kind:"group",channelId:groupId})){res.status(409).json({error:"HYBRID_GROUP_ALREADY_USED"});return;}
+  if(kindroidGroupId){const used=await db.execute(sql`SELECT 1 FROM echo_hybrid_shared_channels WHERE kindroid_group_id=${kindroidGroupId} UNION ALL SELECT 1 FROM echo_hybrid_peer_bridges WHERE kindroid_group_id=${kindroidGroupId}`);if(used.rows.length){res.status(409).json({error:"HYBRID_GROUP_ALREADY_USED"});return;}}
   const result=await db.execute(sql`UPDATE echo_group_conversations SET kindroid_group_id=${kindroidGroupId},updated_at=now()
     WHERE owner_id=${req.userId!} AND universe_id=${universeId} AND id=${groupId}
     AND (created_by=${actorId} OR participant_ids ? ${actorId}) RETURNING id`);
@@ -382,7 +385,10 @@ router.post("/group-dms/:groupId/messages", async (req, res) => {
   const legacyGroup = await db.execute(sql`SELECT participant_ids,kindroid_group_id FROM echo_group_conversations
     WHERE owner_id=${req.userId!} AND universe_id=${universeId} AND id=${groupId} AND participant_ids ? ${actorId} LIMIT 1`);
   const localKyrune = await isLocalSecondaryKyruneChannel(req.userId!,universeId,legacyGroup.rows[0]?.participant_ids,legacyGroup.rows[0]?.kindroid_group_id);
-  if (!localKyrune && await hasSecondaryKyruneParticipant(req.userId!,universeId,legacyGroup.rows[0]?.participant_ids)) {
+  const mixed=await sharedChannel({ownerId:req.userId!,universeId,kind:"group",channelId:groupId},legacyGroup.rows[0]?.participant_ids,legacyGroup.rows[0]?.kindroid_group_id);
+  if(!mixed&&await hasSharedChannelBinding({ownerId:req.userId!,universeId,kind:"group",channelId:groupId})){res.status(409).json({error:"HYBRID_SHARED_ROSTER_CHANGED"});return;}
+  if(mixed&&(attachments.length||text.length>5000)){res.status(400).json({error:"HYBRID_TEXT_ONLY",maxLength:5000});return;}
+  if (!localKyrune && !mixed && await hasSecondaryKyruneParticipant(req.userId!,universeId,legacyGroup.rows[0]?.participant_ids)) {
     res.status(409).json({error:"HYBRID_GROUP_BRIDGE_REQUIRED"});return;
   }
   const messageId = randomUUID();
@@ -433,7 +439,7 @@ router.post("/group-dms/:groupId/messages", async (req, res) => {
     }
   }
   res.status(201).json({ id: messageId, groupId, senderId: actorId, text, attachments, createdAt: inserted.rows[0].created_at, kindroidDelivery });
-  const kyruneGroup = localKyrune || isApartment4BKyruneUniverse(req.userId!, universeId);
+  const kyruneGroup = !!mixed || localKyrune || isApartment4BKyruneUniverse(req.userId!, universeId);
   if (kindroidDelivery === "sent" || kyruneGroup) {
     void runGroupAutonomyOnce(req.userId!, universeId, groupId, false, undefined, messageId)
       .then(async result => {

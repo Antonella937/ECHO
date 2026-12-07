@@ -1,3 +1,5 @@
+import { isLocalSecondaryKyruneChannel } from "../ai-engine/character-engine";
+import { sharedChannel, hasSharedChannelBinding } from "../ai-engine/hybrid-shared-channel";
 import { and, eq, sql } from "drizzle-orm";
 import { db, echoUniversesTable } from "@workspace/db";
 import { readOwnerControls } from "./repository";
@@ -7,7 +9,7 @@ import { groupImageAttachments } from "./group-context";
 
 /** Read-only evaluation. It cannot generate text or mutate a group. */
 export async function evaluateGroupAutonomy(ownerId: string, universeId: string, groupId: string, now = new Date(), sceneMode = false, preferredSpeakerId?: string, replyToMessageId?: string, previousReply?: { id: string; speakerId: string }) {
-  const useKyrune = isApartment4BKyruneUniverse(ownerId, universeId);
+  let useKyrune = isApartment4BKyruneUniverse(ownerId, universeId);
   const controls = await readOwnerControls(ownerId, universeId);
   if (controls.globalKillSwitchEngaged || !controls.liveExecutionEnabled) return { speakerId: null, reason: "OWNER_DISABLED" };
   const [universe] = await db.select({ state: echoUniversesTable.state, archivedAt: echoUniversesTable.archivedAt, deletedAt: echoUniversesTable.deletedAt })
@@ -15,11 +17,16 @@ export async function evaluateGroupAutonomy(ownerId: string, universeId: string,
     .where(and(eq(echoUniversesTable.ownerId, ownerId), eq(echoUniversesTable.universeId, universeId))).limit(1);
   if (!universe || universe.archivedAt || universe.deletedAt) return { speakerId: null, reason: "UNIVERSE_UNAVAILABLE" };
   const state = universe.state as { characters?: Array<{ id: string; archived?: boolean; name?: string; configuration?: { routine?: { timezone?: string }; currentState?: { activity?: string } } }> };
-  const groups = await db.execute(sql`SELECT participant_ids, autonomy_enabled, autonomy_interval_minutes, last_autonomy_at, scene_turn_mode
+  const groups = await db.execute(sql`SELECT participant_ids, autonomy_enabled, autonomy_interval_minutes, last_autonomy_at, scene_turn_mode, kindroid_group_id
     FROM echo_group_conversations WHERE owner_id = ${ownerId} AND universe_id = ${universeId} AND id = ${groupId} LIMIT 1`);
   const group = groups.rows[0];
   if (!group || (!sceneMode && !replyToMessageId && group.autonomy_enabled !== true)) return { speakerId: null, reason: "GROUP_DISABLED" };
-  if (useKyrune && replyToMessageId && group.scene_turn_mode === "manual") {
+  const localKyrune=await isLocalSecondaryKyruneChannel(ownerId,universeId,group.participant_ids,group.kindroid_group_id);
+  const sharedScope={ownerId,universeId,kind:"group" as const,channelId:groupId};
+  const mixed=await sharedChannel(sharedScope,group.participant_ids,group.kindroid_group_id);
+  if(!mixed&&await hasSharedChannelBinding(sharedScope))return {speakerId:null,reason:"HYBRID_SHARED_ROSTER_CHANGED"};
+  useKyrune=useKyrune||localKyrune;
+  if ((useKyrune||mixed) && replyToMessageId && group.scene_turn_mode === "manual") {
     return { speakerId: null, reason: "MANUAL_GROUP_TURN" };
   }
   const messages = await db.execute(sql`SELECT id, sender_id, body, attachments, created_at FROM echo_group_messages
@@ -36,11 +43,11 @@ export async function evaluateGroupAutonomy(ownerId: string, universeId: string,
     (previousReply ? (last?.id !== previousReply.id || last.sender_id !== previousReply.speakerId || replies.some(row=>row.sender_id===primaryId)) : ownerIndex!==0))) {
     return { speakerId: null, reason: "GROUP_MESSAGE_SUPERSEDED" };
   }
-  const linkedSpeakers = replyToMessageId && !useKyrune ? await db.execute(sql`SELECT character_id FROM echo_kindroid_character_links
+  const linkedSpeakers = replyToMessageId && !useKyrune && !mixed ? await db.execute(sql`SELECT character_id FROM echo_kindroid_character_links
     WHERE owner_id = ${ownerId} AND universe_id = ${universeId} AND enabled = true`) : null;
   const linkedIds = linkedSpeakers && new Set(linkedSpeakers.rows.map(row => row.character_id));
   const candidates = (state.characters ?? []).filter(c =>
-    participants.includes(c.id) && c.id !== primaryId && !replies.some(row=>row.sender_id===c.id) && (!linkedIds || linkedIds.has(c.id))).map(c => {
+    participants.includes(c.id) && c.id !== primaryId && !replies.some(row=>row.sender_id===c.id) && (!linkedIds || linkedIds.has(c.id)) && (!mixed || mixed.roster.some(m=>m.id===c.id&&m.engine!=="human"))).map(c => {
     const control = controls.characters.get(c.id);
     return {
       id: c.id, archived: c.archived, // An explicitly started spectator scene opts the GROUP into conversation.

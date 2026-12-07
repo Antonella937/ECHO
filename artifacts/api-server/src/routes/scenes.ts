@@ -1,3 +1,4 @@
+import { sharedChannel, generateSharedKindroid, hasSharedChannelBinding } from "../ai-engine/hybrid-shared-channel";
 import { hasSecondaryKyruneParticipant, isLocalSecondaryKyruneChannel } from '../ai-engine/character-engine';
 import { isApartment4BKyruneEnabled, isApartment4BKyruneUniverse, kyruneChatNarration, kyruneProvider, landonEarlyRoommateGuidance } from '../ai-engine/kyrune';
 import { narrateSceneTurn } from "../autonomy/voice-adapter";
@@ -79,6 +80,8 @@ scenesRouter.put("/scenes/:sceneId/kindroid-link", async (req, res) => {
   if (!parsed.success || !sceneId.success) { res.status(400).json({ error: "INVALID_SCENE_KINDROID_LINK" }); return; }
   try {
     if (!await availableCharacters(req.userId!, parsed.data.universeId)) { res.status(403).json({ error: "UNIVERSE_NOT_ACCESSIBLE" }); return; }
+    if(await hasSharedChannelBinding({ownerId:req.userId!,universeId:parsed.data.universeId,kind:"scene",channelId:sceneId.data})){res.status(409).json({error:"HYBRID_GROUP_ALREADY_USED"});return;}
+    if(parsed.data.kindroidGroupId){const used=await db.execute(sql`SELECT 1 FROM echo_hybrid_shared_channels WHERE kindroid_group_id=${parsed.data.kindroidGroupId} UNION ALL SELECT 1 FROM echo_hybrid_peer_bridges WHERE kindroid_group_id=${parsed.data.kindroidGroupId}`);if(used.rows.length){res.status(409).json({error:"HYBRID_GROUP_ALREADY_USED"});return;}}
     const rows = await db.execute(sql`UPDATE echo_scenes
       SET turn_settings = jsonb_set(COALESCE(turn_settings, '{}'::jsonb), '{kindroidGroupId}', ${JSON.stringify(parsed.data.kindroidGroupId)}::jsonb),
           updated_at = now()
@@ -296,7 +299,10 @@ scenesRouter.post("/scenes/events", async (req, res) => {
     }
     const groupId = (scene.turn_settings as { kindroidGroupId?: unknown } | null)?.kindroidGroupId;
     const localKyrune = await isLocalSecondaryKyruneChannel(req.userId!,universeId,participants,groupId);
-    if(!localKyrune && await hasSecondaryKyruneParticipant(req.userId!,universeId,participants)){res.status(409).json({error:"HYBRID_SCENE_BRIDGE_REQUIRED"});return;}
+    const mixed=await sharedChannel({ownerId:req.userId!,universeId,kind:"scene",channelId:sceneId},participants,groupId);
+    if(!mixed&&await hasSharedChannelBinding({ownerId:req.userId!,universeId,kind:"scene",channelId:sceneId})){res.status(409).json({error:"HYBRID_SHARED_ROSTER_CHANGED"});return;}
+    if(mixed&&(photo||text.length>5000||!(visibility==="public"||(visibility==="participants"&&!audienceIds.length)))){res.status(400).json({error:"HYBRID_SHARED_TEXT_ONLY",maxLength:5000});return;}
+    if(!localKyrune && !mixed && await hasSecondaryKyruneParticipant(req.userId!,universeId,participants)){res.status(409).json({error:"HYBRID_SCENE_BRIDGE_REQUIRED"});return;}
     const shared = visibility === "public" || (visibility === "participants" && audienceIds.length === 0);
     const linkedGroup = !isApartment4BKyruneUniverse(req.userId!, universeId) && shared && typeof groupId === "string" && /^[a-zA-Z0-9_-]{10,120}$/.test(groupId) ? groupId : null;
     if (linkedGroup && text.length > 1500) {
@@ -497,8 +503,11 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
       res.status(403).json({ error: "SCENE_REPLY_NOT_ALLOWED" }); return;
     }
     const localKyrune = await isLocalSecondaryKyruneChannel(ownerId,universeId,participants,(scene.turn_settings as {kindroidGroupId?:unknown}|null)?.kindroidGroupId);
-    if(!localKyrune && await hasSecondaryKyruneParticipant(ownerId,universeId,participants)){res.status(409).json({error:"HYBRID_SCENE_BRIDGE_REQUIRED"});return;}
-    useKyrune = apartmentKyrune || localKyrune;
+    const mixedScope={ownerId,universeId,kind:"scene" as const,channelId:sceneId.data};
+    const mixed=await sharedChannel(mixedScope,participants,(scene.turn_settings as {kindroidGroupId?:unknown}|null)?.kindroidGroupId);
+    if(!mixed&&await hasSharedChannelBinding(mixedScope)){res.status(409).json({error:"HYBRID_SHARED_ROSTER_CHANGED"});return;}
+    if(!localKyrune && !mixed && await hasSecondaryKyruneParticipant(ownerId,universeId,participants)){res.status(409).json({error:"HYBRID_SCENE_BRIDGE_REQUIRED"});return;}
+    useKyrune = apartmentKyrune || localKyrune || mixed?.roster.some(m=>m.id===characterId&&m.engine==="kyrune")===true;
     const presenceRows = await db.execute(sql`SELECT presence FROM echo_scene_presence
       WHERE owner_id = ${ownerId} AND universe_id = ${universeId}
         AND scene_id = ${sceneId.data} AND character_id = ${characterId}`);
@@ -521,7 +530,7 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
     const history = await db.execute(sql`SELECT event_id, actor_id, text, visibility, audience_ids, photo_path, photo_description FROM echo_scene_events
       WHERE owner_id = ${ownerId} AND universe_id = ${universeId} AND scene_id = ${sceneId.data} AND (text <> '' OR photo_path IS NOT NULL)
       ORDER BY created_at DESC, event_id DESC LIMIT 60`);
-    const visible = [...history.rows].reverse().filter(e =>
+    const visible = [...history.rows].reverse().filter(e => !mixed || (participants.includes(e.actor_id) && (e.visibility==="public" || (e.visibility==="participants" && Array.isArray(e.audience_ids) && !e.audience_ids.length)))).filter(e =>
       e.actor_id === characterId ||
       (e.visibility === "public") ||
       (e.visibility === "participants" && (!Array.isArray(e.audience_ids) || !e.audience_ids.length || e.audience_ids.includes(characterId))) ||
@@ -559,7 +568,7 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
       .filter(c => participants.includes(c.id) && !c.archived && c.accountType !== 'business')
       .map(c => ({ id: c.id, name: c.name, alias: apartmentKyrune && c.id === 'nela' ? 'Nix' : undefined,
         appearance: c.identity?.appearance?.slice(0,320), style: c.identity?.styleNotes?.slice(0,240) })) : [];
-    const closedSceneRecall = useKyrune && scene.canon === "main"
+    const closedSceneRecall = useKyrune && !mixed && scene.canon === "main"
       ? await loadClosedSceneRecall(ownerId, universeId, characterId) : "";
     const system = [
       "You write ONE in-character reply inside a fictional collaborative ECHO Scene. Return JSON only: {text:string}.",
@@ -581,7 +590,7 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
       character, participants: people, sceneCast, previousSummary, visible, humanId: 'nela',
     }) + closedSceneRecall : JSON.stringify({ scene: { sceneId: sceneId.data, title: scene.title, premise: scene.premise, canon: scene.canon },
       character: { ...character, avatar: undefined, identity: undefined, referenceImages: undefined },
-      participants: people, sceneMemory: previousSummary,
+      participants: people, sceneMemory: mixed ? "" : previousSummary,
       visibleEvents: visible.slice(-20).map(e => ({ actorId: e.actor_id, text: e.text, photoDescription: e.photo_description })) }).slice(0,18000) + (localKyrune ? closedSceneRecall : "");
     // Linked Kindroid characters use their existing voice for scene dialogue.
     // Do not silently fall back to another model if the external provider fails.
@@ -590,7 +599,12 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
         AND enabled=true LIMIT 1`);
     const kinId = typeof links?.rows[0]?.kin_id === "string" ? links?.rows[0].kin_id : null;
     let replyText: string;
-    if (kinId) {
+    if(mixed&&!useKyrune&&!kinId)throw new EngineError("HYBRID_SHARED_ROSTER_CHANGED",409);
+    if(mixed&&kinId){
+      const turns=visible.filter(e=>String(e.text??"").trim()).slice(-5).map((e,i,all)=>({name:people.find(p=>p.id===e.actor_id)?.name??"Participant",text:String(e.text??"").slice(0,i===all.length-1?5000:400)}));
+      if(!turns.length)throw new EngineError("HYBRID_SHARED_TEXT_REQUIRED",409);
+      replyText=await generateSharedKindroid(mixedScope,mixed,characterId,String(trigger?.event_id??"opening")+":"+characterId,String(scene.title??"Scene"),character.name,turns);
+    }else if (kinId) {
       // Scene narration belongs to a dedicated Kindroid group, NEVER the Kin's private DM.
       const groupId = typeof turn?.kindroidGroupId === "string" ? turn.kindroidGroupId : "";
       if (!/^[a-zA-Z0-9_-]{10,120}$/.test(groupId)) {
@@ -613,7 +627,7 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
     await db.execute(sql`UPDATE echo_scene_events SET text = ${result.text} WHERE owner_id = ${ownerId}
       AND universe_id = ${universeId} AND scene_id = ${sceneId.data} AND event_id = ${eventId}`);
     reservedId = null;
-    if (oldEvents.length) {
+    if (oldEvents.length && !mixed) {
       try {
         const memorySchema = { type: "object", additionalProperties: false, required: ["summary"],
           properties: { summary: { type: "string", maxLength: 5000 } } };
