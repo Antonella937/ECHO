@@ -1,3 +1,4 @@
+import { characterEngine } from '../ai-engine/character-engine';
 import { deliverLongKindroidGroupMessage } from "./kindroid-group-delivery";
 import { atelierLink, atelierSocialEnabled, isAtelierUniverse } from "../ai-engine/atelier-bridge";
 import { createHash } from "node:crypto";
@@ -146,8 +147,9 @@ export async function triggerImmediateDmReply(ownerId: string, universeId: strin
     AND enabled=true LIMIT 1`);
   const kindroidLinked = linked.rows.length > 0 &&
     !isApartment4BKyruneUniverse(ownerId, universeId) && !isAtelierUniverse(ownerId, universeId, atelierLink());
+  const characterKyrune = !kindroidLinked && await characterEngine(ownerId,universeId,characterId)==="kyrune";
   const timing = (preference.rows[0]?.preferences as { responseTiming?: string } | undefined)?.responseTiming ??
-    (kindroidLinked && universeId === "primary" ? "instant" : "realistic");
+    ((kindroidLinked && universeId === "primary") || characterKyrune ? "instant" : "realistic");
   if (!recovery && !bypassTiming && timing !== "instant") return;
   // Coalesce rapid consecutive saves before contacting the AI provider.
   // Only the latest incoming DM in the same thread is allowed to trigger.
@@ -176,13 +178,13 @@ export async function triggerImmediateDmReply(ownerId: string, universeId: strin
   // Direct and retry paths share the same reservation for linked Kindroids.
   // Keep recognizing older recovery keys so a previously sent turn is never
   // replayed after deploying this change.
-  if (kindroidLinked) {
+  if (kindroidLinked || characterKyrune) {
     const legacyKey = incomingDmKey(ownerId,universeId,characterId,messageId,true);
     const legacy = await db.execute(sql`SELECT 1 FROM echo_ai_autonomy_runs WHERE
       owner_id=${ownerId} AND universe_id=${universeId} AND idempotency_key=${legacyKey} LIMIT 1`);
     if (legacy.rows.length) return;
   }
-  const idempotencyKey = incomingDmKey(ownerId,universeId,characterId,messageId,kindroidLinked ? false : recovery);
+  const idempotencyKey = incomingDmKey(ownerId,universeId,characterId,messageId,kindroidLinked || characterKyrune ? false : recovery);
   const outcome = await runAutonomyLiveCycle(ownerId, { universeId, characterId, idempotencyKey }, {
     repository, provider: new MeteredTextProvider(ownerId, "autonomy", new GeminiDmProvider(undefined, fetch, ownerId)),
     liveExecutionEnabled: AUTONOMY_LIVE_EXECUTION_ENABLED, lane: "dm",
@@ -391,12 +393,45 @@ async function scanPendingKindroidDms(): Promise<void> {
         } catch(error) { logger.warn({code:error instanceof Error?error.name:"UNKNOWN"},"Kindroid pending DM scan skipped"); }
 }
 
+// Opted-in secondary characters use the same durable incoming turn key in both
+// direct and recovery paths. Never replay pre-switch history or a previous Kin turn.
+async function scanPendingSecondaryKyruneDms():Promise<void>{
+  const pending=await db.execute(sql`SELECT u.owner_id,u.universe_id,e.character_id,m->>'id' AS message_id
+    FROM echo_character_engine_overrides e JOIN echo_universes u USING(owner_id,universe_id)
+    JOIN echo_ai_autonomy_owners o ON o.owner_id=u.owner_id AND o.kill_switch_engaged=false
+    LEFT JOIN echo_dm_conversation_preferences p ON p.owner_id=u.owner_id AND p.universe_id=u.universe_id AND p.character_id=e.character_id
+    CROSS JOIN LATERAL(SELECT msg AS m FROM jsonb_array_elements(u.state->'messages') msg
+      WHERE msg->>'senderId'=u.state->>'primaryCharacterId' AND msg->>'recipientId'=e.character_id
+        AND msg->>'origin'='user' AND msg->>'storyId' IS NULL
+        AND NOT (COALESCE(msg->'hiddenForIds','[]'::jsonb) ? e.character_id)
+        AND (msg->>'createdAt')::timestamptz>GREATEST(e.updated_at,now()-interval '48 hours')
+      ORDER BY (msg->>'createdAt')::timestamptz DESC LIMIT 1) latest
+    WHERE e.engine='kyrune' AND u.universe_id='primary' AND u.archived_at IS NULL AND u.deleted_at IS NULL
+      AND NOT EXISTS(SELECT 1 FROM echo_kindroid_character_links k WHERE k.owner_id=u.owner_id AND k.universe_id=u.universe_id AND k.character_id=e.character_id AND k.enabled=true)
+      AND (m->>'createdAt')::timestamptz<now()-CASE WHEN COALESCE(p.preferences->>'responseTiming','instant')='instant' THEN interval '30 seconds' ELSE interval '3 minutes' END
+      AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(u.state->'messages') r WHERE r->>'threadId'=m->>'threadId'
+        AND r->>'senderId'=e.character_id AND r->>'recipientId'=m->>'senderId' AND r->>'storyId' IS NULL
+        AND (r->>'createdAt')::timestamptz>=(m->>'createdAt')::timestamptz)
+    ORDER BY (m->>'createdAt')::timestamptz LIMIT 30`);
+  for(const row of pending.rows){
+    const owner=String(row.owner_id),universe=String(row.universe_id),actor=String(row.character_id),message=String(row.message_id);
+    if(await characterEngine(owner,universe,actor)!=='kyrune')continue;
+    const key=incomingDmKey(owner,universe,actor,message,false);
+    const prior=await db.execute(sql`SELECT status,attempt_count,updated_at FROM echo_ai_autonomy_runs WHERE owner_id=${owner} AND universe_id=${universe} AND idempotency_key=${key} LIMIT 1`);
+    const run=prior.rows[0];
+    if(run && (!['provider_failed','live_failed','running'].includes(String(run.status)) || Number(run.attempt_count)>=3 || Date.now()-new Date(String(run.updated_at)).getTime()<180000))continue;
+    await triggerImmediateDmReply(owner,universe,actor,message,false,true);
+    break;
+  }
+}
+
 export function startAutonomyBackgroundWorker() {
   const dmWorker = startAutonomyWorker({
     enabled: AUTONOMY_LIVE_EXECUTION_ENABLED,
     intervalMs: 20_000,
     tick: async () => {
       await scanPendingKindroidDms();
+      await scanPendingSecondaryKyruneDms().catch(error=>logger.warn({code:error instanceof Error?error.name:"UNKNOWN"},"Secondary Kyrune DM recovery failed"));
       await recoverLongKindroidGroupTurn().catch(error=>logger.warn({code:error instanceof Error?error.message:"UNKNOWN"},"Long Kindroid group recovery failed"));
       return { status: "completed", evaluated: 0, executed: 0, noAction: 0, failed: 0 };
     },
