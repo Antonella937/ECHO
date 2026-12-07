@@ -224,6 +224,7 @@ export function chooseAutonomyOpportunity(input: {
   preferNewestStories?: boolean;
   /** Restrict an immediate reply to the exact incoming DM, never another thread. */
   targetIncomingMessageId?: string;
+  ignoreStoryRepliesForIncoming?: boolean;
 }): Opportunity {
   const { state, character } = input;
   const now = input.now ?? new Date();
@@ -274,7 +275,7 @@ export function chooseAutonomyOpportunity(input: {
     const sentAt = asTime(message.createdAt) ?? 0;
     const latestOwnReply = state.messages
       .filter((item) => item.threadId === message.threadId &&
-        item.senderId === character.id && item.recipientId === message.senderId && (!(input.preferNewestStories || input.linkedStoryPeerId) || !item.storyId))
+        item.senderId === character.id && item.recipientId === message.senderId && (!(input.preferNewestStories || input.linkedStoryPeerId || input.ignoreStoryRepliesForIncoming) || !item.storyId))
       .reduce((latest, item) => Math.max(latest, asTime(item.createdAt) ?? 0), 0);
     return latestOwnReply < sentAt;
   });
