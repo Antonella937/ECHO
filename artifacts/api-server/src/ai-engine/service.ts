@@ -1,3 +1,4 @@
+import { kindroidDmDispatchReceipt } from '../autonomy/kindroid-dm-recovery';
 import { atelierLink, isAtelierUniverse, atelierProvider, atelierSocialEnabled, isAtelierIncomingDm } from './atelier-bridge';
 import { isApartment4BKyruneEnabled, isApartment4BKyruneUniverse, kyruneChatNarration, kyruneProvider, landonEarlyRoommateGuidance } from './kyrune';
 import { requiresIsolatedKindroidSocial, verifiedSocialGroupForActor } from './social-isolation';
@@ -885,7 +886,9 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
         selectedProvider = kindroidDmProvider(outgoingPrompt, kinId,
           // The selected story already has its exact visual and audio evidence.
           // Never inject previously viewed stories again as a new DM event.
-          storyForReply ? socialContext : '', undefined, 'dm', input.characterId);
+          storyForReply ? socialContext : '', undefined, 'dm', input.characterId,
+          isDirectReply && requested && recipientId === parsed.data.state.primaryCharacterId && dependencies.liveDmReply
+            ? kindroidDmDispatchReceipt(ownerId, input.universeId ?? 'primary', input.characterId, requested.id, snapshot.revision) : undefined);
       }
       }
     }
