@@ -405,10 +405,10 @@ export async function runAutonomyLiveCycle(
     const pending = state.messages.filter(m => m.senderId === state.primaryCharacterId &&
       m.recipientId === character.id && m.origin === "user" && !m.storyId &&
       !m.hiddenForIds?.includes(character.id) &&
-      Date.parse(m.createdAt) > Math.max(Date.now() - 48 * 60 * 60_000, Date.parse("2026-12-07T15:40:00Z")))
+      new Date(m.createdAt).getTime() > Math.max(Date.now() - 30 * 60_000, Date.parse("2026-12-07T15:40:00Z")))
       .some(m => !state.messages.some(reply => reply.threadId === m.threadId &&
         reply.senderId === character.id && reply.recipientId === m.senderId && !reply.storyId &&
-        Date.parse(reply.createdAt) >= Date.parse(m.createdAt)));
+        new Date(reply.createdAt).getTime() >= new Date(m.createdAt).getTime()));
     if (pending) return { status: "no_action", reasonCode: "OWNER_DM_QUEUED",
       characterId: character.id, runId: null, model: null };
   }
@@ -475,6 +475,7 @@ export async function runAutonomyLiveCycle(
       allowOwnerSpontaneousDm: control.dmEnabled,
       targetIncomingMessageId: dependencies.targetIncomingMessageId,
       ignoreStoryRepliesForIncoming: kindroidLinked,
+      deferOwnerIncomingToQueue: kindroidLinked && !dependencies.targetIncomingMessageId,
     });
     if (dependencies.targetIncomingMessageId) {
       const target = state.messages.find(message => message.id === dependencies.targetIncomingMessageId);
