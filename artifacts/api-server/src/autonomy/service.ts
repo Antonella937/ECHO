@@ -1,3 +1,4 @@
+import { isCharacterKyrune } from "../ai-engine/character-routing";
 import { createHash } from "node:crypto";
 import { atelierLink, isAtelierUniverse, atelierSocialEnabled, isAtelierIncomingDm } from '../ai-engine/atelier-bridge';
 import { isApartment4BKyruneEnabled, isApartment4BKyruneUniverse } from '../ai-engine/kyrune';
@@ -355,6 +356,7 @@ export async function runAutonomyLiveCycle(
   // with an enabled Kindroid connection may reply even when unsolicited DM
   // autonomy is off. The global kill switch and bilateral DM permissions remain.
   const apartment4B = isApartment4BKyruneUniverse(ownerId, universeId);
+  const hybridKyrune = await isCharacterKyrune(ownerId,universeId,character.id);
   const bridge = atelierLink();
   const atelier = isAtelierUniverse(ownerId, universeId, bridge) && character.id === bridge?.actorId;
   const atelierSocial = atelier && atelierSocialEnabled();
@@ -366,9 +368,9 @@ export async function runAutonomyLiveCycle(
   }
   // A socially enabled Apartment 4B character can answer owner-initiated DMs without enabling cold outreach.
   const unscriptedInbound = isAtelierUniverse(ownerId, universeId, bridge) && !atelier && control.enabled && dependencies.lane === 'dm' && !!dependencies.targetIncomingMessageId;
-  let linkedInboundReply = (apartment4B && control.enabled && dependencies.lane === "dm") || Boolean(atelierTarget) || unscriptedInbound;
+  let linkedInboundReply = ((apartment4B || hybridKyrune) && control.enabled && dependencies.lane === "dm") || Boolean(atelierTarget) || unscriptedInbound;
   let kindroidLinked = false;
-  if (!apartment4B && !atelier && !unscriptedInbound) {
+  if (!apartment4B && !hybridKyrune && !atelier && !unscriptedInbound) {
     const link = await db.execute(sql`SELECT 1 FROM echo_kindroid_character_links
       WHERE owner_id = ${ownerId} AND universe_id = ${universeId}
         AND character_id = ${character.id} AND enabled = true LIMIT 1`);
