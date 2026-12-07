@@ -1,3 +1,4 @@
+import { deliverLongKindroidGroupMessage } from "../autonomy/kindroid-group-delivery";
 import { claimKindroidHistoryRead, backoffKindroidHistory } from "../lib/kindroid-history-budget";
 import { isApartment4BKyruneUniverse } from "../ai-engine/kyrune";
 import { ProviderFailure } from "../ai-engine/contracts";
@@ -393,7 +394,7 @@ router.post("/group-dms/:groupId/messages", async (req, res) => {
       WHERE owner_id = ${req.userId!} AND universe_id = ${universeId} AND id = ${groupId}`);
     const target = linked.rows[0]?.kindroid_group_id;
     if (typeof target === "string" && target && text.length > 1500) {
-      kindroidDelivery = "too_long";
+      kindroidDelivery = await deliverLongKindroidGroupMessage(req.userId!, universeId, groupId, messageId, target, actorId, text) ? "sent" : "failed";
     } else if (typeof target === "string" && target) {
       try {
         const visual: string[] = [];
