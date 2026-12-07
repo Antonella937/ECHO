@@ -22,7 +22,7 @@ import { fictionalSelfPerspective, confirmedAfterpartyComposition } from './fict
 import { loadStoryChronology, storyChronologyRule } from './story-chronology';
 import { resolveMediaCast, mediaPerspective, fictionalDisplayName, sharedPhotoAttribution } from './visual-narrative-context';
 import { visibleSeenStoriesForKindroid, kindroidMemoryAllowed } from '../lib/kindroidSocialPrivacy';
-import { describeSharedMusic, describeOwnedAudioPath, sharedTrackLyricReference } from '../lib/musicListening';
+import { describeSharedMusic, describeOwnedAudioPath, sharedTrackLyricReference, officialVideoLyricReference } from '../lib/musicListening';
 import { relevantWorldJournals } from '../lib/worldJournalRecall';
 import { recentEncounter, recentKnownStories, encounterContinuityRule } from './conversation-continuity';
 import { loadChatPhotoChoices,chatPhotoPrompt,chatPhotoRule } from '../lib/chat-photo-choices';
@@ -396,6 +396,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
       ? await describeSharedMusic(ownerId, musicClip.trackId, musicClip).catch(() => null) : null;
     const videoMedia = input.situation === 'comment' ? threadPost?.media?.find(item => item.type === 'video') : undefined;
     const videoAudio = videoMedia ? cachedVideoAudio || await describeOwnedAudioPath(ownerId, videoMedia.url).catch(() => null) : null;
+    const videoLyrics = videoMedia ? await officialVideoLyricReference(ownerId, videoMedia.url).catch(() => null) : null;
     const visibleThread = threadPost
       ? parsed.data.state.comments.filter(item => item.postId === threadPost.id)
           .slice(-8).map(item => {
@@ -408,6 +409,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
       : [];
     const context = [
       `Actor: ${actor?.name ?? input.characterId} (${input.characterId})`,
+      videoLyrics ? 'Official written lyrics for this exact video (not a transcription): ' + videoLyrics + '. Interpret the meaning personally; do not assume author intent or invent lyrics.' : '',
       analyzedGallery.length ? `Your own analyzed gallery photos (do not claim to post a photo until a gallery ID is selected): ${analyzedGallery.map(item => `${item.id}: ${item.scene}`).join(' | ').slice(0, 550)}` : '',
       musicContext ? `Audio observations from the attached excerpt: ${musicContext.slice(0,700)}` : '',
       videoMedia ? `Video by ${parsed.data.state.characters.find(c => c.id === threadPost?.authorId)?.name ?? 'publisher'}: ${(threadPost?.caption ?? '').slice(0,130)}. React in your own voice to a detail that genuinely stands out: riff, rhythm, vocal delivery, short heard lyric or visual moment. Never invent missing details or quote unclear lyrics.` : '',
@@ -552,6 +554,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
           : previousTurns.reverse().map(m =>
               `${m.senderId === input.characterId ? actorName : recipientName}: ${describeDmMessage(m).slice(0, 450)}`).join('\n');
         const photoContext: string[] = [];
+        const videoLyricNotes: string[] = [];
         const incomingPhotos = !storyForReply && dependencies.liveDmReply && newest && isDirectReply
           ? (newest.attachments ?? []).filter(item => item.type === 'image' || item.type === 'video' || item.type === 'audio') : [];
         if (newest) {
@@ -561,6 +564,10 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
                 const audio = await describeOwnedAudioPath(ownerId, attachment.url);
                 photoContext.push(audio ? `Audio: ${audio}` : 'Audio analysis unavailable.');
                 continue;
+              }
+              if (attachment.type === 'video') {
+                const lyrics = await officialVideoLyricReference(ownerId, attachment.url).catch(() => null);
+                if (lyrics) videoLyricNotes.push('[Official written lyrics for the attached video, not a transcription: ' + lyrics + '. React to the meaning when relevant; do not invent words or assume author intent.]');
               }
               const analysis = await visionService.analyzeDmPhoto(ownerId, input.universeId ?? 'primary', newest.id, attachment);
               const animated = attachment.type === 'video' || analysis.notableDetails.some(d => /^Media type: (animated GIF|video clip)/.test(d));
@@ -617,8 +624,8 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
           const heard = firstVideo ? cachedAudio || await describeOwnedAudioPath(ownerId, firstVideo.url).catch(() => null) : null;
           const soundtrack = sharedPost.musicClip;
           const music = soundtrack ? await describeSharedMusic(ownerId, soundtrack.trackId, soundtrack).catch(() => null) : null;
-          const lyrics = soundtrack ? await sharedTrackLyricReference(ownerId, soundtrack.trackId, soundtrack).catch(() => null) : null;
-          sharedPostNote = '[Explicitly shared public ' + (firstVideo ? 'VIDEO post' : 'post') + '. Caption: ' + (sharedPost.caption ?? '').slice(0,220) + '. ' + (visuals ? 'Sampled visuals/motion: ' + visuals.slice(0,450) : 'Visual evidence unavailable.') + (heard ? ' Heard video audio: ' + heard.slice(0,480) : firstVideo ? ' Video audio not verified.' : '') + (music ? ' Attached music excerpt: ' + music.slice(0,260) : '') + (lyrics ? ' Official lyric reference for selected interval: ' + lyrics.slice(0,220) : '') + '. React personally to verified details; do not claim full viewing, identify performers from appearance alone, or invent lyrics.]';
+          const lyrics = soundtrack ? await sharedTrackLyricReference(ownerId, soundtrack.trackId, soundtrack).catch(() => null) : firstVideo ? await officialVideoLyricReference(ownerId, firstVideo.url).catch(() => null) : null;
+          sharedPostNote = '[Explicitly shared public ' + (firstVideo ? 'VIDEO post' : 'post') + '. Caption: ' + (sharedPost.caption ?? '').slice(0,220) + '. ' + (visuals ? 'Sampled visuals/motion: ' + visuals.slice(0,450) : 'Visual evidence unavailable.') + (heard ? ' Heard video audio: ' + heard.slice(0,480) : firstVideo ? ' Video audio not verified.' : '') + (music ? ' Attached music excerpt: ' + music.slice(0,260) : '') + (lyrics ? ' Official written lyric reference (not a transcription): ' + lyrics.slice(0,220) : '') + '. React personally to verified details; do not claim full viewing, identify performers from appearance alone, or invent lyrics.]';
         }
         // Preserve all actual user words; optional media evidence may be shortened, not the DM.
         const currentWords = incomingBatch.slice().reverse().map(message => message.text ?? '').filter(Boolean).join('\n');
@@ -626,7 +633,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
           .map(message => describeDmMessage(message, message.id === newest?.id && incomingPhotos.length > 0, message.id === trackMessage?.id ? musicDescription ?? undefined : undefined, false))
           .filter(Boolean).join('\n');
         const evidenceBudget = Math.max(0, (recipientId === parsed.data.state.primaryCharacterId ? 2750 : 1400) - currentWords.length - 1);
-        const evidence = [sharedPostNote, lyricNote, mediaEvidence, photoNotes, recallNote].filter(Boolean).join('\n').slice(0,evidenceBudget);
+        const evidence = [sharedPostNote, ...videoLyricNotes, lyricNote, mediaEvidence, photoNotes, recallNote].filter(Boolean).join('\n').slice(0,evidenceBudget);
         const latestIncomingText = [currentWords, evidence].filter(Boolean).join('\n');
         const peerContext = recipientId === parsed.data.state.primaryCharacterId
           ? '' // Do not inject a role-boundary lecture into the owner's natural Kin chat.
@@ -643,6 +650,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
           const audioNotes = observed?.notableDetails.filter(d => d.startsWith('Audio: ')).join(' ');
           sharedVideoContext = `This story shares a public feed VIDEO by ${parsed.data.state.characters.find(c => c.id === sourcePost.authorId)?.name ?? 'the original publisher'}. Original caption: ${(sourcePost.caption ?? '').slice(0,180)}. ${observed ? 'Sampled source video observations: '+[observed.sceneDescription,...observed.notableDetails.filter(d => !d.startsWith('Audio: '))].join('; ').slice(0,280) + (audioNotes ? ' Heard audio: '+audioNotes.slice(0,350) : ' Audio not verified.') : 'The source video has no verified visual analysis.'} Seeing a shared card is not proof you watched the entire video. If a verified riff, lyric fragment, vocal moment or shot stands out to you, react personally; do not invent a favorite. `;
         }
+        const sourceVideoLyrics = !storyClip && sourceVideo ? await officialVideoLyricReference(ownerId, sourceVideo.url).catch(() => null) : null;
         const storyVisual = storyForReply
           ? vision.analyses[`story:${storyForReply.id}:story:${storyForReply.id}`]
           : undefined;
@@ -669,7 +677,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
           ? `Media type: ${sourceVideo ? 'SHARED VIDEO POST (preview of original)' : storyForReply.image ? (storyIsAnimated ? 'VIDEO OR ANIMATED GIF WITH MOTION' : 'PHOTO (still image)') : 'text-only story (no media)'}. Tagged accounts: ${storyMentions || 'none'}. Tagged accounts are explicitly named people, but a tag alone does not prove a face's identity. ${namedStorySubject ? `The story explicitly tags ${namedStorySubject}. If the caption refers to a singular person being teased or photographed and the visual observations are consistent, understand that ${namedStorySubject} is the intended subject; refer to ${namedStorySubject} by name, not yourself. If visual evidence conflicts or multiple people make the subject ambiguous, distinguish the tag from what can be seen instead of asserting identity. ` : ''}`
           : '';
         let outgoingPrompt = (storyForReply ? peerContext.slice(0,500) : peerContext) + (storyForReply
-          ? `[ECHO story reply: You (${actorName}) are viewing ${recipientName}'s story, not appearing in it. ${storyMetadata} Caption: ${(storyForReply.caption ?? '').slice(0,250)}. ${sharedVideoContext || visualContext} ${directStoryAudio ? `Additional observed video audio: ${directStoryAudio.slice(0,320)}` : ''} ${storyMusic ? `Audio observations from the shared excerpt: ${storyMusic.slice(0,340)}` : ''} ${storyLyrics ? `Official lyric reference for the selected music interval (not a verified transcription): ${storyLyrics.slice(0,220)}.` : ''} For animated media, react to observed motion, performance, camera or sound rather than calling it a photo. For audio, a distinctive riff or short verified lyric may stand out naturally. Never pretend a silent GIF has sound or claim the excerpt is the entire song. Tags do not verify faces. Do not invent details. Reply as yourself to ${recipientName}, naturally, with your usual narration and dialogue when appropriate; do not shorten your style.]`
+          ? `[ECHO story reply: You (${actorName}) are viewing ${recipientName}'s story, not appearing in it. ${storyMetadata} Caption: ${(storyForReply.caption ?? '').slice(0,250)}. ${sharedVideoContext || visualContext} ${directStoryAudio ? `Additional observed video audio: ${directStoryAudio.slice(0,320)}` : ''} ${storyMusic ? `Audio observations from the shared excerpt: ${storyMusic.slice(0,340)}` : ''} ${sourceVideoLyrics ? `Official written lyrics for original video (not a transcription of this excerpt): ${sourceVideoLyrics.slice(0,250)}.` : ''} ${storyLyrics ? `Official lyric reference for the selected music interval (not a verified transcription): ${storyLyrics.slice(0,220)}.` : ''} For animated media, react to observed motion, performance, camera or sound rather than calling it a photo. For audio, a distinctive riff or short verified lyric may stand out naturally. Never pretend a silent GIF has sound or claim the excerpt is the entire song. Tags do not verify faces. Do not invent details. Reply as yourself to ${recipientName}, naturally, with your usual narration and dialogue when appropriate; do not shorten your style.]`
           : isDirectReply
             ? (recipientId === parsed.data.state.primaryCharacterId
                 ? latestIncomingText // Send the owner's actual message, not a fabricated ECHO instruction.
