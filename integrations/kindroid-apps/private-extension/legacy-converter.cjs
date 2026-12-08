@@ -21,6 +21,7 @@ function convertLegacy({source,selection,media},core){
   const p={id,type:pick.type,name:c.name,bio:c.bio,handle:c.handle,location:c.location,privacy:c.privateAccount?"private":"public",verified:c.verified===true};
   if(pick.type==="kin")p.nativeKinId=pick.nativeKinId;
   if(pick.type==="npc"&&pick.engine==="kyrune"){p.privateTextEnabled=true;p.privateAutoChat=false;p.privateSpontaneous=false;}
+  if(p.type==="npc"&&pick.engine==="kyrune"&&c.personalConfig){const cfg=c.personalConfig;const style=[cfg.description,cfg.speakingStyle].filter(x=>typeof x==="string"&&x.trim()).join("\n");if(style.length<=2000)p.privatePersonality=style;else report("profile",c.id,"Personality exceeds destination limit; retain full text for review");if(/^echo-[fm]-0[1-5]$/.test(cfg.basicVoiceId||""))p.privateVoiceId=cfg.basicVoiceId;}
   if(c.configuration||c.identity||c.accountIdentity)report("profile",c.id,"Extended identity, personality, memory and configuration require review; source retained");
   s.profiles.push(p);
  }
@@ -146,6 +147,12 @@ function convertLegacy({source,selection,media},core){
    if(kind==="journal")s.journal.push({...entry,source:"manual"});else s.phone.push({...entry,kind,...(e.title?{title:e.title}:{}),...(e.date?{date:e.date}:{})});
    if(e.title||e.mood||e.signature||e.updatedAt)report("secret",e.id,"Original diary metadata retained only in source; review");
   }
+ }
+ for(const c of source.characters.filter(c=>map.has(c.id)))for(const e of c.personalConfig?.memories||[]){
+  if(e.targetId&&!map.has(e.targetId)){report("memory",e.id,"Unselected memory target; retained in source");continue;}
+  if(typeof e.text!=="string"||e.text.length>1900){report("memory",e.id,"Long character memory; retained in source");continue;}
+  s.phone.push({id:localId("character-memory-"+e.kind,c.id,e.id),author:map.get(c.id),kind:"memories",text:e.text,at:time(e.createdAt)});
+  report("memory",e.id,"Imported as private character record; model recall requires separate review");
  }
  for(const e of source.memoryArchive||[]){
   const author=map.get(e.characterId);
