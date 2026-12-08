@@ -20,7 +20,7 @@ test("failure and invalid input fail closed",()=>{assert.equal(run(request,true)
 const vm=require("node:vm");
 function screenModel(){
  const node={addEventListener(){},querySelectorAll(){return[];}};
- const ctx=vm.createContext({document:{getElementById(){return node;}},window:{addEventListener(){}},setInterval(){},Date,structuredClone});
+ const ctx=vm.createContext({document:{getElementById(){return node;}},window:{addEventListener(){}},setInterval(){},Date,structuredClone,crypto:require('node:crypto').webcrypto,TextEncoder,Uint8Array});
  const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8").replace(/\nload\(\);\s*$/,"");
  vm.runInContext(source,ctx);return ctx;
 }
@@ -58,4 +58,17 @@ test("phone customization is per-character and backward compatible",()=>{
  assert.equal(vm.runInContext('state.profiles[1].phonePrefs',ctx),undefined);
  assert.throws(()=>vm.runInContext('state.profiles[0].phonePrefs.wallpaper="https://example.com/a.jpg";validate(state)',ctx),/Invalid phone preferences/);
  assert.throws(()=>vm.runInContext('state.profiles[0].phonePrefs.wallpaper="data:image/jpeg;base64,YWJj";state.profiles[0].phonePrefs.widgetOrder=["music","music"];validate(state)',ctx),/Invalid phone preferences/);
+});
+
+test("independent fictional PIN records are hashed, validated and match only correct codes",async()=>{
+ const ctx=screenModel();
+ assert.equal(vm.runInContext('pinFormat("1234") && pinFormat("654321") && !pinFormat("123") && !pinFormat("abcd")',ctx),true);
+ const phone=await vm.runInContext('makePin("1234")',ctx);const secret=await vm.runInContext('makePin("567890")',ctx);
+ ctx.phone=phone;ctx.secret=secret;
+ assert.equal(await vm.runInContext('matchPin("1234",phone)',ctx),true);
+ assert.equal(await vm.runInContext('matchPin("1234",secret)',ctx),false);
+ assert.equal(await vm.runInContext('matchPin("567890",secret)',ctx),true);
+ assert.notEqual(phone.salt,secret.salt);assert.notEqual(phone.digest,"1234");
+ vm.runInContext('state=empty();state.profiles.push({id:"a",name:"A",bio:"",type:"npc",phonePrefs:{phonePin:phone,secretPin:secret}});validate(state)',ctx);
+ assert.throws(()=>vm.runInContext('state.profiles[0].phonePrefs.phonePin="1234";validate(state)',ctx),/Invalid phone preferences/);
 });
