@@ -630,6 +630,31 @@
       "by": [
         "user"
       ]
+    },
+    {
+      "name": "auto_call",
+      "description": "Request one budgeted and permitted fictional incoming call decision from an attached Kin.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "channel": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "kinId",
+          "channel"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
     }
   ],
   "grants": [

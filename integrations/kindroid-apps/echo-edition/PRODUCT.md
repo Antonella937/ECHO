@@ -117,3 +117,6 @@ Autonomous podcasts: opt-in plan/script, voice, and publish permissions per Kin;
 
 
 Calls: documented Kindroid Apps bridge has no live call start/control or streaming microphone interface. ECHO adds an explicitly labeled turn-based voice call UI for existing DMs with an attached Kin: typed or user-recorded turns (microphone access depends on host), native ask/say voice job, user-triggered collection and playback, same-channel transcript/audio and per-profile call history. No real-time native calling, incoming or group calls, background recording, native video calls or automatic audio spending. Calls pause the music player. Existing grants only; live microphone and voice playback need host validation.
+
+
+Incoming calls: opt-in autonomous CALL/SKIP choice using one native text request, existing allowed DM and reciprocal blocked-peer checks, per-Kin 24h cooldown and general budget. Five-minute invitation with accept/decline/missed states and participant-only history, callback, in-app incoming banner and missed-call activity notice. Per-profile autonomous-call availability plus optional quiet hours using explicit UTC offset. Accepting uses existing turn-based voice screen; no audio request until a spoken/typed turn. No system push, closed-app ringing, real-time calls or native video integration claimed. Runtime and iPhone tests required.
