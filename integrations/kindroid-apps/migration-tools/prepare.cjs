@@ -10,21 +10,21 @@ const local=(kind,id)=>kind+"-"+digest(String(id)).slice(0,32);
 const arr=v=>Array.isArray(v)?v:[];
 const still=v=>core.visualOk(v)&&/^(?:media-|data:image\/jpeg;)/.test(v);
 const date=v=>{const n=typeof v==="number"?v:Date.parse(v);if(!Number.isFinite(n)||n<0)throw Error("Invalid source timestamp");return n;};
-function prepare(bundle,{media={},musicParts={},followDirection,attachedKinIds=[]}={}){
+function prepare(bundle,{media={},musicParts={},followDirection,attachedKinIds=[],excludedKinHandles=[],omitUnavailableStories=false}={}){
  if(!bundle||bundle.version!==1||!bundle.state||!Array.isArray(bundle.state.characters))throw Error("Expected versioned private source bundle");
  const src=bundle.state;
  const primary=src.characters.find(c=>c.id===src.primaryCharacterId);
  if(!primary||!src.characters.some(c=>c.handle==="prettyviolence"))throw Error("Wrong source universe");
- const report={phase:"profiles-conversations-social-continuity",readyToImport:false,issues:[],counts:{},profileMap:Object.create(null),deferred:["guest comments","comment threads and likes","story reactions","display metrics","music excerpts","notifications","scene turn settings","memory prompt recall policy","relationship scores","music","phone","remaining preferences and social interactions"]};
+ const report={phase:"profiles-conversations-social-continuity",readyToImport:false,issues:[],counts:{},profileMap:Object.create(null),deferred:["unsupported guest comment metadata","comment threads and likes","story reactions","display metrics","music excerpts","notifications","scene turn settings","memory prompt recall policy","relationship scores","music","phone","remaining preferences and social interactions"]};
  const issue=(kind,id,reason)=>report.issues.push({kind,id,reason});
  const s=core.validate(core.empty());s.world="Pretty Violence";
- const ids=new Map(),links=new Map(),attached=new Set(attachedKinIds);
+ if(!Array.isArray(excludedKinHandles)||excludedKinHandles.some(h=>typeof h!=="string"))throw Error("Invalid excluded Kin handles");const excluded=new Set(excludedKinHandles.map(h=>h.toLowerCase()));const ids=new Map(),links=new Map(),attached=new Set(attachedKinIds);
  for(const l of arr(bundle.links)){if(!l.enabled)continue;if(links.has(l.character_id))throw Error("Duplicate active link");links.set(l.character_id,l.kin_id);}
  for(const c of src.characters){
   if(typeof c.id!=="string"||!c.id||ids.has(c.id))throw Error("Invalid/duplicate source account");
-  const kin=links.get(c.id),isUser=c.id===primary.id,alias=!!kin&&!isUser&&attached.has(kin)&&/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,159}$/.test(kin)&&!kin.startsWith("alias-");
+  const kin=links.get(c.id),isUser=c.id===primary.id,alias=!!kin&&!isUser&&!excluded.has(String(c.handle||"").toLowerCase())&&attached.has(kin)&&/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,159}$/.test(kin)&&!kin.startsWith("alias-");
   const id=local(alias?"alias":"account",c.id);ids.set(c.id,id);report.profileMap[c.id]=id;
-  if(kin&&!alias&&!isUser)issue("profile",c.id,"Native Kin link not verified against attached Kins");
+  if(kin&&!alias&&!isUser)issue("profile",c.id,excluded.has(String(c.handle||"").toLowerCase())?"Native link intentionally excluded by owner":"Native Kin link not verified against attached Kins");
   const p={id,name:c.name,bio:c.bio||"",type:isUser?"user":alias?"kin":"npc",privacy:c.privateAccount?"private":"public",verified:!!c.verified,followersIds:[]};
   if(alias)p.nativeKinId=kin;
   if(typeof c.handle==="string"&&/^[a-zA-Z0-9_.]{1,30}$/.test(c.handle))p.handle=c.handle;else if(c.handle)issue("profile",c.id,"Handle needs review");
@@ -71,7 +71,7 @@ function prepare(bundle,{media={},musicParts={},followDirection,attachedKinIds=[
  }
  for(const m of arr(bundle.groupMessages)){const c=chats.get("group:"+m.group_id);if(!c)throw Error("Orphan group message");add(c,m,true);}
  for(const c of chats.values()){c.messages.sort((a,b)=>a.at-b.at);s.chats.push(c);}
- const socialCounts=prepareSocial(src,s,{local,date,ids,media,issue});
+ const socialCounts=prepareSocial(src,s,{local,date,ids,media,issue,omitUnavailableStories});
  const galleryIds=new Set();let galleryPrepared=0;
  for(const g of arr(bundle.gallery)){
   if(!g.id||galleryIds.has(g.id))throw Error("Invalid or duplicate gallery record");galleryIds.add(g.id);

@@ -1,7 +1,7 @@
 "use strict";
 // Offline projection only. Originals, including unsupported fields, remain in source-archive.json.
 const core=require("../echo-edition/core.js");
-function prepareSocial(src,s,{local,date,ids,media,issue}){
+function prepareSocial(src,s,{local,date,ids,media,issue,omitUnavailableStories=false}){
  const arr=v=>Array.isArray(v)?v:[],own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
  const posts=new Map(),stories=new Map(),commentIds=new Set(),highlightIds=new Set();
  const author=(kind,id,source)=>{if(!ids.has(source))throw Error("Unknown "+kind+" author: "+id);return ids.get(source);};
@@ -50,7 +50,7 @@ function prepareSocial(src,s,{local,date,ids,media,issue}){
    const original=posts.get(e.repostOfPostId);
    if(original)st.sharedPostId=original.id;else issue("story",e.id,"Original shared post missing");
   }
-  if(e.image&&!st.sharedPostId){const ref=visual(e.image,"story",e.id);if(ref)st.images=[ref];}
+  if(e.image&&!st.sharedPostId){const ref=visual(e.image,"story",e.id);if(ref)st.images=[ref];else if(omitUnavailableStories){issue("story",e.id,"Unavailable visual story omitted by owner; original retained in archive");continue;}}
   if(e.image&&st.sharedPostId)issue("story",e.id,"Original repost preview retained in source archive");
   st.views=list(e.seenBy,"story",e.id,"views",st.author);st.storyLikes=list(e.likes,"story",e.id,"likes",st.author);st.mentions=list(e.mentionedAccountIds,"story",e.id,"mentions",st.author);
   if(arr(e.reactions).length)issue("story",e.id,"Historical emoji reactions retained in archive; UI mapping pending");
@@ -62,7 +62,7 @@ function prepareSocial(src,s,{local,date,ids,media,issue}){
   for(const source of arr(e.storyIds)){const st=stories.get(source);if(!st||st.author!==id){issue("highlight",e.id,"Missing or foreign story");continue;}if(!h.storyIds.includes(st.id))h.storyIds.push(st.id);}
   if(e.coverImage){const ref=still(e.coverImage,"highlight",e.id);if(ref)h.cover=ref;}
   if(!h.cover&&e.coverStoryId){const st=stories.get(e.coverStoryId);if(st&&h.storyIds.includes(st.id))h.coverStory=st.id;else issue("highlight",e.id,"Cover story unavailable");}
-  if(!p.highlights)p.highlights=[];p.highlights.push(h);
+  if(omitUnavailableStories&&!h.storyIds.length){issue("highlight",e.id,"No available stories; retained only in archive");continue;}if(!h.cover&&!h.coverStory&&omitUnavailableStories){const fallback=h.storyIds.find(id=>s.stories.find(st=>st.id===id)?.images?.some(ref=>core.visualFormat(ref)==="jpg"));if(fallback)h.coverStory=fallback;}if(!p.highlights)p.highlights=[];p.highlights.push(h);
  }
  return {postsSource:arr(src.posts).length,postsPrepared:s.posts.length,storiesSource:arr(src.stories).length,storiesPrepared:s.stories.length,commentsSource:arr(src.comments).length,commentsPrepared:s.posts.reduce((n,p)=>n+p.comments.length,0),guestCommentsDeferred:guestComments,guestCommentsPrepared:s.posts.reduce((n,p)=>n+p.comments.filter(c=>c.guestHandle!==undefined).length,0),highlightsSource:arr(src.highlights).length,highlightsPrepared:s.profiles.reduce((n,p)=>n+(p.highlights||[]).length,0),postLikesPrepared:s.posts.reduce((n,p)=>n+p.likes.length,0),storyViewsPrepared:s.stories.reduce((n,p)=>n+p.views.length,0),sharedStoriesPrepared:s.stories.filter(st=>st.sharedPostId).length};
 }
