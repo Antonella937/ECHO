@@ -30,7 +30,7 @@ function review(exportFile,mediaFile,output){
  try{
   const app=path.join(tmp,"app");buildPrivate(app);const core=require(path.join(app,"core.js"));
   const result=convertLegacy({source:envelope.source,selection:plan.selection,media},core);
-  const report={format:"echo-migration-review-v1",sourceRevision:envelope.revision,linkedProfiles:plan.linked,primaryPersona:1,sharedNativeBindings:plan.sharedNativeBindings,excludedExportProfiles:plan.excluded,sourceCounts:envelope.sourceCounts,counts:result.report.counts,issues:result.report.issues,validationError:result.report.validationError,converterReady:result.report.ready,requiresOwnerReview:true,restorePerformed:false,autonomyEnabled:false};
+  const report={format:"echo-migration-review-v1",sourceRevision:envelope.revision,linkedProfiles:plan.linked,primaryPersona:1,sharedNativeBindings:plan.sharedNativeBindings,excludedExportProfiles:plan.excluded,sourceCounts:envelope.sourceCounts,privacyReview:envelope.privacyReview||[],counts:result.report.counts,issues:result.report.issues,validationError:result.report.validationError,converterReady:result.report.ready,requiresOwnerReview:true,restorePerformed:false,autonomyEnabled:false};
   fs.mkdirSync(out,{mode:0o700});created=true;fs.writeFileSync(path.join(out,"review.json"),JSON.stringify(report,null,2)+"\n",{mode:0o600,flag:"wx"});
   // No restorable bundle is emitted for an incomplete or invalid conversion.
   if(result.report.ready){
