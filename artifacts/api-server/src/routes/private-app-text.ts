@@ -76,3 +76,17 @@ privateAppTextRouter.post('/ai-engine/private-app/text',async(req,res)=>{
   res.json({requestId:p.requestId,profileId:p.profileId,text:result.data.text});
  }catch{res.status(503).json({error:'PRIVATE_TEXT_UNAVAILABLE'});}
 });
+
+ // Readiness only: same scoped credential, no model call, no receipt, no user content.
+privateAppTextRouter.get('/ai-engine/private-app/text',async(req,res)=>{
+ res.setHeader('Cache-Control','private, no-store');
+ const token=process.env.ECHO_PRIVATE_APP_TOKEN?.trim(),owner=process.env.ECHO_PRIVATE_APP_OWNER_ID?.trim(),universe=process.env.ECHO_PRIVATE_APP_UNIVERSE_ID?.trim();
+ if(process.env.ECHO_PRIVATE_APP_ENABLED!=='true'||!token||token.length<32||!owner||!universe||!supportsCharacterEngine(owner,universe)){res.status(404).json({error:'NOT_AVAILABLE'});return;}
+ const auth=req.get('authorization')||'';
+ if(auth.length>1024||!timingSafeEqual(hash(auth),hash('Bearer '+token))){res.status(401).json({error:'UNAUTHORIZED'});return;}
+ if(req.get('x-echo-owner')!==owner||req.get('x-echo-universe')!==universe){res.status(403).json({error:'SCOPE_MISMATCH'});return;}
+ try{
+  const result=await db.execute(sql`SELECT to_regclass('public.echo_private_app_text_receipts') IS NOT NULL AS receipts,to_regclass('public.echo_private_app_profiles') IS NOT NULL AS profiles`);
+  res.json({version:1,authenticated:true,schemaReady:result.rows[0]?.receipts===true&&result.rows[0]?.profiles===true,textConfigured:!!process.env.KYRUNE_API_KEY,mediaEnabled:process.env.ECHO_PRIVATE_APP_MEDIA_ENABLED==='true',audioEnabled:process.env.ECHO_PRIVATE_APP_AUDIO_ENABLED==='true',generationEnabled:process.env.ECHO_PRIVATE_APP_GENERATION_ENABLED==='true',providerCalls:0});
+ }catch{res.status(503).json({error:'READINESS_UNAVAILABLE'});}
+});
