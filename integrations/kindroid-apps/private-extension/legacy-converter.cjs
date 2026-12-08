@@ -205,7 +205,7 @@ function convertLegacy({source,selection,media},core){
   for(const path of details.officialVideoPaths||[]){
    const ref=file(path,"music",m.id);
    if(!ref||core.visualFormat(ref)!=="mp4"){report("music",m.id,"Official video missing or exceeds supported size");continue;}
-   const matches=s.posts.filter(p=>p.images?.includes(ref));
+   const matches=s.posts.filter(p=>p.images?.includes(ref)&&p.images.filter(v=>core.visualFormat(v)==="mp4").length===1);
    if(matches.length!==1){report("music",m.id,"Official video has no unique imported publication; retained in source");continue;}
    (track.privateVideoPosts||=[]).push(matches[0].id);
   }
