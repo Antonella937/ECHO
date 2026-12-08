@@ -16,7 +16,13 @@ function prepareOne(file,kind,dir){
  if(!mime)throw Error("Unknown media kind");
  const before=probe(file);
  if(kind==="gif"){if(!before.video||!before.format.includes("gif"))throw Error("Invalid GIF");return {value:encode(mime,original),conversion:"original",duration:before.duration};}
- if(kind==="video"&&(!before.video||!Number.isFinite(before.duration)||before.duration<=0||before.duration>60))throw Error("Video exceeds 60-second app limit; preserve full original outside app");
+ if(kind==="video"&&(!before.video||!Number.isFinite(before.duration)||before.duration<=0))throw Error("Invalid video duration");
+ if(kind==="video"&&(before.duration>60||original.length>MAX)){
+  if(!compatible("video/mp4",original)||!before.format.includes("mp4"))throw Error("Full video must be an MP4");
+  if(original.length>48000000)throw Error("Full video exceeds provisional 48 MB private playback limit; retain original");
+  const parts=[];for(let i=0;i<original.length;i+=MAX)parts.push(data("video/mp4",original.subarray(i,i+MAX)));
+  return {value:{kind:"full-mp4",bytes:original.length,sha256:sha(original),parts},conversion:"original MP4 split byte-for-byte for private playback",duration:before.duration};
+ }
  if(["song","podcast","voice"].includes(kind)&&(!before.audio||!Number.isFinite(before.duration)||before.duration<=0||before.duration>1800))throw Error("Audio duration unsupported");
  try{if((kind!=="photo"||before.video)&&(!["song","podcast","voice"].includes(kind)||before.audio))return {value:encode(mime,original),conversion:"original",duration:before.duration};}catch{}
  const output=path.join(dir,kind==="photo"?"photo.jpg":kind==="video"?"video.mp4":"audio.mp3");
@@ -64,7 +70,7 @@ function prepareMedia(manifest,root,out){
     const candidate=path.resolve(root,file),real=fs.realpathSync(candidate),st=fs.lstatSync(candidate);
     if(!real.startsWith(root+path.sep)||!st.isFile()||st.isSymbolicLink()||!st.size||st.size>MAX_SOURCE)throw Error("Invalid source file");
     const originalSha256=sha(fs.readFileSync(real));const converted=prepareOne(real,kind,tmp);
-    const size=Array.isArray(converted.value)?converted.value.reduce((n,s)=>n+s.length,0):converted.value.length;
+    const value=converted.value;const size=Array.isArray(value)?value.reduce((n,s)=>n+s.length,0):value?.kind==="full-mp4"?value.parts.reduce((n,s)=>n+s.length,0):value.length;
     if(bytesTotal+size>256*1024*1024)throw Error("Bundle size limit reached");
     bytesTotal+=size;media[ref]=converted.value;
     report.push({ref,status:"prepared",originalSha256,originalBytes:st.size,conversion:converted.conversion,duration:converted.duration??null});
