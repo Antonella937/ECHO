@@ -834,3 +834,11 @@ h1,h2,h3,.section-header strong,.profile-header>strong,.publish-header strong,.b
 .profile-header .profile-phone-shortcut{width:36px;height:36px;min-width:36px;min-height:36px;border:1px solid var(--line);border-radius:50%;background:transparent;color:var(--ink);display:grid;place-items:center;padding:7px;justify-self:center}
 .profile-header .profile-phone-shortcut>.glyph{width:21px;height:21px}
 .profile-header .profile-phone-shortcut:hover{background:var(--surface-control)}
+
+/* Saved publications: private per-profile collection, shared media grid. */
+.profile-header.has-saved-shortcut{grid-template-columns:40px minmax(0,1fr) 40px 40px 40px}
+.profile-header .profile-saved-shortcut{background:transparent;justify-self:center}
+.feed-post .post-actions .post-bookmark{margin-inline-start:auto}
+.feed-post .post-actions .post-bookmark[aria-pressed="true"] .glyph{fill:var(--accent);stroke:var(--accent)}
+.saved-post-grid{margin:8px 0 0}
+@media(max-width:355px){.profile-header.has-saved-shortcut{grid-template-columns:32px minmax(0,1fr) 36px 36px 36px;gap:2px;padding-inline:8px}.profile-header.has-saved-shortcut>strong{font-size:14px}}
