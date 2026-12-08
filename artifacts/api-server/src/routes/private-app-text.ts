@@ -1,0 +1,58 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { db } from '@workspace/db';
+import { sql } from 'drizzle-orm';
+import { kyruneProvider } from '../ai-engine/kyrune';
+import { supportsCharacterEngine } from '../ai-engine/character-engine';
+
+const id=z.string().regex(/^[A-Za-z0-9_-]{1,160}$/);
+const input=z.object({version:z.literal(1),ownerId:id,universeId:id,profileId:id,requestId:id,prompt:z.string().min(1).max(24000)}).strict();
+const hash=(s:string)=>createHash('sha256').update(s).digest();
+export const privateAppTextRouter=Router();
+
+// Disabled unless explicitly configured on the server. Never accepts a role,
+// provider, owner override, arbitrary URL or API key from the app screen.
+privateAppTextRouter.post('/ai-engine/private-app/text',async(req,res)=>{
+ res.setHeader('Cache-Control','private, no-store');
+ const token=process.env.ECHO_PRIVATE_APP_TOKEN?.trim(),owner=process.env.ECHO_PRIVATE_APP_OWNER_ID?.trim(),universe=process.env.ECHO_PRIVATE_APP_UNIVERSE_ID?.trim();
+ if(process.env.ECHO_PRIVATE_APP_ENABLED!=='true'||!token||token.length<32||!owner||!universe||!supportsCharacterEngine(owner,universe)){res.status(404).json({error:'NOT_AVAILABLE'});return;}
+ const auth=req.get('authorization')||'';
+ if(auth.length>1024||!timingSafeEqual(hash(auth),hash('Bearer '+token))){res.status(401).json({error:'UNAUTHORIZED'});return;}
+ const parsed=input.safeParse(req.body);
+ if(!parsed.success){res.status(400).json({error:'INVALID_REQUEST'});return;}
+ const p=parsed.data;
+ if(p.ownerId!==owner||p.universeId!==universe||req.get('idempotency-key')!==p.requestId){res.status(403).json({error:'SCOPE_MISMATCH'});return;}
+ try{
+  // Reserve before spending, across process restarts. A duplicate/uncertain
+  // request never generates twice. No conversation text is persisted here.
+  const reserved=await db.transaction(async tx=>{
+   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${owner}),hashtext(${universe}))`);
+   const valid=await tx.execute(sql`SELECT c->>'name' AS name FROM echo_universes u
+    CROSS JOIN LATERAL jsonb_array_elements(u.state->'characters') c
+    JOIN echo_character_engine_overrides e ON e.owner_id=u.owner_id AND e.universe_id=u.universe_id AND e.character_id=c->>'id' AND e.engine='kyrune'
+    WHERE u.owner_id=${owner} AND u.universe_id=${universe} AND u.archived_at IS NULL AND u.deleted_at IS NULL
+    AND c->>'id'=${p.profileId} AND c->>'id'<>u.state->>'primaryCharacterId' AND c->>'archived' IS DISTINCT FROM 'true'
+    AND NOT EXISTS(SELECT 1 FROM echo_kindroid_character_links k WHERE k.owner_id=u.owner_id AND k.universe_id=u.universe_id AND k.character_id=${p.profileId} AND k.enabled=true)`);
+   if(valid.rows.length!==1)return null;
+   const budget=await tx.execute(sql`SELECT count(*)::int AS count FROM echo_private_app_text_receipts WHERE owner_id=${owner} AND universe_id=${universe} AND created_at>now()-interval '24 hours'`);
+   if(Number(budget.rows[0]?.count)>=20)return 'budget' as const;
+   const inserted=await tx.execute(sql`INSERT INTO echo_private_app_text_receipts(owner_id,universe_id,request_id,profile_id) VALUES(${owner},${universe},${p.requestId},${p.profileId}) ON CONFLICT DO NOTHING RETURNING request_id`);
+   if(!inserted.rows.length)return 'duplicate' as const;
+   return {name:String(valid.rows[0]?.name||'').slice(0,80)};
+  });
+  if(!reserved){res.status(403).json({error:'PROFILE_NOT_AVAILABLE'});return;}
+  if(reserved==='budget'){res.status(429).json({error:'DAILY_LIMIT'});return;}
+  if(reserved==='duplicate'){res.status(409).json({error:'REQUEST_ALREADY_RESERVED'});return;}
+  // The private app supplies only its already authorized turn context. Do
+  // not fetch legacy chats, private memories, or media for this endpoint.
+  const completion=await kyruneProvider.complete({
+   system:'You are writing one fictional ECHO turn for the named character. Follow the supplied turn request and character context, preserve established boundaries, and never write as the user or another character. Return a JSON object with exactly one string field "text" containing the requested output. If the requested output is itself JSON, put its serialized JSON in text.',
+   context:JSON.stringify({character:reserved.name,turn:p.prompt}),
+   outputSchema:{type:'object',required:['text'],additionalProperties:false,properties:{text:{type:'string',maxLength:24000}}},
+  });
+  const result=z.object({text:z.string().trim().min(1).max(24000)}).strict().safeParse(JSON.parse(completion.text));
+  if(!result.success){res.status(502).json({error:'INVALID_PROVIDER_RESPONSE'});return;}
+  res.json({requestId:p.requestId,profileId:p.profileId,text:result.data.text});
+ }catch{res.status(503).json({error:'PRIVATE_TEXT_UNAVAILABLE'});}
+});
