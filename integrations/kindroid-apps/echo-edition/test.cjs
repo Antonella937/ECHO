@@ -324,3 +324,20 @@ test("gallery story tags respect close friends and blocked peers",()=>{
  assert.deepEqual(core.galleryStoryMentions(s,e,"a"),["b"]);assert.match(core.textTaskContext(s,"a","gallery_post","p"),/180 characters/);
  s.autonomy.rules=[{id:"a",disabled:[],blockedPeers:["b"]}];assert.deepEqual(core.galleryStoryMentions(s,e,"a"),[]);e.captionStyle="invalid";assert.throws(()=>core.validate(s),/Invalid gallery caption preferences/);
 });
+
+
+test("media references are compact, shared and validated in every image slot",()=>{
+ const core=require("./core.js"),{createHash}=require("node:crypto"),s=core.validate(core.empty()),data="data:image/jpeg;base64,YWJj",ref="media-"+createHash("sha256").update(data).digest("hex")+"-"+data.length+".txt";
+ s.profiles.push({id:"a",name:"A",bio:"",type:"kin",avatar:ref,phonePrefs:{wallpaper:ref}});s.phone.push({id:"p",author:"a",kind:"gallery",text:"",image:ref,share:"either",storyAudience:"all",at:1});s.posts.push({id:"post",author:"a",text:"",at:2,source:"manual",images:[ref],likes:[],comments:[]});
+ assert.doesNotThrow(()=>core.validate(s));assert.deepEqual(core.mediaStats(s),{files:1,legacy:0,bytes:data.length,references:4});assert.equal(core.mediaRefOk("../"+ref),false);assert.equal(core.mediaRefOk(ref.replace(/-\d+\.txt$/,"-999999.txt")),false);
+ const ctx=screenModel();ctx.input=structuredClone(s);assert.equal(vm.runInContext("mediaStats(validate(input)).files",ctx),1);
+ s.phone[0].image=data;assert.equal(core.mediaStats(s).legacy,1);
+});
+test("new media references require verified private files before canonical commit",()=>{
+ const core=require("./core.js"),{createHash}=require("node:crypto"),temp=fs.mkdtempSync(path.join(os.tmpdir(),"echo-media-"));try{
+ const data="data:image/jpeg;base64,YWJj",ref="media-"+createHash("sha256").update(data).digest("hex")+"-"+data.length+".txt",s=core.validate(core.empty()),next=structuredClone(s),stage="stage-00000000-0000-4000-8000-000000000000.json";next.revision=1;next.profiles.push({id:"a",name:"A",bio:"",type:"kin",avatar:ref});
+ fs.writeFileSync(path.join(temp,"universe.json"),JSON.stringify(s));const fake=path.join(temp,"kin");fs.writeFileSync(fake,"#!/usr/bin/env node\nconst fs=require('node:fs'),path=require('node:path');const a=process.argv.slice(2);if(a[0]==='files'){const p=path.join(process.env.ECHO_TEST_DIR,a[2]);if(a[1]==='get'){if(!fs.existsSync(p)){console.error('file not found');process.exit(1);}process.stdout.write(fs.readFileSync(p));}if(a[1]==='put')fs.writeFileSync(p,fs.readFileSync(0));if(a[1]==='rm')fs.rmSync(p,{force:true});}else if(a[0]==='end')console.log(JSON.stringify(a));");fs.chmodSync(fake,0o755);
+ const call=()=>{fs.writeFileSync(path.join(temp,stage),JSON.stringify(next));return cp.spawnSync(process.execPath,[path.join(dir,"main.js")],{encoding:"utf8",input:JSON.stringify({trigger:"action",action:"commit_state",input:{stage,expected:0}}),env:{...process.env,PATH:temp+path.delimiter+process.env.PATH,ECHO_TEST_DIR:temp},timeout:15000});};
+ assert.match(call().stdout,/--failed/);assert.equal(JSON.parse(fs.readFileSync(path.join(temp,"universe.json"))).revision,0);fs.writeFileSync(path.join(temp,ref),"data:image/jpeg;base64,ZGVm");assert.match(call().stdout,/--failed/);fs.writeFileSync(path.join(temp,ref),data);assert.match(call().stdout,/Saved/);assert.equal(JSON.parse(fs.readFileSync(path.join(temp,"universe.json"))).profiles[0].avatar,ref);
+ }finally{fs.rmSync(temp,{recursive:true,force:true});}
+});

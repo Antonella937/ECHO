@@ -12,7 +12,13 @@ const accentOk=v=>typeof v==="string"&&/^#[0-9a-fA-F]{6}$/.test(v);
 const extraWidgets=["location","mood","event","countdown"];
 const optionalApps=["pulse","note","lock","calendar","call","clock","compass","pin","mic","bell","contacts","gift","shirt","smile","heart"];
 const pinRecordOk=v=>v===undefined||(v&&typeof v==="object"&&/^[a-f0-9]{32}$/.test(v.salt)&&/^[a-f0-9]{64}$/.test(v.digest));
-const imageOk=v=>typeof v==="string"&&v.length<=300000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(v);
+const inlineImageOk=v=>typeof v==="string"&&v.length<=300000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(v);
+const mediaRefOk=v=>typeof v==="string"&&/^media-[a-f0-9]{64}-[1-9][0-9]{0,5}\.txt$/.test(v)&&mediaLength(v)<=300000;
+function mediaLength(v){return Number(v.split("-").at(-1).slice(0,-4));}
+const imageOk=v=>inlineImageOk(v)||mediaRefOk(v);
+function mediaSlots(s){const slots=[];const add=(o,k)=>{if(o&&imageOk(o[k]))slots.push([o,k]);};for(const p of s.profiles||[]){add(p,"avatar");add(p.phonePrefs,"wallpaper");add(p.phonePrefs,"photo");for(const h of p.highlights||[])add(h,"cover");}for(const c of s.chats||[]){add(c,"avatar");add(c,"background");}for(const e of s.phone||[])add(e,"image");for(const key of ["posts","stories"])for(const p of s[key]||[])for(let i=0;i<(p.images||[]).length;i++)add(p.images,i);return slots;}
+function mediaRefs(s){return new Set(mediaSlots(s).map(([o,k])=>o[k]).filter(mediaRefOk));}
+function mediaStats(s){const refs=mediaRefs(s),inline=new Set(mediaSlots(s).map(([o,k])=>o[k]).filter(inlineImageOk));return {files:refs.size,legacy:inline.size,bytes:[...refs].reduce((a,v)=>a+mediaLength(v),0)+[...inline].reduce((a,v)=>a+v.length,0),references:mediaSlots(s).length};}
 function captionStyle(p,kind){return kind==="story"?"story":p?.captionStyle==="long"?"long":"short";}
 function captionLimit(style){return style==="long"?1900:style==="story"?160:180;}
 function captionInstruction(style){return style==="long"?"Write a longer first-person social caption, one or two natural paragraphs, up to 1900 characters. No roleplay narration or asterisks.":style==="story"?"Write only a short story overlay: a few words or one short natural sentence, up to 160 characters. Emojis optional. No roleplay narration, paragraphs or invented tags.":"Write a realistic short social caption: a few words, one short sentence, or just emojis, up to 180 characters. No roleplay narration, long paragraphs or invented tags.";}
@@ -83,7 +89,7 @@ function autoAllowed(s,id,c,kind="chat"){const rule=(s.autonomy.rules||[]).find(
 function autoBudget(s,now=Date.now()){const day=new Date(now).toISOString().slice(0,10);return s.receipts.filter(r=>r.auto&&new Date(r.at).toISOString().slice(0,10)===day).length<s.autonomy.limit;}
 function textTaskEligible(s,id,kind,target,now=Date.now()){
  if(!autoAllowed(s,id,null,kind))return false;
- if(kind==="gallery_post"||kind==="gallery_story"){const e=s.phone.find(x=>x.kind==="gallery"&&x.id===target&&x.author===id),dest=kind==="gallery_post"?"feed":"story";return !!e&&!e.published&&(e.share===dest||e.share==="either")&&s[kind==="gallery_post"?"posts":"stories"].length<MAX&&!s.receipts.some(r=>r.author===id&&["gallery_post","gallery_story"].includes(r.kind)&&(r.anchor===target||r.kind===kind&&now-r.at<DAY))&&!([...s.posts,...s.stories].some(p=>p.author===id&&p.images?.includes(e.image)))&&new TextEncoder().encode(JSON.stringify(s)).length+e.image.length+12000<2000000;}
+ if(kind==="gallery_post"||kind==="gallery_story"){const e=s.phone.find(x=>x.kind==="gallery"&&x.id===target&&x.author===id),dest=kind==="gallery_post"?"feed":"story";return !!e&&!e.published&&(e.share===dest||e.share==="either")&&s[kind==="gallery_post"?"posts":"stories"].length<MAX&&!s.receipts.some(r=>r.author===id&&["gallery_post","gallery_story"].includes(r.kind)&&(r.anchor===target||r.kind===kind&&now-r.at<DAY))&&!([...s.posts,...s.stories].some(p=>p.author===id&&p.images?.includes(e.image)))&&new TextEncoder().encode(JSON.stringify(s)).length+(mediaRefOk(e.image)?100:e.image.length)+12000<2000000;}
  if(["pulse","journal","thought","dream","phone_note","mood","memory","idea","unsent","search"].includes(kind))return (kind==="journal"?s.journal:s.phone).length<MAX&&!s.receipts.some(r=>r.author===id&&r.kind===kind&&now-r.at<DAY);
  if(!target)return false;
  if(["comment","like","collab"].includes(kind)){const p=s.posts.find(x=>x.id===target);return !!p&&p.author!==id&&peerAllowed(s,id,p.author)&&canSeeProfile(s,p.author,id)&&(kind==="collab"?p.collaborators?.some(c=>c.id===id&&c.status==="pending"):kind==="like"?!p.likes.includes(id):p.commentsEnabled!==false&&p.comments.length<60&&!p.comments.some(c=>c.author===id));}
@@ -117,4 +123,4 @@ function validateVisualTransition(current,next){
   }
  }
 }
-module.exports={empty,validate,captionStyle,captionLimit,captionInstruction,fitCaption,storyHashtags,galleryStoryMentions,storyCaption,validateVisualTransition,conversationContext,chatAnchor,autoAllowed,autoBudget,textTaskEligible,textTasks,textTaskContext,MAX,DAY};
+module.exports={empty,validate,inlineImageOk,mediaRefOk,mediaLength,mediaSlots,mediaRefs,mediaStats,captionStyle,captionLimit,captionInstruction,fitCaption,storyHashtags,galleryStoryMentions,storyCaption,validateVisualTransition,conversationContext,chatAnchor,autoAllowed,autoBudget,textTaskEligible,textTasks,textTaskContext,MAX,DAY};

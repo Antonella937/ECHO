@@ -38,3 +38,6 @@ Use an iPhone-inspired full-screen library with ECHO theme, custom character alb
 
 ## Caption style
 Default short social captions, including emoji-only; optional long natural feed captions per character and per saved photo/draft. Stories always short with optional hashtags and selected fictional account mentions. Do not force roleplay-length narrative into the social feed. No extra generation provider.
+
+## Private media storage
+Use individual content-addressed files in the user's Kindroid app copy, one stored compressed photo per exact encoded content, shared references for gallery/posts/stories/avatars/wallpaper. Keep metadata separately, lazy-load visible media, retain safe legacy migration and portable backup. Show referenced usage, not a fabricated platform quota. Safe orphan reclamation and real host quota/rate testing remain release gates.

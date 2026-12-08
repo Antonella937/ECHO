@@ -3,14 +3,15 @@ const {spawnSync}=require("node:child_process");
 const fs=require("node:fs");
 function cli(args){const r=spawnSync("kin",args,{encoding:"utf8",timeout:80000,maxBuffer:1024*1024});if(r.error||r.status!==0)throw Error("Kindroid request failed");return r.stdout.trim();}
 function finish(ok,message){const r=spawnSync("kin",["end",...(ok?[]:["--failed"]),message],{stdio:"inherit",timeout:10000});process.exitCode=r.status===0?0:1;}
-const core=require("./core.js"),{randomUUID}=require("node:crypto");
+const core=require("./core.js"),{randomUUID,createHash}=require("node:crypto");
 const PATH="universe.json";
 function command(args,input){return spawnSync("kin",args,{input,encoding:"utf8",timeout:25000,maxBuffer:5*1024*1024});}
 function get(path,missing=false){const r=command(["files","get",path]);if(!r.error&&r.status===0)return r.stdout;if(missing&&!r.error&&/\b404\b|file not found|does not exist|no such file/i.test(r.stderr||""))return null;throw Error("Unable to read private state");}
 function save(s){core.validate(s);const body=JSON.stringify(s);if(Buffer.byteLength(body)>2000000)throw Error("Universe storage limit reached");const r=command(["files","put",PATH],body);if(r.error||r.status!==0)throw Error("State save failed");}
 function readState(){const raw=get(PATH,true);return core.validate(raw===null?core.empty():JSON.parse(raw));}
+function verifyNewMedia(current,next){const existing=core.mediaRefs(current);for(const ref of core.mediaRefs(next)){if(existing.has(ref))continue;const body=get(ref);if(!core.inlineImageOk(body)||body.length!==core.mediaLength(ref)||ref!==("media-"+createHash("sha256").update(body).digest("hex")+"-"+body.length+".txt"))throw Error("Missing or invalid media file");}}
 function stageCommit(p){if(!p||typeof p.stage!=="string"||!/^stage-[a-f0-9-]{36}\.json$/.test(p.stage)||!Number.isSafeInteger(p.expected)||p.expected<0)throw Error("Invalid save request");
- try{const current=readState();if(current.revision!==p.expected)throw Error("Revision conflict. Refresh and try again.");const raw=get(p.stage);if(Buffer.byteLength(raw)>2000000)throw Error("State exceeds limit");const next=core.validate(JSON.parse(raw));if(next.revision!==current.revision+1)throw Error("Invalid revision");core.validateVisualTransition(current,next);save(next);}finally{command(["files","rm",p.stage]);}}
+ try{const current=readState();if(current.revision!==p.expected)throw Error("Revision conflict. Refresh and try again.");const raw=get(p.stage);if(Buffer.byteLength(raw)>2000000)throw Error("State exceeds limit");const next=core.validate(JSON.parse(raw));if(next.revision!==current.revision+1)throw Error("Invalid revision");core.validateVisualTransition(current,next);verifyNewMedia(current,next);save(next);}finally{command(["files","rm",p.stage]);}}
 function ask(p){
  if(!p||typeof p.kinId!=="string"||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,159}$/.test(p.kinId)||!["post","story","comment","journal","dm","group","scene","pulse","story_reply","phone_note","dream","thought","mood","collab","memory","idea","unsent","search"].includes(p.kind)||typeof p.context!=="string"||p.context.length>6000||(p.captionStyle!==undefined&&(p.kind!=="post"||!["short","long"].includes(p.captionStyle))))throw Error("Invalid request");
  // The platform enforces the attached-Kin boundary on --kin. Never fall back to the first Kin.
