@@ -25,7 +25,9 @@ function characterMemory(s,c,id){
  // diaries or private profile notes belonging to other characters.
  const terms=new Set((c.messages.at(-1)?.text||"").toLowerCase().match(/[\p{L}\p{N}]{4,}/gu)||[]);
  const older=c.messages.slice(0,-12).filter(m=>typeof m.text==="string"&&c.members.includes(m.author)).map((m,i)=>({m,i,score:new Set((m.text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu)||[]).filter(w=>terms.has(w))).size})).filter(x=>x.score>=2).sort((a,b)=>b.score-a.score||b.i-a.i).slice(0,5).sort((a,b)=>a.i-b.i).map(({m})=>({author:s.profiles.find(p=>p.id===m.author)?.name||"Participant",text:m.text.slice(0,500)}));
- return JSON.stringify({personality,creatorApprovedFacts:canon,olderRelevantTurnsInThisChannel:older});
+ const approved=new Set(Array.isArray(p.privateRecallIds)?p.privateRecallIds:[]);
+ const recalled=(s.phone||[]).filter(e=>e.author===id&&e.kind==="memories"&&approved.has(e.id)&&typeof e.text==="string"&&(!e.privateRecallPeer||c.kind==="dm"&&c.members.length===2&&c.members.includes(e.privateRecallPeer))).map(e=>({e,score:new Set((e.text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu)||[]).filter(w=>terms.has(w))).size})).filter(x=>x.score>=2).sort((a,b)=>b.score-a.score||b.e.at-a.e.at).slice(0,4).map(x=>x.e.text.slice(0,500));
+ return JSON.stringify({personality,creatorApprovedFacts:canon,olderRelevantTurnsInThisChannel:older,approvedRelevantPersonalMemories:recalled});
 }
 function autoEligible(s,c,id,cfg,core,now=Date.now(),receiptId=null,scheduled=false){
  const p=s.profiles.find(x=>x.id===id),a=s.autonomy;
@@ -82,4 +84,4 @@ function createPrivateChat({readState,save,core,env=process.env,fetchImpl=global
  }
  return {capabilities,options,draft,autoTick};
 }
-module.exports={createPrivateChat,config,eligible};
+module.exports={createPrivateChat,config,eligible,characterMemory};
