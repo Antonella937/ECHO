@@ -385,3 +385,29 @@ dialog.clean-sheet #close{display:none}
 .echo-launch-credit small{font-family:'Instrument Serif',Georgia,serif;font-size:13px;font-style:italic;font-weight:400;letter-spacing:0;line-height:1.2;color:#b5a6bf;opacity:1}
 html[data-theme=light] .echo-launch-screen{background:#faf8fc;color:#30233d}
 html[data-theme=light] .echo-launch-credit small{color:#6e6178}
+
+/* Compact social navigation: only wide pointer-equipped desktop frames. */
+#desktop-rail{display:none}
+@media(min-width:768px) and (hover:hover) and (pointer:fine){
+ body:not(.story-screen):not(.chat-screen)>main{width:min(640px,calc(100% - 76px));margin-left:max(76px,calc((100% - 640px + 76px)/2));margin-right:auto}
+ body:not(.story-screen):not(.chat-screen) #nav{display:none}
+ body:not(.story-screen):not(.chat-screen) #desktop-rail{display:flex;position:fixed;inset:0 auto 0 0;width:76px;z-index:25;flex-direction:column;padding:22px 12px 18px;background:var(--surface);border-right:1px solid var(--line);overflow-x:hidden;overflow-y:auto;scrollbar-width:none;transition:width .18s ease,box-shadow .18s ease}
+ #desktop-rail::-webkit-scrollbar{display:none}
+ body:not(.story-screen):not(.chat-screen) #desktop-rail:is(:hover,:has(:focus-visible)){width:240px;box-shadow:12px 0 32px #0002}
+ #desktop-rail button.echo-rail-logo{display:flex;align-items:center;justify-content:flex-start;width:100%;height:50px;min-height:50px;padding:0 11px;border:0;background:transparent;color:var(--ink);white-space:nowrap}
+ #desktop-rail .echo-rail-icon{width:30px;height:30px;flex:none;border-radius:7px}
+ #desktop-rail .echo-rail-wordmark{display:none;font-family:Outfit,ui-rounded,system-ui,sans-serif;font-size:33px;font-weight:600;letter-spacing:-.045em;line-height:1}
+ #desktop-rail:is(:hover,:has(:focus-visible)) .echo-rail-icon{display:none}
+ #desktop-rail:is(:hover,:has(:focus-visible)) .echo-rail-wordmark{display:block}
+ #desktop-rail .echo-rail-links{display:flex;position:static;flex:1;flex-direction:column;gap:4px;background:transparent;padding:0;margin-top:18px}
+ #desktop-rail button.echo-rail-link{display:flex;position:relative;flex:none;width:100%;min-height:48px;align-items:center;justify-content:flex-start;gap:16px;padding:0 12px;background:transparent;border:0;border-radius:10px;box-shadow:none;color:var(--muted);font-size:15px;font-weight:400;white-space:nowrap;text-align:left}
+ #desktop-rail button.echo-rail-link:is(:hover,:focus-visible){background:var(--surface-raised);color:var(--ink)}
+ #desktop-rail button.echo-rail-link.active{font-weight:600;color:var(--ink)}
+ #desktop-rail .echo-rail-symbol{position:relative;display:grid;place-items:center;flex:none;width:25px;height:25px}
+ #desktop-rail .echo-rail-symbol .glyph{width:25px;height:25px}
+ #desktop-rail .echo-rail-symbol .avatar{width:26px;height:26px}
+ #desktop-rail .echo-rail-label{visibility:hidden;opacity:0;transition:opacity .12s ease}
+ #desktop-rail:is(:hover,:has(:focus-visible)) .echo-rail-label{visibility:visible;opacity:1}
+ #desktop-rail button[data-rail=settings]{margin-top:auto}
+}
+@media(prefers-reduced-motion:reduce){#desktop-rail,#desktop-rail .echo-rail-label{transition:none}}
