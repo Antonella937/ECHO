@@ -25,6 +25,15 @@ privateMigrationExportRouter.post("/private-migration/export",requireAuth,async(
   const characters=rows(raw.characters).filter(c=>typeof c.id==="string"&&selected.has(c.id)&&c.archived!==true);
   if(characters.length!==selected.size){res.status(422).json({error:"INVALID_SELECTION"});return;}
   const inScope=(id:unknown)=>typeof id==="string"&&selected.has(id);
+  const privacy=await db.execute(sql`SELECT character_id,visibility FROM echo_character_privacy WHERE owner_id=${owner} AND universe_id=${p.data.universeId}`);
+  const privacyById=new Map(privacy.rows.map(r=>[r.character_id,r.visibility]));
+  const privacyReview=characters.filter(c=>privacyById.has(c.id)&&(privacyById.get(c.id)==="private")!==(c.privateAccount===true)).map(c=>({sourceId:c.id,reason:"Privacy sources disagree; more restrictive visibility retained"}));
+  const closeLists=(raw.closeFriends||{}) as Row;
+  function storyAudience(st:Row){
+   if(st.closeFriendsOnly===true){const current=closeLists[String(st.authorId)],snapshot=Array.isArray(st.allowedViewerIds)?st.allowedViewerIds:current;return {audience:"close",audienceIds:Array.isArray(current)&&Array.isArray(snapshot)?current.filter(id=>inScope(id)&&snapshot.includes(id)):[]};}
+   if(st.closeFriendsOnly===undefined||st.closeFriendsOnly===false)return {audience:"all"};
+   return {audience:"unresolved"};
+  }
   const posts=rows(raw.posts).filter(p=>inScope(p.authorId));
   const postIds=new Set(posts.map(p=>p.id));
   const links=await db.execute(sql`SELECT character_id,kin_id FROM echo_kindroid_character_links WHERE owner_id=${owner} AND universe_id=${p.data.universeId} AND enabled=true`);
@@ -73,18 +82,18 @@ privateMigrationExportRouter.post("/private-migration/export",requireAuth,async(
    groups,groupMessages,scenes,sceneEvents,characterGallery,phoneSecret,phoneAlbums,pulsePosts,memoryArchive,musicLibrary,
    version:raw.version,primaryCharacterId:inScope(raw.primaryCharacterId)?raw.primaryCharacterId:null,
    creatorSetup:pick((raw.creatorSetup||{}) as Row,["universeName"]),...(raw.appearance?{appearance:pick(raw.appearance as Row,["theme","accent"])}:{}),
-   characters:characters.map(c=>({...pick(c,["id","name","bio","handle","location","privateAccount","verified","avatar","displayMetrics"]),configuration:!!c.configuration,identity:!!c.identity,accountIdentity:!!c.accountIdentity,personalConfig:{description:((c.configuration as Row)?.personality as Row)?.description,speakingStyle:((c.configuration as Row)?.voice as Row)?.speakingStyle,basicVoiceId:((c.configuration as Row)?.voice as Row)?.basicVoiceId,memories:["permanent","relationships","recent"].flatMap(kind=>rows(((c.configuration as Row)?.memory as Row)?.[kind]).map(m=>({...pick(m,["id","text","targetId","createdAt"]),kind})))}})),
+   characters:characters.map(c=>({...pick(c,["id","name","bio","handle","location","privateAccount","verified","avatar","displayMetrics"]),privateAccount:c.privateAccount===true||privacyById.get(c.id)==="private",configuration:!!c.configuration,identity:!!c.identity,accountIdentity:!!c.accountIdentity,personalConfig:{description:((c.configuration as Row)?.personality as Row)?.description,speakingStyle:((c.configuration as Row)?.voice as Row)?.speakingStyle,basicVoiceId:((c.configuration as Row)?.voice as Row)?.basicVoiceId,memories:["permanent","relationships","recent"].flatMap(kind=>rows(((c.configuration as Row)?.memory as Row)?.[kind]).map(m=>({...pick(m,["id","text","targetId","createdAt"]),kind})))}})),
    follows:Object.fromEntries(Object.entries((raw.follows||{}) as Row).filter(([id])=>inScope(id)).map(([id,v])=>[id,Array.isArray(v)?v.filter(inScope):[]])),
    closeFriends:Object.fromEntries(Object.entries((raw.closeFriends||{}) as Row).filter(([id])=>inScope(id)).map(([id,v])=>[id,Array.isArray(v)?v.filter(inScope):[]])),
    posts:posts.map(p=>pick(p,["id","authorId","image","media","caption","location","createdAt","likes","savedBy","taggedAccountIds","depictedCharacterIds","commentsEnabled","musicClip","displayMetrics","pinned","illustrative","editedAt"])),
    comments:rows(raw.comments).filter(c=>postIds.has(c.postId)&&inScope(c.authorId)).map(c=>pick(c,["id","postId","authorId","text","createdAt","parentId","replyToAuthorId","likes","guestHandle"])),
-   stories:rows(raw.stories).filter(s=>inScope(s.authorId)).map(s=>pick(s,["id","authorId","image","caption","createdAt","repostOfStoryId","repostOfPostId","seenBy","likes","mentionedAccountIds","depictedCharacterIds","music","musicClip","reactions","displayMetrics","closeFriendsOnly","allowedViewerIds"])),
+   stories:rows(raw.stories).filter(s=>inScope(s.authorId)).map(s=>({...pick(s,["id","authorId","image","caption","createdAt","repostOfStoryId","repostOfPostId","seenBy","likes","mentionedAccountIds","depictedCharacterIds","music","musicClip","reactions","displayMetrics","closeFriendsOnly","allowedViewerIds"]),...storyAudience(s)})),
    highlights:rows(raw.highlights).filter(h=>inScope(h.authorId)).map(h=>pick(h,["id","authorId","title","storyIds","coverStoryId","coverImage"])),
    messages:rows(raw.messages).filter(m=>inScope(m.senderId)&&inScope(m.recipientId)).map(m=>pick(m,["id","threadId","senderId","recipientId","text","createdAt","attachments","hiddenForIds","quoteMessageId","musicTrackId","musicTitle","reactions","storyId","postId","readBy"])),
   };
   // Not a complete backup: source and separate relational collections remain
   // untouched. Do not imply that unsupported or unselected records were moved.
   const counts=Object.fromEntries(Object.entries(raw).filter(([,v])=>Array.isArray(v)).map(([k,v])=>[k,(v as unknown[]).length]));
-  res.json({format:"echo-legacy-review-v1",revision:snapshot.revision,source,bindings,secondaryIds,sourceCounts:{...counts,groups:groupResult.rows.length,scenes:sceneResult.rows.length,exportedGroupMessages:groupMessages.length,exportedSceneEvents:sceneEvents.length,characterGallery:gallery.length,phoneSecret:secret.rows.length,phoneAlbums:hub.rows.length,archivedMemories:memory.rows.length,ownerSavedMusic:music.rows.length,selectedMusic:musicLibrary.length},reviewRequired:true,note:"Review authoritative social privacy, separate relational collections and media before restoration."});
+  res.json({format:"echo-legacy-review-v1",revision:snapshot.revision,source,bindings,secondaryIds,privacyReview,sourceCounts:{...counts,groups:groupResult.rows.length,scenes:sceneResult.rows.length,exportedGroupMessages:groupMessages.length,exportedSceneEvents:sceneEvents.length,characterGallery:gallery.length,phoneSecret:secret.rows.length,phoneAlbums:hub.rows.length,archivedMemories:memory.rows.length,ownerSavedMusic:music.rows.length,selectedMusic:musicLibrary.length},reviewRequired:true,note:"Review authoritative social privacy, separate relational collections and media before restoration."});
  }catch{res.status(503).json({error:"EXPORT_UNAVAILABLE"});}
 });
