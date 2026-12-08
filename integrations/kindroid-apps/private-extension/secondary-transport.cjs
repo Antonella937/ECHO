@@ -1,0 +1,27 @@
+"use strict";
+// Server-only bridge contract. The owner configures an HTTPS endpoint and its
+// scoped credential in the private runtime, never in the public app or state.
+// The remote endpoint must authenticate, scope the profile, and enforce
+// durable idempotency before requesting the secondary model.
+function createSecondaryTransport({endpoint,token,fetchImpl=globalThis.fetch,timeoutMs=25000}){
+ const url=new URL(endpoint);
+ if(url.protocol!=="https:"||url.username||url.password||url.search||url.hash||typeof token!=="string"||token.length<32||/\s/.test(token)||typeof fetchImpl!=="function"||!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>40000)throw Error("Invalid private transport configuration");
+ const id=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,160}$/.test(v);
+ return async ({ownerId,universeId,profileId,requestId,prompt})=>{
+  if(![ownerId,universeId,profileId,requestId].every(id)||typeof prompt!=="string"||!prompt.trim()||prompt.length>24000)throw Error("Invalid private request");
+  let response;
+  try{
+   response=await fetchImpl(url.href,{method:"POST",redirect:"error",signal:AbortSignal.timeout(timeoutMs),headers:{"Content-Type":"application/json","Accept":"application/json","Authorization":"Bearer "+token,"Idempotency-Key":requestId},body:JSON.stringify({version:1,ownerId,universeId,profileId,requestId,prompt})});
+  }catch{throw Error("Private text request unavailable; do not retry automatically");}
+  if(!response.ok)throw Error("Private text request rejected");
+  if(!response.headers.get("content-type")?.toLowerCase().includes("application/json"))throw Error("Invalid private response");
+  const reader=response.body?.getReader();if(!reader)throw Error("Empty private response");
+  const decoder=new TextDecoder("utf-8",{fatal:true});let body="",size=0;
+  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>128000){await reader.cancel();throw Error("Private response too large");}body+=decoder.decode(value,{stream:true});}body+=decoder.decode();}
+  catch{throw Error("Invalid private response body");}
+  let result;try{result=JSON.parse(body);}catch{throw Error("Invalid private response");}
+  if(result?.requestId!==requestId||result?.profileId!==profileId||typeof result.text!=="string"||!result.text.trim()||result.text.length>24000)throw Error("Invalid private response");
+  return result.text;
+ };
+}
+module.exports={createSecondaryTransport};
