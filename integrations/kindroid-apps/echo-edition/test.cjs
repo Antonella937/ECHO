@@ -447,3 +447,5 @@ test("spontaneous group photos need independent opt-in, attached approved compan
 });
 
 test("feed has no persistent viewer picker or fictional-world subtitle",()=>{const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8");const feed=source.slice(source.indexOf("function renderFeed(){"),source.indexOf("function chatUnread("));assert.doesNotMatch(feed,/story-viewer|View stories as/);assert.doesNotMatch(source,/status\.textContent="Your private fictional world"/);assert.match(source,/function switchIdentity\(\)/);assert.match(feed,/storyVisible\(s,v\)/);});
+
+test("settings and social disclosures share the same icon and chevron rows",()=>{const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8"),css=fs.readFileSync(path.join(dir,"screen/style.css"),"utf8");assert.match(source,/function disclosureTitle\(/);assert.match(source,/function profileMenu\(p\)\{settingsDialog/);assert.match(source,/settingsDisclosure\("Autonomy","sparkles",autonomyPanel\(\)\)/);assert.match(source,/disclosureTitle\(t\("People pictured \(optional\)"\),"users"\)/);assert.match(css,/summary\.disclosure-title::-webkit-details-marker/);});

@@ -135,3 +135,24 @@ dialog.gallery-shell #close{display:none}.gallery-shell #compose-content{padding
 
 /* Keep the social feed free of persistent diagnostic subtitles. Errors and progress remain visible. */
 .status-row .notice:empty{display:none}.status-row #refresh{margin-left:auto}
+
+/* Shared disclosure and settings rows. */
+details{min-width:0}details>summary.disclosure-title{display:flex;align-items:center;gap:12px;list-style:none;cursor:pointer;color:var(--ink);font-size:14px;font-weight:550;line-height:1.35;min-height:48px;padding:10px 0;text-align:left}
+details>summary.disclosure-title::-webkit-details-marker{display:none}details>summary.disclosure-title::marker{content:""}
+.disclosure-label,.menu-row-label{flex:1;min-width:0;overflow-wrap:anywhere}.disclosure-icon{width:21px;height:21px;flex:none;color:var(--accent)}.disclosure-chevron{width:17px;height:17px;color:var(--muted);flex:none;margin-left:auto;transition:transform .16s ease}
+details[open]>summary .disclosure-chevron{transform:rotate(180deg)}details[open]>summary.disclosure-title{margin-bottom:10px}
+details.publish-card,details.panel,details.settings-disclosure, #compose-content>details:not(.publish-card){border:1px solid var(--line);background:var(--surface-raised);border-radius:18px;padding:0 15px;overflow:hidden}
+details.publish-card>summary.disclosure-title,details.panel>summary.disclosure-title,details.settings-disclosure>summary.disclosure-title,#compose-content>details>summary.disclosure-title{min-height:56px}
+details.publish-card[open],details.panel[open],details.settings-disclosure[open],#compose-content>details[open]{padding-bottom:14px}
+details[open]>summary.disclosure-title{border-bottom:1px solid var(--line)}
+.settings-stack,.settings-menu{display:grid;gap:12px;padding:16px 16px 24px}.settings-stack>.settings-disclosure{margin:0}
+.settings-disclosure>.disclosure-body{margin:0;padding:0;background:transparent;border:0;border-radius:0;box-shadow:none}
+.settings-disclosure .disclosure-body>details.panel{margin:8px 0}
+button.menu-row.quiet{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:15px 16px;margin:0;border:1px solid var(--line);border-radius:18px;background:var(--surface-raised);color:var(--ink);font-size:15px;font-weight:550;text-align:left}
+.menu-row-label{display:grid;gap:4px}.menu-row-label small{color:var(--muted);font-size:12px;letter-spacing:0;font-weight:400}.menu-row .disclosure-chevron{transform:none}
+dialog.settings-shell{width:min(100%,640px);max-width:100%;height:100dvh;max-height:100dvh;padding:0;margin:auto;border:0;border-radius:0;background:var(--surface);color:var(--ink);overflow:auto}
+dialog.settings-shell #close{display:none}.settings-shell #compose-content{padding:0 16px max(26px,env(safe-area-inset-bottom))}.settings-shell #compose-content>.section-header{margin:0 -16px 16px}.settings-shell #compose-content>.settings-menu{padding:0 0 12px}.settings-shell #compose-content>label{margin:16px 0}.settings-shell #compose-content>button{width:100%;min-height:46px;margin-top:12px}.settings-shell #compose-content>details{margin:12px 0}
+select{appearance:none;-webkit-appearance:none;padding-right:36px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%239999a3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:18px}
+.phone-toggle input[type=checkbox]{flex:none;accent-color:var(--accent)}
+.chat-turn-options>summary.disclosure-title{min-height:34px;padding:3px 0;font-size:12px;color:var(--chat-muted)}.chat-turn-options>summary .disclosure-icon{width:16px;height:16px}.chat-turn-options>summary .disclosure-chevron{width:14px;height:14px}
+@media(prefers-reduced-motion:reduce){.disclosure-chevron{transition:none}}
