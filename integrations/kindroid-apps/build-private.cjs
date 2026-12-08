@@ -15,9 +15,16 @@ function overlayMain(s){
  else if(event.trigger==="action"&&event.action==="conversation_draft"){finish(true,conversationDraft(event.input));}`);
  return replaceOnce(s,'}catch{finish(false,"Operation failed. Refresh before retrying; no automatic retry.");}}','}catch{finish(false,"Operation failed. Refresh before retrying; no automatic retry.");}})();}');
 }
-function overlayReceipts(s){return replaceOnce(s,'"native_picture","podcast_script",...autoTextKinds','"native_picture","private_media","podcast_script",...autoTextKinds');}
+function overlayReceipts(s){
+ s=replaceOnce(s,'"native_picture","podcast_script",...autoTextKinds','"native_picture","private_media","podcast_script",...autoTextKinds');
+ s=replaceOnce(s,'p.id===r.id&&p.type==="kin")||!Array.isArray(r.disabled)','p.id===r.id&&["kin","npc"].includes(p.type))||!Array.isArray(r.disabled)');
+ const anchor='throw Error("Invalid profiles.");';
+ const privateValidation=`\n for(const p of s.profiles){const flags=["privateTextEnabled","privateAutoChat","privateSpontaneous","privateGeneratePhoto","privateGenerateVoice"];const strings=[["privatePersonality",2000],["privateCanon",3000],["privatePhotoPrompt",1500]];if(flags.some(k=>p[k]!==undefined&&typeof p[k]!=="boolean")||strings.some(([k,n])=>p[k]!==undefined&&(typeof p[k]!=="string"||p[k].length>n))||p.privateAutoChannels!==undefined&&(!Array.isArray(p.privateAutoChannels)||p.privateAutoChannels.length>300||new Set(p.privateAutoChannels).size!==p.privateAutoChannels.length||p.privateAutoChannels.some(id=>!idOk(id)))||p.privateSocialKinds!==undefined&&(!Array.isArray(p.privateSocialKinds)||new Set(p.privateSocialKinds).size!==p.privateSocialKinds.length||p.privateSocialKinds.some(k=>!["pulse","like","comment","story_view","story_like","story_reply","gallery_post","gallery_story"].includes(k)))||p.privatePhotoShare!==undefined&&!["private","feed","story","either"].includes(p.privatePhotoShare)||p.privatePhotoStoryAudience!==undefined&&!["all","close"].includes(p.privatePhotoStoryAudience)||p.privateVoiceId!==undefined&&!/^echo-[fm]-0[1-5]$/.test(p.privateVoiceId)||p.type!=="npc"&&flags.some(k=>p[k]===true))throw Error("Invalid private character settings.");}`;
+ return replaceOnce(s,anchor,anchor+privateValidation);
+}
 function overlayScreen(s){
  s=overlayReceipts(s);
+ s=replaceOnce(s,'function autonomyRules(){open(t("Character autonomy rules"));for(const p of state.profiles.filter(p=>p.type==="kin"))','function autonomyRules(){open(t("Character autonomy rules"));for(const p of state.profiles.filter(p=>p.type==="kin"||p.type==="npc"&&p.privateTextEnabled===true))');
  const editorAnchor=' const verified=profileEditorToggle(body,t("Verified badge"),p?.verified===true)';
  const editor=` const engineBox=el("section",undefined,"profile-edit-disclosure");let privateEngine=null,privateBinding=null,privatePersonality=null,privateCanon=null,privateAuto=null,privateSpontaneous=null,privatePhoto=null,privatePhotoPrompt=null,privatePhotoShare=null,privatePhotoAudience=null,privateVoice=null,privateVoiceId=null;const privateChannels=new Set(p?.privateAutoChannels||[]),privateSocial=new Set(p?.privateSocialKinds||[]);
  if(!p||p.type==="npc"){
