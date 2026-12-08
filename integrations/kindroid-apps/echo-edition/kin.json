@@ -210,6 +210,36 @@
       "by": [
         "user"
       ]
+    },
+    {
+      "name": "conversation_draft",
+      "description": "Generate a single turn in a selected ECHO conversation with its authorized recent photos.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "channel": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "receipt": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "kinId",
+          "channel",
+          "receipt"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
     }
   ],
   "grants": [

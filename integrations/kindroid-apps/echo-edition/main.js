@@ -30,6 +30,12 @@ function ask(p,images=[]){
 
  return style?core.fitCaption(answer,style):answer.slice(0,1900);
 }
+function conversationDraft(p){
+ if(!p||!core.pictureJobId(p.kinId)||!core.pictureJobId(p.channel)||!core.pictureJobId(p.receipt))throw Error("Invalid conversation draft");
+ const s=readState(),c=s.chats.find(x=>x.id===p.channel),r=s.receipts.find(x=>x.id===p.receipt);
+ if(!c||c.ended||!c.members.includes(p.kinId)||!attachedIds().has(p.kinId)||!r||r.status!=="pending"||r.kind!=="chat"||r.author!==p.kinId||r.channel!==c.id||r.anchor!==core.chatAnchor(c)||(r.auto&&!core.autoAllowed(s,p.kinId,c)))throw Error("Conversation unavailable or turn changed");
+ return ask({kinId:p.kinId,kind:c.kind,context:core.conversationContext(s,c,p.kinId)},core.conversationPhotos(s,c,p.kinId).map(x=>x.image));
+}
 function visualDraft(p){
  if(!p||!core.pictureJobId(p.kinId)||!core.pictureJobId(p.target)||!["comment","story_reply","collab","gallery_post","gallery_story"].includes(p.kind))throw Error("Invalid visual draft");
  const s=readState();if(!attachedIds().has(p.kinId))throw Error("Kin is not attached");
@@ -74,7 +80,7 @@ function apply(s,t,receipt,answer,at){const {id,kind,target,channel}=t;const r=s
  else if(kind==="journal")s.journal.unshift({id:randomUUID(),author:id,text:answer.slice(0,1900),at,source:"kin-draft"});
  else {const type={pulse:"pulse",thought:"thoughts",dream:"dreams",phone_note:"notes",mood:"mood",memory:"memories",idea:"ideas",unsent:"unsent",search:"searches"}[kind];if(!type)throw Error("Unsupported action");const e={id:randomUUID(),author:id,kind:type,text:answer.slice(0,kind==="pulse"?280:1900),at};if(kind==="mood")e.title=answer.slice(0,100);s.phone.unshift(e);}r.status="done";}
 function background(){const s=readState();if(!s.autonomy.enabled||!s.autonomy.background)return "Autonomy paused";const now=Date.now(),t=choose(s,attachedIds(),now);if(!t)return "No due activity";const receipt=randomUUID();s.receipts.push({id:receipt,author:t.id,kind:t.kind,...(t.channel?{channel:t.channel}:{}),anchor:t.anchor||t.target||"",at:now,auto:true,status:"pending"});s.revision++;save(s);
- let answer="",failed=false;try{if(!["like","story_view","story_like"].includes(t.kind)){const c=t.channel?s.chats.find(c=>c.id===t.channel):null;answer=ask({kinId:t.id,kind:c?c.kind:t.kind==="gallery_post"?"post":t.kind==="gallery_story"?"story":t.kind,...(t.kind==="gallery_post"?{captionStyle:s.phone.find(e=>e.id===t.target&&e.author===t.id)?.captionStyle||core.captionStyle(s.profiles.find(p=>p.id===t.id),"post")} :{}),context:c?core.conversationContext(s,c,t.id):core.textTaskContext(s,t.id,t.kind,t.target)},["comment","story_reply","collab","gallery_post","gallery_story"].includes(t.kind)?core.visualTaskImages(s,t.id,t.kind,t.target,now):[]);}}catch{failed=true;}
+ let answer="",failed=false;try{if(!["like","story_view","story_like"].includes(t.kind)){const c=t.channel?s.chats.find(c=>c.id===t.channel):null;answer=ask({kinId:t.id,kind:c?c.kind:t.kind==="gallery_post"?"post":t.kind==="gallery_story"?"story":t.kind,...(t.kind==="gallery_post"?{captionStyle:s.phone.find(e=>e.id===t.target&&e.author===t.id)?.captionStyle||core.captionStyle(s.profiles.find(p=>p.id===t.id),"post")} :{}),context:c?core.conversationContext(s,c,t.id):core.textTaskContext(s,t.id,t.kind,t.target)},c?core.conversationPhotos(s,c,t.id).map(x=>x.image):["comment","story_reply","collab","gallery_post","gallery_story"].includes(t.kind)?core.visualTaskImages(s,t.id,t.kind,t.target,now):[]);}}catch{failed=true;}
  // The host serializes actions and scheduled runs. Delay the second write beyond its file-write throttle.
  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1200);
  const latest=readState();if(latest.revision!==s.revision)throw Error("State changed during generation; no overwrite");const r=latest.receipts.find(x=>x.id===receipt);if(failed)r.status="failed";else apply(latest,t,receipt,answer,Date.now());latest.revision++;save(latest);return failed?"Generation failed; no retry":"One text action handled";}
@@ -84,6 +90,7 @@ if(require.main===module){try{const event=JSON.parse(fs.readFileSync(0,"utf8"));
  else if(event.trigger==="action"&&event.action==="pause_autonomy"){const s=readState();s.autonomy.enabled=false;s.autonomy.background=false;s.revision++;save(s);finish(true,"Paused");}
  else if(event.trigger==="action"&&event.action==="draft_post"){finish(true,ask(event.input));}
  else if(event.trigger==="action"&&event.action==="visual_draft"){finish(true,visualDraft(event.input));}
+ else if(event.trigger==="action"&&event.action==="conversation_draft"){finish(true,conversationDraft(event.input));}
  else if(event.trigger==="action"&&event.action==="picture_start"){finish(true,pictureStart(event.input));}
  else if(event.trigger==="action"&&event.action==="picture_check"){finish(true,pictureCheck(event.input));}
  else throw Error("Unknown action");

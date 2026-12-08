@@ -16,7 +16,7 @@ const inlineImageOk=v=>typeof v==="string"&&v.length<=300000&&/^data:image\/jpeg
 const mediaRefOk=v=>typeof v==="string"&&/^media-[a-f0-9]{64}-[1-9][0-9]{0,5}\.txt$/.test(v)&&mediaLength(v)<=300000;
 function mediaLength(v){return Number(v.split("-").at(-1).slice(0,-4));}
 const imageOk=v=>inlineImageOk(v)||mediaRefOk(v);
-function mediaSlots(s){const slots=[];const add=(o,k)=>{if(o&&imageOk(o[k]))slots.push([o,k]);};for(const p of s.profiles||[]){add(p,"avatar");add(p.phonePrefs,"wallpaper");add(p.phonePrefs,"photo");for(const h of p.highlights||[])add(h,"cover");}for(const c of s.chats||[]){add(c,"avatar");add(c,"background");}for(const e of s.phone||[])add(e,"image");for(const key of ["posts","stories"])for(const p of s[key]||[])for(let i=0;i<(p.images||[]).length;i++)add(p.images,i);return slots;}
+function mediaSlots(s){const slots=[];const add=(o,k)=>{if(o&&imageOk(o[k]))slots.push([o,k]);};for(const p of s.profiles||[]){add(p,"avatar");add(p.phonePrefs,"wallpaper");add(p.phonePrefs,"photo");for(const h of p.highlights||[])add(h,"cover");}for(const c of s.chats||[]){add(c,"avatar");add(c,"background");for(const m of c.messages||[])for(let i=0;i<(m.images||[]).length;i++)add(m.images,i);}for(const e of s.phone||[])add(e,"image");for(const key of ["posts","stories"])for(const p of s[key]||[])for(let i=0;i<(p.images||[]).length;i++)add(p.images,i);return slots;}
 function mediaRefs(s){return new Set(mediaSlots(s).map(([o,k])=>o[k]).filter(mediaRefOk));}
 function mediaStats(s){const refs=mediaRefs(s),inline=new Set(mediaSlots(s).map(([o,k])=>o[k]).filter(inlineImageOk));return {files:refs.size,legacy:inline.size,bytes:[...refs].reduce((a,v)=>a+mediaLength(v),0)+[...inline].reduce((a,v)=>a+v.length,0),references:mediaSlots(s).length};}
 function captionStyle(p,kind){return kind==="story"?"story":p?.captionStyle==="long"?"long":"short";}
@@ -51,7 +51,7 @@ function validate(s){
  if(!uiLanguages.includes(s.preferences?.language)||!soundOptions.includes(s.preferences?.sound))throw Error("Invalid interface preferences.");
  if(!Array.isArray(s.chats)||s.chats.length>100||new Set(s.chats.map(c=>c?.id)).size!==s.chats.length)throw Error("Invalid conversations.");
  for(const c of s.chats){if(!c||!idOk(c.id)||!string(c.title,100)||!["dm","group","scene"].includes(c.kind)||!Array.isArray(c.members)||c.members.length<2||c.members.length>12||new Set(c.members).size!==c.members.length||c.members.some(id=>!ids.has(id))||(c.kind==="dm"&&c.members.length!==2)||!string(c.context,1600)||typeof c.ended!=="boolean"||!Array.isArray(c.messages)||c.messages.length>MAX||new Set(c.messages.map(m=>m?.id)).size!==c.messages.length||(c.pinnedBy!==undefined&&(!Array.isArray(c.pinnedBy)||new Set(c.pinnedBy).size!==c.pinnedBy.length||c.pinnedBy.some(id=>!ids.has(id))))||(c.readBy!==undefined&&(!Array.isArray(c.readBy)||new Set(c.readBy.map(r=>r?.id)).size!==c.readBy.length||c.readBy.some(r=>!r||!c.members.includes(r.id)||!c.messages.some(m=>m?.id===r.messageId))))||(c.avatar!==undefined&&!imageOk(c.avatar))||(c.background!==undefined&&!imageOk(c.background))||(c.sound!==undefined&&!soundOptions.includes(c.sound)))throw Error("Invalid conversation.");
- for(const m of c.messages)if(!m||!idOk(m.id)||!c.members.includes(m.author)||!string(m.text,1900)||!m.text.trim()||!Number.isFinite(m.at)||!["manual","kin","auto"].includes(m.source)||(m.receipt!==undefined&&!idOk(m.receipt)))throw Error("Invalid conversation message.");}
+ for(const m of c.messages)if(!m||!idOk(m.id)||!c.members.includes(m.author)||!string(m.text,1900)||(!m.text.trim()&&!m.images?.length)||(m.images!==undefined&&(!Array.isArray(m.images)||m.images.length>4||m.images.some(v=>!imageOk(v))))||!validDepicted(m,ids)||(m.depicted?.length&&!m.images?.length)||!Number.isFinite(m.at)||!["manual","kin","auto"].includes(m.source)||(m.receipt!==undefined&&!idOk(m.receipt)))throw Error("Invalid conversation message.");}
  const a=s.autonomy;if(a){if(a.rules===undefined)a.rules=[];if(a.channelRules===undefined)a.channelRules=[];if(a.background===undefined)a.background=false;for(const k of autoTextKinds)if(a[k]===undefined)a[k]=false;a.posts=false;a.stories=false;}if(!a||autoTextKinds.some(k=>typeof a[k]!=="boolean")||typeof a.enabled!=="boolean"||typeof a.background!=="boolean"||!Number.isInteger(a.limit)||a.limit<1||a.limit>20||!Number.isInteger(a.interval)||a.interval<5||a.interval>1440||!Array.isArray(a.characters)||new Set(a.characters).size!==a.characters.length||a.characters.some(id=>!s.profiles.some(p=>p.id===id&&p.type==="kin"))||!Array.isArray(a.channels)||new Set(a.channels).size!==a.channels.length||a.channels.some(id=>!s.chats.some(c=>c.id===id))||typeof a.posts!=="boolean"||typeof a.stories!=="boolean")throw Error("Invalid autonomy settings.");
  if(!Array.isArray(a.rules)||new Set(a.rules.map(r=>r?.id)).size!==a.rules.length||a.rules.some(r=>!r||!s.profiles.some(p=>p.id===r.id&&p.type==="kin")||!Array.isArray(r.disabled)||new Set(r.disabled).size!==r.disabled.length||r.disabled.some(k=>!["chat",...autoTextKinds].includes(k))||!Array.isArray(r.blockedPeers)||new Set(r.blockedPeers).size!==r.blockedPeers.length||r.blockedPeers.some(id=>!ids.has(id)||id===r.id)))throw Error("Invalid character autonomy rules.");
  if(!Array.isArray(a.channelRules)||new Set(a.channelRules.map(r=>r?.id)).size!==a.channelRules.length||a.channelRules.some(r=>!r||!s.chats.some(c=>c.id===r.id)||!Number.isInteger(r.maxTurns)||r.maxTurns<1||r.maxTurns>10||typeof r.spontaneous!=="boolean"))throw Error("Invalid channel autonomy rules.");
@@ -81,13 +81,22 @@ function validate(s){
  }
  return s;
 }
+function conversationPhotos(s,c,id){
+ if(!c||!c.members.includes(id))throw Error("Character is not a participant.");
+ const selected=[];for(const m of c.messages.slice(-12).reverse()){for(let i=(m.images||[]).length-1;i>=0&&selected.length<4;i--)selected.push({message:m,index:i,image:m.images[i]});if(selected.length>=4)break;}return selected.reverse();
+}
+function conversationPhotoContext(s,c,id){
+ const photos=conversationPhotos(s,c,id);if(!photos.length)return "";
+ const rows=photos.map(({message:m,index},i)=>{const names=(m.depicted||[]).map(peer=>s.profiles.find(p=>p.id===peer)).filter(Boolean);const notes=names.filter(p=>p.id===id||canSeeProfile(s,p.id,id)).filter(p=>p.visualDescription).map(p=>p.name+": "+p.visualDescription).join(" | ");return "Attachment "+(i+1)+" belongs to message from "+s.profiles.find(p=>p.id===m.author).name+" (photo "+(index+1)+"). Message text: "+JSON.stringify(m.text.slice(0,250))+". "+(names.length?"Owner-confirmed fictional cast across this message: "+names.map(p=>p.name).join(", ")+".":"No confirmed fictional cast; do not infer who is pictured from the sender.")+(notes?" Usual appearance notes, not current visual evidence: "+notes:"");});
+ return "\nRecent photo attachments in chronological order (only this conversation):\n"+rows.join("\n")+"\nUse actual attached image details, not assumptions. Do not invent unseen images or disclose another channel.";
+}
 function conversationContext(s,c,id){
  if(!c.members.includes(id))throw Error("Character is not a participant.");
  const p=s.profiles.find(p=>p.id===id),names=new Map(s.profiles.map(p=>[p.id,p.name]));
  const roster=c.members.map(x=>names.get(x)).join(", ");
  const ownRelations=s.relationships.filter(r=>r.from===id&&c.members.includes(r.to)).map(r=>names.get(r.to)+": "+r.label+" "+r.note).join("\n").slice(0,600);
- const tail=c.messages.slice(-12).map(m=>names.get(m.author)+": "+m.text.slice(0,350)).join("\n").slice(-3800);
- return ("You are "+p.name+". Participants: "+roster+"\nChannel type: "+c.kind+"\nShared situation: "+c.context.slice(0,900)+"\nYour relationships with these participants: "+ownRelations+"\nConversation history (only this channel):\n"+tail+"\nRespond as "+p.name+" only. Do not mention other private conversations, diaries or unseen events.").slice(0,6000);
+ const tail=c.messages.slice(-12).map(m=>names.get(m.author)+": "+m.text.slice(0,350)+(m.images?.length?" [Shared "+m.images.length+" photo(s)]":"")).join("\n").slice(-3800);
+ return ("You are "+p.name+". Participants: "+roster+"\nChannel type: "+c.kind+"\nShared situation: "+c.context.slice(0,900)+"\nYour relationships with these participants: "+ownRelations+"\nConversation history (only this channel):\n"+tail.slice(-2400)+"\nRespond as "+p.name+" only. Do not mention other private conversations, diaries or unseen events."+conversationPhotoContext(s,c,id).slice(0,2400)).slice(0,6000);
 }
 function chatAnchor(c){return c.messages.at(-1)?.id||"start";}
 function peerAllowed(s,id,peer){return !(s.autonomy.rules||[]).find(r=>r.id===id)?.blockedPeers.includes(peer);}
@@ -152,4 +161,4 @@ function validateVisualTransition(current,next){
   }
  }
 }
-module.exports={empty,validate,visualContext,validDepicted,visualTaskImages,pictureJobId,picturePath,validPictureJob,inlineImageOk,mediaRefOk,mediaLength,mediaSlots,mediaRefs,mediaStats,captionStyle,captionLimit,captionInstruction,fitCaption,storyHashtags,galleryStoryMentions,storyCaption,validateVisualTransition,conversationContext,chatAnchor,autoAllowed,autoBudget,textTaskEligible,textTasks,textTaskContext,MAX,DAY};
+module.exports={empty,validate,conversationPhotos,conversationPhotoContext,visualContext,validDepicted,visualTaskImages,pictureJobId,picturePath,validPictureJob,inlineImageOk,mediaRefOk,mediaLength,mediaSlots,mediaRefs,mediaStats,captionStyle,captionLimit,captionInstruction,fitCaption,storyHashtags,galleryStoryMentions,storyCaption,validateVisualTransition,conversationContext,chatAnchor,autoAllowed,autoBudget,textTaskEligible,textTasks,textTaskContext,MAX,DAY};

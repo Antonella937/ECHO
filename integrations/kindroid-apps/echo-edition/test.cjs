@@ -385,3 +385,22 @@ test("visual context separates fictional cast, author, tags, captions and visibl
  const context=core.textTaskContext(s,"b","comment","post");assert.match(context,/Publishing account: A \(@artist\) \(not necessarily pictured\)/);assert.match(context,/Owner-confirmed fictional cast.*B/);assert.match(context,/Social tags\/mentions.*C/);assert.match(context,/dark hair, silver jewelry/);assert.match(context,/#music/);assert.match(context,/Studio/);assert.doesNotMatch(context,/private appearance notes/);
  delete p.depicted;assert.match(core.textTaskContext(s,"b","comment","post"),/No confirmed fictional cast/);p.depicted=["missing"];assert.throws(()=>core.validate(s),/Invalid fictional cast/);
 });
+
+
+test("photo-only chat messages and recent visual context are isolated across DMs groups and scenes",()=>{
+ const core=require("./core.js"),s=core.validate(core.empty()),img="data:image/jpeg;base64,/9j/2Q==";
+ s.profiles.push({id:"a",name:"A",bio:"",type:"user"},{id:"b",name:"B",bio:"",type:"kin",visualDescription:"silver earrings"},{id:"c",name:"C",bio:"",type:"kin"});
+ for(const kind of ["dm","group","scene"]){s.chats.push({id:kind,title:kind,kind,members:kind==="dm"?["a","b"]:["a","b","c"],context:"",ended:false,messages:[{id:"m",author:"a",text:"",images:[img],depicted:["b"],at:1,source:"manual"}]});}
+ s.chats.push({id:"secret",title:"secret",kind:"dm",members:["a","c"],context:"SECRET",ended:false,messages:[{id:"s",author:"a",text:"SECRET PHOTO",images:[img],at:1,source:"manual"}]});core.validate(s);
+ for(const c of s.chats.slice(0,3)){assert.equal(core.conversationPhotos(s,c,"b").length,1);assert.match(core.conversationContext(s,c,"b"),/Attachment 1 belongs to message from A/);assert.match(core.conversationContext(s,c,"b"),/silver earrings/);assert.doesNotMatch(core.conversationContext(s,c,"b"),/SECRET/);}
+ assert.throws(()=>core.conversationPhotos(s,s.chats[3],"b"),/not a participant/);assert.equal(core.mediaStats(s).references,4);
+ const c=s.chats[0];for(let i=0;i<5;i++)c.messages.push({id:"extra"+i,author:"a",text:"photo "+i,images:[img],at:i+2,source:"manual"});assert.deepEqual(core.conversationPhotos(s,c,"b").map(x=>x.message.id),["extra1","extra2","extra3","extra4"]);c.messages[0].images=[];assert.throws(()=>core.validate(s),/Invalid conversation message/);
+});
+test("conversation draft resolves recent attachments on the server only for a reserved member turn",()=>{
+ const core=require("./core.js"),temp=fs.mkdtempSync(path.join(os.tmpdir(),"echo-chat-vision-"));try{
+ const s=core.validate(core.empty());s.profiles.push({id:"a",name:"A",bio:"",type:"user"},{id:"b",name:"B",bio:"",type:"kin"},{id:"c",name:"C",bio:"",type:"kin"});s.chats.push({id:"dm",title:"DM",kind:"dm",members:["a","b"],context:"",ended:false,messages:[{id:"m",author:"a",text:"Look",images:["data:image/jpeg;base64,/9j/2Q=="],at:1,source:"manual"}]});s.receipts.push({id:"r",author:"b",kind:"chat",channel:"dm",anchor:"m",at:1,auto:false,status:"pending"});fs.writeFileSync(path.join(temp,"universe.json"),JSON.stringify(s));
+ const fake=path.join(temp,"kin");fs.writeFileSync(fake,"#!/usr/bin/env node\nconst fs=require('node:fs'),path=require('node:path'),a=process.argv.slice(2),dir=process.env.ECHO_TEST_DIR;if(a[0]==='files'&&a[1]==='get')process.stdout.write(fs.readFileSync(path.join(dir,a[2])));if(a[0]==='kins')console.log(JSON.stringify([{id:'b'},{id:'c'}]));if(a[0]==='ask'){fs.writeFileSync(path.join(dir,'ask'),JSON.stringify({args:a,bytes:fs.readFileSync(a[a.indexOf('--attach')+1]).toString('hex')}));console.log('Nice photo');}if(a[0]==='end')console.log(JSON.stringify(a));");fs.chmodSync(fake,0o755);
+ const call=id=>cp.spawnSync(process.execPath,[path.join(dir,"main.js")],{encoding:"utf8",input:JSON.stringify({trigger:"action",action:"conversation_draft",input:{kinId:id,channel:"dm",receipt:"r"}}),env:{...process.env,PATH:temp+path.delimiter+process.env.PATH,ECHO_TEST_DIR:temp},timeout:15000});
+ assert.match(call("c").stdout,/--failed/);assert.equal(fs.existsSync(path.join(temp,"ask")),false);assert.match(call("b").stdout,/Nice photo/);const q=JSON.parse(fs.readFileSync(path.join(temp,"ask")));assert.equal(q.bytes,"ffd8ffd9");assert.match(q.args[1],/Attachment 1/);
+ }finally{fs.rmSync(temp,{recursive:true,force:true});}
+});

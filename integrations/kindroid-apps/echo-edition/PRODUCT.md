@@ -50,3 +50,6 @@ Send the actual eligible publication images to the selected Kin using native att
 
 ## Visual identity and grounding
 Separate visible scene evidence from owner-confirmed fictional cast, social metadata and usual appearance notes. Never infer identity from facial resemblance or from account tags. Ask for observable hair, clothes, objects, surroundings, lighting and text when available, but respond naturally, not with an inventory. Keep labels optional and user-controlled.
+
+## Conversation vision
+DMs, groups and scenes share the publication visual interpretation path: actual photo attachments, text and optional fictional cast, scoped to the participating character and conversation. Photo-only messages are allowed. Bounded recent photo context prevents unbounded credit use. No cross-channel leakage or inferred facial identity.
