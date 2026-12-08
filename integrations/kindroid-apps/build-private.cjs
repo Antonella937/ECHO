@@ -8,11 +8,35 @@ function replaceOnce(s,old,next){if(s.indexOf(old)<0||s.indexOf(old)!==s.lastInd
 function overlayMain(s){
  s=replaceOnce(s,'if(require.main===module){try{const event=JSON.parse(fs.readFileSync(0,"utf8"));','if(require.main===module){void (async()=>{try{const event=JSON.parse(fs.readFileSync(0,"utf8"));');
  s=replaceOnce(s,' else if(event.trigger==="action"&&event.action==="conversation_draft"){finish(true,conversationDraft(event.input));}',` else if(event.trigger==="action"&&event.action==="private_capabilities"){const bridge=require("./private-chat.cjs").createPrivateChat({readState,core});finish(true,JSON.stringify(bridge.capabilities()));}
+ else if(event.trigger==="action"&&event.action==="private_profile_options"){const bridge=require("./private-chat.cjs").createPrivateChat({readState,core});finish(true,JSON.stringify(bridge.options()));}
  else if(event.trigger==="action"&&event.action==="private_chat_turn"){const bridge=require("./private-chat.cjs").createPrivateChat({readState,core});finish(true,await bridge.draft(event.input));}
  else if(event.trigger==="action"&&event.action==="conversation_draft"){finish(true,conversationDraft(event.input));}`);
  return replaceOnce(s,'}catch{finish(false,"Operation failed. Refresh before retrying; no automatic retry.");}}','}catch{finish(false,"Operation failed. Refresh before retrying; no automatic retry.");}})();}');
 }
 function overlayScreen(s){
+ const editorAnchor=' const verified=profileEditorToggle(body,t("Verified badge"),p?.verified===true)';
+ const editor=` const engineBox=el("section",undefined,"profile-edit-disclosure");let privateEngine=null,privateBinding=null;
+ if(!p||p.type==="npc"){
+  engineBox.append(el("h3","Motor de texto"),el("p","Solo para tu copia privada. Los Kins vinculados mantienen su motor original.","muted"));
+  privateEngine=pick(engineBox,"Motor",[{id:"manual",name:"Manual"},{id:"kyrune",name:"Kyrune Mini"}]);privateEngine.value=p?.privateTextEnabled?"kyrune":"manual";privateEngine.disabled=true;
+  privateBinding=pick(engineBox,"Personaje autorizado",[]);privateBinding.disabled=true;const bindingRow=privateBinding.parentElement;bindingRow.hidden=true;
+  const notice=el("small","Comprobando autorización privada…","muted");engineBox.append(notice);body.append(engineBox);
+  const refreshEngine=()=>{engineBox.hidden=!!type&&type.value!=="npc";bindingRow.hidden=!!p||privateEngine.value!=="kyrune";};
+  type?.addEventListener("change",refreshEngine);privateEngine.addEventListener("change",refreshEngine);refreshEngine();
+  host("action",{name:"private_profile_options",input:{}},20000).then(r=>{
+   const ids=JSON.parse(r.summary);if(!Array.isArray(ids)||!ids.every(id=>typeof id==="string"&&/^[A-Za-z0-9_-]{1,160}$/.test(id)))throw Error("Invalid profile options");
+   const available=p?ids.filter(id=>id===p.id):ids.filter(id=>!state.profiles.some(x=>x.id===id));
+   for(const id of available){const o=el("option",id);o.value=id;privateBinding.append(o);}
+   privateEngine.disabled=false;privateBinding.disabled=false;privateEngine.querySelector('option[value="kyrune"]').disabled=!available.length;
+   if(!available.length)notice.textContent="No hay una identidad secundaria autorizada para este perfil.";else notice.textContent="Kyrune no utiliza un slot de Kindroid.";
+   refreshEngine();
+  }).catch(()=>{notice.textContent="Conexión privada no configurada; se conserva el motor actual.";});
+ }
+ `;
+ s=replaceOnce(s,editorAnchor,editor+editorAnchor);
+ s=replaceOnce(s,'const id=p?.id||"local-"+uid();const ok=await change(s=>','const secondarySelected=!!privateEngine&&(!type||type.value==="npc")&&privateEngine.value==="kyrune";if(!p&&secondarySelected&&(privateEngine.disabled||!privateBinding.value)){hint.textContent="Seleccioná una identidad secundaria autorizada.";return;}const id=p?.id||(secondarySelected?privateBinding.value:"local-"+uid());const ok=await change(s=>');
+ s=replaceOnce(s,'if(!x){if(s.profiles.length>=100)throw Error("Profile limit reached.");x={id,type:type.value};s.profiles.push(x);}Object.assign(x,','if(!p&&x)throw Error("Profile ID already used.");if(!x){if(s.profiles.length>=100)throw Error("Profile limit reached.");x={id,type:type.value};s.profiles.push(x);}if(privateEngine&&!privateEngine.disabled&&x.type==="npc"){if(secondarySelected){if(!privateBinding.value||privateBinding.value!==id)throw Error("Secondary identity unavailable");x.privateTextEnabled=true;}else delete x.privateTextEnabled;}Object.assign(x,');
+
  s=replaceOnce(s,'async function generateTurn(channel,id,automatic=false,kind="chat"){','async function generateTurn(channel,id,automatic=false,kind="chat",secondary=false){');
  s=replaceOnce(s,'if(busy||autoRunning||!state||!eligibleKin(id)||kind!=="chat")return;','if(busy||autoRunning||!state||(!secondary&&!eligibleKin(id))||(secondary&&(automatic||profile(id).type!=="npc"))||kind!=="chat")return;');
  s=replaceOnce(s,'name:"conversation_draft",input:{kinId:id,channel,receipt}','name:secondary?"private_chat_turn":"conversation_draft",input:{kinId:id,channel,receipt}');
@@ -28,7 +52,7 @@ function buildPrivate(destination){
   const m=JSON.parse(fs.readFileSync(manifest,"utf8")),schema=m.actions.find(a=>a.name==="conversation_draft");
   if(!schema)throw Error("Missing conversation schema");
   m.name="ECHO — Private";m.purpose="Private fictional universe with an owner-authorized external text bridge.";
-  m.actions.push({name:"private_capabilities",description:"List locally configured secondary profiles without generating text.",input:{type:"object",properties:{},additionalProperties:false},by:["user"]},{...schema,name:"private_chat_turn",description:"Generate one authorized fictional secondary text turn."});
+  m.actions.push({name:"private_profile_options",description:"List configured private secondary profile identities without exposing credentials.",input:{type:"object",properties:{},additionalProperties:false},by:["user"]},{name:"private_capabilities",description:"List locally configured secondary profiles without generating text.",input:{type:"object",properties:{},additionalProperties:false},by:["user"]},{...schema,name:"private_chat_turn",description:"Generate one authorized fictional secondary text turn."});
   fs.writeFileSync(manifest,JSON.stringify(m,null,2)+"\n");
   for(const name of ["private-chat.cjs","secondary-transport.cjs","text-router.cjs"])fs.copyFileSync(path.join(__dirname,"private-extension",name),path.join(out,name),fs.constants.COPYFILE_EXCL);
  }catch(e){fs.rmSync(out,{recursive:true,force:true});throw e;}
