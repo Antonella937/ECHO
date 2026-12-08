@@ -213,7 +213,8 @@ const storedMediaOk=v=>mediaRefOk(v)||clipRefOk(v);
 const inlineVisualOk=v=>inlineImageOk(v)||clipInlineOk(v);
 function visualFormat(v){return typeof v==="string"&&(v.startsWith("clip-mp4-")||v.startsWith("data:video/mp4;"))?"mp4":typeof v==="string"&&(v.startsWith("clip-gif-")||v.startsWith("data:image/gif;"))?"gif":"jpg";}
 function mediaKey(data,hash){const format=visualFormat(data);return (format==="jpg"?"media-":"clip-"+format+"-")+hash+"-"+data.length+".txt";}
-function supportedAttachments(images){const clips=images.filter(x=>visualFormat(x)!=="jpg");return clips.length===0||images.length===1&&visualFormat(clips[0])==="mp4";}
+function supportedAttachments(images){const clips=images.filter(x=>visualFormat(x)!=="jpg");return clips.length===0||images.length===1;}
+function visualAttachmentIndexes(images){const motion=images.findIndex(x=>visualFormat(x)!=="jpg");return motion<0?images.map((_,i)=>i):[motion];}
 
 function mediaSlots(s){const slots=[];const add=(o,k)=>{if(o&&visualOk(o[k]))slots.push([o,k]);};for(const p of s.profiles||[]){add(p,"avatar");add(p.phonePrefs,"wallpaper");add(p.phonePrefs,"photo");for(const h of p.highlights||[])add(h,"cover");}for(const c of s.chats||[]){add(c,"avatar");add(c,"background");for(const m of c.messages||[])for(let i=0;i<(m.images||[]).length;i++)add(m.images,i);}for(const e of s.phone||[])add(e,"image");for(const key of ["posts","stories"])for(const p of s[key]||[])for(let i=0;i<(p.images||[]).length;i++)add(p.images,i);return slots;}
 function mediaRefs(s){return new Set(mediaSlots(s).map(([o,k])=>o[k]).filter(storedMediaOk));}
@@ -345,19 +346,19 @@ function renderActivity(){const id=currentViewer(),events=notificationRows(state
 function emptySection(icon,title,description){const b=el("div",undefined,"section-empty"),ring=el("div",undefined,"empty-ring");ring.append(glyph(icon));b.append(ring,el("h2",t(title)),el("p",t(description),"muted"));view.append(b);}
 function conversationPhotos(s,c,id){
  if(!c||!c.members.includes(id))throw Error("Character is not a participant.");
- const selected=[];for(const m of c.messages.slice(-12).reverse()){for(let i=(m.images||[]).length-1;i>=0&&selected.length<4;i--)selected.push({message:m,index:i,image:m.images[i]});if(selected.length>=4)break;}return selected.reverse();
+ const selected=[];for(const m of c.messages.slice(-12).reverse()){const images=m.images||[];if(!images.length)continue;const motion=images.map(visualFormat).findLastIndex(x=>x!=="jpg");if(motion>=0){if(!selected.length)return [{message:m,index:motion,image:images[motion]}];break;}for(let i=images.length-1;i>=0&&selected.length<4;i--)selected.push({message:m,index:i,image:images[i]});if(selected.length>=4)break;}return selected.reverse();
 }
 function conversationPhotoContext(s,c,id){
  const photos=conversationPhotos(s,c,id);if(!photos.length)return "";
- const rows=photos.map(({message:m,index},i)=>{const names=(m.depicted||[]).map(peer=>s.profiles.find(p=>p.id===peer)).filter(Boolean);const notes=names.filter(p=>p.id===id||canSeeProfile(s,p.id,id)).filter(p=>p.visualDescription).map(p=>p.name+": "+p.visualDescription).join(" | ");return "Attachment "+(i+1)+" belongs to message from "+s.profiles.find(p=>p.id===m.author).name+" (photo "+(index+1)+"). Message text: "+JSON.stringify(m.text.slice(0,250))+". "+(names.length?"Owner-confirmed fictional cast across this message: "+names.map(p=>p.name).join(", ")+".":"No confirmed fictional cast; do not infer who is pictured from the sender.")+(notes?" Usual appearance notes, not current visual evidence: "+notes:"");});
- return "\nRecent photo attachments in chronological order (only this conversation):\n"+rows.join("\n")+"\nUse actual attached image details, not assumptions. Do not invent unseen images or disclose another channel.";
+ const rows=photos.map(({message:m,index,image},i)=>{const names=(m.depicted||[]).map(peer=>s.profiles.find(p=>p.id===peer)).filter(Boolean);const notes=names.filter(p=>p.id===id||canSeeProfile(s,p.id,id)).filter(p=>p.visualDescription).map(p=>p.name+": "+p.visualDescription).join(" | ");return "Attachment "+(i+1)+" belongs to message from "+s.profiles.find(p=>p.id===m.author).name+" ("+({jpg:"photo",gif:"animated GIF",mp4:"video"}[visualFormat(image)])+" "+(index+1)+"). Message text: "+JSON.stringify(m.text.slice(0,250))+". "+(names.length?"Owner-confirmed fictional cast across this message: "+names.map(p=>p.name).join(", ")+".":"No confirmed fictional cast; do not infer who is pictured from the sender.")+(notes?" Usual appearance notes, not current visual evidence: "+notes:"");});
+ return "\nSelected recent visual attachments in chronological order (only this conversation):\n"+rows.join("\n")+"\nOnly the listed attachments are supplied; older or mixed motion media may be omitted. Use actual visual details, not assumptions. Do not invent unseen content or disclose another channel.";
 }
 function conversationContext(s,c,id){
  if(!c.members.includes(id))throw Error("Character is not a participant.");
  const p=s.profiles.find(p=>p.id===id),names=new Map(s.profiles.map(p=>[p.id,p.name]));
  const roster=c.members.map(x=>names.get(x)).join(", ");
  const ownRelations=s.relationships.filter(r=>r.from===id&&c.members.includes(r.to)).map(r=>names.get(r.to)+": "+r.label+" "+r.note).join("\n").slice(0,600);
- const tail=c.messages.slice(-12).map(m=>names.get(m.author)+": "+m.text.slice(0,350)+(m.images?.length?" [Shared "+m.images.length+" photo(s)]":"")).join("\n").slice(-3800);
+ const tail=c.messages.slice(-12).map(m=>names.get(m.author)+": "+m.text.slice(0,350)+(m.images?.length?" [Shared "+m.images.length+" media item(s)]":"")).join("\n").slice(-3800);
  return ("You are "+p.name+". Participants: "+roster+"\nChannel type: "+c.kind+"\nShared situation: "+c.context.slice(0,900)+"\nYour relationships with these participants: "+ownRelations+"\nConversation history (only this channel):\n"+tail.slice(-2400)+"\nRespond as "+p.name+" only. Do not mention other private conversations, diaries or unseen events."+conversationPhotoContext(s,c,id).slice(0,2400)).slice(0,6000);
 }
 function eligibleKin(id){return attachedReady&&kins.some(k=>k.id===id)&&profile(id).type==="kin";}

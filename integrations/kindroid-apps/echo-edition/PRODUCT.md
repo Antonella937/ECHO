@@ -70,3 +70,5 @@ Keep the feed social-first: no persistent technical subtitles, identity picker o
 Motion media import: native-looking picker, MP4 playback, original animated GIF, shared gallery permissions and separate media refs. Initial 3 MB raw cap, MP4 up to 60 s. No external provider. Native video generation and reliable GIF analysis are separate milestones.
 
 Native video selfie generation: manual 8/15-second requests with separate credit notice, reuse durable generation queue and private gallery review. No autonomous paid video generation until explicit budgeting and live verification. GIF import preserves motion, GIF creation/conversion and interpretation remain pending.
+
+Motion interpretation: original MP4 visual attachment, timed ordered GIF frame samples from local decoding, no invented audio or continuous GIF motion. One native ask per interaction, explicit omitted mixed-media context, latest chat media prioritization, no extra services. Verify live using movement, cuts and animation examples.
