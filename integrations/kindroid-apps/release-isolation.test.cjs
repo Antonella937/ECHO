@@ -290,3 +290,13 @@ test("legacy group and scene conversion preserves roster, author, chronology and
  const safe=convertLegacy({source,selection,media},core);assert.equal(safe.state.chats.find(c=>c.id==="s").ended,true);
  const reduced=convertLegacy({source,selection:selection.slice(0,2),media},core);assert.equal(reduced.state.chats.length,0);
 });
+
+test("legacy personal records and audio stay scoped, preserve lyrics, and reject incompatible media",()=>{
+ const core=require("./echo-edition/core.js");
+ const character=id=>({id,name:id,handle:id,bio:"",location:""});
+ const source={version:1,primaryCharacterId:"me",characters:["me","a","b"].map(character),phoneSecret:[{characterId:"a",entries:[{id:"d",folderId:"diary",text:"Only A knows",createdAt:"2026-01-01T00:00:00Z"},{id:"x",folderId:"custom",text:"Hidden",createdAt:"2026-01-01T00:00:00Z"}]}],memoryArchive:[{id:"m",characterId:"b",content:"B's memory",createdAt:"2026-01-01T00:00:00Z"}],pulsePosts:[{id:"p",characterId:"a",text:"Studio day",date:"2026-01-01T00:00:00Z"}],musicLibrary:[{id:"song",characterId:"a",title:"Synthetic",artistName:"Demo",audioPath:"audio",coverPath:"cover",trackDetails:{lyrics:"[00:01]Example line",credits:"Demo — vocals"},createdAt:"2026-01-01T00:00:00Z"}]};
+ const selection=[{sourceId:"me",type:"user"},{sourceId:"a",type:"npc"},{sourceId:"b",type:"npc"}];
+ const result=convertLegacy({source,selection,media:{audio:"data:audio/wav;base64,UklGRg==",cover:"data:image/jpeg;base64,/9j/2Q=="}},core);
+ assert.equal(result.state.journal[0].author,"a");assert.equal(result.state.journal[0].text,"Only A knows");assert.equal(result.state.phone.find(e=>e.kind==="memories").author,"b");assert.equal(result.state.phone.find(e=>e.kind==="pulse").author,"a");assert.equal(result.state.musicLibrary[0].lyrics,"[00:01]Example line");assert.equal(result.report.validationError,null);assert.equal(result.report.ready,false);assert.ok(result.report.issues.some(i=>i.id==="x"));
+ const missing=convertLegacy({source,selection,media:{}},core);assert.equal(missing.state.musicLibrary.length,0);assert.ok(missing.report.issues.some(i=>i.id==="song"));
+});
