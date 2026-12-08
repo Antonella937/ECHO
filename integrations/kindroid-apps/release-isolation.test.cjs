@@ -278,3 +278,15 @@ test("legacy conversion preserves two fictional aliases sharing one native Kin a
  source.stories.push({id:"st",authorId:"first",caption:"Private story",createdAt:"2026-01-01T00:00:00Z",image:"unknown"});
  const review=convertLegacy({source,selection,media:{}},core);assert.equal(review.state.stories.length,0);assert.equal(review.report.ready,false);assert.ok(review.report.issues.some(x=>x.id==="st"));
 });
+
+test("legacy group and scene conversion preserves roster, author, chronology and rejects narrowed audiences",()=>{
+ const core=require("./echo-edition/core.js"),character=id=>({id,name:id,handle:id,bio:"",location:""});
+ const source={version:1,primaryCharacterId:"me",characters:["me","a","b"].map(character),groups:[{id:"g",name:"Group",participantIds:["me","a","b"]}],groupMessages:[{id:"m2",groupId:"g",senderId:"b",text:"Second",createdAt:"2026-01-01T00:01:00Z"},{id:"m1",groupId:"g",senderId:"a",text:"First",createdAt:"2026-01-01T00:00:00Z"}],scenes:[{id:"s",title:"Studio",participantIds:["me","a","b"],status:"ended",premise:"Rehearsal"}],sceneEvents:[{id:"e",sceneId:"s",actorId:"a",text:"Private",visibility:"private",audienceIds:["a"],createdAt:"2026-01-01T00:00:00Z"}],characterGallery:[{id:"p",characterId:"a",mediaRef:"photo",description:"Studio",placement:"both",createdAt:"2026-01-01T00:00:00Z"}]};
+ const selection=[{sourceId:"me",type:"user"},{sourceId:"a",type:"npc"},{sourceId:"b",type:"npc"}],media={photo:"data:image/jpeg;base64,/9j/2Q=="};
+ const result=convertLegacy({source,selection,media},core);
+ assert.equal(result.state.chats.length,1);assert.deepEqual(result.state.chats[0].members,["me","a","b"]);assert.deepEqual(result.state.chats[0].messages.map(m=>m.id),["m1","m2"]);
+ assert.equal(result.state.phone[0].share,"private");assert.equal(result.report.ready,false);assert.ok(result.report.issues.some(i=>i.id==="e"));assert.equal(result.report.validationError,null);
+ source.sceneEvents[0].visibility="participants";source.sceneEvents[0].audienceIds=[];
+ const safe=convertLegacy({source,selection,media},core);assert.equal(safe.state.chats.find(c=>c.id==="s").ended,true);
+ const reduced=convertLegacy({source,selection:selection.slice(0,2),media},core);assert.equal(reduced.state.chats.length,0);
+});
