@@ -163,8 +163,8 @@ function convertLegacy({source,selection,media},core){
  }
  for(const e of source.memoryArchive||[]){
   const author=map.get(e.characterId);
-  if(!author||typeof e.content!=="string"||e.content.length>1900){report("memory",e.id,"Unresolved author or long memory; retain in source");continue;}
-  s.phone.push({id:localId("memory",e.characterId,e.id),author,kind:"memories",text:e.content,at:time(e.createdAt)});
+  if(!author||e.targetId&&!map.has(e.targetId)||typeof e.content!=="string"||e.content.length>1900){report("memory",e.id,"Unresolved author or long memory; retain in source");continue;}
+  s.phone.push({id:localId("memory",e.characterId,e.id),author,kind:"memories",text:e.content,at:time(e.createdAt),...(e.targetId?{privateRecallPeer:map.get(e.targetId)}:{})});
   report("memory",e.id,"Private historical record only; not promoted to shared canon or model memory");
  }
  for(const e of source.pulsePosts||[]){
