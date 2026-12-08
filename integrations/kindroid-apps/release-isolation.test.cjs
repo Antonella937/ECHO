@@ -369,3 +369,13 @@ test("private readiness uses only scoped GET and exposes no credentials or conve
  assert.equal(calls,1);assert.equal(result.authenticated,true);assert.equal(result.schemaReady,true);assert.equal(result.unexpected,undefined);assert.ok(!JSON.stringify(result).includes(cfg.token));
  await assert.rejects(()=>checkSecondary({...cfg,fetchImpl:async()=>new Response(JSON.stringify({...flags,providerCalls:1}),{headers:{"content-type":"application/json"}})}),/Invalid readiness/);
 });
+
+test("private synthetic preview builds offline without credentials and does not alter public source",()=>{
+ const {buildPreview}=require("./private-preview.cjs"),root=fs.mkdtempSync(path.join(os.tmpdir(),"echo-private-preview-"));
+ try{
+  const result=buildPreview(path.join(root,"candidate")),html=fs.readFileSync(result.preview,"utf8");
+  assert.match(html,/ECHO privado/);assert.match(html,/echo-private-synthetic-v1/);assert.match(html,/demo-secondary/);assert.match(html,/private_readiness/);assert.match(html,/Carpetas importadas/);assert.match(html,/simulación local/);
+  assert.ok(!fs.existsSync(path.join(result.app,"preview.cjs")));assert.ok(!fs.existsSync(path.join(result.app,"universe.json")));
+  assert.throws(()=>buildPreview(path.join(root,"candidate")));
+ }finally{fs.rmSync(root,{recursive:true,force:true});}
+});
