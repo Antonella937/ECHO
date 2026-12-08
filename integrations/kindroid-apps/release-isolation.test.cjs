@@ -212,3 +212,13 @@ test("private generated voice attaches only to the authorized character's existi
  s.autonomy.rules=[{id:"me",blockedPeers:["npc"]}];assert.equal(gen.choose(s),undefined);s.autonomy.rules=[];
  assert.equal(await gen.tick(),"Secondary media saved");assert.equal(s.chats[0].messages.length,1);assert.deepEqual(s.chats[0].messages[0].images,["clip-ref"]);
 });
+
+test("generated photos require extra opt-in for social distribution and honor later revocation",async()=>{
+ let s={revision:1,profiles:[{id:"npc",type:"npc",privateGeneratePhoto:true,privatePhotoPrompt:"An approved studio scene",privatePhotoShare:"either",privatePhotoStoryAudience:"close",privateSocialKinds:["gallery_story"]}],autonomy:{enabled:true,background:true,interval:5,rules:[],channels:[],characters:[],gallery_post:true,gallery_story:true},receipts:[],phone:[],chats:[],posts:[],stories:[]};
+ const core={MAX:300,autoBudget:()=>true,inlineVisualOk:()=>true,visualFormat:()=>"jpg",audioMedia:()=>false,textTaskEligible:()=>true};
+ const auth=(s,id)=>id==="npc";
+ const gen=createPrivateGeneration({readState:()=>structuredClone(s),save:n=>{s=structuredClone(n);},core,authorized:auth,photoEnabled:true,generate:async()=>"data:image/jpeg;base64,/9j/2Q==",store:()=>"media-ref"});
+ assert.equal(await gen.tick(),"Secondary media saved");assert.equal(s.phone[0].share,"story");assert.equal(s.phone[0].storyAudience,"close");assert.equal(s.phone[0].privateGenerated,true);
+ s.receipts=[];const social=createPrivateSocial({core,authorized:auth});assert.equal(social.choose(s)?.kind,"gallery_story");
+ s.profiles[0].privatePhotoShare="private";assert.equal(social.choose(s),undefined);
+});
