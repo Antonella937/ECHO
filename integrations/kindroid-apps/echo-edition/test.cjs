@@ -612,7 +612,7 @@ test("long migrated conversations preserve all turns and long historical text",(
  assert.equal(core.validate(s).chats[0].messages.length,458);
  ctx.migrated=structuredClone(s);
  assert.equal(vm.runInContext("validate(migrated).chats[0].messages[0].text.length",ctx),3227);
- assert.equal(core.MAX,300);assert.equal(core.MAX_CHAT,1000);assert.equal(core.MAX_CHAT_TEXT,4000);
- const large=structuredClone(s);large.chats[0].messages=Array.from({length:1001},(_,i)=>({id:"m"+i,author:"me",text:"Turn",at:i+1,source:"manual"}));assert.throws(()=>core.validate(large),/Invalid conversation/);
+ assert.equal(core.MAX,300);assert.equal(core.MAX_CHAT,5000);assert.equal(core.MAX_CHAT_TEXT,4000);
+ const large=structuredClone(s);large.chats[0].messages=Array.from({length:core.MAX_CHAT+1},(_,i)=>({id:"m"+i,author:"me",text:"Turn",at:i+1,source:"manual"}));assert.throws(()=>core.validate(large),/Invalid conversation/);
  s.chats[0].messages[0].text="a".repeat(4001);assert.throws(()=>core.validate(s),/Invalid conversation message/);
 });
