@@ -88,3 +88,5 @@ Music and Podcasts library foundation: imported MP3/WAV with original byte reass
 Podcast pilot: short user-directed episode with up to three attached speaking Kins, at most five contributions; each drafts its own part, approved native voice per part, durable generation status and sequential private library playback. Manual generation only until live verification.
 
 Match original ECHO Music now-playing design: darkened artwork backdrop, large aspect-preserving cover, controls, lyric card, Song DNA portraits, artist logo and bio, trivia, about, credits and related tracks. All metadata editable; podcasts use equivalent episode/show/host sections. LRC-based timing only until reliable native alignment is verified. No overlaying nav on player controls.
+
+Post/story music: optional typed commercial title/artist without audio, library link, or locally extracted 15/30s excerpt with start selection and preview. Stable excerpt storage, no external services, user-initiated playback, visual feed rule unchanged. Actual sound interpretation is separate.
