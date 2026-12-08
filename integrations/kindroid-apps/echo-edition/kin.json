@@ -379,6 +379,148 @@
       "by": [
         "user"
       ]
+    },
+    {
+      "name": "podcast_start",
+      "description": "Create a private short podcast draft.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "topic": {
+            "type": "string",
+            "maxLength": 600
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "minItems": 1,
+            "maxItems": 3
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "topic",
+          "hosts"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "podcast_draft",
+      "description": "Ask one selected host to contribute spoken dialogue.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "id",
+          "kinId"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "podcast_voice",
+      "description": "Generate the approved contribution in the selected host's configured voice.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "id",
+          "index",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "podcast_check",
+      "description": "Check and store an existing voice generation without another paid request.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4
+          }
+        },
+        "required": [
+          "id",
+          "index"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "podcast_publish",
+      "description": "Save completed contributions as a private podcast episode.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
     }
   ],
   "grants": [

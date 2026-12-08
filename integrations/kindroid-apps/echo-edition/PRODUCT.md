@@ -84,3 +84,5 @@ Spontaneous conversations: same selected Kin chooses text or voice in one native
 Notification UX: owner-scoped phone notification center, native-style foreground banners, message/social toggles, preview privacy and accurate unread badges; original ECHO icon from public assets. No claim of OS push or separate iOS installation under Kindroid.
 
 Music and Podcasts library foundation: imported MP3/WAV with original byte reassembly, cover and supplied lyrics/transcripts, compact library UI, linked story and conversation shares. No external music generator. Spoken podcast generation using native Kin voices is a subsequent step; do not claim music synthesis or song analysis from metadata.
+
+Podcast pilot: short user-directed episode with up to three attached speaking Kins, at most five contributions; each drafts its own part, approved native voice per part, durable generation status and sequential private library playback. Manual generation only until live verification.
