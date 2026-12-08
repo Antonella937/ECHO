@@ -569,3 +569,16 @@ test("story comments respect audience, private replies open only a DM, likes and
  act("owner","delete-comment","");assert.equal(s.stories[0].storyComments.length,0);
  assert.throws(()=>core.applyStoryInteraction(s,{storyId:"story",actor:"friend",kind:"comment",text:"Late",id:"late",now:now+core.DAY}),/Story unavailable/);
 });
+
+test("inbox notes expire after one day and DM requests require recipient acceptance",()=>{
+ const core=require("./core.js"),now=Date.now(),s=core.validate(core.empty());
+ s.profiles.push({id:"alice",name:"Alice",bio:"",type:"user",inboxNote:{text:"Hello",at:now-10}},{id:"bob",name:"Bob",bio:"",type:"npc"});
+ const c={id:"dm",kind:"dm",members:["alice","bob"],title:"Chat",context:"",ended:false,messages:[{id:"msg",author:"alice",text:"Hello",at:now,source:"manual"}]};s.chats.push(c);
+ assert.equal(core.inboxNoteText(s.profiles[0],now),"Hello");assert.equal(core.inboxNoteText(s.profiles[0],now+86400000),"");
+ assert.equal(core.dmRequestState(s,c,"alice"),"normal");assert.equal(core.dmRequestState(s,c,"bob"),"pending");assert.equal(core.dmRequestOpen(s,c),false);
+ assert.throws(()=>core.decideDmRequest(s,c,"alice","accepted"),/Request unavailable/);
+ core.decideDmRequest(s,c,"bob","accepted");assert.equal(core.dmRequestOpen(s,c),true);assert.doesNotThrow(()=>core.validate(s));
+ delete c.dmDecision;core.decideDmRequest(s,c,"bob","rejected");assert.equal(core.dmRequestOpen(s,c),false);
+ delete c.dmDecision;s.profiles[0].followersIds=["bob"];s.profiles[1].followersIds=["alice"];assert.equal(core.dmRequestOpen(s,c),true);
+ s.profiles[0].inboxNote.text="x".repeat(61);assert.throws(()=>core.validate(s),/Invalid inbox note/);
+});
