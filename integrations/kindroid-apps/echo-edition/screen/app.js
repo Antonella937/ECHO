@@ -245,7 +245,7 @@ function validate(s){
 async function read(){const r=await host("files.read",{path:PATH});return validate(r.body===null?empty():JSON.parse(r.body));}
 function el(tag,text,cls){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;}
 function button(text,fn,cls){const b=el("button",text,cls);b.type="button";b.addEventListener("click",fn);return b;}
-function field(parent,label,value="",max=500,multi=false){const l=el("label",label),f=el(multi?"textarea":"input");f.value=value;f.maxLength=max;l.append(f);parent.append(l);return f;}
+function field(parent,label,value="",max=500,multi=false){const l=el("label",label),f=el(multi?"textarea":"input");if(!multi)f.type="text";f.value=value;f.maxLength=max;l.append(f);parent.append(l);return f;}
 function pick(parent,label,profiles){const l=el("label",label),s=el("select");for(const p of profiles){const o=el("option",p.name);o.value=p.id;s.append(o);}l.append(s);parent.append(l);return s;}
 function profile(id){return state?.profiles.find(p=>p.id===id)||{id,name:"Unknown character",type:"npc"};}
 function ava(p,placeholder="user"){
