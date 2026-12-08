@@ -333,7 +333,7 @@ test("private build preserves full-length custom diary folders and explicit podc
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
 
-test("offline legacy media prep keeps original bytes, rejects traversal and reports long clips",()=>{
+test("offline legacy media prep keeps original bytes, rejects traversal and splits long clips",()=>{
  const {prepareMedia,durationOk,compatible}=require("./prepare-legacy-media.cjs"),{spawnSync}=require("node:child_process");
  assert.equal(durationOk(60,60.1),true);assert.equal(durationOk(60,50),false);assert.equal(compatible("video/mp4",Buffer.from("0000ftyp0000")),true);
  const root=fs.mkdtempSync(path.join(os.tmpdir(),"echo-media-local-"));
@@ -345,6 +345,18 @@ test("offline legacy media prep keeps original bytes, rejects traversal and repo
   const generated=spawnSync("ffmpeg",["-nostdin","-v","error","-f","lavfi","-i","color=c=black:s=64x64:r=1:d=61","-c:v","libx264","-pix_fmt","yuv420p",video],{timeout:30000});assert.equal(generated.status,0);
   const before=fs.readFileSync(video);
   const result=prepareMedia([{ref:"long",file:"long.mp4",kind:"video"}],input,path.join(root,"output"));
-  assert.equal(result[0].status,"review");assert.match(result[0].reason,/60-second/);assert.deepEqual(fs.readFileSync(video),before);assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root,"output","media.json"),"utf8")),{});
+  assert.equal(result[0].status,"prepared");assert.deepEqual(fs.readFileSync(video),before);const manifest=JSON.parse(fs.readFileSync(path.join(root,"output","media.json"),"utf8")).long;assert.equal(manifest.kind,"full-mp4");assert.deepEqual(Buffer.concat(manifest.parts.map(x=>Buffer.from(x.split(",")[1],"base64"))),before);
+ }finally{fs.rmSync(root,{recursive:true,force:true});}
+});
+
+test("full music video reconstructs exact bytes and rejects tampering before restore",()=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),"echo-full-video-"));
+ try{
+  const out=path.join(root,"app");buildPrivate(out);const core=require(path.join(out,"core.js")),hash=x=>require("node:crypto").createHash("sha256").update(x).digest("hex"),{checkFiles}=require("./private-extension/private-restore.cjs");
+  const bytes=Buffer.from("0000ftyporiginal soundtrack and image data"),parts=[bytes.subarray(0,12),bytes.subarray(12)].map(b=>"data:video/mp4;base64,"+b.toString("base64"));
+  const source={version:1,primaryCharacterId:"me",characters:[{id:"me",name:"Owner",bio:"",handle:"owner",location:""}],posts:[{id:"p",authorId:"me",image:"v",caption:"Official",location:"",createdAt:"2026-01-01T00:00:00Z"}],musicLibrary:[{id:"song",characterId:"me",title:"Song",artistName:"Demo",audioPath:"a",createdAt:"2026-01-01T00:00:00Z",trackDetails:{officialVideoPaths:["v"]}}]};
+  const result=convertLegacy({source,selection:[{sourceId:"me",type:"user"}],media:{v:{kind:"full-mp4",bytes:bytes.length,sha256:hash(bytes),parts},a:"data:audio/wav;base64,UklGRg=="}},core);
+  assert.equal(result.report.validationError,null);const video=result.state.musicLibrary[0].privateFullVideos[0];assert.equal(video.author,"me");assert.equal(video.parts.length,2);assert.equal(result.state.posts.length,0);assert.equal(result.report.ready,false);assert.equal(core.mediaRefs(result.state).size,3);
+  checkFiles(result.state,core,ref=>result.files.get(ref));video.sha256="0".repeat(64);assert.throws(()=>checkFiles(result.state,core,ref=>result.files.get(ref)),/checksum/);
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
