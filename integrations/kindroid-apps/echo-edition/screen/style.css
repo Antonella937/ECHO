@@ -429,3 +429,38 @@ html[data-theme=light] .echo-launch-credit small{color:#6e6178}
  #desktop-dm-shortcut .echo-feed-dm-avatars .avatar+.avatar{margin-left:-6px}
 }
 @media(prefers-reduced-motion:reduce){#desktop-dm-shortcut{transition:none}}
+
+/* Compact publication/story composer only — keep virtual phone unchanged. */
+.publish-page{gap:10px}
+.publish-page .publish-header{padding:8px 12px;gap:8px}
+.publish-page .publish-header strong{font-size:15px;font-weight:600}
+.publish-page .publish-tabs{border-radius:12px;padding:3px;gap:4px}
+.publish-page .publish-tabs button{min-height:36px;padding:7px 10px;border-radius:9px;font-size:13px;font-weight:500}
+.publish-page .publish-card{border-radius:13px;padding:10px 12px}
+.publish-page .publish-identity{gap:9px;padding:8px 10px}
+.publish-page .publish-identity .avatar{width:32px;height:32px}
+.publish-page .publish-identity small{font-size:9px;letter-spacing:.08em}
+.publish-page .publish-identity strong{font-size:12px;font-weight:600}
+.publish-page .publish-identity button{min-height:32px;padding:6px 11px;font-size:11px;font-weight:500}
+.publish-page .publish-audience>strong{font-size:12px;font-weight:500}
+.publish-page .publish-audience .publish-tabs{margin-top:8px}
+.publish-page .publish-audience .publish-tabs button{font-size:12px}
+.publish-page .publish-media{padding:0}
+.publish-page button.publish-upload{min-height:146px;padding:14px;gap:7px}
+.publish-page .publish-upload .glyph{width:40px;height:40px;padding:9px}
+.publish-page .publish-upload strong{font-size:15px}
+.publish-page .publish-caption{min-height:100px;padding:10px 12px;border-radius:12px;font-size:14px}
+.publish-page .publish-counter{font-size:11px}
+.publish-page details.publish-card{padding:0 12px;border-radius:13px}
+.publish-page details.publish-card>summary.disclosure-title{min-height:44px;font-size:13px}
+.publish-page details.publish-card[open]{padding-bottom:10px}
+.publish-page .publish-toggle{min-height:44px;padding:9px 12px;font-size:13px;border-radius:12px}
+.publish-page .publish-toggle>.glyph{width:18px;height:18px}
+.publish-page .publish-submit{min-height:42px;border-radius:12px;font-size:14px;font-weight:600}
+.publish-page .publish-music label:not(.phone-toggle){margin:8px 0}
+.publish-page .publish-credit-hint{color:var(--muted);font-size:11px;line-height:1.4;margin:4px 0}
+.publish-page .publish-credit-hint[hidden],.publish-page .publish-music [hidden]{display:none!important}
+.feed-post .social-music-credit,.story-top .social-music-credit{display:flex;align-items:center;min-width:0;gap:4px;font-size:11.5px;font-weight:400;line-height:1.35;color:var(--muted)}
+.social-music-credit>.glyph{flex:none;width:12px;height:12px}
+.social-music-credit>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.story-top>.social-music-credit{color:#fff;max-width:calc(100% - 96px);margin:2px 0 0 44px;text-shadow:0 1px 3px #0009}
