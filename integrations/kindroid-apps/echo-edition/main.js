@@ -105,7 +105,19 @@ function visualDraft(p){
  const e=p.kind==="gallery_post"?s.phone.find(e=>e.id===p.target&&e.author===p.kinId):null;
  return ask({kinId:p.kinId,kind:p.kind==="gallery_chat"?core.galleryChat(s,p.kinId,s.phone.find(x=>x.id===p.target&&x.author===p.kinId))?.kind:p.kind==="gallery_post"?"post":p.kind==="gallery_story"?"story":p.kind,...(e?{captionStyle:e.captionStyle||core.captionStyle(s.profiles.find(x=>x.id===p.kinId),"post")}:{}),context:core.textTaskContext(s,p.kinId,p.kind,p.target),freshMusic:true},images,s,publicationMusicFor(s,p.kind,p.target,p.kinId));
 }
-function attachedIds(){const r=JSON.parse(cli(["kins","--json"]));const arr=Array.isArray(r)?r:r.kins;if(!Array.isArray(arr))throw Error("Cannot verify attached Kins");const ids=new Set(arr.filter(x=>x&&typeof x.id==="string").map(x=>x.id));return core.attachedProfileIds(stateForKinMapping||readState(),ids);}
+function attachedKins(){const r=JSON.parse(cli(["kins","--json"]));const arr=Array.isArray(r)?r:r.kins;if(!Array.isArray(arr))throw Error("Cannot verify attached Kins");return arr;}
+function attachedIds(){const ids=new Set(attachedKins().filter(x=>x&&typeof x.id==="string").map(x=>x.id));return core.attachedProfileIds(stateForKinMapping||readState(),ids);}
+function importAttachedKins(){
+ const s=readState(),list=attachedKins(),valid=list.filter(k=>k&&typeof k.id==="string"&&k.id.length>0&&k.id.length<=200&&typeof k.name==="string"&&k.name.trim());
+ if(valid.length!==list.length)throw Error("Kindroid returned incomplete Kin identities");
+ if(!valid.length)return JSON.stringify({attached:0,added:0,ids:[]});
+ const unique=[...new Map(valid.map(k=>[k.id,k])).values()],missing=unique.filter(k=>!s.profiles.some(p=>p.id===k.id));
+ if(s.profiles.length+missing.length>100)throw Error("Profile limit reached");
+ if(unique.some(k=>s.profiles.some(p=>p.id===k.id&&p.type!=="kin")))throw Error("Profile identity collision");
+ if(missing.length){for(const k of missing)s.profiles.push({id:k.id,name:k.name.trim().slice(0,80),bio:"",type:"kin"});s.revision++;save(s);}
+ const ids=[];for(const k of unique){if(JSON.stringify([...ids,k.id]).length>3200)break;ids.push(k.id);}
+ return JSON.stringify({attached:unique.length,added:missing.length,ids});
+}
 function podcastStart(p){const s=readState();if(!p||!core.pictureJobId(p.id))throw Error("Invalid podcast");if(s.podcastJobs.some(j=>j.id===p.id))return "Podcast already recorded";const j={id:p.id,title:p.title?.trim(),topic:p.topic?.trim(),hosts:p.hosts,at:Date.now(),segments:[]};if(s.podcastJobs.length>=10||!core.podcastJobOk(j,s)||!j.hosts.every(id=>attachedIds().has(id)))throw Error("Invalid podcast hosts or draft");s.podcastJobs.push(j);s.revision++;save(s);return "Podcast draft created";}
 function podcastDraft(p){const s=readState(),j=s.podcastJobs.find(x=>x.id===p?.id);if(!j||j.segments.length>=(j.auto?.count||5)||!j.hosts.includes(p.kinId)||!attachedIds().has(p.kinId)||j.segments.some(x=>x.status!=="ready"&&x.status!=="draft"))throw Error("Complete previous segment first");const x={author:p.kinId,text:"",status:"drafting"};j.segments.push(x);s.revision++;save(s);const names=id=>s.profiles.find(p=>p.id===id).name;try{const context="Fictional podcast title: "+j.title+"\nTopic: "+j.topic+"\nHosts: "+j.hosts.map(names).join(", ")+"\nYour name: "+names(x.author)+"\nEarlier contributions: "+j.segments.slice(0,-1).map(y=>names(y.author)+": "+y.text).join("\n");const answer=ask({kinId:x.author,kind:"group",context:context.slice(0,6000),podcastSegment:true});x.text=answer.replace(/\*[^*]*\*/g,"").trim().slice(0,500);if(!x.text)throw Error("Empty contribution");x.status="draft";}catch{x.status="failed";}const latest=readState();if(latest.revision!==s.revision)throw Error("Podcast changed");waitWrite();s.revision++;save(s);return x.status==="draft"?"Contribution ready for review":"Draft failed; no audio requested";}
 function podcastVoice(p){const s=readState(),j=s.podcastJobs.find(x=>x.id===p?.id),x=j?.segments[p.index];if(!x||x.status!=="draft"||!attachedIds().has(x.author)||typeof p.text!=="string"||!p.text.trim()||p.text.length>500)throw Error("Invalid contribution");x.text=p.text.trim();x.status="submitting";s.revision++;save(s);const q=command(["say",x.text,"--kin",x.author,"--no-wait"]),token=(q.stdout||"").trim();if(!q.error&&q.status===0&&core.pictureJobId(token)){x.status="pending";x.job=token;}else x.status="uncertain";waitWrite();s.revision++;save(s);return x.status==="pending"?"Voice requested":"Voice request outcome unknown; no retry";}
@@ -233,6 +245,7 @@ function background(){const s=readState();if(!s.autonomy.enabled||!s.autonomy.ba
  const latest=readState();if(latest.revision!==s.revision)throw Error("State changed during generation; no overwrite");const r=latest.receipts.find(x=>x.id===receipt);if(failed)r.status="failed";else apply(latest,t,receipt,answer,Date.now());latest.revision++;save(latest);return failed?"Generation failed; no retry":"One text action handled";}
 if(require.main===module){try{const event=JSON.parse(fs.readFileSync(0,"utf8"));
  if(event.trigger==="schedule"||event.trigger==="wake"){finish(true,background());}
+ else if(event.trigger==="action"&&event.action==="import_attached_kins"){finish(true,importAttachedKins());}
  else if(event.trigger==="action"&&event.action==="commit_state"){stageCommit(event.input);finish(true,"Saved");}
  else if(event.trigger==="action"&&event.action==="pause_autonomy"){const s=readState();s.autonomy.enabled=false;s.autonomy.background=false;s.revision++;save(s);finish(true,"Paused");}
  else if(event.trigger==="action"&&event.action==="draft_post"){finish(true,ask(event.input));}
