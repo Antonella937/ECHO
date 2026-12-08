@@ -2,7 +2,7 @@
 const test=require("node:test"), assert=require("node:assert/strict"), fs=require("node:fs"), os=require("node:os"), path=require("node:path"), cp=require("node:child_process");
 const dir=__dirname;
 test("manifest and sample are standalone and private",()=>{
- const m=JSON.parse(fs.readFileSync(path.join(dir,"kin.json")));assert.deepEqual(m.grants,["kin:read","kin:picture"]);assert.equal(m.triggers,undefined);assert.equal(m.run.entry,"node main.js");
+ const m=JSON.parse(fs.readFileSync(path.join(dir,"kin.json")));assert.deepEqual(m.grants,["kin:read","kin:picture"]);assert.deepEqual(m.triggers,[{on:"schedule",cron:"0 */2 * * *",tz:"user"}]);assert.equal(m.run.entry,"node main.js");
  for(const s of m.screens)assert.ok(fs.existsSync(path.join(dir,s.entry)));
  const d=JSON.parse(fs.readFileSync(path.join(dir,"sample/universe.json")));assert.equal(d.version,1);assert.ok(d.posts.every(p=>d.profiles.some(a=>a.id===p.author)));
 });
@@ -211,4 +211,29 @@ test("autonomy respects private post and story audiences and existing DM permiss
 });
 test("standalone preview builds executable host script without credentials",()=>{
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),"echo-preview-"));try{const r=cp.spawnSync(process.execPath,[path.join(dir,"preview.cjs"),temp],{encoding:"utf8"});assert.equal(r.status,0,r.stderr);const html=fs.readFileSync(path.join(temp,"index.html"),"utf8");assert.match(html,/sin IA real/);assert.match(html,/sandbox="allow-scripts allow-downloads"/);const body=html.match(/<script>([\s\S]*)<\/script>/)[1];new vm.Script(body);assert.match(body,/demo-mira/);assert.doesNotMatch(body,/kk_[a-zA-Z0-9]{20,}/);}finally{fs.rmSync(temp,{recursive:true,force:true});}
+});
+
+test("backend scheduler honors opt-in, attached Kins and visual-only feed",()=>{
+ const core=require("./core.js"),{choose,apply}=require("./main.js");
+ const s=core.empty();s.profiles.push({id:"a",name:"A",bio:"",type:"user"},{id:"b",name:"B",bio:"",type:"kin"});core.validate(s);s.autonomy.enabled=true;s.autonomy.characters=["b"];s.autonomy.pulse=true;
+ assert.equal(choose(s,new Set(["b"]),1000),null);s.autonomy.background=true;assert.equal(choose(s,new Set(),1000),null);
+ const task=choose(s,new Set(["b"]),1000);assert.equal(task.kind,"pulse");s.receipts.push({id:"receipt",author:"b",kind:"pulse",anchor:"",at:1000,auto:true,status:"pending"});
+ apply(s,task,"receipt","Studio update",2000);core.validate(s);assert.equal(s.phone[0].text,"Studio update");assert.equal(s.posts.length+s.stories.length,0);assert.equal(choose(s,new Set(["b"]),2000),null);
+});
+test("server and screen agree on shared validation and task eligibility",()=>{
+ const core=require("./core.js"),ctx=screenModel();const input=core.empty();input.profiles.push({id:"a",name:"A",bio:"",type:"user"},{id:"b",name:"B",bio:"",type:"kin"});const server=core.validate(structuredClone(input));ctx.input=structuredClone(input);const screen=vm.runInContext("validate(input)",ctx);assert.deepEqual(JSON.parse(JSON.stringify(screen)),server);
+ const serverSource=fs.readFileSync(path.join(dir,"core.js"),"utf8"),screenSource=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8");
+ for(const name of ["validate","canSeeProfile","canSeeStory","conversationContext","autoAllowed","autoBudget","textTaskEligible","textTasks","textTaskContext"]){
+ const extract=(source)=>{const lines=source.split("\n"),i=lines.findIndex(l=>l.startsWith("function "+name+"("));let end=i+1;while(end<lines.length&&!/^(?:async )?function |^const |^let |^setInterval|^module\.exports/.test(lines[end]))end++;return lines.slice(i,end).join("\n").trim();};assert.equal(extract(serverSource),extract(screenSource),name+" rules drifted");
+ }
+});
+test("serialized commit refuses stale revisions and only writes validated staged state",()=>{
+ const temp=fs.mkdtempSync(path.join(os.tmpdir(),"echo-save-"));try{
+ const core=require("./core.js"),data=core.validate(core.empty()),next=structuredClone(data);next.revision=1;next.world="New name";const stage="stage-00000000-0000-4000-8000-000000000000.json";
+ fs.writeFileSync(path.join(temp,"universe.json"),JSON.stringify(data));fs.writeFileSync(path.join(temp,stage),JSON.stringify(next));
+ const fake=path.join(temp,"kin");fs.writeFileSync(fake,"#!/usr/bin/env node\nconst fs=require('node:fs'),path=require('node:path');const a=process.argv.slice(2);if(a[0]==='files'){const p=path.join(process.env.ECHO_TEST_DIR,a[2]);if(a[1]==='get'){if(!fs.existsSync(p)){console.error('file not found');process.exit(1);}process.stdout.write(fs.readFileSync(p));}if(a[1]==='put')fs.writeFileSync(p,fs.readFileSync(0));if(a[1]==='rm')fs.rmSync(p,{force:true});}else if(a[0]==='end')console.log(JSON.stringify(a));");fs.chmodSync(fake,0o755);
+ const call=expected=>cp.spawnSync(process.execPath,[path.join(dir,"main.js")],{encoding:"utf8",input:JSON.stringify({trigger:"action",action:"commit_state",input:{stage,expected}}),env:{...process.env,PATH:temp+path.delimiter+process.env.PATH,ECHO_TEST_DIR:temp},timeout:15000});
+ assert.match(call(0).stdout,/Saved/);assert.equal(JSON.parse(fs.readFileSync(path.join(temp,"universe.json"))).world,"New name");assert.equal(fs.existsSync(path.join(temp,stage)),false);
+ fs.writeFileSync(path.join(temp,stage),JSON.stringify({...next,world:"Stale"}));assert.match(call(0).stdout,/--failed/);assert.equal(JSON.parse(fs.readFileSync(path.join(temp,"universe.json"))).world,"New name");
+ }finally{fs.rmSync(temp,{recursive:true,force:true});}
 });
