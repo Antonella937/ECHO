@@ -192,7 +192,24 @@ function convertLegacy({source,selection,media},core){
   const parts=chunks.map(data=>{const ref=core.mediaKey(data,hash(data));files.set(ref,data);return ref;});
   const track={id:m.id,kind:"song",title:m.title,artist:m.artistName||"",description,lyrics:details.lyrics||"",at:time(m.createdAt),parts,artistBio:m.artistBio||details.artistBio||"",credits:details.credits||"",trivia:details.trivia||""};
   for(const [key,path] of [["cover",m.coverPath],["artistLogo",m.artistLogoPath]])if(path){const ref=file(path,"music",m.id);if(ref&&core.visualFormat(ref)==="jpg")track[key]=ref;else report("music",m.id,"Artwork missing");}
-  if(details.officialVideoPaths?.length||m.dnaPortraits&&Object.keys(m.dnaPortraits).length)report("music",m.id,"Official videos and contributor portraits require explicit mapping");
+  const contributors=core.musicContributors(track),portraits=m.dnaPortraits||{};
+  for(const [name,path] of Object.entries(portraits)){
+   const person=contributors.find(c=>c.name.trim().toLowerCase()===name.trim().toLowerCase());
+   if(!person){report("music",m.id,"Unmatched contributor portrait");continue;}
+   const ref=file(path,"music",m.id);
+   if(!ref||core.visualFormat(ref)!=="jpg"){report("music",m.id,"Contributor portrait incompatible");continue;}
+   (track.dna||=[]).push({name:person.name,roles:person.roles,image:ref});
+  }
+  // Keep an exact link to existing, imported video publications only.
+  // No duplication into the feed and no wider audience.
+  for(const path of details.officialVideoPaths||[]){
+   const ref=file(path,"music",m.id);
+   if(!ref||core.visualFormat(ref)!=="mp4"){report("music",m.id,"Official video missing or exceeds supported size");continue;}
+   const matches=s.posts.filter(p=>p.images?.includes(ref));
+   if(matches.length!==1){report("music",m.id,"Official video has no unique imported publication; retained in source");continue;}
+   (track.privateVideoPosts||=[]).push(matches[0].id);
+  }
+  if(track.privateVideoPosts)track.privateVideoPosts=uniq(track.privateVideoPosts);
   s.musicLibrary.push(track);
  }
  for(const k of ["notifications","phoneExtras"])if(source[k]?.length||source[k]&&typeof source[k]==="object"&&!Array.isArray(source[k])&&Object.keys(source[k]).length)report("collection",k,"Additional collection requires dedicated converter");
