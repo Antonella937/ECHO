@@ -237,7 +237,7 @@ function convertLegacy({source,selection,media},core){
  const known=new Set(["characters","posts","stories","comments","messages","follows","highlights","closeFriends","appearance","creatorSetup","version","currentCharacterId","primaryCharacterId","accountCatalogVersion","notifications","groups","groupMessages","scenes","sceneEvents","musicLibrary","characterGallery","phoneExtras","memoryArchive","phoneSecret","phoneAlbums","pulsePosts"]);
  for(const k of Object.keys(source))if(!known.has(k))report("field",k,"Unmapped source field");
  s.autonomy.enabled=false;s.autonomy.background=false;
- let validationError=null;try{core.validate(s);if(Buffer.byteLength(JSON.stringify(s))>2000000)throw Error("State exceeds limit");}catch(e){validationError=e.message;}
- return {state:s,files,report:{ready:issues.length===0&&!validationError,issues,validationError,counts:{profiles:s.profiles.length,posts:s.posts.length,stories:s.stories.length,chats:s.chats.length,messages:s.chats.reduce((n,c)=>n+c.messages.length,0),media:files.size,gallery:s.phone.filter(e=>e.kind==="gallery").length,diary:s.journal.length,phone:s.phone.length,music:s.musicLibrary.length}}};
+ let validationError=null;let normalizedStateBytes=null;const storageLimitBytes=core.MAX_STATE_BYTES||2000000;try{core.validate(s);normalizedStateBytes=Buffer.byteLength(JSON.stringify(s));if(normalizedStateBytes>storageLimitBytes)throw Error("State exceeds limit; no records removed");}catch(e){validationError=e.message;}
+ return {state:s,files,report:{ready:issues.length===0&&!validationError,issues,validationError,normalizedStateBytes,storageLimitBytes,counts:{profiles:s.profiles.length,posts:s.posts.length,stories:s.stories.length,chats:s.chats.length,messages:s.chats.reduce((n,c)=>n+c.messages.length,0),media:files.size,gallery:s.phone.filter(e=>e.kind==="gallery").length,diary:s.journal.length,phone:s.phone.length,music:s.musicLibrary.length}}};
 }
 module.exports={convertLegacy};
