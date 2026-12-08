@@ -32,3 +32,6 @@ Keepsakes, Closet, Mood, Countdown and dated Calendar records now have manual cr
 
 ## Imported gallery as an autonomy source
 Device import must accept user-owned photos irrespective of generation source. No external generator API, no required native image purchase. Each character has private saved media with optional owner description, explicit feed/story/either permission, story audience, and one-use autonomous posting with native Kin caption generation. The owner can revoke unused authorization or remove photos. Native generated-image saving will join this same gallery once its host protocol is verified. A separate media store is a prerequisite for large libraries; current test edition retains its bounded JSON state.
+
+## Photos-style gallery
+Use an iPhone-inspired full-screen library with ECHO theme, custom character albums, Favorites and Published tabs. Albums are non-destructive groupings; photos may belong to multiple albums. Favorites are independent of authorization. Batch import and individual photo details provide optional short description, destination and story audience. No third-party generation API.

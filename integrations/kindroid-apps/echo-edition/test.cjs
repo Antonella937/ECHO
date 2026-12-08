@@ -300,3 +300,12 @@ test("gallery feed publishing respects revocation and uses the saved image witho
  e.share="feed";assert.equal(core.textTaskEligible(s,"a","gallery_post","p",90000000),false);
  s.receipts=[];s.receipts.push({id:"r2",author:"a",kind:"gallery_post",anchor:"p",at:3000,auto:true,status:"pending"});apply(s,task,"r2","Caption",4000);core.validate(s);assert.equal(s.posts[0].images[0],e.image);assert.equal(e.published,"gallery_post");
 });
+
+
+test("gallery albums and favorites are isolated by character and old photos remain compatible",()=>{
+ const core=require("./core.js"),s=core.validate(core.empty());s.profiles.push({id:"a",name:"A",bio:"",type:"kin",galleryAlbums:[{id:"a1",name:"Studio"},{id:"a2",name:"Travel"}]},{id:"b",name:"B",bio:"",type:"kin",galleryAlbums:[{id:"b1",name:"Private"}]});
+ const e={id:"p",author:"a",kind:"gallery",text:"",image:"data:image/jpeg;base64,YWJj",share:"either",storyAudience:"all",at:1};s.phone.push(e);assert.doesNotThrow(()=>core.validate(s));e.favorite=true;e.albumIds=["a1","a2"];assert.doesNotThrow(()=>core.validate(s));
+ const ctx=screenModel();ctx.input=structuredClone(s);assert.equal(vm.runInContext("validate(input).phone[0].favorite",ctx),true);
+ e.albumIds=["b1"];assert.throws(()=>core.validate(s),/Invalid gallery organization/);e.albumIds=["a1","a1"];assert.throws(()=>core.validate(s),/Invalid gallery organization/);e.albumIds=["a1"];e.favorite="yes";assert.throws(()=>core.validate(s),/Invalid gallery organization/);e.favorite=false;
+ s.profiles[0].galleryAlbums.push({id:"a3",name:"studio"});assert.throws(()=>core.validate(s),/Invalid gallery albums/);s.profiles[0].galleryAlbums.pop();s.profiles[0].galleryAlbums=s.profiles[0].galleryAlbums.filter(a=>a.id!=="a1");e.albumIds=[];assert.doesNotThrow(()=>core.validate(s));assert.equal(s.phone.length,1);
+});
