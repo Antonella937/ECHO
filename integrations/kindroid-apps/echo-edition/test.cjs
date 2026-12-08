@@ -83,3 +83,17 @@ test("new phone collections validate ownership, giver, date, selected outfit and
  assert.throws(()=>vm.runInContext('state.phone[0].giver="missing";validate(state)',ctx),/Invalid gift giver/);
  assert.throws(()=>vm.runInContext('state.phone[0].giver="b";state.profiles[0].phonePrefs.extraWidgets=["mood","mood"];validate(state)',ctx),/Invalid extra widgets/);
 });
+
+test("appearance and close friends are backward compatible and story audiences are scoped",()=>{
+ const ctx=screenModel();
+ vm.runInContext('state=empty();state.profiles.push({id:"a",name:"A",bio:"",type:"user",closeFriends:["b"]},{id:"b",name:"B",bio:"",type:"npc"},{id:"c",name:"C",bio:"",type:"npc"});state.stories.push({id:"s",author:"a",text:"Private story",at:1000,source:"manual",audience:"close",audienceIds:["b"]});validate(state)',ctx);
+ assert.equal(vm.runInContext('state.appearance.theme',ctx),"dark");
+ assert.equal(vm.runInContext('storyVisible(state.stories[0],"a",2000)',ctx),true);
+ assert.equal(vm.runInContext('storyVisible(state.stories[0],"b",2000)',ctx),true);
+ assert.equal(vm.runInContext('storyVisible(state.stories[0],"c",2000)',ctx),false);
+ assert.equal(vm.runInContext('storyVisible(state.stories[0],null,2000)',ctx),false);
+ assert.equal(vm.runInContext('storyVisible(state.stories[0],"b",86401000)',ctx),false);
+ assert.equal(vm.runInContext('state.profiles[0].closeFriends=[];storyVisible(state.stories[0],"b",2000)',ctx),true);
+ assert.throws(()=>vm.runInContext('state.appearance.accent="url(foo)";validate(state)',ctx),/Invalid appearance/);
+ assert.throws(()=>vm.runInContext('state.appearance.accent="#ad88f7";state.stories[0].audienceIds=["missing"];validate(state)',ctx),/Invalid story audience/);
+});
