@@ -108,3 +108,20 @@ test("new private NPC needs independent creation flag and explicit profile opt-i
  s.profiles[0].privateTextEnabled=false;await assert.rejects(bridge.draft(p));s.profiles[0].privateTextEnabled=true;
  env.ECHO_PRIVATE_APP_CREATE_PROFILES="false";assert.deepEqual(bridge.options(),[]);await assert.rejects(bridge.draft(p));assert.equal(calls,1);
 });
+
+test("secondary memory is owner-authored and recalls only matching older turns in current channel",async()=>{
+ const env={ECHO_PRIVATE_APP_ENABLED:"true",ECHO_PRIVATE_APP_OWNER_ID:"o",ECHO_PRIVATE_APP_UNIVERSE_ID:"u",ECHO_PRIVATE_APP_PROFILE_IDS:"npc",ECHO_PRIVATE_APP_ENDPOINT:"https://example.invalid/text",ECHO_PRIVATE_APP_TOKEN:"x".repeat(40)};
+ const s={revision:1,profiles:[{id:"npc",type:"npc",name:"Artist",bio:"Painter",privateTextEnabled:true,privatePersonality:"Dry humor",privateCanon:"Owns a studio"},{id:"me",type:"user",name:"Me"},{id:"other",name:"Other",privateCanon:"UNRELATED CANON"}],chats:[{id:"group",kind:"group",members:["npc","me"],messages:[{id:"old",author:"npc",text:"studio opening on Saturday"},...Array.from({length:12},(_,i)=>({id:"f"+i,author:"me",text:"filler"})),{id:"last",author:"me",text:"studio opening plans"}]},{id:"private",kind:"dm",members:["me","other"],messages:[{author:"me",text:"UNRELATED SECRET studio opening"}]}],receipts:[{id:"r",author:"npc",channel:"group",anchor:"last",kind:"chat",status:"pending",auto:false}],autonomy:{rules:[]}};
+ const bridge=createPrivateChat({env,core:{chatAnchor:c=>c.messages.at(-1)?.id,conversationContext:()=> "current conversation"},readState:()=>structuredClone(s),fetchImpl:async(_,o)=>{const p=JSON.parse(o.body);assert.match(p.prompt,/Dry humor/);assert.match(p.prompt,/Owns a studio/);assert.match(p.prompt,/studio opening on Saturday/);assert.doesNotMatch(p.prompt,/UNRELATED/);return new Response(JSON.stringify({requestId:p.requestId,profileId:"npc",text:"hi"}),{headers:{"content-type":"application/json"}});}});
+ assert.equal(await bridge.draft({kinId:"npc",channel:"group",receipt:"r"}),"hi");
+});
+test("secondary auto reply respects global pause, local opt-in, channel, budget and reserved turn",async()=>{
+ const env={ECHO_PRIVATE_APP_ENABLED:"true",ECHO_PRIVATE_APP_OWNER_ID:"o",ECHO_PRIVATE_APP_UNIVERSE_ID:"u",ECHO_PRIVATE_APP_PROFILE_IDS:"npc",ECHO_PRIVATE_APP_ENDPOINT:"https://example.invalid/text",ECHO_PRIVATE_APP_TOKEN:"x".repeat(40)};
+ let s={revision:1,profiles:[{id:"npc",type:"npc",name:"Artist",bio:"Painter",privateTextEnabled:true,privateAutoChat:true,privateAutoChannels:["chat"]},{id:"me",type:"user",name:"Me"}],chats:[{id:"chat",kind:"dm",members:["npc","me"],messages:[{id:"last",author:"me",text:"hello",source:"manual"}]}],receipts:[],autonomy:{enabled:false,channels:["chat"],rules:[],interval:5,limit:20}};
+ let calls=0;
+ const bridge=createPrivateChat({env,core:{chatAnchor:c=>c.messages.at(-1)?.id,autoBudget:s=>s.autonomy.limit>0,conversationContext:()=> "current conversation"},readState:()=>structuredClone(s),save:n=>{s=structuredClone(n);},fetchImpl:async(_,o)=>{calls++;const p=JSON.parse(o.body);assert.equal(s.receipts.at(-1).status,"pending");return new Response(JSON.stringify({requestId:p.requestId,profileId:"npc",text:"hi"}),{headers:{"content-type":"application/json"}});}});
+ assert.match(await bridge.autoTick("chat"),/No eligible/);s.autonomy.enabled=true;s.profiles[0].privateAutoChat=false;assert.match(await bridge.autoTick("chat"),/No eligible/);
+ s.profiles[0].privateAutoChat=true;s.autonomy.channels=[];assert.match(await bridge.autoTick("chat"),/No eligible/);
+ s.autonomy.channels=["chat"];s.autonomy.limit=0;assert.match(await bridge.autoTick("chat"),/No eligible/);
+ s.autonomy.limit=20;assert.equal(await bridge.autoTick("chat"),"Secondary reply saved");assert.equal(s.chats[0].messages.at(-1).author,"npc");assert.equal(s.receipts[0].status,"done");assert.match(await bridge.autoTick("chat"),/No eligible/);assert.equal(calls,1);
+});
