@@ -39,7 +39,12 @@
               "phone_note",
               "dream",
               "thought",
-              "mood"
+              "mood",
+              "collab",
+              "memory",
+              "idea",
+              "unsent",
+              "search"
             ]
           },
           "context": {
