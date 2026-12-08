@@ -109,7 +109,7 @@
     },
     {
       "name": "picture_start",
-      "description": "Request one native Kindroid picture after the user chooses to spend selfie credits.",
+      "description": "Request one native Kindroid picture or video after the user chooses to spend selfie credits.",
       "input": {
         "type": "object",
         "properties": {
@@ -140,6 +140,13 @@
               "maxLength": 160
             },
             "maxItems": 2
+          },
+          "seconds": {
+            "type": "integer",
+            "enum": [
+              8,
+              15
+            ]
           }
         },
         "required": [

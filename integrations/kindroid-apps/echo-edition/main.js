@@ -45,16 +45,16 @@ function visualDraft(p){
 }
 function attachedIds(){const r=JSON.parse(cli(["kins","--json"]));const arr=Array.isArray(r)?r:r.kins;if(!Array.isArray(arr))throw Error("Cannot verify attached Kins");return new Set(arr.filter(x=>x&&typeof x.id==="string").map(x=>x.id));}
 function pictureStart(p,automatic=false){
- const s=readState();if(!p||!core.pictureJobId(p.id)||!core.pictureJobId(p.kinId)||typeof p.prompt!=="string"||!p.prompt.trim()||p.prompt.length>600||!Array.isArray(p.with)||!["square","portrait","landscape"].includes(p.aspect))throw Error("Invalid picture request");
+ const s=readState();if(!p||p.seconds!==undefined&&(![8,15].includes(p.seconds)||automatic||!Array.isArray(p.with)||p.with.length)||!core.pictureJobId(p.id)||!core.pictureJobId(p.kinId)||typeof p.prompt!=="string"||!p.prompt.trim()||p.prompt.length>600||!Array.isArray(p.with)||!["square","portrait","landscape"].includes(p.aspect))throw Error("Invalid picture request");
  const prior=s.pictureJobs.find(j=>j.id===p.id);if(prior){if(prior.author!==p.kinId)throw Error("Invalid picture request");return "Request already recorded; open the gallery.";}
  if(s.pictureJobs.length>=30||s.phone.length>=core.MAX)throw Error("Picture queue or gallery full");
  if(s.pictureJobs.some(j=>j.author===p.kinId&&["submitting","pending","uncertain"].includes(j.status)))throw Error("Resolve the existing picture request first");
- const j={id:p.id,author:p.kinId,prompt:p.prompt.trim(),aspect:p.aspect,with:p.with,at:Date.now(),status:"submitting"};
+ const j={id:p.id,author:p.kinId,prompt:p.prompt.trim(),aspect:p.aspect,with:p.with,...(p.seconds!==undefined?{seconds:p.seconds}:{}),at:Date.now(),status:"submitting"};
  if(!core.validPictureJob(j,s))throw Error("Invalid picture participants");
  const attached=attachedIds();if(!attached.has(j.author)||j.with.some(id=>id!=="me"&&!attached.has(id)))throw Error("Select attached Kins only");
  let receipt;if(automatic){const cfg=core.nativePhotoChoice(s,attached,j.at);if(!cfg||cfg.id!==j.author||JSON.stringify(j.with)!==JSON.stringify(cfg.companions||[])||j.prompt!==core.nativePhotoPrompt(s,cfg)||j.aspect!==cfg.aspect)throw Error("Native photo budget or authorization changed");j.auto=true;j.autoPolicy=structuredClone(s.nativePhotos.characters.find(x=>x.id===cfg.id));receipt={id:randomUUID(),author:j.author,kind:"native_picture",anchor:j.id,at:j.at,auto:true,status:"pending",...(j.with.length?{group:true}:{})};s.receipts.push(receipt);}
  s.pictureJobs.push(j);s.revision++;save(s);
- const r=command(["picture",j.prompt,"--kin",j.author,"--aspect",j.aspect,...j.with.flatMap(id=>["--with",id]),"--no-wait"]);const token=(r.stdout||"").trim();
+ const r=command(j.seconds!==undefined?["video",j.prompt,"--kin",j.author,"--seconds",String(j.seconds),"--no-wait"]:["picture",j.prompt,"--kin",j.author,"--aspect",j.aspect,...j.with.flatMap(id=>["--with",id]),"--no-wait"]);const token=(r.stdout||"").trim();
  if(!r.error&&r.status===0&&core.pictureJobId(token)){j.job=token;j.status="pending";}else j.status="uncertain";if(receipt)receipt.status=j.status==="pending"?"done":"failed";
  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1200);s.revision++;save(s);
  return j.status==="pending"?"Picture requested. Check its status in the gallery.":"Request outcome unknown. Do not generate again automatically.";
@@ -63,7 +63,7 @@ function pictureCheck(p){
  if(!p||!core.pictureJobId(p.id))throw Error("Invalid picture request");const s=readState(),j=s.pictureJobs.find(x=>x.id===p.id);
  if(!j)throw Error("Picture request missing");if(j.status==="ready")return "Picture ready";if(j.status!=="pending")return "Request outcome unknown. No automatic retry.";
  const r=command(["media",j.job,"--no-wait"]);if(!r.error&&r.status===3)return "Picture still generating";
- const path=(r.stdout||"").trim();if(r.error||r.status!==0||!core.picturePath(path))throw Error("Could not check picture. No new generation was requested.");
+ const path=(r.stdout||"").trim();if(r.error||r.status!==0||!core.picturePath(path,j.seconds!==undefined))throw Error("Could not check picture. No new generation was requested.");
  j.path=path;j.status="ready";s.revision++;save(s);return "Picture ready";
 }
 function collectNativePhoto(s,j){
