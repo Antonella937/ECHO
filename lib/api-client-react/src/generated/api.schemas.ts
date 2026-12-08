@@ -755,6 +755,7 @@ export type CharacterIdentity = {
 };
 
 export interface Character {
+  inboxNote?: { text: string; at: number };
   configuration?: CharacterConfiguration;
   accountType?: CharacterAccountType;
   privateAccount?: boolean;
