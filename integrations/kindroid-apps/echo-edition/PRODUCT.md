@@ -78,3 +78,5 @@ Audio interpretation: attach real standalone recordings to chat, optional local 
 Native character voice in video: one selected Kin, explicit dialogue, generated audio review, duration check, separate confirmation for video credits. New native voice grant requires approval. Preserve the user's configured voice; no external voice provider. No-dialogue prompt does not guarantee silence; live lip sync and actual playback require testing.
 
 Voice notes: direct microphone capture with local preview and cancellation, file import fallback, actual audio attachment interpretation, native selected Kin voice reply with durable scoped request and separate review/send. No extra providers. Spontaneous audio generation needs separate opt-in budget and live validation.
+
+Spontaneous conversations: same selected Kin chooses text or voice in one native ask, using separately opted-in characters/conversations and rolling audio budget. Foreground/background share runtime; original roster/anchor and pause rechecked before delivery. Text remains available, no external service.

@@ -342,6 +342,43 @@
       "by": [
         "user"
       ]
+    },
+    {
+      "name": "auto_chat_turn",
+      "description": "Run one authorized autonomous conversation turn with model-chosen text or voice.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "channel": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "kinId",
+          "channel"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "auto_voice_tick",
+      "description": "Check and deliver an existing authorized autonomous voice note without generating another.",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
     }
   ],
   "grants": [
