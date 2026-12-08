@@ -489,3 +489,12 @@ test("review-bound private staging supports large metadata and rejects missing v
  assert.equal(restoreFresh(options).sha256,staged.audit.sha256);assert.equal(dest.chats[0].messages.length,720);assert.equal(dest.autonomy.enabled,false);assert.equal(writes,1);assert.throws(()=>restoreFresh(options),/empty destination/);
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
+
+test("private export restricts source references, never forwards authorization to R2, and reports missing files",async()=>{
+ const {exportRefs,objectUrl,allowedRedirect,download,exportMedia}=require("./migration-tools/export-private.cjs"),ref="/objects/r2/11111111-1111-1111-1111-111111111111",missing="/objects/uploads/22222222-2222-2222-2222-222222222222";
+ const b={version:1,state:{characters:[{id:"a",handle:"prettyviolence",avatar:ref}],posts:[],messages:[],settings:{original:missing,unsafe:"https://evil.invalid/secret"}}};
+ assert.deepEqual(exportRefs(b),[ref,missing]);assert.throws(()=>objectUrl("/objects/r2/../../private"));assert.equal(allowedRedirect("https://evil.invalid/?X-Amz-Signature=x"),false);
+ const redirect="https://"+"a".repeat(32)+".r2.cloudflarestorage.com/bucket/object?X-Amz-Signature=x",calls=[];
+ const fetchImpl=async(url,options)=>{calls.push({url,options});if(url===objectUrl(ref))return new Response(null,{status:302,headers:{location:redirect}});if(url===redirect)return new Response(new Uint8Array([1,2,3]),{headers:{"content-type":"image/jpeg"}});return new Response(null,{status:404});};
+ const token=async()=>"synthetic-token",root=fs.mkdtempSync(path.join(os.tmpdir(),"echo-local-export-"));try{const result=await exportMedia(b,path.join(root,"out"),{token,fetchImpl});assert.equal(result.downloaded.length,1);assert.equal(result.issues.length,1);assert.equal(result.complete,false);assert.equal(calls[0].options.headers.Authorization,"Bearer synthetic-token");assert.equal(calls[1].options.headers,undefined);assert.deepEqual(fs.readFileSync(path.join(root,"out",ref.slice("/objects/".length))),Buffer.from([1,2,3]));}finally{fs.rmSync(root,{recursive:true,force:true});}
+});
