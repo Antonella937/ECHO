@@ -184,3 +184,16 @@ test("private transport passes optional real media only to the authorized endpoi
  assert.equal(await transport({...p,media}),"response");
  await assert.rejects(transport({...p,media:{mimeType:"text/html",base64:"R0lGODlh"}}));assert.equal(calls,1);
 });
+
+test("private voice media requires explicit audio opt-in and preserves audio MIME",()=>{
+ const core=require("./echo-edition/core.js"),{createHash}=require("node:crypto");
+ const body="data:audio/wav;base64,"+Buffer.from("RIFF0000WAVE").toString("base64");
+ const ref=core.mediaKey(body,createHash("sha256").update(body).digest("hex"));
+ let reads=0;const get=()=>{reads++;return body;};
+ assert.equal(prepareMedia([ref],{core,get,enabled:true}).media,undefined);
+ assert.equal(reads,0);
+ assert.equal(prepareMedia([ref],{core,get,enabled:true,audioEnabled:true}).media?.mimeType,"audio/wav");
+ assert.equal(reads,1);
+ assert.equal(prepareMedia([ref],{core,get,enabled:false,audioEnabled:true}).media,undefined);
+ assert.equal(reads,1);
+});
