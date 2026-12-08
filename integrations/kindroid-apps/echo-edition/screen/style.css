@@ -511,3 +511,16 @@ dialog.settings-side-shell[open]{animation:echo-settings-slide .22s ease-out bot
 .avatar.echo-conversation-avatar>.glyph{width:51%;height:51%;stroke-width:1.7}
 .avatar.echo-conversation-avatar>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .avatar.echo-conversation-avatar>img[hidden]{display:block!important;opacity:0;pointer-events:none}
+
+/* Compact profile actions: preserve the original profile layout and grid. */
+.profile-screen #view .profile-controls{padding-top:12px;padding-bottom:6px}
+.profile-screen #view .profile-secondary{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.profile-screen #view .profile-secondary.with-create{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 40px}
+.profile-screen #view .profile-secondary .profile-action{display:flex;align-items:center;justify-content:center;gap:6px;min-height:40px;min-width:0;padding:7px 9px;border:1px solid var(--line);border-radius:12px;background:var(--surface-raised);color:var(--ink);font-size:13px;line-height:1.2;font-weight:550;text-align:center}
+.profile-screen #view .profile-action>.glyph{width:17px;height:17px;flex:none}
+.profile-screen #view .profile-action>span{min-width:0;overflow-wrap:anywhere}
+.profile-screen #view .profile-action.profile-create-action{background:var(--accent);color:var(--accent-ink);border-color:transparent;padding:7px}
+.profile-screen #view .profile-create-action>span{display:none}
+.profile-screen #view .profile-tabs button.profile-tab{display:flex;justify-content:center;align-items:center;gap:7px;font-size:11px;letter-spacing:.65px}
+.profile-screen #view .profile-tabs button.profile-tab .glyph{width:19px;height:19px}
+@media(min-width:600px){.profile-screen #view .profile-secondary.with-create{grid-template-columns:repeat(3,minmax(0,1fr))}.profile-screen #view .profile-create-action>span{display:inline}}
