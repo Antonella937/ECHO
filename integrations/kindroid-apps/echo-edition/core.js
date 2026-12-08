@@ -91,4 +91,19 @@ function textTaskContext(s,id,kind,target){const p=s.profiles.find(p=>p.id===id)
  if(kind==="memory"){const known=s.chats.filter(c=>c.members.includes(id)).flatMap(c=>c.messages.filter(m=>m.author===id).slice(-2)).sort((a,b)=>b.at-a.at).slice(0,3).map(m=>m.text.slice(0,200));context+="\nYour own recent words: "+known.join("\n")+"\nRecall only established events, or reflect on uncertainty.";} 
  return (context+"\nWrite only your own "+kind+". Do not invent major story events or disclose private chats.").slice(0,1800);
 }
-module.exports={empty,validate,conversationContext,chatAnchor,autoAllowed,autoBudget,textTaskEligible,textTasks,textTaskContext,MAX,DAY};
+// Historical text-only entries remain readable, but new visual publications must contain media.
+function validateVisualTransition(current,next){
+ for(const key of ["posts","stories"]){
+  const existing=new Map(current[key].map(e=>[e.id,e]));
+  const seen=new Set();
+  for(const e of next[key]){
+   if(seen.has(e.id))throw Error("Duplicate publication");
+   seen.add(e.id);
+   if(e.images?.length)continue;
+   const old=existing.get(e.id);
+   if(!old||old.images?.length||old.author!==e.author||old.at!==e.at||old.text!==e.text)
+    throw Error("Visual publications require a photo. Use Pulse for text.");
+  }
+ }
+}
+module.exports={empty,validate,validateVisualTransition,conversationContext,chatAnchor,autoAllowed,autoBudget,textTaskEligible,textTasks,textTaskContext,MAX,DAY};

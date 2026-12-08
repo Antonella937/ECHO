@@ -253,3 +253,28 @@ test("character exclusions and channel turn limits stop inappropriate autonomous
 test("collaboration decisions require authorized visible invitation and strict model result",()=>{
  const core=require("./core.js"),{apply}=require("./main.js"),s=core.validate(core.empty());s.profiles.push({id:"a",name:"A",bio:"",type:"user"},{id:"b",name:"B",bio:"",type:"kin"});Object.assign(s.autonomy,{enabled:true,background:true,characters:["b"],collab:true});s.posts.push({id:"p",author:"a",text:"Shared art",at:1000,source:"manual",likes:[],comments:[],collaborators:[{id:"b",status:"pending"}]});core.validate(s);const task={id:"b",kind:"collab",target:"p"};assert.equal(core.textTaskEligible(s,"b","collab","p",2000),true);assert.match(core.textTaskContext(s,"b","collab","p"),/exactly ACCEPT or DECLINE/);s.receipts.push({id:"r",author:"b",kind:"collab",anchor:"p",at:1000,auto:true,status:"pending"});apply(s,task,"r","Maybe later",2000);assert.equal(s.receipts[0].status,"failed");assert.equal(s.posts[0].collaborators[0].status,"pending");s.receipts.push({id:"r2",author:"b",kind:"collab",anchor:"p",at:2000,auto:true,status:"pending"});apply(s,task,"r2","ACCEPT",3000);core.validate(s);assert.equal(s.posts[0].collaborators[0].status,"accepted");assert.equal(core.textTaskEligible(s,"b","collab","p",4000),false);
 });
+
+
+test("serialized visual policy preserves historical text while rejecting new text-only posts and stories",()=>{
+ const core=require("./core.js"),s=core.validate(core.empty());
+ s.profiles.push({id:"a",name:"A",bio:"",type:"user"});
+ const old={id:"old",author:"a",text:"Legacy text",at:1000,source:"manual",likes:[],comments:[]};
+ s.posts.push(old);
+ const next=structuredClone(s);
+ next.posts[0].likes.push("a");
+ assert.doesNotThrow(()=>core.validateVisualTransition(s,core.validate(next)));
+ for(const key of ["posts","stories"]){
+  const bad=structuredClone(next);
+  bad[key].push({...old,id:"new"});
+  assert.throws(()=>core.validateVisualTransition(s,core.validate(bad)),/require a photo/);
+  bad[key].at(-1).images=["data:image/jpeg;base64,YWJj"];
+  assert.doesNotThrow(()=>core.validateVisualTransition(s,core.validate(bad)));
+  const removed=structuredClone(bad);
+  removed[key].at(-1).images=[];
+  assert.throws(()=>core.validateVisualTransition(bad,core.validate(removed)),/require a photo/);
+ }
+ const rewritten=structuredClone(s);rewritten.posts[0].text="New text";
+ assert.throws(()=>core.validateVisualTransition(s,core.validate(rewritten)),/require a photo/);
+ const duplicated=structuredClone(s);duplicated.posts.push({...old});
+ assert.throws(()=>core.validateVisualTransition(s,core.validate(duplicated)),/Duplicate publication/);
+});
