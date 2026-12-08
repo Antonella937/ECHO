@@ -126,3 +126,6 @@ Phone review: replaced remaining launcher placeholders with personal voice memo 
 
 
 Release freeze: no new optional product features until full visual/browser and native host review. Portable export remaps resolved call participants and validates the exported state; pending invitations are closed, not transferred as active calls. This is not a legacy production importer.
+
+
+Mobile visual polish from user screenshots: shared compact conversation header and composer, actions only in a bottom sheet opened by +; formatting moved inside that sheet. DM/group/scene background editing uses the same existing storage with visual preview. Clean sheets for media, chat settings, relationships, highlights and close friends, translated primary labels and accessible file controls. Fictional world uses a deterministic local SVG city plan with roads, blocks, parks, markers and schematic travel lines; tap/keyboard place positioning, no geographic tracking or map provider. Escaped newline rendering fixed without mutating saved messages. Needs real device visual verification.
