@@ -572,3 +572,66 @@ img[data-media-state="loading"],img[data-media-state="error"],video[data-media-s
 .clean-sheet button.photo-tag-account.quiet{display:flex;align-items:center;gap:10px;width:100%;padding:10px 4px;background:transparent;border:0;border-bottom:1px solid var(--line);color:var(--ink);text-align:left}
 .photo-tag-account .avatar{width:36px;height:36px}
 @media(min-width:600px){.echo-post-frame .photo-tagged,.echo-post-frame .photo-resize{left:auto;right:auto;bottom:12px}.echo-post-frame .photo-tagged{left:12px}.echo-post-frame .photo-resize{right:12px}.echo-post-frame .carousel-dots{bottom:12px}.echo-post-frame.echo-video-slide .photo-tagged,.echo-post-frame.echo-video-slide .carousel-dots{bottom:48px}}
+
+/* Visual polish round 2: one wordmark, compact forms and coherent settings. */
+.brand,#desktop-rail .echo-rail-wordmark,.echo-launch-credit .echo-interface-wordmark{font-family:Outfit,"SF Pro Rounded","Nunito",ui-rounded,"Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif;font-weight:600;letter-spacing:-.045em;line-height:1.1;color:var(--ink)}
+.brand,#desktop-rail .echo-rail-wordmark{font-size:33px}
+#refresh{display:none!important}
+.status-row:has(.notice:empty){display:none}
+.profile-empty-state{min-height:min(55vh,440px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;max-width:360px;margin:0 auto;padding:34px 20px}
+.profile-empty-symbol{display:grid;place-items:center;width:70px;height:70px;border-radius:50%;background:var(--surface-raised);color:var(--muted)}
+.profile-empty-symbol>.glyph{width:34px;height:34px}
+.profile-empty-state h2{font-size:19px;font-weight:600;margin:0}
+.profile-empty-state p{font-size:13px;line-height:1.5;margin:0}
+.profile-empty-actions{display:grid;gap:9px;width:100%;margin-top:8px}
+.profile-empty-create,.profile-empty-links button{display:flex;align-items:center;justify-content:center;gap:7px;border-radius:22px;min-height:40px;font-size:13px;font-weight:500}
+.profile-empty-create>.glyph,.profile-empty-links .glyph{width:17px;height:17px}
+.profile-empty-links{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.profile-empty-links button.quiet{background:transparent;color:var(--muted);padding:7px}
+.publish-page input.publish-native-file,.publish-page input[type=file][hidden]{display:none!important}
+.publish-page .publish-media{border-radius:18px}
+.publish-page button.publish-upload{min-height:130px;padding:14px;gap:6px;font-weight:500;border-radius:17px}
+.publish-page .publish-upload .glyph{width:38px;height:38px}
+.publish-page .publish-upload strong{font-size:14px;font-weight:500}
+.publish-page .publish-upload small{font-size:11px}
+.publish-page .publish-audience{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 12px;border-radius:17px}
+.publish-page .publish-audience>strong{flex:1 1 92px;min-width:0;font-size:12px;line-height:1.35;font-weight:500}
+.publish-page .publish-audience .publish-audience-options{display:flex;flex:0 0 auto;gap:3px;padding:3px;margin:0;border-radius:20px}
+.publish-page .publish-audience-options button{flex:none;display:flex;align-items:center;justify-content:center;gap:4px;min-height:30px;padding:5px 9px;font-size:11px;border-radius:18px;white-space:nowrap;font-weight:500}
+.publish-page .publish-audience-options .glyph{width:12px;height:12px}
+@media(max-width:355px){.publish-page .publish-audience{padding:8px;gap:4px}.publish-page .publish-audience-options button{font-size:10px;padding:5px 6px}.publish-page .publish-audience>strong{font-size:11px;flex-basis:70px}}
+.publish-page .publish-card,.publish-page details.publish-card,.publish-page .publish-toggle{border-radius:17px}
+.publish-page .publish-tabs{border-radius:17px}
+.publish-page .publish-tabs button{border-radius:14px;font-weight:500}
+.publish-page details.publish-card>summary.disclosure-title{font-weight:500;min-height:46px}
+.publish-page .publish-caption,.publish-page details.publish-card textarea,.publish-page details.publish-card input:not([type=checkbox]),.publish-page details.publish-card select{border-radius:15px;border:1px solid var(--line);background:var(--surface);font-size:14px;font-weight:400;box-shadow:none}
+.publish-page .publish-ai textarea{min-height:76px;max-height:210px;resize:vertical}
+.publish-page .publish-ai>button.quiet,.publish-page details.publish-card>button.quiet{width:auto;max-width:100%;min-height:34px;padding:7px 13px;border-radius:20px;background:var(--surface-control);color:var(--ink);font-size:12px;font-weight:500}
+.publish-page .publish-submit{border-radius:20px;font-weight:550;min-height:44px}
+.publish-page .publish-toggle{min-height:46px;font-weight:450}
+.publish-page button:focus-visible,.settings-side-shell button:focus-visible,.settings-nested-shell button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.publish-page .phone-toggle input[type=checkbox],.settings-shell .phone-toggle input[type=checkbox],.settings-nested-shell .phone-toggle input[type=checkbox],.settings-shell .clean-profile-row input[type=checkbox],.clean-sheet .clean-profile-row input[type=checkbox]{appearance:none;-webkit-appearance:none;position:relative;flex:none;display:inline-block;width:40px;height:23px;min-height:0;min-width:40px;padding:0;margin:0;border:1px solid var(--line);border-radius:20px;background:var(--surface-control);cursor:pointer;vertical-align:middle;transition:background .15s ease}
+.publish-page .phone-toggle input[type=checkbox]::before,.settings-shell .phone-toggle input[type=checkbox]::before,.settings-nested-shell .phone-toggle input[type=checkbox]::before,.settings-shell .clean-profile-row input[type=checkbox]::before,.clean-sheet .clean-profile-row input[type=checkbox]::before{content:"";position:absolute;top:3px;left:3px;width:15px;height:15px;border-radius:50%;background:var(--muted);transition:transform .15s ease}
+.publish-page .phone-toggle input[type=checkbox]:checked,.settings-shell .phone-toggle input[type=checkbox]:checked,.settings-nested-shell .phone-toggle input[type=checkbox]:checked,.settings-shell .clean-profile-row input[type=checkbox]:checked,.clean-sheet .clean-profile-row input[type=checkbox]:checked{background:var(--accent);border-color:transparent}
+.publish-page .phone-toggle input[type=checkbox]:checked::before,.settings-shell .phone-toggle input[type=checkbox]:checked::before,.settings-nested-shell .phone-toggle input[type=checkbox]:checked::before,.settings-shell .clean-profile-row input[type=checkbox]:checked::before,.clean-sheet .clean-profile-row input[type=checkbox]:checked::before{background:var(--accent-ink);transform:translateX(17px)}
+input[type=checkbox]:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+dialog.settings-nested-shell{width:min(100%,540px);max-width:100%;height:100dvh;max-height:100dvh;margin:0 0 0 auto;padding:16px;border:0;border-radius:0;background:var(--surface);color:var(--ink)}
+.settings-side-shell .settings-page-body,.settings-nested-shell #compose-content{display:flex;flex-direction:column;gap:10px;min-width:0}
+.settings-side-shell .settings-page-body{padding:12px 14px 18px;border:1px solid var(--line);border-radius:20px;background:var(--surface-raised)}
+:is(.settings-shell,.settings-nested-shell) :is(.panel,details.embedded-disclosure){border:1px solid var(--line);border-radius:17px;box-shadow:none}
+:is(.settings-shell,.settings-nested-shell) details:is(.panel,.embedded-disclosure){padding:0 12px;margin:2px 0;background:var(--surface)}
+:is(.settings-shell,.settings-nested-shell) details:is(.panel,.embedded-disclosure)[open]{padding-bottom:10px}
+:is(.settings-shell,.settings-nested-shell) .disclosure-title{min-height:45px;font-size:13px;font-weight:500;gap:9px}
+:is(.settings-shell,.settings-nested-shell) .disclosure-icon{color:var(--accent)}
+:is(.settings-shell,.settings-nested-shell) :is(h2,h3){font-size:14px;font-weight:600;margin:8px 0 3px}
+:is(.settings-shell,.settings-nested-shell) p{font-size:12px;line-height:1.55;margin:4px 0;color:var(--muted)}
+:is(.settings-shell,.settings-nested-shell) label:not(.phone-toggle):not(.accent-custom){font-size:12px;font-weight:450;line-height:1.45;margin:4px 0}
+:is(.settings-shell,.settings-nested-shell) :is(input:not([type=checkbox]):not([type=color]):not([type=file]),select,textarea){min-height:38px;border-radius:13px;border:1px solid var(--line);background:var(--surface);font-size:14px;font-weight:400;padding:8px 10px;color:var(--ink);box-shadow:none}
+:is(.settings-shell,.settings-nested-shell) .phone-toggle{min-height:42px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px;font-weight:450;margin:0;gap:10px}
+:is(.settings-shell,.settings-nested-shell) .phone-toggle:last-child{border-bottom:0}
+:is(.settings-shell,.settings-nested-shell) button:not(.icon-button):not(.accent-swatch):not(.menu-row){min-height:34px;max-width:100%;border-radius:19px;padding:7px 13px;font-size:12px;font-weight:500}
+:is(.settings-shell,.settings-nested-shell) button.quiet:not(.menu-row):not(.accent-swatch):not(.selected){background:var(--surface-control);color:var(--ink)}
+:is(.settings-shell,.settings-nested-shell) button.menu-row{min-height:44px;padding:8px 10px;border-radius:14px;font-size:13px;font-weight:500}
+.settings-nested-shell #close{margin-top:15px;border-radius:20px;font-weight:500;font-size:13px}
+.settings-shell .theme-modes button{flex:1}
+@media(prefers-reduced-motion:reduce){.publish-page input[type=checkbox],.settings-shell input[type=checkbox],.settings-nested-shell input[type=checkbox],.publish-page input[type=checkbox]::before,.settings-shell input[type=checkbox]::before,.settings-nested-shell input[type=checkbox]::before{transition:none}}
