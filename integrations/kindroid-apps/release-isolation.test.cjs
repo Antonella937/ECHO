@@ -379,3 +379,15 @@ test("private synthetic preview builds offline without credentials and does not 
   assert.throws(()=>buildPreview(path.join(root,"candidate")));
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
+
+test("official Kindroid bridge grant is exact, scoped, private and uses host secret placeholder",()=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),"echo-kindroid-grant-"));
+ try{
+  const out=path.join(root,"private");buildPrivate(out,{bridgeHost:"bridge.example.invalid"});
+  const m=JSON.parse(fs.readFileSync(path.join(out,"kin.json"),"utf8")),main=fs.readFileSync(path.join(out,"main.js"),"utf8");
+  assert.ok(m.grants.includes("net:bridge.example.invalid"));assert.ok(m.grants.includes("secret:echobridge@bridge.example.invalid"));assert.match(main,/\{\{secret:echobridge\}\}/);assert.match(main,/private-connection\.json/);
+  assert.equal(require("node:child_process").spawnSync(process.execPath,["--check",path.join(out,"main.js")]).status,0);
+  assert.throws(()=>buildPrivate(path.join(root,"invalid"),{bridgeHost:"https://bridge.example.invalid/path"}));
+  const publicDir=path.join(root,"public");buildPublic(publicDir);assert.ok(!fs.readFileSync(path.join(publicDir,"kin.json"),"utf8").includes("echobridge"));
+ }finally{fs.rmSync(root,{recursive:true,force:true});}
+});
