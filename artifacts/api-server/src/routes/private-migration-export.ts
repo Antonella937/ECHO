@@ -2,7 +2,8 @@ import { Router } from "express";
 import { z } from "zod";
 import { requireAuth } from "../middlewares/requireAuth";
 import { readUniverse } from "../lib/universeRepository";
-import { db } from "@workspace/db";
+import { db, echoCharacterGalleryTable } from "@workspace/db";
+import { and, eq } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 const input=z.object({universeId:z.string().min(1).max(160),characterIds:z.array(z.string().min(1).max(160)).min(1).max(100),confirm:z.literal("EXPORT_SELECTED_PRIVATE_UNIVERSE")}).strict();
 type Row=Record<string,unknown>;
@@ -30,9 +31,32 @@ privateMigrationExportRouter.post("/private-migration/export",requireAuth,async(
   const overrides=await db.execute(sql`SELECT character_id FROM echo_character_engine_overrides WHERE owner_id=${owner} AND universe_id=${p.data.universeId} AND engine='kyrune'`);
   const bindings=links.rows.filter(r=>inScope(r.character_id)).map(r=>({sourceId:r.character_id,nativeKinId:r.kin_id}));
   const secondaryIds=overrides.rows.filter(r=>inScope(r.character_id)).map(r=>r.character_id);
+  // Read stored data only; never trigger history reconciliation or generation.
+  const groupResult=await db.execute(sql`SELECT id,name,participant_ids AS "participantIds",avatar,wallpaper_url AS "wallpaperUrl",scene_observer_enabled AS "observer" FROM echo_group_conversations WHERE owner_id=${owner} AND universe_id=${p.data.universeId} ORDER BY id LIMIT 1001`);
+  const sceneResult=await db.execute(sql`SELECT scene_id AS "id",title,premise,canon,participant_ids AS "participantIds",status FROM echo_scenes WHERE owner_id=${owner} AND universe_id=${p.data.universeId} ORDER BY scene_id LIMIT 1001`);
+  if(groupResult.rows.length>1000||sceneResult.rows.length>1000){res.status(422).json({error:"EXPORT_LIMIT_EXCEEDED"});return;}
+  const groups=groupResult.rows.filter(g=>Array.isArray(g.participantIds)&&g.participantIds.every(inScope));
+  const scenes=sceneResult.rows.filter(g=>Array.isArray(g.participantIds)&&g.participantIds.every(inScope));
+  const groupMessages:Row[]=[],sceneEvents:Row[]=[];
+  for(const g of groups){
+   const result=await db.execute(sql`SELECT id,group_id AS "groupId",sender_id AS "senderId",body AS text,attachments,read_by AS "readBy",quote_message_id AS "quoteMessageId",pinned_at AS "pinnedAt",created_at AS "createdAt" FROM echo_group_messages WHERE owner_id=${owner} AND universe_id=${p.data.universeId} AND group_id=${g.id} ORDER BY created_at,id LIMIT 1001`);
+   if(result.rows.length>1000||groupMessages.length+result.rows.length>10000){res.status(422).json({error:"EXPORT_LIMIT_EXCEEDED"});return;}
+   groupMessages.push(...result.rows);
+  }
+  for(const g of scenes){
+   const result=await db.execute(sql`SELECT event_id AS id,scene_id AS "sceneId",actor_id AS "actorId",visibility,audience_ids AS "audienceIds",text,photo_path AS "photoPath",created_at AS "createdAt" FROM echo_scene_events WHERE owner_id=${owner} AND universe_id=${p.data.universeId} AND scene_id=${g.id} ORDER BY created_at,event_id LIMIT 1001`);
+   if(result.rows.length>1000||sceneEvents.length+result.rows.length>10000){res.status(422).json({error:"EXPORT_LIMIT_EXCEEDED"});return;}
+   sceneEvents.push(...result.rows);
+  }
+  const gallery=await db.select().from(echoCharacterGalleryTable).where(and(eq(echoCharacterGalleryTable.ownerId,owner),eq(echoCharacterGalleryTable.universeId,p.data.universeId))).limit(1001);
+  if(gallery.length>1000){res.status(422).json({error:"EXPORT_LIMIT_EXCEEDED"});return;}
+  const characterGallery=gallery.filter(g=>inScope(g.characterId)).map(g=>pick(g as unknown as Row,["id","characterId","mediaRef","description","placement","reusable","reserved","createdAt"]));
+  const latest=await readUniverse(owner,p.data.universeId);
+  if(latest.revision!==snapshot.revision){res.status(409).json({error:"SOURCE_CHANGED"});return;}
   const source={
+   groups,groupMessages,scenes,sceneEvents,characterGallery,
    version:raw.version,primaryCharacterId:inScope(raw.primaryCharacterId)?raw.primaryCharacterId:null,
-   creatorSetup:pick((raw.creatorSetup||{}) as Row,["universeName"]),appearance:pick((raw.appearance||{}) as Row,["theme","accent"]),
+   creatorSetup:pick((raw.creatorSetup||{}) as Row,["universeName"]),...(raw.appearance?{appearance:pick(raw.appearance as Row,["theme","accent"])}:{}),
    characters:characters.map(c=>({...pick(c,["id","name","bio","handle","location","privateAccount","verified","avatar","displayMetrics"]),configuration:!!c.configuration,identity:!!c.identity,accountIdentity:!!c.accountIdentity})),
    follows:Object.fromEntries(Object.entries((raw.follows||{}) as Row).filter(([id])=>inScope(id)).map(([id,v])=>[id,Array.isArray(v)?v.filter(inScope):[]])),
    closeFriends:Object.fromEntries(Object.entries((raw.closeFriends||{}) as Row).filter(([id])=>inScope(id)).map(([id,v])=>[id,Array.isArray(v)?v.filter(inScope):[]])),
@@ -45,6 +69,6 @@ privateMigrationExportRouter.post("/private-migration/export",requireAuth,async(
   // Not a complete backup: source and separate relational collections remain
   // untouched. Do not imply that unsupported or unselected records were moved.
   const counts=Object.fromEntries(Object.entries(raw).filter(([,v])=>Array.isArray(v)).map(([k,v])=>[k,(v as unknown[]).length]));
-  res.json({format:"echo-legacy-review-v1",revision:snapshot.revision,source,bindings,secondaryIds,sourceCounts:counts,reviewRequired:true,note:"Review authoritative social privacy, separate relational collections and media before restoration."});
+  res.json({format:"echo-legacy-review-v1",revision:snapshot.revision,source,bindings,secondaryIds,sourceCounts:{...counts,groups:groupResult.rows.length,scenes:sceneResult.rows.length,exportedGroupMessages:groupMessages.length,exportedSceneEvents:sceneEvents.length,characterGallery:gallery.length},reviewRequired:true,note:"Review authoritative social privacy, separate relational collections and media before restoration."});
  }catch{res.status(503).json({error:"EXPORT_UNAVAILABLE"});}
 });
