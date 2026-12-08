@@ -47,3 +47,6 @@ User-triggered native picture generation with selfie-credit warning, selected at
 
 ## Visual-aware reactions
 Send the actual eligible publication images to the selected Kin using native attachments rather than treating caption as visual evidence. Honor visibility and interaction rules, keep one text/model request per action, and do not silently fall back on corrupted photos. Video/audio and manual draft uploads follow separately.
+
+## Visual identity and grounding
+Separate visible scene evidence from owner-confirmed fictional cast, social metadata and usual appearance notes. Never infer identity from facial resemblance or from account tags. Ask for observable hair, clothes, objects, surroundings, lighting and text when available, but respond naturally, not with an inventory. Keep labels optional and user-controlled.

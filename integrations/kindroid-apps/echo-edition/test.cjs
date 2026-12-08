@@ -377,3 +377,11 @@ test("visual draft attaches actual JPEG bytes to selected Kin, never a caption-o
  s.posts[0].images=["data:image/jpeg;base64,YWJj"];fs.writeFileSync(path.join(temp,"universe.json"),JSON.stringify(s));assert.match(call().stdout,/--failed/);assert.equal(fs.existsSync(path.join(temp,"ask")),false);
  }finally{fs.rmSync(temp,{recursive:true,force:true});}
 });
+
+
+test("visual context separates fictional cast, author, tags, captions and visible appearance notes",()=>{
+ const core=require("./core.js"),s=core.validate(core.empty());s.profiles.push({id:"a",name:"A",bio:"",type:"kin",handle:"artist"},{id:"b",name:"B",bio:"",type:"kin",visualDescription:"dark hair, silver jewelry"},{id:"c",name:"C",bio:"",type:"kin",privacy:"private",visualDescription:"private appearance notes"});
+ const p={id:"post",author:"a",text:"studio night #music",at:1,source:"manual",images:["data:image/jpeg;base64,/9j/2Q=="],likes:[],comments:[],tags:["c"],depicted:["b"],location:"Studio",music:{song:"Demo",artist:"Band"}};s.posts.push(p);core.validate(s);
+ const context=core.textTaskContext(s,"b","comment","post");assert.match(context,/Publishing account: A \(@artist\) \(not necessarily pictured\)/);assert.match(context,/Owner-confirmed fictional cast.*B/);assert.match(context,/Social tags\/mentions.*C/);assert.match(context,/dark hair, silver jewelry/);assert.match(context,/#music/);assert.match(context,/Studio/);assert.doesNotMatch(context,/private appearance notes/);
+ delete p.depicted;assert.match(core.textTaskContext(s,"b","comment","post"),/No confirmed fictional cast/);p.depicted=["missing"];assert.throws(()=>core.validate(s),/Invalid fictional cast/);
+});
