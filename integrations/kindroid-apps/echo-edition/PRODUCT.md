@@ -59,3 +59,5 @@ Allow explicit saved-photo permission for one chosen conversation, with particip
 
 ## Paid native photo autonomy
 Independent explicit opt-in with rolling global attempt cap and one attempt per Kin/day. User chooses themes and format, private review by default or authorized feed/story gallery destination. No automatic retries, group photos or direct newly generated photo messaging in this beta step. Store or leave ready for manual import depending on host format; maintain existing saved-photo autonomy.
+
+Generated images may also enter the single-conversation gallery queue with a locked recipient roster. Changes to policy or recipients default to private; manual import remains private. Limit automated polling and avoid repeating failed imports.

@@ -52,7 +52,7 @@ function pictureStart(p,automatic=false){
  const j={id:p.id,author:p.kinId,prompt:p.prompt.trim(),aspect:p.aspect,with:p.with,at:Date.now(),status:"submitting"};
  if(!core.validPictureJob(j,s))throw Error("Invalid picture participants");
  const attached=attachedIds();if(!attached.has(j.author)||j.with.some(id=>id!=="me"&&!attached.has(id)))throw Error("Select attached Kins only");
- let receipt;if(automatic){const cfg=core.nativePhotoChoice(s,attached,j.at);if(!cfg||cfg.id!==j.author||j.with.length||j.prompt!==core.nativePhotoPrompt(s,cfg)||j.aspect!==cfg.aspect)throw Error("Native photo budget or authorization changed");j.auto=true;receipt={id:randomUUID(),author:j.author,kind:"native_picture",anchor:j.id,at:j.at,auto:true,status:"pending"};s.receipts.push(receipt);}
+ let receipt;if(automatic){const cfg=core.nativePhotoChoice(s,attached,j.at);if(!cfg||cfg.id!==j.author||j.with.length||j.prompt!==core.nativePhotoPrompt(s,cfg)||j.aspect!==cfg.aspect)throw Error("Native photo budget or authorization changed");j.auto=true;j.autoPolicy=structuredClone(cfg);receipt={id:randomUUID(),author:j.author,kind:"native_picture",anchor:j.id,at:j.at,auto:true,status:"pending"};s.receipts.push(receipt);}
  s.pictureJobs.push(j);s.revision++;save(s);
  const r=command(["picture",j.prompt,"--kin",j.author,"--aspect",j.aspect,...j.with.flatMap(id=>["--with",id]),"--no-wait"]);const token=(r.stdout||"").trim();
  if(!r.error&&r.status===0&&core.pictureJobId(token)){j.job=token;j.status="pending";}else j.status="uncertain";if(receipt)receipt.status=j.status==="pending"?"done":"failed";
@@ -68,22 +68,22 @@ function pictureCheck(p){
 }
 function collectNativePhoto(s,j){
  if(j.status!=="ready"||!j.auto||s.phone.length>=core.MAX)return false;
- const cfg=s.nativePhotos.characters.find(x=>x.id===j.author);if(!s.nativePhotos.enabled||!cfg||!s.autonomy.characters.includes(j.author))return false;
+ const cfg=s.nativePhotos.characters.find(x=>x.id===j.author);if(!s.nativePhotos.enabled||!cfg||!s.autonomy.characters.includes(j.author))return false;const policy=JSON.stringify(cfg)===JSON.stringify(j.autoPolicy)&&core.nativePolicyChat(s,cfg)?cfg:{share:"private"};
  // Read binary only from the runtime-returned, validated private path. Larger/non-JPEG results remain available for the screen's existing compression workflow.
  const result=spawnSync("kin",["files","get",j.path],{timeout:25000,maxBuffer:12*1024*1024});
  const b=result.stdout;if(result.error||result.status!==0||!Buffer.isBuffer(b)||b.length<4||b[0]!==255||b[1]!==216||b[2]!==255)return false;
  const data="data:image/jpeg;base64,"+b.toString("base64");if(!core.inlineImageOk(data))return false;
  const ref="media-"+createHash("sha256").update(data).digest("hex")+"-"+data.length+".txt";
  if(!core.mediaRefs(s).has(ref)){const written=command(["files","put",ref],data);if(written.error||written.status!==0||get(ref)!==data)throw Error("Native photo save failed");Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1200);}
- if(!s.phone.some(e=>e.kind==="gallery"&&e.author===j.author&&e.image===ref))s.phone.unshift({id:randomUUID(),author:j.author,kind:"gallery",text:j.prompt,image:ref,share:cfg.share,storyAudience:"all",favorite:false,albumIds:[],at:Date.now()});
+ if(!s.phone.some(e=>e.kind==="gallery"&&e.author===j.author&&e.image===ref))s.phone.unshift({id:randomUUID(),author:j.author,kind:"gallery",text:j.prompt,image:ref,share:policy.share,...(policy.share==="chat"?{chatChannel:policy.chatChannel,chatAudience:[...policy.chatAudience]}:{}),storyAudience:"all",favorite:false,albumIds:[],at:Date.now()});
  s.pictureJobs=s.pictureJobs.filter(x=>x.id!==j.id);s.revision++;save(s);return true;
 }
 function nativePictureTick(s,attached,now){
  if(!s.nativePhotos.enabled)return null;
- const pending=s.pictureJobs.find(j=>j.auto&&j.status==="pending"&&attached.has(j.author)&&s.nativePhotos.characters.some(x=>x.id===j.author)&&s.autonomy.characters.includes(j.author));
+ const pending=s.pictureJobs.find(j=>j.auto&&j.status==="pending"&&now-j.at<6*3600000&&attached.has(j.author)&&s.nativePhotos.characters.some(x=>x.id===j.author)&&s.autonomy.characters.includes(j.author));
  if(pending){return pictureCheck({id:pending.id});}
- const ready=s.pictureJobs.find(j=>j.auto&&j.status==="ready"&&attached.has(j.author)&&s.nativePhotos.characters.some(x=>x.id===j.author)&&s.autonomy.characters.includes(j.author));
- if(ready&&collectNativePhoto(s,ready))return "Native photo saved to gallery";
+ const ready=s.pictureJobs.find(j=>j.auto&&j.status==="ready"&&!j.manualSave&&attached.has(j.author)&&s.nativePhotos.characters.some(x=>x.id===j.author)&&s.autonomy.characters.includes(j.author));
+ if(ready){try{if(collectNativePhoto(s,ready))return "Native photo saved to gallery";}catch{}const latest=readState(),job=latest.pictureJobs.find(x=>x.id===ready.id&&x.status==="ready");if(job){job.manualSave=true;latest.revision++;save(latest);}return "Photo ready for manual saving; no new generation requested";}
  const cfg=core.nativePhotoChoice(s,attached,now);if(!cfg)return null;
  return pictureStart({id:randomUUID(),kinId:cfg.id,prompt:core.nativePhotoPrompt(s,cfg),aspect:cfg.aspect,with:[]},true);
 }

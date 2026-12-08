@@ -433,3 +433,8 @@ test("native scheduled request counts a failed or uncertain paid attempt and doe
  assert.match(call().stdout,/outcome unknown/);let stored=JSON.parse(fs.readFileSync(path.join(temp,"universe.json")));assert.equal(stored.pictureJobs[0].status,"uncertain");assert.equal(stored.receipts[0].kind,"native_picture");assert.equal(stored.receipts[0].status,"failed");assert.match(call().stdout,/No due activity/);assert.equal(fs.readFileSync(path.join(temp,"paid"),"utf8"),"1");
  }finally{fs.rmSync(temp,{recursive:true,force:true});}
 });
+
+
+test("native photo chat policy requires the exact approved recipient roster",()=>{
+ const core=require("./core.js"),s=core.validate(core.empty());s.profiles.push({id:"a",name:"A",bio:"",type:"kin"},{id:"b",name:"B",bio:"",type:"user"},{id:"c",name:"C",bio:"",type:"npc"});s.chats.push({id:"g",title:"G",kind:"group",members:["a","b"],context:"",ended:false,messages:[]});Object.assign(s.autonomy,{enabled:true,background:true,characters:["a"],channels:["g"]});const cfg={id:"a",theme:"Coffee",aspect:"portrait",share:"chat",chatChannel:"g",chatAudience:["a","b"]};s.nativePhotos={enabled:true,limit:1,characters:[cfg]};core.validate(s);assert.equal(core.nativePolicyChat(s,cfg),true);assert.equal(core.nativePhotoChoice(s,new Set(["a"]),1000).id,"a");s.chats[0].members.push("c");assert.equal(core.nativePolicyChat(s,cfg),false);assert.equal(core.nativePhotoChoice(s,new Set(["a"]),1000),null);
+});
