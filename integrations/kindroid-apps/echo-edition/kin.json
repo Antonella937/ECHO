@@ -614,6 +614,18 @@
       "by": [
         "user"
       ]
+    },
+    {
+      "name": "auto_podcast",
+      "description": "Advance one explicitly enabled autonomous podcast step under shared text and audio budgets.",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
     }
   ],
   "grants": [
