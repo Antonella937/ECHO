@@ -290,6 +290,10 @@
           "channel": {
             "type": "string",
             "maxLength": 160
+          },
+          "callId": {
+            "type": "string",
+            "maxLength": 160
           }
         },
         "required": [
