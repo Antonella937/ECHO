@@ -318,3 +318,17 @@ test("private character recall needs approval, relevance, matching owner and mat
  assert.deepEqual(read({...chat,kind:"group",members:["a","b","c"]}),["Studio rehearsal remembered"]);
  assert.deepEqual(read({...chat,messages:[{author:"b",text:"hello"}]}),[]);
 });
+
+test("private build preserves full-length custom diary folders and explicit podcast episodes",()=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),"echo-secret-podcast-"));
+ try{
+  const out=path.join(root,"app");buildPrivate(out);const core=require(path.join(out,"core.js"));
+  const at="2026-01-01T00:00:00Z",long="Private entry ".repeat(260);
+  const source={version:1,primaryCharacterId:"me",characters:[{id:"me",name:"Owner",handle:"owner",bio:"",location:""},{id:"a",name:"Artist",handle:"artist",bio:"",location:""}],phoneSecret:[{characterId:"a",folders:[{id:"diary",name:"Private Diary"},{id:"custom",name:"Letters to myself"}],entries:[{id:"entry",folderId:"custom",text:long,title:"Letter",mood:"Quiet",date:"2026-01-01",signature:"A",createdAt:at,updatedAt:at}]}],musicLibrary:[{id:"episode",characterId:"a",kind:"podcast",sequence:true,title:"Studio notes",artistName:"Artist",audioPath:"audio",createdAt:at,trackDetails:{transcript:"First conversation",credits:"Artist — host"}}]};
+  const result=convertLegacy({source,selection:[{sourceId:"me",type:"user"},{sourceId:"a",type:"npc"}],media:{audio:["data:audio/mpeg;base64,SUQz","data:audio/mpeg;base64,SUQzAA=="]}},core);
+  assert.equal(result.report.validationError,null);
+  const profile=result.state.profiles.find(p=>p.id==="a");assert.equal(profile.privateSecretArchive.entries[0].text,long);assert.equal(profile.privateSecretArchive.entries[0].signature,"A");assert.equal(result.state.profiles[0].privateSecretArchive,undefined);assert.equal(result.state.journal.length,0);
+  assert.equal(result.state.musicLibrary[0].kind,"podcast");assert.equal(result.state.musicLibrary[0].sequence,true);assert.equal(result.state.musicLibrary[0].lyrics,"First conversation");assert.equal(result.state.musicLibrary[0].parts.length,2);
+  profile.privateSecretArchive.entries[0].folderId="missing";assert.throws(()=>core.validate(result.state),/Invalid private secret archive/);
+ }finally{fs.rmSync(root,{recursive:true,force:true});}
+});
