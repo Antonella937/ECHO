@@ -521,3 +521,27 @@ dialog.settings-side-shell[open]{animation:echo-settings-slide .22s ease-out bot
 .profile-screen #view .profile-controls>.profile-create-action{width:100%;min-height:40px;background:var(--accent);color:var(--accent-ink);border-color:transparent;padding:8px 12px}
 .profile-screen #view .profile-tabs button.profile-tab{display:flex;justify-content:center;align-items:center;gap:7px;font-size:11px;letter-spacing:.65px}
 .profile-screen #view .profile-tabs button.profile-tab .glyph{width:19px;height:19px}
+
+/* Shared media loading treatment: never show the browser's broken-image outline. */
+img[data-media-state="loading"],img[data-media-state="error"],video[data-media-state="loading"],video[data-media-state="error"]{opacity:0;pointer-events:none}
+.avatar.echo-conversation-avatar:has(>img[data-media-state="ready"])>.glyph{visibility:hidden}
+.avatar.echo-conversation-avatar>img{border:0;border-radius:50%}
+.story-ring .avatar.echo-conversation-avatar{background:var(--surface-raised)}
+.profile-summary>.avatar.echo-conversation-avatar{border:0;padding:0}
+#nav button.active .avatar.echo-conversation-avatar{border:2px solid var(--accent)}
+.profile-grid button.profile-grid-tile,.photo-frame,.highlight-button{position:relative}
+.profile-grid-tile>img,.profile-grid-tile>video{border:0;outline:0}
+.profile-grid-tile:has(>[data-media-state="loading"])::before,
+.photo-frame:has(>[data-media-state="loading"])::before,
+.highlight-button:has(>[data-media-state="loading"])::before{
+ content:"";position:absolute;left:50%;top:50%;width:23px;height:23px;border:2px solid var(--line);border-top-color:var(--muted);border-radius:50%;transform:translate(-50%,-50%);animation:echo-media-spin .85s linear infinite;pointer-events:none;z-index:1
+}
+.highlight-button:has(>[data-media-state="loading"])::before{width:18px;height:18px}
+.photo-frame:has(>[data-media-state="loading"])::before{top:calc(50% - 10px)}
+.photo-frame[data-loading-label]:has(>[data-media-state="loading"])::after,.photo-frame[data-error-label]:has(>[data-media-state="error"])::after{position:absolute;left:12px;right:12px;top:calc(50% + 15px);text-align:center;color:var(--muted);font-size:12px;pointer-events:none}
+.photo-frame[data-loading-label]:has(>[data-media-state="loading"])::after{content:attr(data-loading-label)}
+.photo-frame[data-error-label]:has(>[data-media-state="error"])::after{content:attr(data-error-label);top:50%;transform:translateY(-50%)}
+.profile-grid-tile:has(>[data-media-state="error"])::before,.highlight-button:has(>[data-media-state="error"])::before{content:"";position:absolute;left:50%;top:50%;width:23px;height:19px;border:1.5px solid var(--muted);border-radius:4px;transform:translate(-50%,-50%);opacity:.55;background:linear-gradient(140deg,transparent 54%,var(--muted) 55%,var(--muted) 59%,transparent 60%);pointer-events:none}
+.highlight-no-cover>.glyph{width:25px;height:25px;color:var(--muted)}
+@keyframes echo-media-spin{to{transform:translate(-50%,-50%) rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.profile-grid-tile:has(>[data-media-state="loading"])::before,.photo-frame:has(>[data-media-state="loading"])::before,.highlight-button:has(>[data-media-state="loading"])::before{animation:none}}
