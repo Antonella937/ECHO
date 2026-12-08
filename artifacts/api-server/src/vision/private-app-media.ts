@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { interpretPrivateAudio } from "./private-app-audio";
 import { clipContactSheet } from "./clip-frames";
 import { validMediaHeader } from "../lib/mediaSafety";
 import { OpenRouterVisionProvider, parseVisionResult } from "./openrouter";
@@ -8,7 +9,7 @@ import { withMeteredVision } from "../lib/metered-ai";
 import type { VisionAnalysis } from "./contracts";
 
 export const privateMediaSchema=z.object({
- mimeType:z.enum(["image/jpeg","image/gif","video/mp4"]),
+ mimeType:z.enum(["image/jpeg","image/gif","video/mp4","audio/wav","audio/mpeg"]),
  base64:z.string().min(4).max(4000000).regex(/^[A-Za-z0-9+/]+={0,2}$/),
 }).strict();
 type PrivateMedia=z.infer<typeof privateMediaSchema>;
@@ -19,6 +20,8 @@ const ttl=30*60_000;
 export async function interpretPrivateMedia(owner:string,universe:string,media:PrivateMedia){
  const bytes=Buffer.from(media.base64,"base64");
  if(!bytes.length||bytes.length>3000000||bytes.toString("base64")!==media.base64||!validMediaHeader(bytes,media.mimeType))throw Error("Invalid private media");
+ if(media.mimeType.startsWith("audio/"))return {kind:"audio",evidence:"audio only",audio:await interpretPrivateAudio(owner,universe,bytes,media.mimeType)};
+ const audioTask=media.mimeType==="video/mp4"?interpretPrivateAudio(owner,universe,bytes,media.mimeType):null;
  const key=createHash("sha256").update(JSON.stringify([owner,universe,media.mimeType,"private-vision-v1"])).update(bytes).digest("hex");
  const clip=media.mimeType!=="image/jpeg";
  const label=media.mimeType==="image/gif"?"GIF":clip?"video":"photo";
@@ -48,5 +51,5 @@ export async function interpretPrivateMedia(owner:string,universe:string,media:P
    try{analysis=await task;}finally{inFlight.delete(key);}
   }
  }
- return {kind:label,evidence:clip?"sampled frames, audio unavailable":"actual image",sceneDescription:analysis.sceneDescription,setting:analysis.setting,activities:analysis.activities.slice(0,12),details:analysis.notableDetails.slice(0,12),people:analysis.people,visibleText:analysis.visibleText.slice(0,8),uncertainty:analysis.uncertainty};
+ return {kind:label,evidence:clip?"sampled frames; sound evidence reported separately":"actual image",...(audioTask?{audio:await audioTask}:{}),sceneDescription:analysis.sceneDescription,setting:analysis.setting,activities:analysis.activities.slice(0,12),details:analysis.notableDetails.slice(0,12),people:analysis.people,visibleText:analysis.visibleText.slice(0,8),uncertainty:analysis.uncertainty};
 }
