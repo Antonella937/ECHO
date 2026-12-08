@@ -4,13 +4,14 @@ const fs=require("node:fs"),{createHash}=require("node:crypto"),core=require("..
 const digest=s=>createHash("sha256").update(s).digest("hex");
 const local=(kind,id)=>kind+"-"+digest(String(id)).slice(0,32);
 const arr=v=>Array.isArray(v)?v:[];
+const still=v=>core.visualOk(v)&&/^(?:media-|data:image\/jpeg;)/.test(v);
 const date=v=>{const n=typeof v==="number"?v:Date.parse(v);if(!Number.isFinite(n)||n<0)throw Error("Invalid source timestamp");return n;};
 function prepare(bundle,{media={},followDirection,attachedKinIds=[]}={}){
  if(!bundle||bundle.version!==1||!bundle.state||!Array.isArray(bundle.state.characters))throw Error("Expected versioned private source bundle");
  const src=bundle.state;
  const primary=src.characters.find(c=>c.id===src.primaryCharacterId);
  if(!primary||!src.characters.some(c=>c.handle==="prettyviolence"))throw Error("Wrong source universe");
- const report={phase:"profiles-and-conversations",readyToImport:false,issues:[],counts:{},profileMap:{},deferred:["posts","stories","highlights","comments","notifications","scenes","music","memories","phone","remaining preferences and social interactions"]};
+ const report={phase:"profiles-and-conversations",readyToImport:false,issues:[],counts:{},profileMap:Object.create(null),deferred:["posts","stories","highlights","comments","notifications","scenes","music","memories","phone","remaining preferences and social interactions"]};
  const issue=(kind,id,reason)=>report.issues.push({kind,id,reason});
  const s=core.validate(core.empty());s.world="Pretty Violence";
  const ids=new Map(),links=new Map(),attached=new Set(attachedKinIds);
@@ -26,7 +27,7 @@ function prepare(bundle,{media={},followDirection,attachedKinIds=[]}={}){
   if(c.professionalCategory||c.occupation)p.category=c.professionalCategory||c.occupation;
   if(c.location)p.location=c.location;
   for(const k of ["followers","following"])if(Number.isSafeInteger(c.displayMetrics?.[k])&&c.displayMetrics[k]>=0)p[k]=c.displayMetrics[k];
-  if(c.avatar){const ref=media[c.avatar];if(core.imageOk(ref))p.avatar=ref;else issue("profile",c.id,"Avatar pending media conversion");}
+  if(c.avatar){const ref=media[c.avatar];if(still(ref))p.avatar=ref;else issue("profile",c.id,"Avatar pending media conversion");}
   if(c.archived)issue("profile",c.id,"Archived status needs explicit mapping");
   s.profiles.push(p);
  }
@@ -60,7 +61,7 @@ function prepare(bundle,{media={},followDirection,attachedKinIds=[]}={}){
  for(const g of arr(bundle.groups)){
   const key="group:"+g.id;if(chats.has(key))throw Error("Duplicate group");
   const c={id:local("group",g.id),kind:"group",title:g.name,context:g.scene_context||"",members:arr(g.participant_ids).map(lookup),ended:false,messages:[]};
-  for(const [from,to] of [["avatar","avatar"],["wallpaper_url","background"]])if(g[from]){const ref=media[g[from]];if(core.imageOk(ref))c[to]=ref;else issue("group",g.id,from+" pending media conversion");}
+  for(const [from,to] of [["avatar","avatar"],["wallpaper_url","background"]])if(g[from]){const ref=media[g[from]];if(still(ref))c[to]=ref;else issue("group",g.id,from+" pending media conversion");}
   chats.set(key,c);
  }
  for(const m of arr(bundle.groupMessages)){const c=chats.get("group:"+m.group_id);if(!c)throw Error("Orphan group message");add(c,m,true);}
