@@ -174,3 +174,15 @@ button.profile-edit-upload{display:flex;align-items:center;gap:8px;min-height:46
 .profile-edit-error{font-size:12px;color:var(--ink);margin:0;padding:8px 20px;background:var(--surface-control)}.profile-edit-error:empty{display:none}
 .profile-edit-footer{display:grid;grid-template-columns:1fr 1fr;gap:9px;padding:13px 16px max(18px,env(safe-area-inset-bottom));margin:0;letter-spacing:0;border-top:1px solid var(--line);background:var(--surface-raised)}.profile-edit-footer button{min-height:50px;border-radius:18px;font-size:15px;font-weight:550}.profile-edit-footer button.quiet{background:var(--surface-control);color:var(--ink)}.profile-edit-footer .profile-sheet-save{background:var(--accent);color:var(--accent-ink)}
 @media(max-width:360px){.profile-edit-body{padding-inline:14px}.profile-edit-header{padding-inline:14px}.profile-edit-count-grid{gap:8px}}
+
+/* Consistent controls throughout the app, including the post/story composer. */
+.disclosure-value{font-size:12px;font-weight:400;color:var(--muted);max-width:35%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:1}.disclosure-value[hidden]{display:none}
+details>summary.disclosure-title{min-width:0}.disclosure-label{font-weight:500}
+details.embedded-disclosure{border:1px solid var(--line);border-radius:16px;padding:0 12px;margin-top:8px}details.embedded-disclosure[open]{padding-bottom:10px}
+.publish-page{gap:10px}.publish-page .publish-card{margin:0}.publish-page details.publish-card{border-radius:17px}.publish-page details.publish-card>summary.disclosure-title{min-height:55px}.publish-page details.publish-card>p.muted{font-size:12px;margin:8px 0;line-height:1.45}
+.publish-page .publish-toggle{display:flex;gap:12px;padding:12px 15px;min-height:56px;font-size:14px;color:var(--ink);border-radius:17px}.publish-toggle>.glyph{width:21px;height:21px;color:var(--accent);flex:none}.publish-toggle>span{flex:1;min-width:0}.publish-toggle>input{margin:0!important}
+.publish-page details.publish-card label:not(.phone-toggle){font-size:12px;line-height:1.4;margin:12px 0}.publish-page details.publish-card label input:not([type=checkbox]),.publish-page details.publish-card select{min-height:44px;font-size:16px;border-radius:13px}
+.publish-page details.publish-card .phone-toggle{font-size:13px;min-height:44px;margin:0;border-bottom:1px solid var(--line)}.publish-page details.publish-card .phone-toggle:last-child{border-bottom:0}
+details:not([open])>summary.disclosure-title{border-bottom:0;margin-bottom:0}
+select{min-height:44px}select:disabled{opacity:.55}
+@media(max-width:360px){.disclosure-value{max-width:25%}.disclosure-title{gap:8px!important}}
