@@ -188,3 +188,27 @@ test("social notifications address only the relevant persona and retain read sta
  vm.runInContext('markNotices(state,"a",socialNotices(state,"a").map(e=>e.key));validate(state)',ctx);
  assert.equal(vm.runInContext('notificationRows(state,"a").filter(e=>e.unread).length',ctx),0);
 });
+
+test("autonomous text never creates visual posts; Pulse and private tasks are independently opted in",()=>{
+ const ctx=screenModel();vm.runInContext('state=empty();state.profiles.push({id:"a",name:"A",bio:"",type:"user"},{id:"b",name:"B",bio:"",type:"kin"},{id:"c",name:"C",bio:"",type:"npc"});validate(state);state.autonomy.enabled=true;state.autonomy.characters=["b"];state.autonomy.posts=true;state.autonomy.stories=true;state.autonomy.pulse=true;state.autonomy.thought=true;validate(state)',ctx);
+ assert.equal(vm.runInContext('autoAllowed(state,"b",null,"post")',ctx),false);
+ assert.equal(vm.runInContext('autoAllowed(state,"b",null,"story")',ctx),false);
+ assert.equal(vm.runInContext('textTasks(state,"b",1000).map(x=>x.kind).join(",")',ctx),"pulse,thought");
+ assert.equal(vm.runInContext('textTasks(state,"a",1000).length',ctx),0);
+ vm.runInContext('state.receipts.push({id:"r",author:"b",kind:"pulse",anchor:"",at:1000,auto:true,status:"pending"})',ctx);
+ assert.equal(vm.runInContext('textTaskEligible(state,"b","pulse",null,2000)',ctx),false);
+});
+test("autonomy respects private post and story audiences and existing DM permission",()=>{
+ const ctx=screenModel();vm.runInContext('state=empty();state.profiles.push({id:"a",name:"A",bio:"",type:"user",privacy:"private",followersIds:["b"]},{id:"b",name:"B",bio:"",type:"kin"},{id:"c",name:"C",bio:"",type:"kin"});state.posts.push({id:"p",author:"a",text:"Post",at:1000,source:"manual",likes:[],comments:[],commentsEnabled:false});state.stories.push({id:"st",author:"a",text:"Close",at:1000,source:"manual",audience:"close",audienceIds:["b"]});validate(state);state.autonomy.enabled=true;state.autonomy.characters=["b","c"];for(const k of ["comment","like","story_view","story_like","story_reply"])state.autonomy[k]=true',ctx);
+ assert.equal(vm.runInContext('textTaskEligible(state,"b","comment","p",2000)',ctx),false);
+ assert.equal(vm.runInContext('textTaskEligible(state,"b","like","p",2000)',ctx),true);
+ assert.equal(vm.runInContext('textTaskEligible(state,"c","like","p",2000)',ctx),false);
+ assert.equal(vm.runInContext('textTaskEligible(state,"c","story_view","st",2000)',ctx),false);
+ assert.equal(vm.runInContext('textTaskEligible(state,"b","story_reply","st",2000)',ctx),false);
+ vm.runInContext('state.chats.push({id:"dm",title:"DM",kind:"dm",members:["a","b"],context:"",messages:[],ended:false});state.autonomy.channels=["dm"];validate(state)',ctx);
+ assert.equal(vm.runInContext('textTaskEligible(state,"b","story_reply","st",2000)',ctx),true);
+ assert.equal(vm.runInContext('textTaskEligible(state,"b","story_reply","st",86402000)',ctx),false);
+});
+test("standalone preview builds executable host script without credentials",()=>{
+ const temp=fs.mkdtempSync(path.join(os.tmpdir(),"echo-preview-"));try{const r=cp.spawnSync(process.execPath,[path.join(dir,"preview.cjs"),temp],{encoding:"utf8"});assert.equal(r.status,0,r.stderr);const html=fs.readFileSync(path.join(temp,"index.html"),"utf8");assert.match(html,/sin IA real/);assert.match(html,/sandbox="allow-scripts allow-downloads"/);const body=html.match(/<script>([\s\S]*)<\/script>/)[1];new vm.Script(body);assert.match(body,/demo-mira/);assert.doesNotMatch(body,/kk_[a-zA-Z0-9]{20,}/);}finally{fs.rmSync(temp,{recursive:true,force:true});}
+});
