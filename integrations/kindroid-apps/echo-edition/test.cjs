@@ -109,6 +109,8 @@ test("chat context excludes other channels, private diary, unrelated relationshi
  assert.throws(()=>vm.runInContext('conversationContext(state,state.chats[0],"c")',ctx),/not a participant/);
  assert.equal(vm.runInContext('autoAllowed(state,"b",state.chats[0])',ctx),false);
  vm.runInContext('state.autonomy.enabled=true;state.autonomy.characters=["b"];state.autonomy.channels=["ab"]',ctx);
+ assert.equal(vm.runInContext('autoAllowed(state,"b",state.chats[0])',ctx),false,"Pending DM must not generate automatically");
+ vm.runInContext('decideDmRequest(state,state.chats[0],"b","accepted")',ctx);
  assert.equal(vm.runInContext('autoAllowed(state,"b",state.chats[0])',ctx),true);
  assert.equal(vm.runInContext('autoAllowed(state,"b",state.chats[1])',ctx),false);
  assert.equal(vm.runInContext('autoAllowed(state,"b",null,"story")',ctx),false);
@@ -412,6 +414,7 @@ test("autonomous gallery photos are locked to one authorized conversation and ne
  const dm={id:"dm",title:"DM",kind:"dm",members:["a","b"],context:"Coffee",ended:false,messages:[{id:"m",author:"b",text:"How are you?",at:1,source:"manual"}]};s.chats.push(dm,{id:"g",title:"Group",kind:"group",members:["a","b","c"],context:"SECRET GROUP",ended:false,messages:[]});
  const e={id:"photo",author:"a",kind:"gallery",text:"Morning coffee",image,share:"private",storyAudience:"all",at:1};s.phone.push(e);Object.assign(s.autonomy,{enabled:true,background:true,characters:["a"],channels:["dm","g"],gallery_chat:true});
  assert.equal(core.textTaskEligible(s,"a","gallery_chat","photo",1000),false);Object.assign(e,{share:"chat",chatChannel:"dm",chatAudience:["a","b"]});core.validate(s);
+ assert.equal(core.textTaskEligible(s,"a","gallery_chat","photo",1000),false,"Pending DM must not receive autonomous gallery photos");core.decideDmRequest(s,dm,"a","accepted");core.validate(s);
  assert.equal(core.textTaskEligible(s,"a","gallery_chat","photo",1000),true);assert.deepEqual(core.visualTaskImages(s,"a","gallery_chat","photo",1000),[image]);assert.doesNotMatch(core.textTaskContext(s,"a","gallery_chat","photo"),/SECRET GROUP/);
  assert.equal(core.textTaskEligible(s,"a","gallery_post","photo",1000),false);e.chatChannel="g";assert.equal(core.textTaskEligible(s,"a","gallery_chat","photo",1000),false);e.chatChannel="dm";
  const task={id:"a",kind:"gallery_chat",target:"photo"};s.receipts.push({id:"r",author:"a",kind:"gallery_chat",anchor:"photo",at:1000,auto:true,status:"pending"});apply(s,task,"r","Coffee time",2000);core.validate(s);assert.equal(dm.messages.at(-1).images[0],image);assert.equal(s.chats[1].messages.length,0);assert.equal(e.published,"gallery_chat");assert.equal(core.textTaskEligible(s,"a","gallery_chat","photo",90000000),false);
