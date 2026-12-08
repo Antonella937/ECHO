@@ -6,7 +6,7 @@ const string=(v,n)=>typeof v==="string"&&v.length<=n;
 const idOk=v=>string(v,200)&&v.length>0;
 const soundOptions=["off","soft","chime","pop"];
 const uiLanguages=["en","es"];
-const autoTextKinds=["pulse","comment","like","story_view","story_like","story_reply","journal","thought","dream","phone_note","mood","collab","memory","idea","unsent","search"];const defaultsAuto=()=>({enabled:false,background:false,limit:5,interval:15,characters:[],channels:[],posts:false,stories:false,pulse:false,comment:false,like:false,story_view:false,story_like:false,story_reply:false,journal:false,thought:false,dream:false,phone_note:false,mood:false});
+const autoTextKinds=["gallery_post","gallery_story","pulse","comment","like","story_view","story_like","story_reply","journal","thought","dream","phone_note","mood","collab","memory","idea","unsent","search"];const defaultsAuto=()=>({enabled:false,background:false,limit:5,interval:15,characters:[],channels:[],posts:false,stories:false,pulse:false,comment:false,like:false,story_view:false,story_like:false,story_reply:false,journal:false,thought:false,dream:false,phone_note:false,mood:false});
 const defaultAppearance={theme:"dark",accent:"#e4a0b4"};
 const accentOk=v=>typeof v==="string"&&/^#[0-9a-fA-F]{6}$/.test(v);
 const extraWidgets=["location","mood","event","countdown"];
@@ -46,8 +46,8 @@ function validate(s){
  const places=new Set(s.places.map(p=>p.id));if(places.size!==s.places.length)throw Error("Duplicate places.");
  if(s.positions.some(p=>!p||!ids.has(p.character)||!places.has(p.to)||!(p.from===null||places.has(p.from))||!Number.isFinite(p.start)||!Number.isFinite(p.end)||p.end<p.start)||new Set(s.positions.map(p=>p.character)).size!==s.positions.length)throw Error("Invalid positions.");
  if(s.relationships.some(r=>!r||!ids.has(r.from)||!ids.has(r.to)||r.from===r.to||!string(r.label,80)||!string(r.note,300))||new Set(s.relationships.map(r=>JSON.stringify([r.from,r.to]))).size!==s.relationships.length)throw Error("Invalid relationships.");
- if(s.phone.some(p=>!p||!idOk(p.id)||!ids.has(p.author)||!["notes","thoughts","searches","unsent","dreams","memories","ideas","calendar","pulse","keepsake","closet","outfit","mood","countdown"].includes(p.kind)||!string(p.text,1900)||!Number.isFinite(p.at)))throw Error("Invalid phone entries.");
- for(const p of s.phone){if(p.image!==undefined&&!imageOk(p.image))throw Error("Invalid phone photo.");if(p.title!==undefined&&!string(p.title,120))throw Error("Invalid phone title.");if(p.giver!==undefined&&!ids.has(p.giver))throw Error("Invalid gift giver.");if(p.date!==undefined&&(!string(p.date,40)||!Number.isFinite(Date.parse(p.date))))throw Error("Invalid phone date.");if(p.active!==undefined&&typeof p.active!=="boolean")throw Error("Invalid outfit state.");}
+ if(s.phone.some(p=>!p||!idOk(p.id)||!ids.has(p.author)||!["notes","thoughts","searches","unsent","dreams","memories","ideas","calendar","pulse","keepsake","closet","outfit","mood","countdown","gallery"].includes(p.kind)||!string(p.text,1900)||!Number.isFinite(p.at)))throw Error("Invalid phone entries.");
+ for(const p of s.phone){if(p.image!==undefined&&!imageOk(p.image))throw Error("Invalid phone photo.");if(p.kind==="gallery"&&(!imageOk(p.image)||!["private","feed","story","either"].includes(p.share)||!["all","close"].includes(p.storyAudience)||p.text.length>600||(p.published!==undefined&&!["gallery_post","gallery_story"].includes(p.published))))throw Error("Invalid gallery photo.");if(p.title!==undefined&&!string(p.title,120))throw Error("Invalid phone title.");if(p.giver!==undefined&&!ids.has(p.giver))throw Error("Invalid gift giver.");if(p.date!==undefined&&(!string(p.date,40)||!Number.isFinite(Date.parse(p.date))))throw Error("Invalid phone date.");if(p.active!==undefined&&typeof p.active!=="boolean")throw Error("Invalid outfit state.");}
  for(const key of ["posts","stories","journal"])for(const p of s[key]){
   if(!p||!idOk(p.id)||!ids.has(p.author)||!string(p.text,key==="journal"?1900:5000)||!Number.isFinite(p.at)||!["manual","kin-draft"].includes(p.source))throw Error("Invalid saved entry.");
   if(key==="stories"&&(p.audience!==undefined||p.audienceIds!==undefined)&&(!["all","close"].includes(p.audience)||(p.audience==="close"?(!Array.isArray(p.audienceIds)||new Set(p.audienceIds).size!==p.audienceIds.length||p.audienceIds.some(id=>!ids.has(id)||id===p.author)):p.audienceIds!==undefined)))throw Error("Invalid story audience.");
@@ -74,6 +74,7 @@ function autoAllowed(s,id,c,kind="chat"){const rule=(s.autonomy.rules||[]).find(
 function autoBudget(s,now=Date.now()){const day=new Date(now).toISOString().slice(0,10);return s.receipts.filter(r=>r.auto&&new Date(r.at).toISOString().slice(0,10)===day).length<s.autonomy.limit;}
 function textTaskEligible(s,id,kind,target,now=Date.now()){
  if(!autoAllowed(s,id,null,kind))return false;
+ if(kind==="gallery_post"||kind==="gallery_story"){const e=s.phone.find(x=>x.kind==="gallery"&&x.id===target&&x.author===id),dest=kind==="gallery_post"?"feed":"story";return !!e&&!e.published&&(e.share===dest||e.share==="either")&&s[kind==="gallery_post"?"posts":"stories"].length<MAX&&!s.receipts.some(r=>r.author===id&&["gallery_post","gallery_story"].includes(r.kind)&&(r.anchor===target||r.kind===kind&&now-r.at<DAY))&&!([...s.posts,...s.stories].some(p=>p.author===id&&p.images?.includes(e.image)))&&new TextEncoder().encode(JSON.stringify(s)).length+e.image.length+12000<2000000;}
  if(["pulse","journal","thought","dream","phone_note","mood","memory","idea","unsent","search"].includes(kind))return (kind==="journal"?s.journal:s.phone).length<MAX&&!s.receipts.some(r=>r.author===id&&r.kind===kind&&now-r.at<DAY);
  if(!target)return false;
  if(["comment","like","collab"].includes(kind)){const p=s.posts.find(x=>x.id===target);return !!p&&p.author!==id&&peerAllowed(s,id,p.author)&&canSeeProfile(s,p.author,id)&&(kind==="collab"?p.collaborators?.some(c=>c.id===id&&c.status==="pending"):kind==="like"?!p.likes.includes(id):p.commentsEnabled!==false&&p.comments.length<60&&!p.comments.some(c=>c.author===id));}
@@ -82,17 +83,18 @@ function textTaskEligible(s,id,kind,target,now=Date.now()){
  return kind==="story_view"?!st.views?.includes(id):kind==="story_like"?!st.storyLikes?.includes(id):true;
 }
 function textTasks(s,id,now=Date.now()){
- const out=[];for(const kind of autoTextKinds){const targets=["comment","like","collab"].includes(kind)?s.posts.map(p=>p.id):["story_view","story_like","story_reply"].includes(kind)?s.stories.map(p=>p.id):[null];for(const target of targets){if(textTaskEligible(s,id,kind,target,now)&&!s.receipts.some(r=>r.author===id&&r.kind===kind&&target&&r.anchor===target))out.push({id,kind,target});}}return out;
+ const out=[];for(const kind of autoTextKinds){const targets=["gallery_post","gallery_story"].includes(kind)?s.phone.filter(e=>e.kind==="gallery"&&e.author===id).map(e=>e.id):["comment","like","collab"].includes(kind)?s.posts.map(p=>p.id):["story_view","story_like","story_reply"].includes(kind)?s.stories.map(p=>p.id):[null];for(const target of targets){if(textTaskEligible(s,id,kind,target,now)&&!s.receipts.some(r=>r.author===id&&r.kind===kind&&target&&r.anchor===target))out.push({id,kind,target});}}return out;
 }
 function textTaskContext(s,id,kind,target){const p=s.profiles.find(p=>p.id===id),feed=s.posts.filter(x=>canSeeProfile(s,x.author,id)).slice(0,3).map(x=>s.profiles.find(p=>p.id===x.author).name+": "+x.text.slice(0,200)).join("\n");let context="Fictional identity: "+p.name+" · "+p.bio+"\nVisible feed: "+feed;
+ if(kind==="gallery_post"||kind==="gallery_story"){const e=s.phone.find(x=>x.kind==="gallery"&&x.id===target&&x.author===id);if(!e)throw Error("Gallery photo unavailable");return "Fictional identity: "+p.name+" · "+p.bio+"\nWrite a natural "+(kind==="gallery_post"?"feed":"story")+" caption for an approved saved photo. Owner-provided description (not direct visual analysis): "+(e.text||"No description supplied. Keep caption neutral; do not invent visual details or events.")+"\nDo not disclose private context. Return caption only.";}
  if(kind==="collab"){const x=s.posts.find(x=>x.id===target);const author=s.profiles.find(p=>p.id===x.author);const relation=s.relationships.find(r=>r.from===id&&r.to===author.id);return "Invitation from "+author.name+" to collaborate on this visible fictional post: "+x.text.slice(0,1000)+"\nYour relationship: "+(relation?relation.label+" "+relation.note:"Not established")+". Reply with exactly ACCEPT or DECLINE based on your character; do not invent an agreement.";} 
  if(kind==="comment"){const x=s.posts.find(x=>x.id===target);return "Comment only on this visible fictional post by "+s.profiles.find(p=>p.id===x.author).name+": "+x.text.slice(0,1000);}
  if(kind==="story_reply"){const x=s.stories.find(x=>x.id===target);return "Privately reply only to this visible fictional story by "+s.profiles.find(p=>p.id===x.author).name+": "+x.text.slice(0,1000);}
  if(kind==="memory"){const known=s.chats.filter(c=>c.members.includes(id)).flatMap(c=>c.messages.filter(m=>m.author===id).slice(-2)).sort((a,b)=>b.at-a.at).slice(0,3).map(m=>m.text.slice(0,200));context+="\nYour own recent words: "+known.join("\n")+"\nRecall only established events, or reflect on uncertainty.";} 
  return (context+"\nWrite only your own "+kind+". Do not invent major story events or disclose private chats.").slice(0,1800);
 }
-// Historical text-only entries remain readable, but new visual publications must contain media.
 function validateVisualTransition(current,next){
+ // Historical text-only entries remain readable, but new visual publications must contain media.
  for(const key of ["posts","stories"]){
   const existing=new Map(current[key].map(e=>[e.id,e]));
   const seen=new Set();

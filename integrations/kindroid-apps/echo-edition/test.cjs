@@ -278,3 +278,25 @@ test("serialized visual policy preserves historical text while rejecting new tex
  const duplicated=structuredClone(s);duplicated.posts.push({...old});
  assert.throws(()=>core.validateVisualTransition(s,core.validate(duplicated)),/Duplicate publication/);
 });
+
+
+test("gallery autonomy is opt-in, scoped, one-use and never creates a text-only visual publication",()=>{
+ const core=require("./core.js"),{choose,apply}=require("./main.js"),s=core.validate(core.empty());
+ s.profiles.push({id:"a",name:"A",bio:"",type:"kin",closeFriends:["b"]},{id:"b",name:"B",bio:"",type:"kin"});
+ const e={id:"photo",author:"a",kind:"gallery",text:"Coffee on a desk",image:"data:image/jpeg;base64,YWJj",share:"private",storyAudience:"close",at:1000};s.phone.push(e);core.validate(s);
+ Object.assign(s.autonomy,{enabled:true,background:true,characters:["a","b"],gallery_post:true,gallery_story:true});
+ assert.equal(choose(s,new Set(["a","b"]),2000),null);
+ e.share="either";assert.equal(core.textTaskEligible(s,"b","gallery_story",e.id,2000),false);
+ assert.match(core.textTaskContext(s,"a","gallery_story",e.id),/Coffee on a desk/);
+ const ctx=screenModel();ctx.input=structuredClone(s);assert.equal(vm.runInContext('textTaskEligible(validate(input),"a","gallery_story","photo",2000)',ctx),true);
+ const task={id:"a",kind:"gallery_story",target:e.id};s.receipts.push({id:"receipt",author:"a",kind:"gallery_story",anchor:e.id,at:2000,auto:true,status:"pending"});
+ apply(s,task,"receipt","Coffee break",3000);core.validate(s);assert.equal(s.stories[0].images[0],e.image);assert.deepEqual(s.stories[0].audienceIds,["b"]);assert.equal(e.published,"gallery_story");assert.equal(core.textTaskEligible(s,"a","gallery_post",e.id,90000000),false);
+ e.published=undefined;e.share="private";assert.equal(core.textTaskEligible(s,"a","gallery_post",e.id,90000000),false);
+ e.image="bad";assert.throws(()=>core.validate(s),/Invalid phone photo/);
+});
+test("gallery feed publishing respects revocation and uses the saved image without image generation",()=>{
+ const core=require("./core.js"),{apply}=require("./main.js"),s=core.validate(core.empty());s.profiles.push({id:"a",name:"A",bio:"",type:"kin"});Object.assign(s.autonomy,{enabled:true,background:true,characters:["a"],gallery_post:true});const e={id:"p",author:"a",kind:"gallery",text:"",image:"data:image/jpeg;base64,YWJj",share:"feed",storyAudience:"all",at:1};s.phone.push(e);
+ const task={id:"a",kind:"gallery_post",target:"p"};s.receipts.push({id:"r",author:"a",kind:"gallery_post",anchor:"p",at:1000,auto:true,status:"pending"});e.share="private";apply(s,task,"r","Caption",2000);assert.equal(s.posts.length,0);assert.equal(s.receipts[0].status,"failed");
+ e.share="feed";assert.equal(core.textTaskEligible(s,"a","gallery_post","p",90000000),false);
+ s.receipts=[];s.receipts.push({id:"r2",author:"a",kind:"gallery_post",anchor:"p",at:3000,auto:true,status:"pending"});apply(s,task,"r2","Caption",4000);core.validate(s);assert.equal(s.posts[0].images[0],e.image);assert.equal(e.published,"gallery_post");
+});
