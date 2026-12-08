@@ -442,3 +442,21 @@ test("record pages isolate chat appends from unrelated stored history",()=>{
  assert.throws(()=>unpack(broken,k=>second.files.get(k)),/Wrong page length/);
  assert.equal(PAGE,60);
 });
+
+test("record storage adapter verifies writes, refuses stale updates and leaves prior snapshot readable",()=>{
+ const {INDEX,readSnapshot,saveSnapshot}=require("./private-extension/state-storage-adapter-review.cjs");
+ const files=new Map(),io={get:k=>files.get(k)??null,put:(k,v)=>files.set(k,v),compareAndSwap:(k,old,next)=>{if((files.get(k)??null)!==old)return false;files.set(k,next);return true;}};
+ const state={revision:1,chats:[{id:"one",messages:Array.from({length:1800},(_,i)=>({id:"m"+i,text:"ñ 🖤 ".repeat(150)}))}],posts:[{id:"p",text:"Photo"}]};
+ const validate=s=>{assert.ok(Array.isArray(s.chats));};
+ assert.ok(Buffer.byteLength(JSON.stringify(state))>2000000);
+ assert.throws(()=>saveSnapshot({...io,compareAndSwap:undefined},state,0,validate),/Atomic index/);
+ const first=saveSnapshot(io,state,0,validate);assert.deepEqual(readSnapshot(io),state);
+ const old=files.get(INDEX),next=structuredClone(state);next.revision=2;next.chats[0].messages.push({id:"new",text:"Hello"});
+ assert.throws(()=>saveSnapshot({...io,put:()=>{throw Error("Quota exceeded");}},next,1,validate),/Quota exceeded/);
+ assert.equal(files.get(INDEX),old);assert.deepEqual(readSnapshot(io),state);
+ assert.throws(()=>saveSnapshot({...io,compareAndSwap:()=>false},next,1,validate),/Revision conflict/);
+ assert.equal(files.get(INDEX),old);assert.deepEqual(readSnapshot(io),state);
+ const second=saveSnapshot(io,next,1,validate);assert.deepEqual(readSnapshot(io),next);assert.ok(second.bytes<first.bytes/10);
+ assert.throws(()=>saveSnapshot(io,next,1,validate),/Revision conflict/);
+ assert.deepEqual(readSnapshot(io,old),state);
+});
