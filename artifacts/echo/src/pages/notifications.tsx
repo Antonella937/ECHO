@@ -164,17 +164,17 @@ export default function NotificationsPage() {
       {list.length === 0 && (isOwner || officialUpdates.length === 0) && creatorPosts.length === 0 && !(creatorDm.enabled && creatorDm.items.some(item => item.unread)) ? (
         <EmptyState title={t("Todo en calma")} body={t("Cuando alguien comente, responda o te escriba, aparecerá aquí.")} />
       ) : (
-        <div className="px-1 pt-3">
+        <div className="px-2 pb-5 pt-3 sm:px-3">
           {unread.length > 0 && (
             <>
               <h2 className="px-4 pb-1 pt-2 text-[11px] uppercase tracking-[0.18em] text-muted-foreground">{t("Nuevas")}</h2>
-              <ul>{unread.map((n) => <NotificationRow key={n.id} n={n} character={character} state={state} meId={me.id} respondFollowRequest={actions.respondFollowRequest} selectedFollowRequest={selectedFollowRequest} open={open} resolveMedia={resolveMedia} />)}</ul>
+              <ul className="space-y-0.5">{unread.map((n) => <NotificationRow key={n.id} n={n} character={character} state={state} meId={me.id} respondFollowRequest={actions.respondFollowRequest} selectedFollowRequest={selectedFollowRequest} open={open} resolveMedia={resolveMedia} />)}</ul>
             </>
           )}
           {read.length > 0 && (
             <>
               <h2 className="px-4 pb-1 pt-5 text-[11px] uppercase tracking-[0.18em] text-muted-foreground">{t("Anteriores")}</h2>
-              <ul className="opacity-80">{read.map((n) => <NotificationRow key={n.id} n={n} character={character} state={state} meId={me.id} respondFollowRequest={actions.respondFollowRequest} selectedFollowRequest={selectedFollowRequest} open={open} resolveMedia={resolveMedia} />)}</ul>
+              <ul className="space-y-0.5">{read.map((n) => <NotificationRow key={n.id} n={n} character={character} state={state} meId={me.id} respondFollowRequest={actions.respondFollowRequest} selectedFollowRequest={selectedFollowRequest} open={open} resolveMedia={resolveMedia} />)}</ul>
             </>
           )}
         </div>
@@ -220,17 +220,19 @@ function NotificationRow({ n, character, state, meId, respondFollowRequest, sele
     if (!actor) return null;
     return (
       <li>
-        <button onClick={() => open(n)} className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-secondary/60" data-testid={`button-notification-${n.id}`}>
-          <span className="relative">
-            <CharacterAvatar character={actor} size={44} />
+        <button onClick={() => open(n)} className={cn("flex w-full min-h-[68px] items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-secondary/60", !n.read && "bg-primary/[0.045]")} data-testid={`button-notification-${n.id}`}>
+          <span className="relative shrink-0">
+            <CharacterAvatar character={actor} size={40} />
             {others[0] && <CharacterAvatar character={others[0]} size={24} className="absolute -bottom-1 -right-1 rounded-full ring-2 ring-background" />}
           </span>
-          <span className="min-w-0 flex-1 text-[14px] leading-snug">
+          <span className="min-w-0 flex-1 text-[13.5px] leading-snug">
+            <span className="block">
             <span className="font-semibold">{actor.handle}</span><VerifiedBadge account={actor} className="ml-0.5 h-3.5 w-3.5 align-[-2px]" />
             {others.length > 0 && <span className="text-foreground/85" data-testid={`text-notification-group-${n.id}`}>{others.length === 1 ? `${t(" y ")}${others[0]!.handle}` : `${t(" y ")}${others.length}${t(" más")}`}</span>}
             {others.length === 0 && n.count > 1 && <span className="text-muted-foreground"> ({n.count})</span>} <span className="text-foreground/85">{verb}</span>
-            {n.excerpt && !followRequestNotice && <span className="text-muted-foreground">: {localizeExcerpt(n.excerpt)}</span>}
-            <span className="ml-1.5 text-xs text-muted-foreground/80">{timeAgo(n.createdAt)}</span>
+            </span>
+            {n.excerpt && !followRequestNotice && !['like', 'story_like', 'follow'].includes(n.kind) && <span className="mt-1 block line-clamp-2 break-words text-xs leading-relaxed text-muted-foreground">{localizeExcerpt(n.excerpt)}</span>}
+            <span className="mt-1 block text-[11px] text-muted-foreground">{timeAgo(n.createdAt)}</span>
           </span>
           {post && postMedia(post).length > 0 && post.media?.[0]?.type !== 'video' && <img src={resolveMedia(post.image, { sourceType: 'post', sourceContentId: post.id })} alt="" className="h-11 w-11 shrink-0 rounded-lg object-cover" />}
           <span className={cn('h-2 w-2 shrink-0 rounded-full', n.read ? 'bg-transparent' : 'bg-primary')} aria-label={n.read ? undefined : t('Sin leer')} />
