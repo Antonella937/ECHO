@@ -135,3 +135,5 @@ Social visual refinement: profile photos and tagged entries open the shared feed
 
 
 Story reshares use a sharedPostId reference to a visible original visual publication. Normal and archived/highlight stories show a centered original-author media card with navigation to the full publication feed and back to the story. Missing or restricted originals are unavailable, and native reply context and attachments check original visibility and peer rules. No media duplication or automatic reshare.
+
+Account selection in post/story composers, gallery and chat media uses query-only search by name or handle, limited to eight visible matches with removable selected chips. Pictured cast can include the publishing account and retains the twelve-character limit; tags, mentions and collaborators exclude the publishing account.
