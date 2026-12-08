@@ -238,3 +238,30 @@ test("private runtime validates actual persisted settings and supports secondary
   invalid.profiles[0].privateCanon="";invalid.profiles[0].privateGeneratePhoto="true";assert.throws(()=>privateCore.validate(invalid),/Invalid private character settings/);
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
+
+const {prepareState,restoreFresh}=require("./private-extension/private-restore.cjs");
+test("restore keeps distinct fictional identities and verifies all media before saving into empty installation",()=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),"echo-private-restore-"));
+ try{
+  const out=path.join(root,"app");buildPrivate(out);const core=require(path.join(out,"core.js"));
+  const source=core.validate(core.empty());source.world="Synthetic rehearsal";
+  source.profiles.push({id:"npc",name:"Artist",bio:"",type:"npc",privateTextEnabled:true},{id:"me",name:"Owner",bio:"",type:"user"});
+  const image="data:image/jpeg;base64,/9j/2Q==",ref=core.mediaKey(image,require("node:crypto").createHash("sha256").update(image).digest("hex"));
+  source.posts.push({id:"post",author:"npc",text:"Studio",at:1000,source:"manual",images:[ref],likes:[],comments:[]});
+  source.autonomy.enabled=true;source.autonomy.background=true;
+  const candidate=prepareState(source,core),stage="restore-"+candidate.sha256+".json",input={stage,confirm:"RESTORE_EMPTY_PRIVATE_INSTANCE"};
+  let dest=core.validate(core.empty()),writes=0,body=image;
+  const opts={core,readState:()=>structuredClone(dest),get:key=>key===stage?candidate.json:body,save:s=>{dest=structuredClone(s);writes++;},attachedIds:()=>new Set(),input};
+  assert.throws(()=>restoreFresh({...opts,input:{stage}}),/confirmation/);
+  body="wrong";assert.throws(()=>restoreFresh(opts),/corrupt/);assert.equal(writes,0);
+  body=image;const report=restoreFresh(opts);assert.equal(report.counts.profiles,2);assert.equal(report.counts.media,1);assert.equal(dest.autonomy.enabled,false);assert.equal(dest.autonomy.background,false);assert.equal(dest.posts[0].author,"npc");assert.equal(writes,1);
+  assert.throws(()=>restoreFresh(opts),/empty destination/);assert.equal(writes,1);
+ }finally{fs.rmSync(root,{recursive:true,force:true});}
+});
+test("private migration refuses overflow and pending generation rather than dropping records",()=>{
+ const core=require("./echo-edition/core.js"),s=core.validate(core.empty());
+ s.profiles.push({id:"npc",name:"Artist",bio:"",type:"npc"});s.receipts.push({id:"r",author:"npc",kind:"post",anchor:"",at:1000,auto:true,status:"pending"});
+ assert.throws(()=>prepareState(s,core),/archived separately/);
+ s.receipts=[];s.posts=Array.from({length:301},(_,i)=>({id:"post"+i,author:"npc",text:"Example",at:1000,source:"manual",likes:[],comments:[]}));
+ assert.throws(()=>prepareState(s,core));assert.equal(s.posts.length,301);
+});
