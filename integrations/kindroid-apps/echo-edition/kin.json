@@ -33,7 +33,13 @@
               "journal",
               "dm",
               "group",
-              "scene"
+              "scene",
+              "pulse",
+              "story_reply",
+              "phone_note",
+              "dream",
+              "thought",
+              "mood"
             ]
           },
           "context": {
