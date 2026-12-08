@@ -579,6 +579,41 @@
       "by": [
         "user"
       ]
+    },
+    {
+      "name": "auto_music",
+      "description": "Run one enabled and budgeted autonomous music decision for an attached Kin.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "music_share",
+              "music_story",
+              "music_post",
+              "music_favorite",
+              "music_playlist"
+            ]
+          },
+          "target": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "kinId",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
     }
   ],
   "grants": [
