@@ -604,3 +604,15 @@ test("saved posts are private to active profile and respect current author visib
  assert.equal(s.posts[0].savedBy.length,0);
  for(const invalid of [["missing"],["me","me"]]){s.posts[0].savedBy=invalid;assert.throws(()=>core.validate(s),/Invalid post bookmarks/);}
 });
+
+test("long migrated conversations preserve all turns and long historical text",()=>{
+ const core=require("./core.js"),ctx=screenModel(),s=core.validate(core.empty());
+ s.profiles=[{id:"me",type:"user",name:"Me",bio:""},{id:"peer",type:"npc",name:"Peer",bio:""}];
+ s.chats=[{id:"dm",kind:"dm",title:"Conversation",members:["me","peer"],context:"",ended:false,messages:Array.from({length:458},(_,i)=>({id:"m"+i,author:i%2?"peer":"me",text:i===0?"a".repeat(3227):"Turn "+i,at:1000+i,source:"manual"}))}];
+ assert.equal(core.validate(s).chats[0].messages.length,458);
+ ctx.migrated=structuredClone(s);
+ assert.equal(vm.runInContext("validate(migrated).chats[0].messages[0].text.length",ctx),3227);
+ assert.equal(core.MAX,300);assert.equal(core.MAX_CHAT,1000);assert.equal(core.MAX_CHAT_TEXT,4000);
+ const large=structuredClone(s);large.chats[0].messages=Array.from({length:1001},(_,i)=>({id:"m"+i,author:"me",text:"Turn",at:i+1,source:"manual"}));assert.throws(()=>core.validate(large),/Invalid conversation/);
+ s.chats[0].messages[0].text="a".repeat(4001);assert.throws(()=>core.validate(s),/Invalid conversation message/);
+});
