@@ -416,3 +416,20 @@ test("autonomous gallery photos are locked to one authorized conversation and ne
  assert.equal(core.textTaskEligible(s,"a","gallery_post","photo",1000),false);e.chatChannel="g";assert.equal(core.textTaskEligible(s,"a","gallery_chat","photo",1000),false);e.chatChannel="dm";
  const task={id:"a",kind:"gallery_chat",target:"photo"};s.receipts.push({id:"r",author:"a",kind:"gallery_chat",anchor:"photo",at:1000,auto:true,status:"pending"});apply(s,task,"r","Coffee time",2000);core.validate(s);assert.equal(dm.messages.at(-1).images[0],image);assert.equal(s.chats[1].messages.length,0);assert.equal(e.published,"gallery_chat");assert.equal(core.textTaskEligible(s,"a","gallery_chat","photo",90000000),false);
 });
+
+
+test("native photo autonomy requires explicit paid opt-in and separate rolling daily budget",()=>{
+ const core=require("./core.js"),s=core.validate(core.empty());s.profiles.push({id:"a",name:"A",bio:"",type:"kin"},{id:"b",name:"B",bio:"",type:"kin"});Object.assign(s.autonomy,{enabled:true,background:true,characters:["a","b"]});
+ assert.equal(core.nativePhotoChoice(s,new Set(["a"]),1000),null);
+ s.nativePhotos={enabled:true,limit:1,characters:[{id:"a",theme:"coffee and studio",aspect:"portrait",share:"private"},{id:"b",theme:"books",aspect:"square",share:"feed"}]};core.validate(s);assert.equal(core.nativePhotoChoice(s,new Set(["a"]),1000).id,"a");assert.match(core.nativePhotoPrompt(s,s.nativePhotos.characters[0]),/coffee and studio/);
+ s.receipts.push({id:"r",author:"a",kind:"native_picture",anchor:"req",at:1000,auto:true,status:"failed"});core.validate(s);assert.equal(core.nativePhotoChoice(s,new Set(["b"]),2000000),null);assert.equal(core.nativePhotoChoice(s,new Set(["b"]),90000000).id,"b");
+ s.nativePhotos.enabled=false;assert.equal(core.nativePhotoChoice(s,new Set(["a","b"]),90000000),null);s.nativePhotos.limit=6;assert.throws(()=>core.validate(s),/Invalid native photo preferences/);
+});
+test("native scheduled request counts a failed or uncertain paid attempt and does not retry",()=>{
+ const core=require("./core.js"),temp=fs.mkdtempSync(path.join(os.tmpdir(),"echo-auto-picture-"));try{
+ const s=core.validate(core.empty());s.profiles.push({id:"a",name:"A",bio:"",type:"kin"});Object.assign(s.autonomy,{enabled:true,background:true,characters:["a"]});s.nativePhotos={enabled:true,limit:1,characters:[{id:"a",theme:"Coffee",aspect:"portrait",share:"private"}]};fs.writeFileSync(path.join(temp,"universe.json"),JSON.stringify(s));
+ const fake=path.join(temp,"kin");fs.writeFileSync(fake,"#!/usr/bin/env node\nconst fs=require('node:fs'),path=require('node:path'),a=process.argv.slice(2),dir=process.env.ECHO_TEST_DIR;if(a[0]==='files'){const p=path.join(dir,a[2]);if(a[1]==='get')process.stdout.write(fs.readFileSync(p));if(a[1]==='put')fs.writeFileSync(p,fs.readFileSync(0));}if(a[0]==='kins')console.log(JSON.stringify([{id:'a'}]));if(a[0]==='picture'){fs.appendFileSync(path.join(dir,'paid'),'1');process.exit(1);}if(a[0]==='end')console.log(JSON.stringify(a));");fs.chmodSync(fake,0o755);
+ const call=()=>cp.spawnSync(process.execPath,[path.join(dir,"main.js")],{encoding:"utf8",input:JSON.stringify({trigger:"schedule"}),env:{...process.env,PATH:temp+path.delimiter+process.env.PATH,ECHO_TEST_DIR:temp},timeout:15000});
+ assert.match(call().stdout,/outcome unknown/);let stored=JSON.parse(fs.readFileSync(path.join(temp,"universe.json")));assert.equal(stored.pictureJobs[0].status,"uncertain");assert.equal(stored.receipts[0].kind,"native_picture");assert.equal(stored.receipts[0].status,"failed");assert.match(call().stdout,/No due activity/);assert.equal(fs.readFileSync(path.join(temp,"paid"),"utf8"),"1");
+ }finally{fs.rmSync(temp,{recursive:true,force:true});}
+});

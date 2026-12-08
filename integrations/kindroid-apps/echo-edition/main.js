@@ -11,7 +11,7 @@ function save(s){core.validate(s);const body=JSON.stringify(s);if(Buffer.byteLen
 function readState(){const raw=get(PATH,true);return core.validate(raw===null?core.empty():JSON.parse(raw));}
 function verifyNewMedia(current,next){const existing=core.mediaRefs(current);for(const ref of core.mediaRefs(next)){if(existing.has(ref))continue;const body=get(ref);if(!core.inlineImageOk(body)||body.length!==core.mediaLength(ref)||ref!==("media-"+createHash("sha256").update(body).digest("hex")+"-"+body.length+".txt"))throw Error("Missing or invalid media file");}}
 function stageCommit(p){if(!p||typeof p.stage!=="string"||!/^stage-[a-f0-9-]{36}\.json$/.test(p.stage)||!Number.isSafeInteger(p.expected)||p.expected<0)throw Error("Invalid save request");
- try{const current=readState();if(current.revision!==p.expected)throw Error("Revision conflict. Refresh and try again.");const raw=get(p.stage);if(Buffer.byteLength(raw)>2000000)throw Error("State exceeds limit");const next=core.validate(JSON.parse(raw));if(next.revision!==current.revision+1)throw Error("Invalid revision");core.validateVisualTransition(current,next);if(next.pictureJobs.some(j=>!current.pictureJobs.some(old=>JSON.stringify(old)===JSON.stringify(j))))throw Error("Picture jobs are runtime managed.");verifyNewMedia(current,next);save(next);}finally{command(["files","rm",p.stage]);}}
+ try{const current=readState();if(current.revision!==p.expected)throw Error("Revision conflict. Refresh and try again.");const raw=get(p.stage);if(Buffer.byteLength(raw)>2000000)throw Error("State exceeds limit");const next=core.validate(JSON.parse(raw));if(next.revision!==current.revision+1)throw Error("Invalid revision");core.validateVisualTransition(current,next);if(next.pictureJobs.some(j=>!current.pictureJobs.some(old=>JSON.stringify(old)===JSON.stringify(j))))throw Error("Picture jobs are runtime managed.");if(JSON.stringify(current.receipts.filter(r=>r.kind==="native_picture"))!==JSON.stringify(next.receipts.filter(r=>r.kind==="native_picture")))throw Error("Native generation history is runtime managed.");verifyNewMedia(current,next);save(next);}finally{command(["files","rm",p.stage]);}}
 function withVisualFiles(images,fn){
  if(!Array.isArray(images)||images.length>4)throw Error("Invalid visual attachments");
  if(!images.length)return fn([]);
@@ -44,7 +44,7 @@ function visualDraft(p){
  return ask({kinId:p.kinId,kind:p.kind==="gallery_chat"?core.galleryChat(s,p.kinId,s.phone.find(x=>x.id===p.target&&x.author===p.kinId))?.kind:p.kind==="gallery_post"?"post":p.kind==="gallery_story"?"story":p.kind,...(e?{captionStyle:e.captionStyle||core.captionStyle(s.profiles.find(x=>x.id===p.kinId),"post")}:{}),context:core.textTaskContext(s,p.kinId,p.kind,p.target)},images);
 }
 function attachedIds(){const r=JSON.parse(cli(["kins","--json"]));const arr=Array.isArray(r)?r:r.kins;if(!Array.isArray(arr))throw Error("Cannot verify attached Kins");return new Set(arr.filter(x=>x&&typeof x.id==="string").map(x=>x.id));}
-function pictureStart(p){
+function pictureStart(p,automatic=false){
  const s=readState();if(!p||!core.pictureJobId(p.id)||!core.pictureJobId(p.kinId)||typeof p.prompt!=="string"||!p.prompt.trim()||p.prompt.length>600||!Array.isArray(p.with)||!["square","portrait","landscape"].includes(p.aspect))throw Error("Invalid picture request");
  const prior=s.pictureJobs.find(j=>j.id===p.id);if(prior){if(prior.author!==p.kinId)throw Error("Invalid picture request");return "Request already recorded; open the gallery.";}
  if(s.pictureJobs.length>=30||s.phone.length>=core.MAX)throw Error("Picture queue or gallery full");
@@ -52,9 +52,10 @@ function pictureStart(p){
  const j={id:p.id,author:p.kinId,prompt:p.prompt.trim(),aspect:p.aspect,with:p.with,at:Date.now(),status:"submitting"};
  if(!core.validPictureJob(j,s))throw Error("Invalid picture participants");
  const attached=attachedIds();if(!attached.has(j.author)||j.with.some(id=>id!=="me"&&!attached.has(id)))throw Error("Select attached Kins only");
+ let receipt;if(automatic){const cfg=core.nativePhotoChoice(s,attached,j.at);if(!cfg||cfg.id!==j.author||j.with.length||j.prompt!==core.nativePhotoPrompt(s,cfg)||j.aspect!==cfg.aspect)throw Error("Native photo budget or authorization changed");j.auto=true;receipt={id:randomUUID(),author:j.author,kind:"native_picture",anchor:j.id,at:j.at,auto:true,status:"pending"};s.receipts.push(receipt);}
  s.pictureJobs.push(j);s.revision++;save(s);
  const r=command(["picture",j.prompt,"--kin",j.author,"--aspect",j.aspect,...j.with.flatMap(id=>["--with",id]),"--no-wait"]);const token=(r.stdout||"").trim();
- if(!r.error&&r.status===0&&core.pictureJobId(token)){j.job=token;j.status="pending";}else j.status="uncertain";
+ if(!r.error&&r.status===0&&core.pictureJobId(token)){j.job=token;j.status="pending";}else j.status="uncertain";if(receipt)receipt.status=j.status==="pending"?"done":"failed";
  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1200);s.revision++;save(s);
  return j.status==="pending"?"Picture requested. Check its status in the gallery.":"Request outcome unknown. Do not generate again automatically.";
 }
@@ -64,6 +65,27 @@ function pictureCheck(p){
  const r=command(["media",j.job,"--no-wait"]);if(!r.error&&r.status===3)return "Picture still generating";
  const path=(r.stdout||"").trim();if(r.error||r.status!==0||!core.picturePath(path))throw Error("Could not check picture. No new generation was requested.");
  j.path=path;j.status="ready";s.revision++;save(s);return "Picture ready";
+}
+function collectNativePhoto(s,j){
+ if(j.status!=="ready"||!j.auto||s.phone.length>=core.MAX)return false;
+ const cfg=s.nativePhotos.characters.find(x=>x.id===j.author);if(!s.nativePhotos.enabled||!cfg||!s.autonomy.characters.includes(j.author))return false;
+ // Read binary only from the runtime-returned, validated private path. Larger/non-JPEG results remain available for the screen's existing compression workflow.
+ const result=spawnSync("kin",["files","get",j.path],{timeout:25000,maxBuffer:12*1024*1024});
+ const b=result.stdout;if(result.error||result.status!==0||!Buffer.isBuffer(b)||b.length<4||b[0]!==255||b[1]!==216||b[2]!==255)return false;
+ const data="data:image/jpeg;base64,"+b.toString("base64");if(!core.inlineImageOk(data))return false;
+ const ref="media-"+createHash("sha256").update(data).digest("hex")+"-"+data.length+".txt";
+ if(!core.mediaRefs(s).has(ref)){const written=command(["files","put",ref],data);if(written.error||written.status!==0||get(ref)!==data)throw Error("Native photo save failed");Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1200);}
+ if(!s.phone.some(e=>e.kind==="gallery"&&e.author===j.author&&e.image===ref))s.phone.unshift({id:randomUUID(),author:j.author,kind:"gallery",text:j.prompt,image:ref,share:cfg.share,storyAudience:"all",favorite:false,albumIds:[],at:Date.now()});
+ s.pictureJobs=s.pictureJobs.filter(x=>x.id!==j.id);s.revision++;save(s);return true;
+}
+function nativePictureTick(s,attached,now){
+ if(!s.nativePhotos.enabled)return null;
+ const pending=s.pictureJobs.find(j=>j.auto&&j.status==="pending"&&attached.has(j.author)&&s.nativePhotos.characters.some(x=>x.id===j.author)&&s.autonomy.characters.includes(j.author));
+ if(pending){return pictureCheck({id:pending.id});}
+ const ready=s.pictureJobs.find(j=>j.auto&&j.status==="ready"&&attached.has(j.author)&&s.nativePhotos.characters.some(x=>x.id===j.author)&&s.autonomy.characters.includes(j.author));
+ if(ready&&collectNativePhoto(s,ready))return "Native photo saved to gallery";
+ const cfg=core.nativePhotoChoice(s,attached,now);if(!cfg)return null;
+ return pictureStart({id:randomUUID(),kinId:cfg.id,prompt:core.nativePhotoPrompt(s,cfg),aspect:cfg.aspect,with:[]},true);
 }
 function choose(s,attached,now){if(!s.autonomy.enabled||!s.autonomy.background||!core.autoBudget(s,now)||s.receipts.length>=1000||s.receipts.some(r=>r.status==="pending"&&now-r.at<300000)||s.receipts.some(r=>r.auto&&now-r.at<s.autonomy.interval*60000))return null;
  const choices=[];for(const c of s.chats){if(c.messages.length>=core.MAX)continue;for(const id of c.members){if(attached.has(id)&&core.autoAllowed(s,id,c)&&id!==c.messages.at(-1)?.author&&!s.receipts.some(r=>r.kind==="chat"&&r.channel===c.id&&r.author===id&&r.anchor===core.chatAnchor(c)))choices.push({id,kind:"chat",channel:c.id,anchor:core.chatAnchor(c),priority:c.messages.at(-1)?.source==="manual"?1:0});}}
@@ -80,7 +102,7 @@ function apply(s,t,receipt,answer,at){const {id,kind,target,channel}=t;const r=s
  else if(kind==="collab"){const c=s.posts.find(p=>p.id===target).collaborators.find(c=>c.id===id);const decision=answer.trim().toUpperCase();if(!["ACCEPT","DECLINE"].includes(decision)){r.status="failed";return;}c.status=decision==="ACCEPT"?"accepted":"declined";}
  else if(kind==="journal")s.journal.unshift({id:randomUUID(),author:id,text:answer.slice(0,1900),at,source:"kin-draft"});
  else {const type={pulse:"pulse",thought:"thoughts",dream:"dreams",phone_note:"notes",mood:"mood",memory:"memories",idea:"ideas",unsent:"unsent",search:"searches"}[kind];if(!type)throw Error("Unsupported action");const e={id:randomUUID(),author:id,kind:type,text:answer.slice(0,kind==="pulse"?280:1900),at};if(kind==="mood")e.title=answer.slice(0,100);s.phone.unshift(e);}r.status="done";}
-function background(){const s=readState();if(!s.autonomy.enabled||!s.autonomy.background)return "Autonomy paused";const now=Date.now(),t=choose(s,attachedIds(),now);if(!t)return "No due activity";const receipt=randomUUID();s.receipts.push({id:receipt,author:t.id,kind:t.kind,...(t.channel?{channel:t.channel}:{}),anchor:t.anchor||t.target||"",at:now,auto:true,status:"pending"});s.revision++;save(s);
+function background(){const s=readState();if(!s.autonomy.enabled||!s.autonomy.background)return "Autonomy paused";const now=Date.now(),attached=attachedIds(),photo=nativePictureTick(s,attached,now);if(photo)return photo;const t=choose(s,attached,now);if(!t)return "No due activity";const receipt=randomUUID();s.receipts.push({id:receipt,author:t.id,kind:t.kind,...(t.channel?{channel:t.channel}:{}),anchor:t.anchor||t.target||"",at:now,auto:true,status:"pending"});s.revision++;save(s);
  let answer="",failed=false;try{if(!["like","story_view","story_like"].includes(t.kind)){const c=t.channel?s.chats.find(c=>c.id===t.channel):null;answer=ask({kinId:t.id,kind:c?c.kind:t.kind==="gallery_chat"?core.galleryChat(s,t.id,s.phone.find(x=>x.id===t.target&&x.author===t.id))?.kind:t.kind==="gallery_post"?"post":t.kind==="gallery_story"?"story":t.kind,...(t.kind==="gallery_post"?{captionStyle:s.phone.find(e=>e.id===t.target&&e.author===t.id)?.captionStyle||core.captionStyle(s.profiles.find(p=>p.id===t.id),"post")} :{}),context:c?core.conversationContext(s,c,t.id):core.textTaskContext(s,t.id,t.kind,t.target)},c?core.conversationPhotos(s,c,t.id).map(x=>x.image):["comment","story_reply","collab","gallery_post","gallery_story","gallery_chat"].includes(t.kind)?core.visualTaskImages(s,t.id,t.kind,t.target,now):[]);}}catch{failed=true;}
  // The host serializes actions and scheduled runs. Delay the second write beyond its file-write throttle.
  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1200);
@@ -96,4 +118,4 @@ if(require.main===module){try{const event=JSON.parse(fs.readFileSync(0,"utf8"));
  else if(event.trigger==="action"&&event.action==="picture_check"){finish(true,pictureCheck(event.input));}
  else throw Error("Unknown action");
 }catch{finish(false,"Operation failed. Refresh before retrying; no automatic retry.");}}
-module.exports={choose,apply};
+module.exports={choose,apply,nativePictureTick,collectNativePhoto};
