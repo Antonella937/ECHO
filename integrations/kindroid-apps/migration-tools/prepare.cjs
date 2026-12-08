@@ -2,6 +2,7 @@
 // Offline, private migration preparation only. Never ship this script or its inputs in the app package.
 const fs=require("node:fs"),{createHash}=require("node:crypto"),core=require("../echo-edition/core.js");
 const {prepareSocial}=require("./social.cjs");
+const {prepareContinuity}=require("./continuity.cjs");
 const digest=s=>createHash("sha256").update(s).digest("hex");
 const local=(kind,id)=>kind+"-"+digest(String(id)).slice(0,32);
 const arr=v=>Array.isArray(v)?v:[];
@@ -12,7 +13,7 @@ function prepare(bundle,{media={},followDirection,attachedKinIds=[]}={}){
  const src=bundle.state;
  const primary=src.characters.find(c=>c.id===src.primaryCharacterId);
  if(!primary||!src.characters.some(c=>c.handle==="prettyviolence"))throw Error("Wrong source universe");
- const report={phase:"profiles-conversations-and-social",readyToImport:false,issues:[],counts:{},profileMap:Object.create(null),deferred:["guest comments","comment threads and likes","story reactions","display metrics","music excerpts","notifications","scenes","music","memories","phone","remaining preferences and social interactions"]};
+ const report={phase:"profiles-conversations-social-continuity",readyToImport:false,issues:[],counts:{},profileMap:Object.create(null),deferred:["guest comments","comment threads and likes","story reactions","display metrics","music excerpts","notifications","scene turn settings","memory prompt recall policy","relationship scores","music","phone","remaining preferences and social interactions"]};
  const issue=(kind,id,reason)=>report.issues.push({kind,id,reason});
  const s=core.validate(core.empty());s.world="Pretty Violence";
  const ids=new Map(),links=new Map(),attached=new Set(attachedKinIds);
@@ -78,9 +79,10 @@ function prepare(bundle,{media={},followDirection,attachedKinIds=[]}={}){
   s.phone.push({id:local("gallery",g.id),author:lookup(g.character_id),kind:"gallery",text:description,image:ref,share:"private",storyAudience:"all",at:date(g.created_at)});galleryPrepared++;
   if(g.reusable||g.reserved||g.used_count||g.vision_analysis||g.placement)issue("gallery",g.id,"Original reuse/analysis/placement metadata archived; keep private until policy reviewed");
  }
+ const continuityCounts=prepareContinuity(bundle,s,{local,date,ids,issue});
  // All generation settings remain disabled, including background and paid jobs.
  core.validate(s);
- report.counts={...socialCounts,gallerySource:arr(bundle.gallery).length,galleryPrepared,profilesSource:src.characters.length,profilesPrepared:s.profiles.length,kinLinksSource:links.size,kinLinksVerified:s.profiles.filter(p=>p.type==="kin").length,dmSource:arr(src.messages).length,dmPrepared:s.chats.filter(c=>c.kind==="dm").reduce((n,c)=>n+c.messages.length,0),groupsSource:arr(bundle.groups).length,groupsPrepared:s.chats.filter(c=>c.kind==="group").length,groupMessagesSource:arr(bundle.groupMessages).length,groupMessagesPrepared:s.chats.filter(c=>c.kind==="group").reduce((n,c)=>n+c.messages.length,0)};
+ report.counts={...socialCounts,...continuityCounts,gallerySource:arr(bundle.gallery).length,galleryPrepared,profilesSource:src.characters.length,profilesPrepared:s.profiles.length,kinLinksSource:links.size,kinLinksVerified:s.profiles.filter(p=>p.type==="kin").length,dmSource:arr(src.messages).length,dmPrepared:s.chats.filter(c=>c.kind==="dm").reduce((n,c)=>n+c.messages.length,0),groupsSource:arr(bundle.groups).length,groupsPrepared:s.chats.filter(c=>c.kind==="group").length,groupMessagesSource:arr(bundle.groupMessages).length,groupMessagesPrepared:s.chats.filter(c=>c.kind==="group").reduce((n,c)=>n+c.messages.length,0)};
  return {state:s,report};
 }
 module.exports={prepare};
