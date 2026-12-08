@@ -1,9 +1,10 @@
 "use strict";
 const {randomUUID}=require("node:crypto");
+const {prepareMedia}=require("./private-media.cjs");
 const KINDS=["pulse","like","comment","story_view","story_like","story_reply","gallery_post","gallery_story"];
 const peerOk=(s,a,b)=>!(s.autonomy.rules||[]).some(r=>(r.id===a&&r.blockedPeers.includes(b))||(r.id===b&&r.blockedPeers.includes(a)));
 const visible=(s,p,id)=>!!p&&(p.privacy!=="private"||p.id===id||p.followersIds?.includes(id));
-function createPrivateSocial({readState,save,core,apply,authorized,generate,waitWrite=()=>{}}){
+function createPrivateSocial({readState,save,core,apply,authorized,generate,waitWrite=()=>{},get,mediaEnabled=false}){
  function project(s,id,receipt){return {...s,receipts:s.receipts.filter(r=>r.id!==receipt),autonomy:{...s.autonomy,characters:[...new Set([...s.autonomy.characters,id])]}};}
  function allowed(s,t,receipt,now=Date.now()){
   const p=s.profiles.find(p=>p.id===t.id);
@@ -16,12 +17,12 @@ function createPrivateSocial({readState,save,core,apply,authorized,generate,wait
    if(!e||!peerOk(s,t.id,e.author)||!visible(s,s.profiles.find(x=>x.id===e.author),t.id))return false;
    // Secondary model sees caption only, never the image or inaccessible reshare.
    if(e.sharedPostId)return false;
-   if(["comment","story_reply"].includes(t.kind)&&!e.text?.trim())return false;
+   if(["comment","story_reply"].includes(t.kind)&&!e.text?.trim()&&!(mediaEnabled&&e.images?.some(x=>!core.audioMedia(x))))return false;
    if(t.kind==="story_reply"){const c=s.chats.find(c=>c.kind==="dm"&&c.members.length===2&&c.members.includes(t.id)&&c.members.includes(e.author));if(!c||c.ended||!p.privateAutoChat||!p.privateAutoChannels?.includes(c.id)||!s.autonomy.channels.includes(c.id))return false;}
   }
   if(t.kind.startsWith("gallery_")){
    const e=s.phone.find(x=>x.id===t.target&&x.author===t.id);
-   if(!e?.text?.trim()||!e.image||core.audioMedia(e.image))return false;
+   if(!e||(!e.text?.trim()&&!mediaEnabled)||!e.image||core.audioMedia(e.image))return false;
    if(s.profiles.some(x=>x.id!==t.id&&visible(s,p,x.id)&&!peerOk(s,t.id,x.id)))return false;
   }
   return true;
@@ -40,13 +41,13 @@ function createPrivateSocial({readState,save,core,apply,authorized,generate,wait
  function prompt(s,t){
   const p=s.profiles.find(p=>p.id===t.id),e=(t.kind.startsWith("gallery_")?s.phone:t.kind.startsWith("story_")?s.stories:s.posts).find(e=>e.id===t.target);
   const context={name:p.name,bio:p.bio,personality:typeof p.privatePersonality==="string"?p.privatePersonality.slice(0,2000):"",action:t.kind,target:e?{author:s.profiles.find(p=>p.id===e.author)?.name,caption:e.text?.slice(0,600),hasMedia:!!(e.image||e.images?.length)}:null};
-  return "Decide whether this fictional social action fits your character. Return exactly SKIP if not. For like/story_like/story_view return exactly YES or SKIP. For pulse write a natural standalone text status, max 280 characters. For comment write a short natural comment based ONLY on the supplied caption. For story_reply write one short private reply based only on the supplied story caption, in the character’s voice. For gallery_post/gallery_story write a caption for the owner-approved media description; do not invent what the image shows. No private chats, secret facts, invented events, or claims of viewing pixels. Output plain text only. Fictional context: "+JSON.stringify(context);
+  return "Decide whether this fictional social action fits your character. Return exactly SKIP if not. For like/story_like/story_view return exactly YES or SKIP. For pulse write a natural standalone text status, max 280 characters. For comment and story_reply respond based on the caption and supplied visual evidence, if available. For gallery_post/gallery_story write a caption using the owner-approved description and supplied visual evidence; do not invent details. No private chats, secret facts or invented events. Do not claim to see omitted media or hear audio. Output plain text only. Fictional context: "+JSON.stringify(context);
  }
  async function tick(){
   const s=readState(),t=choose(s);if(!t)return "No due secondary activity";
   const r={id:randomUUID(),author:t.id,kind:t.kind,anchor:t.target,at:Date.now(),auto:true,status:"pending"};
   s.receipts.push(r);s.revision++;save(s);
-  let answer="";try{answer=(await generate(s,t.id,r.id,prompt(s,t))).trim();}catch{}
+  let answer="";try{const e=(t.kind.startsWith("gallery_")?s.phone:t.kind.startsWith("story_")?s.stories:s.posts).find(e=>e.id===t.target);const refs=e?(e.image?[e.image]:e.images||[]):[];const visual=mediaEnabled&&refs.length?prepareMedia(refs,{core,get,enabled:true}):{note:"Visual evidence unavailable; use caption only.",media:undefined};if(!visual.media&&e&&!e.text?.trim()&&["comment","story_reply","gallery_post","gallery_story"].includes(t.kind))throw Error("No observable evidence");answer=(await generate(s,t.id,r.id,prompt(s,t)+"\n"+visual.note,visual.media)).trim();}catch{}
   waitWrite();
   const latest=readState(),receipt=latest.receipts.find(x=>x.id===r.id);
   if(latest.revision!==s.revision||receipt?.status!=="pending")return "State changed; no retry";
