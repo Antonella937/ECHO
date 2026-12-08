@@ -156,3 +156,35 @@ test("publication options validate poll votes, collaborators and music metadata"
  assert.throws(()=>vm.runInContext('state.posts[0].poll.votes.pop();state.posts[0].collaborators[0].status="unknown";validate(state)',ctx),/Invalid post options/);
  assert.throws(()=>vm.runInContext('state.posts[0].collaborators[0].status="accepted";state.stories[0].mentions=["missing"];validate(state)',ctx),/Invalid publication metadata/);
 });
+
+test("universe search finds accents, handles, hashtags and locations without leaking private posts",()=>{
+ const ctx=screenModel();
+ vm.runInContext('state=empty();state.profiles.push({id:"a",name:"Álvaro",handle:"alvaro",bio:"",type:"user"},{id:"b",name:"B",bio:"",type:"npc",privacy:"private"});state.places.push({id:"s",name:"Estudio",x:10,y:20});state.posts.push({id:"p",author:"a",text:"A song #Música",location:"The Hollow",at:1000,source:"manual",likes:[],comments:[]},{id:"secret",author:"b",text:"SECRET #Música",location:"Secret place",at:1000,source:"manual",likes:[],comments:[]});validate(state)',ctx);
+ assert.equal(vm.runInContext('searchUniverse(state,"@alvaro","a").accounts.length',ctx),1);
+ assert.equal(vm.runInContext('searchUniverse(state,"#musica","a").posts.length',ctx),1);
+ assert.equal(vm.runInContext('searchUniverse(state,"#musica","a").hashtags[0].count',ctx),1);
+ assert.equal(vm.runInContext('searchUniverse(state,"estudio","a").places[0].map',ctx),true);
+ assert.equal(vm.runInContext('searchUniverse(state,"hollow","a").places[0].name',ctx),"The Hollow");
+ assert.equal(vm.runInContext('searchUniverse(state,"secret","a").places.length',ctx),0);
+});
+test("inbox tabs, pins and unread cursors are scoped per identity",()=>{
+ const ctx=screenModel();
+ vm.runInContext('state=empty();state.profiles.push({id:"a",name:"A",bio:"",type:"user"},{id:"b",name:"B",bio:"",type:"npc"},{id:"c",name:"C",bio:"",type:"npc"});validate(state);const chat=(id,kind,members,at,pinnedBy=[])=>({id,kind,title:id,members,context:"",ended:false,pinnedBy,messages:[{id:"m"+id,author:members[1],text:"Hello",at,source:"manual"}]});state.chats.push(chat("old","dm",["a","b"],1000,["a"]),chat("new","dm",["a","c"],2000),chat("g","group",["a","b","c"],3000),chat("s","scene",["b","c"],4000));validate(state)',ctx);
+ assert.equal(vm.runInContext('inboxRows(state,"a","dm")[0].id',ctx),"old");
+ assert.equal(vm.runInContext('inboxRows(state,"a","group").length',ctx),1);
+ assert.equal(vm.runInContext('inboxRows(state,"a","scene").length',ctx),0);
+ assert.equal(vm.runInContext('inboxRows(state,"a","scene",true).length',ctx),1);
+ assert.equal(vm.runInContext('chatUnread(state.chats[0],"a").length',ctx),1);
+ vm.runInContext('markChatRead(state,"old","a");validate(state)',ctx);
+ assert.equal(vm.runInContext('chatUnread(state.chats[0],"a").length',ctx),0);
+ assert.equal(vm.runInContext('notificationRows(state,"c").some(e=>e.target==="old")',ctx),false);
+ assert.throws(()=>vm.runInContext('state.chats[0].pinnedBy=["unknown"];validate(state)',ctx),/Invalid conversation/);
+});
+test("social notifications address only the relevant persona and retain read state",()=>{
+ const ctx=screenModel();
+ vm.runInContext('state=empty();state.profiles.push({id:"a",name:"A",bio:"",type:"user"},{id:"b",name:"B",bio:"",type:"npc"},{id:"c",name:"C",bio:"",type:"npc"});state.posts.push({id:"p",author:"a",text:"Photo",at:1000,source:"manual",likes:["b"],comments:[{id:"comment",author:"b",text:"Nice",at:2000}]});state.stories.push({id:"st",author:"b",text:"Private story",at:1000,source:"manual",audience:"close",audienceIds:["c"],mentions:["a"]});validate(state)',ctx);
+ assert.equal(vm.runInContext('notificationRows(state,"a").length',ctx),2);
+ assert.equal(vm.runInContext('notificationRows(state,"c").length',ctx),0);
+ vm.runInContext('markNotices(state,"a",socialNotices(state,"a").map(e=>e.key));validate(state)',ctx);
+ assert.equal(vm.runInContext('notificationRows(state,"a").filter(e=>e.unread).length',ctx),0);
+});
