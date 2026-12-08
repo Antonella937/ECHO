@@ -95,3 +95,16 @@ test("private chat uses only selected channel and blocks stale, native, media an
  s.receipts[0].anchor="wrong";await assert.rejects(bridge.draft(p));s.receipts[0].anchor="last";
  env.ECHO_PRIVATE_APP_ENABLED="false";assert.deepEqual(bridge.capabilities(),[]);await assert.rejects(bridge.draft(p));assert.equal(calls,1);
 });
+
+test("new private NPC needs independent creation flag and explicit profile opt-in",async()=>{
+ const id="private-npc-1234567890";
+ const env={ECHO_PRIVATE_APP_ENABLED:"true",ECHO_PRIVATE_APP_OWNER_ID:"o",ECHO_PRIVATE_APP_UNIVERSE_ID:"u",ECHO_PRIVATE_APP_ENDPOINT:"https://example.invalid/text",ECHO_PRIVATE_APP_TOKEN:"x".repeat(40),ECHO_PRIVATE_APP_CREATE_PROFILES:"true"};
+ const s={revision:1,profiles:[{id,type:"npc",name:"New character",bio:"New fictional identity",privateTextEnabled:true},{id:"manual",type:"npc",privateTextEnabled:true}],chats:[{id:"chat",kind:"dm",members:[id,"manual"],messages:[{id:"last",text:"hello"}]}],receipts:[{id:"r",author:id,channel:"chat",anchor:"last",kind:"chat",status:"pending",auto:false}],autonomy:{rules:[]}};
+ let calls=0;
+ const bridge=createPrivateChat({env,core:{chatAnchor:c=>c.messages.at(-1)?.id,conversationContext:()=> "only current conversation"},readState:()=>structuredClone(s),fetchImpl:async(_,o)=>{calls++;const p=JSON.parse(o.body);assert.equal(p.profileId,id);assert.match(p.prompt,/New character/);return new Response(JSON.stringify({requestId:"r",profileId:id,text:"hi"}),{headers:{"content-type":"application/json"}});}});
+ const p={kinId:id,channel:"chat",receipt:"r"};
+ assert.deepEqual(bridge.options(),["__new_private_profile__"]);assert.deepEqual(bridge.capabilities(),[id]);
+ assert.equal(await bridge.draft(p),"hi");
+ s.profiles[0].privateTextEnabled=false;await assert.rejects(bridge.draft(p));s.profiles[0].privateTextEnabled=true;
+ env.ECHO_PRIVATE_APP_CREATE_PROFILES="false";assert.deepEqual(bridge.options(),[]);await assert.rejects(bridge.draft(p));assert.equal(calls,1);
+});
