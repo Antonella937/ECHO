@@ -411,3 +411,21 @@ html[data-theme=light] .echo-launch-credit small{color:#6e6178}
  #desktop-rail button[data-rail=settings]{margin-top:auto}
 }
 @media(prefers-reduced-motion:reduce){#desktop-rail,#desktop-rail .echo-rail-label{transition:none}}
+
+/* Feed-only desktop messages shortcut, never a floating conversation. */
+#desktop-dm-shortcut,#desktop-dm-shortcut[hidden]{display:none}
+@media(min-width:1024px) and (hover:hover) and (pointer:fine){
+ #desktop-dm-shortcut:not([hidden]){position:fixed;bottom:24px;right:16px;z-index:24;display:inline-flex;align-items:center;gap:11px;min-height:48px;padding:10px 13px;border:1px solid var(--line);border-radius:999px;background:var(--surface-raised);color:var(--ink);font-size:14px;font-weight:600;white-space:nowrap;box-shadow:0 5px 24px #0002;transition:background .15s ease}
+ #desktop-dm-shortcut:not([hidden]):is(:hover,:focus-visible){background:var(--surface-control)}
+ #desktop-dm-shortcut .echo-feed-dm-symbol{position:relative;display:grid;place-items:center;flex:none}
+ #desktop-dm-shortcut .echo-feed-dm-symbol .glyph{width:24px;height:24px}
+ #desktop-dm-shortcut .echo-feed-dm-count{position:absolute;bottom:-5px;right:-8px;min-width:18px;height:18px;padding:0 3px;display:grid;place-items:center;border-radius:999px;background:#e34f60;color:#fff;font-size:10px;font-weight:600;line-height:1;border:1px solid var(--surface-raised)}
+ #desktop-dm-shortcut .echo-feed-dm-avatars{display:none}
+}
+@media(min-width:1280px) and (hover:hover) and (pointer:fine){
+ #desktop-dm-shortcut:not([hidden]){gap:13px;right:24px}
+ #desktop-dm-shortcut .echo-feed-dm-avatars{display:flex;align-items:center;padding-left:2px}
+ #desktop-dm-shortcut .echo-feed-dm-avatars .avatar{width:25px;height:25px;border:1px solid var(--surface-raised);border-radius:50%;flex:none}
+ #desktop-dm-shortcut .echo-feed-dm-avatars .avatar+.avatar{margin-left:-6px}
+}
+@media(prefers-reduced-motion:reduce){#desktop-dm-shortcut{transition:none}}
