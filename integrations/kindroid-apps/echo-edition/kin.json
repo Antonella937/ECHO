@@ -16,7 +16,7 @@
   "actions": [
     {
       "name": "draft_post",
-      "description": "Draft a fictional social post as the selected attached Kin, for the user to review in ECHO.",
+      "description": "Generate one fictional social draft or conversation turn as the selected attached Kin.",
       "input": {
         "type": "object",
         "properties": {
@@ -30,12 +30,15 @@
               "post",
               "story",
               "comment",
-              "journal"
+              "journal",
+              "dm",
+              "group",
+              "scene"
             ]
           },
           "context": {
             "type": "string",
-            "maxLength": 1800
+            "maxLength": 6000
           }
         },
         "required": [
