@@ -122,3 +122,20 @@ test("chat settings, language and budget are validated",()=>{
  assert.equal(vm.runInContext('autoBudget(state,86402000)',ctx),true);
  assert.throws(()=>vm.runInContext('state.chats[0].members=["a","a"];validate(state)',ctx),/Invalid conversation/);
 });
+
+test("private profiles require approved fictional followers, independently of simulated counts",()=>{
+ const ctx=screenModel();
+ vm.runInContext('state=empty();state.profiles.push({id:"a",name:"A",bio:"",type:"user",privacy:"private",followers:18800,following:1304,verified:true,followersIds:["b"],handle:"a",highlights:[{id:"h",title:"Art",storyIds:["st"]}]},{id:"b",name:"B",bio:"",type:"npc"},{id:"c",name:"C",bio:"",type:"npc"});state.stories.push({id:"st",author:"a",text:"Private story",at:1000,source:"manual",audience:"close",audienceIds:["c"]});validate(state)',ctx);
+ assert.equal(vm.runInContext('canSeeProfile(state,"a","b")',ctx),true);
+ assert.equal(vm.runInContext('canSeeProfile(state,"a","c")',ctx),false);
+ assert.equal(vm.runInContext('canSeeStory(state,state.stories[0],"c")',ctx),false);
+ assert.equal(vm.runInContext('canSeeStory(state,state.stories[0],"b")',ctx),false);
+ assert.equal(vm.runInContext('canSeeStory(state,state.stories[0],"a")',ctx),true);
+ assert.throws(()=>vm.runInContext('state.profiles[0].followers=-1;validate(state)',ctx),/Invalid social profile/);
+ assert.throws(()=>vm.runInContext('state.profiles[0].followers=18800;state.profiles[0].highlights[0].storyIds=["missing"];validate(state)',ctx),/Invalid highlights/);
+});
+test("group avatars and individual backgrounds must be valid bounded images",()=>{
+ const ctx=screenModel();
+ vm.runInContext('state=empty();state.profiles.push({id:"a",name:"A",bio:"",type:"user"},{id:"b",name:"B",bio:"",type:"kin"});validate(state);state.chats.push({id:"g",title:"Group",kind:"group",members:["a","b"],context:"",ended:false,messages:[],avatar:"data:image/jpeg;base64,YWJj",background:"data:image/jpeg;base64,YWJj"});validate(state)',ctx);
+ assert.throws(()=>vm.runInContext('state.chats[0].avatar="https://example.com/avatar";validate(state)',ctx),/Invalid conversation/);
+});
