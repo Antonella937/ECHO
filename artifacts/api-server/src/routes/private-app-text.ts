@@ -28,6 +28,17 @@ privateAppTextRouter.post('/ai-engine/private-app/text',async(req,res)=>{
   // request never generates twice. No conversation text is persisted here.
   const reserved=await db.transaction(async tx=>{
    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${owner}),hashtext(${universe}))`);
+   const independent=/^private-npc-[a-z0-9-]{10,100}$/.test(p.profileId);
+   let name='Private fictional character';
+   if(independent){
+    if(process.env.ECHO_PRIVATE_APP_CREATE_PROFILES!=='true')return null;
+    const found=await tx.execute(sql`SELECT 1 FROM echo_private_app_profiles WHERE owner_id=${owner} AND universe_id=${universe} AND profile_id=${p.profileId}`);
+    if(!found.rows.length){
+     const count=await tx.execute(sql`SELECT count(*)::int AS count FROM echo_private_app_profiles WHERE owner_id=${owner} AND universe_id=${universe}`);
+     if(Number(count.rows[0]?.count)>=100)return null;
+     await tx.execute(sql`INSERT INTO echo_private_app_profiles(owner_id,universe_id,profile_id) VALUES(${owner},${universe},${p.profileId}) ON CONFLICT DO NOTHING`);
+    }
+   }else{
    const valid=await tx.execute(sql`SELECT c->>'name' AS name FROM echo_universes u
     CROSS JOIN LATERAL jsonb_array_elements(u.state->'characters') c
     JOIN echo_character_engine_overrides e ON e.owner_id=u.owner_id AND e.universe_id=u.universe_id AND e.character_id=c->>'id' AND e.engine='kyrune'
@@ -35,11 +46,13 @@ privateAppTextRouter.post('/ai-engine/private-app/text',async(req,res)=>{
     AND c->>'id'=${p.profileId} AND c->>'id'<>u.state->>'primaryCharacterId' AND c->>'archived' IS DISTINCT FROM 'true'
     AND NOT EXISTS(SELECT 1 FROM echo_kindroid_character_links k WHERE k.owner_id=u.owner_id AND k.universe_id=u.universe_id AND k.character_id=${p.profileId} AND k.enabled=true)`);
    if(valid.rows.length!==1)return null;
+   name=String(valid.rows[0]?.name||'').slice(0,80);
+   }
    const budget=await tx.execute(sql`SELECT count(*)::int AS count FROM echo_private_app_text_receipts WHERE owner_id=${owner} AND universe_id=${universe} AND created_at>now()-interval '24 hours'`);
    if(Number(budget.rows[0]?.count)>=20)return 'budget' as const;
    const inserted=await tx.execute(sql`INSERT INTO echo_private_app_text_receipts(owner_id,universe_id,request_id,profile_id) VALUES(${owner},${universe},${p.requestId},${p.profileId}) ON CONFLICT DO NOTHING RETURNING request_id`);
    if(!inserted.rows.length)return 'duplicate' as const;
-   return {name:String(valid.rows[0]?.name||'').slice(0,80)};
+   return {name};
   });
   if(!reserved){res.status(403).json({error:'PROFILE_NOT_AVAILABLE'});return;}
   if(reserved==='budget'){res.status(429).json({error:'DAILY_LIMIT'});return;}
