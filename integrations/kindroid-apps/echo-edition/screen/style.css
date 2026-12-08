@@ -605,7 +605,7 @@ img[data-media-state="loading"],img[data-media-state="error"],video[data-media-s
 .publish-page .publish-tabs button{border-radius:14px;font-weight:500}
 .publish-page details.publish-card>summary.disclosure-title{font-weight:500;min-height:46px}
 .publish-page .publish-caption,.publish-page details.publish-card textarea,.publish-page details.publish-card input:not([type=checkbox]),.publish-page details.publish-card select{border-radius:15px;border:1px solid var(--line);background:var(--surface);font-size:14px;font-weight:400;box-shadow:none}
-.publish-page .publish-ai textarea{min-height:76px;max-height:210px;resize:vertical}
+.publish-page .publish-ai textarea{min-height:76px;max-height:210px;resize:none}
 .publish-page .publish-ai>button.quiet,.publish-page details.publish-card>button.quiet{width:auto;max-width:100%;min-height:34px;padding:7px 13px;border-radius:20px;background:var(--surface-control);color:var(--ink);font-size:12px;font-weight:500}
 .publish-page .publish-submit{border-radius:20px;font-weight:550;min-height:44px}
 .publish-page .publish-toggle{min-height:46px;font-weight:450}
