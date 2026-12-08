@@ -9,7 +9,7 @@ function createPrivateSocial({readState,save,core,apply,authorized,generate,wait
   const p=s.profiles.find(p=>p.id===t.id);
   if(!p||!authorized(s,t.id)||!s.autonomy.enabled||!s.autonomy.background||!KINDS.includes(t.kind)||!Array.isArray(p.privateSocialKinds)||!p.privateSocialKinds.includes(t.kind)||!s.autonomy[t.kind])return false;
   const check=project(s,t.id,receipt);
-  if(check.receipts.length>=1000||!core.autoBudget(check,now)||check.receipts.some(r=>r.status==="pending"&&now-r.at<300000||r.auto&&now-r.at<s.autonomy.interval*60000||r.author===t.id&&r.kind===t.kind&&(r.anchor===t.target||now-r.at<86400000)))return false;
+  if(check.receipts.length>=1000||!core.autoBudget(check,now)||check.receipts.some(r=>r.status==="pending"&&now-r.at<300000||r.auto&&now-r.at<s.autonomy.interval*60000||r.author===t.id&&r.kind===t.kind&&((t.kind!=="pulse"&&r.anchor===t.target)||now-r.at<86400000)))return false;
   if(!core.textTaskEligible(check,t.id,t.kind,t.target,now))return false;
   if(["like","comment","story_view","story_like","story_reply"].includes(t.kind)){
    const e=(t.kind.startsWith("story")?s.stories:s.posts).find(x=>x.id===t.target);
