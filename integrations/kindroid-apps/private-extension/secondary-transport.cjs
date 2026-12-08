@@ -3,9 +3,9 @@
 // scoped credential in the private runtime, never in the public app or state.
 // The remote endpoint must authenticate, scope the profile, and enforce
 // durable idempotency before requesting the secondary model.
-function createSecondaryTransport({endpoint,token,fetchImpl=globalThis.fetch,timeoutMs=25000}){
+function createSecondaryTransport({endpoint,token,fetchImpl=globalThis.fetch,timeoutMs=65000}){
  const url=new URL(endpoint);
- if(url.protocol!=="https:"||url.username||url.password||url.search||url.hash||typeof token!=="string"||token.length<32||/\s/.test(token)||typeof fetchImpl!=="function"||!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>40000)throw Error("Invalid private transport configuration");
+ if(url.protocol!=="https:"||url.username||url.password||url.search||url.hash||typeof token!=="string"||token.length<32||/\s/.test(token)||typeof fetchImpl!=="function"||!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>80000)throw Error("Invalid private transport configuration");
  const id=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,160}$/.test(v);
  return async ({ownerId,universeId,profileId,requestId,prompt})=>{
   if(![ownerId,universeId,profileId,requestId].every(id)||typeof prompt!=="string"||!prompt.trim()||prompt.length>24000)throw Error("Invalid private request");
