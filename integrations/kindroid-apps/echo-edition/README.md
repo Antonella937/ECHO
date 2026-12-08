@@ -1,0 +1,21 @@
+# ECHO — Social Universe (Kindroid edition, v0.1 private test)
+
+Standalone fictional social-world app. This is a separate distribution from the ECHO web platform. The only folder to upload is this one; never upload the ECHO monorepo, the older echo-connect prototype, personal worlds, or credentials. No external ECHO service or account is needed. No network grants, no chat-history permission, no background schedule.
+
+## Implemented
+- Import attached Kins as editable fictional profiles; use their existing avatars. Add original NPCs and a user persona.
+- Private chronological text feed, author-specific likes and comments, text stories shown for 24h, private journal, manual entry removal, editable world name.
+- Explicit, on-demand Kin-written drafts of posts, stories, comments and journal entries. User reviews/edits before saving. Each draft uses app credits; existing avatar reads do not use selfie credits according to the guide. No posting to real Kindroid chats or public social sites.
+- Versioned JSON backup via the host save bridge, with local profile IDs substituted for Kin IDs. Backup does not include avatar files, real chat history or credentials. Export compatibility with standalone ECHO is not implemented; mobile host may refuse saving.
+- Own app file storage; failed reads never overwrite state. Revision check detects many stale edits, but the platform file bridge has no atomic compare-and-swap: use one editing window at a time. Storage intentionally bounded to 300 items per collection, 100 profiles and 2 MB total. Expired stories are hidden, not automatically deleted.
+
+## Not implemented
+Automatic posting, notifications, generated photo posts, profile follower counts, fictional private and group DMs, relationships, multiple universes, virtual phone, music, video, migration importer, full media backups. Do not advertise these as available. No real-world identity claims or invented verification badges. No ads, referrals or promotion of another AI companion app: the Kindroid Library explicitly prohibits these.
+
+## Private testing / publication
+Official guide: https://downloads.kinusercontent.com/workshop/GUIDE.md
+Use Node 22+, git, a local copy of only this folder, and the official kin.mjs CLI. In a private terminal, set KIN_TOKEN using your own Kindroid coding-tool key; never commit it. Set KIN_PROGRAM=echo-social-universe. Commit the folder as its own repository, and run node /path/to/kin.mjs send . . Approve the new app in Kindroid Apps. Attach at least two original fictional Kins. No actual Kindroid install or approval has been performed from this PR.
+
+Test imports, avatar retrieval, selecting different Kins, failed generation, edited drafts, save and reload, likes/comments, story expiry, export, malformed/failed host storage, and mobile layout. Test two independent copies and ensure neither has the other's data. Check credits and permission prompts. Verify no actual chat messages are generated and no external transfer. The included sample is fictional reviewer data, not actual user state. Use the Settings > share workflow only after successful private tests and owner approval; publication is subject to Kindroid review. Do not include the other ECHO edition or any migration promotion in the listing.
+
+Current proposed permissions: kin:read (explicit draft requests), kin:picture (avatars only; this permission also enables media generation at platform level, but no such command is used). The runtime does not request chat history, secrets or external hosts.
