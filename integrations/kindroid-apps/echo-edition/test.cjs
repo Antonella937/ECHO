@@ -79,7 +79,7 @@ test("new phone collections validate ownership, giver, date, selected outfit and
  assert.equal(vm.runInContext('latestPhone("a","mood").title',ctx),"Inspired");
  assert.equal(vm.runInContext('latestPhone("b","mood")',ctx),undefined);
  assert.equal(vm.runInContext('upcomingPhone("a","calendar",Date.parse("2026-12-07T19:00:00Z")).title',ctx),"Rehearsal");
- assert.equal(vm.runInContext('countdownLabel("2026-12-08T19:00:00Z",Date.parse("2026-12-07T19:00:00Z"))',ctx),"1 days");
+ assert.equal(vm.runInContext('countdownLabel("2026-12-08T19:00:00Z",Date.parse("2026-12-07T19:00:00Z"))',ctx),"1 day");
  assert.throws(()=>vm.runInContext('state.phone[0].giver="missing";validate(state)',ctx),/Invalid gift giver/);
  assert.throws(()=>vm.runInContext('state.phone[0].giver="b";state.profiles[0].phonePrefs.extraWidgets=["mood","mood"];validate(state)',ctx),/Invalid extra widgets/);
 });
