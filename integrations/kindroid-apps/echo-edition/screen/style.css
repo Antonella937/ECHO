@@ -355,3 +355,23 @@ dialog.clean-sheet #close{display:none}
 .story-screen .story-interaction-form .story-send-button{background:transparent;color:white;border:0;padding:8px;min-width:34px}
 .story-screen .story-interaction-hint{font-size:11px;color:#ffffffbf;margin:3px 16px max(12px,env(safe-area-inset-bottom));min-height:12px}
 @media(max-height:520px){.story-screen .story-private-panel .story-quick-reactions{gap:5px;padding:5px 24px}.story-screen .story-private-panel .story-emoji{font-size:34px}.story-screen .story-public-panel{max-height:94%}}
+
+/* Social activity only. The virtual phone's notification center is unchanged. */
+#view>.activity-filters{display:flex;gap:7px;padding:12px 16px 6px;overflow-x:auto;scrollbar-width:none}
+#view>.activity-filters::-webkit-scrollbar{display:none}
+#view .activity-filters button.activity-filter{flex:none;min-height:34px;padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:12px;font-weight:500}
+#view .activity-filters button.activity-filter[aria-pressed=true]{background:var(--surface-control);border-color:var(--surface-control);color:var(--ink)}
+#view>.activity-group{padding:0 8px 4px}
+#view>.activity-group>.section-label{margin:18px 8px 6px;font-size:11px}
+#view .activity-group button.activity-notice{min-height:66px;align-items:center!important;gap:10px;padding:10px 8px;border-radius:12px;background:transparent}
+#view .activity-group button.activity-notice:hover{background:var(--surface-raised)}
+#view .activity-group button.activity-notice.unread{background:color-mix(in srgb,var(--accent) 5%,var(--surface))}
+#view .activity-notice>.avatar{width:40px;height:40px;margin:0}
+#view .activity-notice .notice-text>p{font-size:13.5px;line-height:1.4}
+#view .activity-notice .notice-text .notice-preview{font-size:12px;line-height:1.45;margin:3px 0;-webkit-line-clamp:2}
+#view .activity-notice .notice-text small{display:block;margin-top:3px;font-size:11px}
+#view .activity-thumb{flex:none;width:44px;height:44px;border-radius:8px;overflow:hidden;background:var(--surface-raised)}
+#view .activity-thumb img,#view .activity-thumb video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+#view .activity-notice .unread-dot.read{background:transparent}
+#view>.activity-empty{text-align:center;color:var(--muted);font-size:13px;margin:36px 16px}
+@media(min-width:600px){#view>.activity-group{padding-inline:12px}#view .activity-group button.activity-notice{padding-inline:12px;gap:12px}}
