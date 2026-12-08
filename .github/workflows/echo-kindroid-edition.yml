@@ -1,0 +1,21 @@
+name: ECHO Kindroid edition
+on:
+  pull_request:
+    paths:
+      - 'integrations/kindroid-apps/echo-edition/**'
+      - '.github/workflows/echo-kindroid-edition.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: integrations/kindroid-apps/echo-edition
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check screen/app.js && node --check main.js
+      - run: node --test test.cjs
