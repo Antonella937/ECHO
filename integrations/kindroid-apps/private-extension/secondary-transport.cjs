@@ -5,7 +5,7 @@
 // durable idempotency before requesting the secondary model.
 function createSecondaryTransport({endpoint,token,fetchImpl=globalThis.fetch,timeoutMs=65000}){
  const url=new URL(endpoint);
- if(url.protocol!=="https:"||url.username||url.password||url.search||url.hash||typeof token!=="string"||token.length<32||/\s/.test(token)||typeof fetchImpl!=="function"||!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>180000)throw Error("Invalid private transport configuration");
+ if(url.protocol!=="https:"||url.username||url.password||url.search||url.hash||typeof token!=="string"||(token!=="{{secret:echobridge}}"&&(token.length<32||/\s/.test(token)))||typeof fetchImpl!=="function"||!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>180000)throw Error("Invalid private transport configuration");
  const id=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,160}$/.test(v);
  return async ({ownerId,universeId,profileId,requestId,prompt,media,output,voiceId})=>{
   if(![ownerId,universeId,profileId,requestId].every(id)||typeof prompt!=="string"||!prompt.trim()||prompt.length>24000)throw Error("Invalid private request");
