@@ -554,6 +554,31 @@
       "by": [
         "user"
       ]
+    },
+    {
+      "name": "music_sync",
+      "description": "Request a reviewable lyric timestamp draft from an attached Kin using a saved song.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "trackId": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "trackId",
+          "kinId"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
     }
   ],
   "grants": [
