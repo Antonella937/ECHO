@@ -60,4 +60,23 @@ function restoreFresh({core,readState,get,save,attachedIds,input}){
  if(digest(JSON.stringify(after))!==candidate.sha256)throw Error("Restore read-back mismatch; preserve source, inspect destination");
  return {sha256:candidate.sha256,counts:candidate.counts,autonomyEnabled:false};
 }
-module.exports={prepareState,checkFiles,restoreFresh,inventory,digest,readSnapshot};
+function demoStatus(s,core){
+ const counts=inventory(s,core),other=collections.filter(k=>k!=="profiles").some(k=>s[k]?.length)||jobs.some(k=>s[k]?.length)||counts.media!==0;
+ const eligible=!s.autonomy.enabled&&!s.autonomy.background&&!s.nativePhotos.enabled&&!s.nativePhotos.groupEnabled&&!s.voiceAutonomy.enabled&&!s.videoAudio&&!other&&s.profiles.length===1&&s.profiles[0].name==="Alanis Fairchild"&&!s.profiles[0].privateAutoChat&&!s.profiles[0].privateSpontaneous&&!s.profiles[0].privateGeneratePhoto&&!s.profiles[0].privateGenerateVoice;
+ return {eligible,counts,revision:s.revision,sha256:digest(JSON.stringify(s)),profileNames:s.profiles.map(p=>p.name)};
+}
+function archiveDemo({core,readState,get,put,save,input}){
+ const s=readState(),status=demoStatus(s,core);
+ if(!status.eligible||input?.confirm!=="ARCHIVE_ALANIS_DEMO"||input.sha256!==status.sha256)throw Error("Demo changed or not eligible for archive");
+ const raw=get("universe.json"),body=readSnapshot(core,get,raw);
+ if(digest(JSON.stringify(core.validate(JSON.parse(body))))!==status.sha256)throw Error("Demo state changed");
+ const backup="demo-backup-"+digest(raw)+".json",previous=get(backup,true);
+ if(previous!==null&&previous!==raw)throw Error("Backup collision");
+ if(previous===null)put(backup,raw);
+ if(get(backup)!==raw||readSnapshot(core,get,get(backup))!==body)throw Error("Backup verification failed");
+ if(digest(JSON.stringify(readState()))!==status.sha256)throw Error("Demo changed");
+ const fresh=core.validate(core.empty());save(fresh);
+ if(JSON.stringify(readState())!==JSON.stringify(fresh))throw Error("Empty state readback failed; original backup retained");
+ return {backup,empty:true,autonomyEnabled:false};
+}
+module.exports={prepareState,checkFiles,restoreFresh,inventory,digest,readSnapshot,demoStatus,archiveDemo};
