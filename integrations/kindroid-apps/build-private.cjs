@@ -25,8 +25,10 @@ function overlayScreen(s){
   type?.addEventListener("change",refreshEngine);privateEngine.addEventListener("change",refreshEngine);refreshEngine();
   host("action",{name:"private_profile_options",input:{}},20000).then(r=>{
    const ids=JSON.parse(r.summary);if(!Array.isArray(ids)||!ids.every(id=>typeof id==="string"&&/^[A-Za-z0-9_-]{1,160}$/.test(id)))throw Error("Invalid profile options");
-   const available=p?ids.filter(id=>id===p.id):ids.filter(id=>!state.profiles.some(x=>x.id===id));
-   for(const id of available){const o=el("option",id);o.value=id;privateBinding.append(o);}
+   const create=ids.includes("__new_private_profile__"),independent=id=>/^private-npc-[a-z0-9-]{10,100}$/.test(id);
+   const available=p?(ids.includes(p.id)||create&&independent(p.id)?[p.id]:[]):ids.filter(id=>id!=="__new_private_profile__"&&!state.profiles.some(x=>x.id===id));
+   if(!p&&create)available.unshift("__new_private_profile__");
+   for(const id of available){const o=el("option",id==="__new_private_profile__"?"Crear personaje nuevo":id);o.value=id;privateBinding.append(o);}
    privateEngine.disabled=false;privateBinding.disabled=false;privateEngine.querySelector('option[value="kyrune"]').disabled=!available.length;
    if(!available.length)notice.textContent="No hay una identidad secundaria autorizada para este perfil.";else notice.textContent="Kyrune no utiliza un slot de Kindroid.";
    refreshEngine();
@@ -34,8 +36,8 @@ function overlayScreen(s){
  }
  `;
  s=replaceOnce(s,editorAnchor,editor+editorAnchor);
- s=replaceOnce(s,'const id=p?.id||"local-"+uid();const ok=await change(s=>','const secondarySelected=!!privateEngine&&(!type||type.value==="npc")&&privateEngine.value==="kyrune";if(!p&&secondarySelected&&(privateEngine.disabled||!privateBinding.value)){hint.textContent="Seleccioná una identidad secundaria autorizada.";return;}const id=p?.id||(secondarySelected?privateBinding.value:"local-"+uid());const ok=await change(s=>');
- s=replaceOnce(s,'if(!x){if(s.profiles.length>=100)throw Error("Profile limit reached.");x={id,type:type.value};s.profiles.push(x);}Object.assign(x,','if(!p&&x)throw Error("Profile ID already used.");if(!x){if(s.profiles.length>=100)throw Error("Profile limit reached.");x={id,type:type.value};s.profiles.push(x);}if(privateEngine&&!privateEngine.disabled&&x.type==="npc"){if(secondarySelected){if(!privateBinding.value||privateBinding.value!==id)throw Error("Secondary identity unavailable");x.privateTextEnabled=true;}else delete x.privateTextEnabled;}Object.assign(x,');
+ s=replaceOnce(s,'const id=p?.id||"local-"+uid();const ok=await change(s=>','const secondarySelected=!!privateEngine&&(!type||type.value==="npc")&&privateEngine.value==="kyrune";if(!p&&secondarySelected&&(privateEngine.disabled||!privateBinding.value)){hint.textContent="Seleccioná una identidad secundaria autorizada.";return;}const binding=privateBinding?.value;const id=p?.id||(secondarySelected?(binding==="__new_private_profile__"?"private-npc-"+uid().toLowerCase():binding):"local-"+uid());const ok=await change(s=>');
+ s=replaceOnce(s,'if(!x){if(s.profiles.length>=100)throw Error("Profile limit reached.");x={id,type:type.value};s.profiles.push(x);}Object.assign(x,','if(!p&&x)throw Error("Profile ID already used.");if(!x){if(s.profiles.length>=100)throw Error("Profile limit reached.");x={id,type:type.value};s.profiles.push(x);}if(privateEngine&&!privateEngine.disabled&&x.type==="npc"){if(secondarySelected){if(!privateBinding.value||(privateBinding.value!==id&&!( !p&&privateBinding.value==="__new_private_profile__"&&/^private-npc-[a-z0-9-]{10,100}$/.test(id))))throw Error("Secondary identity unavailable");x.privateTextEnabled=true;}else delete x.privateTextEnabled;}Object.assign(x,');
 
  s=replaceOnce(s,'async function generateTurn(channel,id,automatic=false,kind="chat"){','async function generateTurn(channel,id,automatic=false,kind="chat",secondary=false){');
  s=replaceOnce(s,'if(busy||autoRunning||!state||!eligibleKin(id)||kind!=="chat")return;','if(busy||autoRunning||!state||(!secondary&&!eligibleKin(id))||(secondary&&(automatic||profile(id).type!=="npc"))||kind!=="chat")return;');
