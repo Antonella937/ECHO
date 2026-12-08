@@ -1,0 +1,13 @@
+{
+  "kin": 1,
+  "name": "ECHO Connect",
+  "purpose": "Preview your fictional social universe with your attached Kins. This prototype does not sync or transmit any data to ECHO.",
+  "screens": [
+    {
+      "slot": "panel",
+      "entry": "screen/index.html",
+      "title": "ECHO Connect"
+    }
+  ],
+  "grants": []
+}
