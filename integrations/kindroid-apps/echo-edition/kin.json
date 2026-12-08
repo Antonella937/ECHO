@@ -1,7 +1,7 @@
 {
   "kin": 1,
   "name": "ECHO — Social Universe",
-  "purpose": "Build a private fictional social world with your Kins: profiles, posts, stories, reactions and character-written drafts.",
+  "purpose": "Private fictional social universe with opt-in scheduled conversations, Pulse, interactions and character-written phone entries.",
   "run": {
     "entry": "node main.js",
     "timeout": "2m"
@@ -57,10 +57,54 @@
       "by": [
         "user"
       ]
+    },
+    {
+      "name": "commit_state",
+      "description": "Save a private ECHO screen edit with revision check.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "stage": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "expected": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "stage",
+          "expected"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "pause_autonomy",
+      "description": "Pause all fictional ECHO autonomy.",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
     }
   ],
   "grants": [
     "kin:read",
     "kin:picture"
+  ],
+  "triggers": [
+    {
+      "on": "schedule",
+      "cron": "0 */2 * * *",
+      "tz": "user"
+    }
   ]
 }
