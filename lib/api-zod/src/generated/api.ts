@@ -1297,6 +1297,7 @@ export const GetUniverseResponse = zod.object({
 })),
   "follows": zod.record(zod.string(), zod.array(zod.string())),
   "posts": zod.array(zod.object({
+  "music": zod.object({ title: zod.string().min(1).max(160), artist: zod.string().min(1).max(160) }).optional(),
   "musicClip": zod.object({
     "trackId": zod.string().uuid(),
     "title": zod.string().min(1).max(160),
@@ -1853,6 +1854,7 @@ export const SaveUniverseBody = zod.object({
 })),
   "follows": zod.record(zod.string(), zod.array(zod.string())),
   "posts": zod.array(zod.object({
+  "music": zod.object({ title: zod.string().min(1).max(160), artist: zod.string().min(1).max(160) }).optional(),
   "musicClip": zod.object({
     "trackId": zod.string().uuid(),
     "title": zod.string().min(1).max(160),
@@ -2399,6 +2401,7 @@ export const SaveUniverseResponse = zod.object({
 })),
   "follows": zod.record(zod.string(), zod.array(zod.string())),
   "posts": zod.array(zod.object({
+  "music": zod.object({ title: zod.string().min(1).max(160), artist: zod.string().min(1).max(160) }).optional(),
   "musicClip": zod.object({
     "trackId": zod.string().uuid(),
     "title": zod.string().min(1).max(160),
@@ -2993,6 +2996,7 @@ export const VerifyUniverseResponse = zod.object({
 })),
   "follows": zod.record(zod.string(), zod.array(zod.string())),
   "posts": zod.array(zod.object({
+  "music": zod.object({ title: zod.string().min(1).max(160), artist: zod.string().min(1).max(160) }).optional(),
   "musicClip": zod.object({
     "trackId": zod.string().uuid(),
     "title": zod.string().min(1).max(160),
@@ -3860,6 +3864,7 @@ export const CreateCreatorUniverseBody = zod.object({
 })),
   "follows": zod.record(zod.string(), zod.array(zod.string())),
   "posts": zod.array(zod.object({
+  "music": zod.object({ title: zod.string().min(1).max(160), artist: zod.string().min(1).max(160) }).optional(),
   "musicClip": zod.object({
     "trackId": zod.string().uuid(),
     "title": zod.string().min(1).max(160),
@@ -4404,6 +4409,7 @@ export const CreateCreatorUniverseResponse = zod.object({
 })),
   "follows": zod.record(zod.string(), zod.array(zod.string())),
   "posts": zod.array(zod.object({
+  "music": zod.object({ title: zod.string().min(1).max(160), artist: zod.string().min(1).max(160) }).optional(),
   "musicClip": zod.object({
     "trackId": zod.string().uuid(),
     "title": zod.string().min(1).max(160),
