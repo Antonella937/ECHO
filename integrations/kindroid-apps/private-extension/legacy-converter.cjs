@@ -133,13 +133,68 @@ function convertLegacy({source,selection,media},core){
   s.phone.push({id:g.id,author:map.get(g.characterId),kind:"gallery",text:g.description||"",image:ref,share:"private",storyAudience:"all",at:time(g.createdAt)});
   report("gallery",g.id,"Restored privately; original placement and reuse settings require review");
  }
- for(const k of ["notifications","musicLibrary","phoneExtras","memoryArchive"])if(source[k]?.length||source[k]&&typeof source[k]==="object"&&!Array.isArray(source[k])&&Object.keys(source[k]).length)report("collection",k,"Additional collection requires dedicated converter");
+ // Private diaries and memory archive stay attached to a single author.
+ const folders={diary:"journal",thoughts:"thoughts",memories:"memories",ideas:"ideas",letters:"unsent",dreams:"dreams"};
+ const localId=(kind,owner,id)=>"legacy-"+hash(JSON.stringify([kind,owner,id])).slice(0,40);
+ for(const group of source.phoneSecret||[]){
+  const author=map.get(group.characterId);
+  if(!author){report("secret",group.characterId,"Excluded owner");continue;}
+  for(const e of group.entries||[]){
+   const kind=Object.hasOwn(folders,e.folderId)?folders[e.folderId]:null;
+   if(!kind||typeof e.text!=="string"||e.text.length>1900){report("secret",e.id,"Custom folder or entry length requires private archive");continue;}
+   const entry={id:localId("secret",group.characterId,e.id),author,text:e.text,at:time(e.createdAt)};
+   if(kind==="journal")s.journal.push({...entry,source:"manual"});else s.phone.push({...entry,kind,...(e.title?{title:e.title}:{}),...(e.date?{date:e.date}:{})});
+   if(e.title||e.mood||e.signature||e.updatedAt)report("secret",e.id,"Original diary metadata retained only in source; review");
+  }
+ }
+ for(const e of source.memoryArchive||[]){
+  const author=map.get(e.characterId);
+  if(!author||typeof e.content!=="string"||e.content.length>1900){report("memory",e.id,"Unresolved author or long memory; retain in source");continue;}
+  s.phone.push({id:localId("memory",e.characterId,e.id),author,kind:"memories",text:e.content,at:time(e.createdAt)});
+  report("memory",e.id,"Private historical record only; not promoted to shared canon or model memory");
+ }
+ for(const e of source.pulsePosts||[]){
+  const author=map.get(e.characterId);
+  if(!author||e.parentId||e.quoteId||e.images?.length||typeof e.text!=="string"||!e.text.trim()||e.text.length>280||!e.date){report("pulse",e.id,"Unresolved date, author, thread or attachment; retain in source");continue;}
+  s.phone.push({id:localId("pulse",e.characterId,e.id),author,kind:"pulse",text:e.text,at:time(e.date)});
+  if(e.likedBy?.length||e.repostedBy?.length)report("pulse",e.id,"Reaction metadata requires review");
+ }
+ for(const a of source.phoneAlbums||[]){
+  const author=map.get(a.characterId),p=s.profiles.find(p=>p.id===author);
+  if(!p){report("album",a.characterId,"Excluded owner");continue;}
+  const photos=s.phone.filter(e=>e.author===author&&e.kind==="gallery");
+  const albums=[];
+  for(const album of a.albums||[]){
+   if(typeof album.name!=="string"||album.name.length>60||!Array.isArray(album.photoIds)||album.photoIds.some(id=>!photos.some(e=>e.id===id))){report("album",album.id,"Unresolved photo or album name");continue;}
+   albums.push({id:album.id,name:album.name});
+   for(const photo of photos.filter(e=>album.photoIds.includes(e.id)))(photo.albumIds||=[]).push(album.id);
+   if(album.coverId)report("album",album.id,"Custom cover requires review");
+  }
+  p.galleryAlbums=albums;
+  for(const id of a.favorites||[]){const photo=photos.find(e=>e.id===id);if(photo)photo.favorite=true;else report("gallery",id,"Favorite photo not imported");}
+ }
+ for(const m of source.musicLibrary||[]){
+  if(!map.has(m.characterId)){report("music",m.id,"Track not assigned to selected character");continue;}
+  // The audio map must contain actual validated file data, or a pre-split
+  // list of compatible parts. Never fetch URLs, regenerate songs or guess lyrics.
+  const raw=Object.hasOwn(media,m.audioPath)?media[m.audioPath]:null;
+  const chunks=Array.isArray(raw)?raw:raw?[raw]:[];
+  if(!chunks.length||chunks.length>5||chunks.some(x=>!core.inlineVisualOk(x)||!core.audioMedia(x))||new Set(chunks.map(core.visualFormat)).size!==1){report("music",m.id,"Audio missing or incompatible; track withheld");continue;}
+  const details=m.trackDetails||{},description=details.about||m.prompt||"";
+  if(description.length>1900||(details.lyrics||"").length>12000){report("music",m.id,"Long metadata requires review; track withheld");continue;}
+  const parts=chunks.map(data=>{const ref=core.mediaKey(data,hash(data));files.set(ref,data);return ref;});
+  const track={id:m.id,kind:"song",title:m.title,artist:m.artistName||"",description,lyrics:details.lyrics||"",at:time(m.createdAt),parts,artistBio:m.artistBio||details.artistBio||"",credits:details.credits||"",trivia:details.trivia||""};
+  for(const [key,path] of [["cover",m.coverPath],["artistLogo",m.artistLogoPath]])if(path){const ref=file(path,"music",m.id);if(ref&&core.visualFormat(ref)==="jpg")track[key]=ref;else report("music",m.id,"Artwork missing");}
+  if(details.officialVideoPaths?.length||m.dnaPortraits&&Object.keys(m.dnaPortraits).length)report("music",m.id,"Official videos and contributor portraits require explicit mapping");
+  s.musicLibrary.push(track);
+ }
+ for(const k of ["notifications","phoneExtras"])if(source[k]?.length||source[k]&&typeof source[k]==="object"&&!Array.isArray(source[k])&&Object.keys(source[k]).length)report("collection",k,"Additional collection requires dedicated converter");
  for(const c of source.comments||[])if(!includedPosts.has(c.postId))report("comment",c.id,"Parent post not imported");
  // Unknown source fields are explicitly listed, never silently treated as migrated.
- const known=new Set(["characters","posts","stories","comments","messages","follows","highlights","closeFriends","appearance","creatorSetup","version","currentCharacterId","primaryCharacterId","accountCatalogVersion","notifications","groups","groupMessages","scenes","sceneEvents","musicLibrary","characterGallery","phoneExtras","memoryArchive"]);
+ const known=new Set(["characters","posts","stories","comments","messages","follows","highlights","closeFriends","appearance","creatorSetup","version","currentCharacterId","primaryCharacterId","accountCatalogVersion","notifications","groups","groupMessages","scenes","sceneEvents","musicLibrary","characterGallery","phoneExtras","memoryArchive","phoneSecret","phoneAlbums","pulsePosts"]);
  for(const k of Object.keys(source))if(!known.has(k))report("field",k,"Unmapped source field");
  s.autonomy.enabled=false;s.autonomy.background=false;
  let validationError=null;try{core.validate(s);if(Buffer.byteLength(JSON.stringify(s))>2000000)throw Error("State exceeds limit");}catch(e){validationError=e.message;}
- return {state:s,files,report:{ready:issues.length===0&&!validationError,issues,validationError,counts:{profiles:s.profiles.length,posts:s.posts.length,stories:s.stories.length,chats:s.chats.length,messages:s.chats.reduce((n,c)=>n+c.messages.length,0),media:files.size,gallery:s.phone.filter(e=>e.kind==="gallery").length}}};
+ return {state:s,files,report:{ready:issues.length===0&&!validationError,issues,validationError,counts:{profiles:s.profiles.length,posts:s.posts.length,stories:s.stories.length,chats:s.chats.length,messages:s.chats.reduce((n,c)=>n+c.messages.length,0),media:files.size,gallery:s.phone.filter(e=>e.kind==="gallery").length,diary:s.journal.length,phone:s.phone.length,music:s.musicLibrary.length}}};
 }
 module.exports={convertLegacy};
