@@ -1127,6 +1127,7 @@ export const GetUniverseResponse = zod.object({
   "currentCharacterId": zod.string(),
   "primaryCharacterId": zod.string().optional(),
   "characters": zod.array(zod.object({
+  "inboxNote": zod.object({ text: zod.string().min(1).max(60), at: zod.number().finite().min(0) }).optional(),
   "configuration": zod.object({
   "version": zod.literal(1),
   "basic": zod.object({
@@ -1684,6 +1685,7 @@ export const SaveUniverseBody = zod.object({
   "currentCharacterId": zod.string(),
   "primaryCharacterId": zod.string().optional(),
   "characters": zod.array(zod.object({
+  "inboxNote": zod.object({ text: zod.string().min(1).max(60), at: zod.number().finite().min(0) }).optional(),
   "configuration": zod.object({
   "version": zod.literal(1),
   "basic": zod.object({
@@ -2231,6 +2233,7 @@ export const SaveUniverseResponse = zod.object({
   "currentCharacterId": zod.string(),
   "primaryCharacterId": zod.string().optional(),
   "characters": zod.array(zod.object({
+  "inboxNote": zod.object({ text: zod.string().min(1).max(60), at: zod.number().finite().min(0) }).optional(),
   "configuration": zod.object({
   "version": zod.literal(1),
   "basic": zod.object({
@@ -2826,6 +2829,7 @@ export const VerifyUniverseResponse = zod.object({
   "currentCharacterId": zod.string(),
   "primaryCharacterId": zod.string().optional(),
   "characters": zod.array(zod.object({
+  "inboxNote": zod.object({ text: zod.string().min(1).max(60), at: zod.number().finite().min(0) }).optional(),
   "configuration": zod.object({
   "version": zod.literal(1),
   "basic": zod.object({
@@ -3694,6 +3698,7 @@ export const CreateCreatorUniverseBody = zod.object({
   "currentCharacterId": zod.string(),
   "primaryCharacterId": zod.string().optional(),
   "characters": zod.array(zod.object({
+  "inboxNote": zod.object({ text: zod.string().min(1).max(60), at: zod.number().finite().min(0) }).optional(),
   "configuration": zod.object({
   "version": zod.literal(1),
   "basic": zod.object({
@@ -4239,6 +4244,7 @@ export const CreateCreatorUniverseResponse = zod.object({
   "currentCharacterId": zod.string(),
   "primaryCharacterId": zod.string().optional(),
   "characters": zod.array(zod.object({
+  "inboxNote": zod.object({ text: zod.string().min(1).max(60), at: zod.number().finite().min(0) }).optional(),
   "configuration": zod.object({
   "version": zod.literal(1),
   "basic": zod.object({
