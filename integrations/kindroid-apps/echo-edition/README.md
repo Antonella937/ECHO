@@ -9,8 +9,13 @@ Standalone fictional social-world app. This is a separate distribution from the 
 - Versioned JSON backup via the host save bridge, with local profile IDs substituted for Kin IDs. Backup does not include avatar files, real chat history or credentials. Export compatibility with standalone ECHO is not implemented; mobile host may refuse saving.
 - Own app file storage; failed reads never overwrite state. Revision check detects many stale edits, but the platform file bridge has no atomic compare-and-swap: use one editing window at a time. Storage intentionally bounded to 300 items per collection, 100 profiles and 2 MB total. Expired stories are hidden, not automatically deleted.
 
+## Added world and phone foundation
+- Fictional place map with editable coordinates, character positions and timed movement calculated from the local clock (refreshes every 15 seconds while viewing). No GPS or real device data. First placement is immediate; travel begins from an established location. Co-located markers can overlap. No routing engine, world events or autonomous movement yet.
+- Directional relationship records and per-profile Phone button: manual Notes, Inner Thoughts, Search History, Unsent Messages, Dream Journal and character-filtered Private Diary with on-demand drafts. These are fictional entries, not extracted real chats. The draft prompt includes only the selected character’s fictional current location, not other characters’ private phone entries.
+- Export includes these modules and remaps character references. No standalone import yet. Backward compatible defaults for existing saved v1 data.
+
 ## Not implemented
-Automatic posting, notifications, generated photo posts, profile follower counts, fictional private and group DMs, relationships, multiple universes, virtual phone, music, video, migration importer, full media backups. Do not advertise these as available. No real-world identity claims or invented verification badges. No ads, referrals or promotion of another AI companion app: the Kindroid Library explicitly prohibits these.
+Automatic posting, notifications, generated photo posts, profile follower counts, fictional private and group DMs, automatic relationship evolution, multiple universes, full virtual phone, music, video, migration importer, full media backups. Do not advertise these as available. No real-world identity claims or invented verification badges. No ads, referrals or promotion of another AI companion app: the Kindroid Library explicitly prohibits these.
 
 ## Private testing / publication
 Official guide: https://downloads.kinusercontent.com/workshop/GUIDE.md
