@@ -1,0 +1,50 @@
+import { Router } from "express";
+import { z } from "zod";
+import { requireAuth } from "../middlewares/requireAuth";
+import { readUniverse } from "../lib/universeRepository";
+import { db } from "@workspace/db";
+import { sql } from "drizzle-orm";
+const input=z.object({universeId:z.string().min(1).max(160),characterIds:z.array(z.string().min(1).max(160)).min(1).max(100),confirm:z.literal("EXPORT_SELECTED_PRIVATE_UNIVERSE")}).strict();
+type Row=Record<string,unknown>;
+const rows=(v:unknown):Row[]=>Array.isArray(v)?v.filter((x):x is Row=>!!x&&typeof x==="object"&&!Array.isArray(x)):[];
+const pick=(r:Row,fields:string[])=>Object.fromEntries(fields.filter(k=>Object.hasOwn(r,k)).map(k=>[k,r[k]]));
+export const privateMigrationExportRouter=Router();
+// Explicitly owner-approved, read-only metadata export. No provider credentials,
+// billing records, active jobs, raw state, or unrelated universe contents.
+privateMigrationExportRouter.post("/private-migration/export",requireAuth,async(req,res)=>{
+ res.setHeader("Cache-Control","private, no-store");
+ if(process.env.ECHO_PRIVATE_MIGRATION_EXPORT_ENABLED!=="true"){res.status(404).json({error:"NOT_AVAILABLE"});return;}
+ const p=input.safeParse(req.body),owner=req.userId;
+ if(!p.success||!owner){res.status(400).json({error:"INVALID_EXPORT"});return;}
+ if(owner!==process.env.ECHO_PRIVATE_APP_OWNER_ID||p.data.universeId!==process.env.ECHO_PRIVATE_APP_UNIVERSE_ID){res.status(403).json({error:"SCOPE_MISMATCH"});return;}
+ try{
+  const snapshot=await readUniverse(owner,p.data.universeId);
+  if(!snapshot.state){res.status(404).json({error:"UNIVERSE_NOT_FOUND"});return;}
+  const raw=snapshot.state as Row,selected=new Set(p.data.characterIds);
+  const characters=rows(raw.characters).filter(c=>typeof c.id==="string"&&selected.has(c.id)&&c.archived!==true);
+  if(characters.length!==selected.size){res.status(422).json({error:"INVALID_SELECTION"});return;}
+  const inScope=(id:unknown)=>typeof id==="string"&&selected.has(id);
+  const posts=rows(raw.posts).filter(p=>inScope(p.authorId));
+  const postIds=new Set(posts.map(p=>p.id));
+  const links=await db.execute(sql`SELECT character_id,kin_id FROM echo_kindroid_character_links WHERE owner_id=${owner} AND universe_id=${p.data.universeId} AND enabled=true`);
+  const overrides=await db.execute(sql`SELECT character_id FROM echo_character_engine_overrides WHERE owner_id=${owner} AND universe_id=${p.data.universeId} AND engine='kyrune'`);
+  const bindings=links.rows.filter(r=>inScope(r.character_id)).map(r=>({sourceId:r.character_id,nativeKinId:r.kin_id}));
+  const secondaryIds=overrides.rows.filter(r=>inScope(r.character_id)).map(r=>r.character_id);
+  const source={
+   version:raw.version,primaryCharacterId:inScope(raw.primaryCharacterId)?raw.primaryCharacterId:null,
+   creatorSetup:pick((raw.creatorSetup||{}) as Row,["universeName"]),appearance:pick((raw.appearance||{}) as Row,["theme","accent"]),
+   characters:characters.map(c=>({...pick(c,["id","name","bio","handle","location","privateAccount","verified","avatar","displayMetrics"]),configuration:!!c.configuration,identity:!!c.identity,accountIdentity:!!c.accountIdentity})),
+   follows:Object.fromEntries(Object.entries((raw.follows||{}) as Row).filter(([id])=>inScope(id)).map(([id,v])=>[id,Array.isArray(v)?v.filter(inScope):[]])),
+   closeFriends:Object.fromEntries(Object.entries((raw.closeFriends||{}) as Row).filter(([id])=>inScope(id)).map(([id,v])=>[id,Array.isArray(v)?v.filter(inScope):[]])),
+   posts:posts.map(p=>pick(p,["id","authorId","image","media","caption","location","createdAt","likes","savedBy","taggedAccountIds","depictedCharacterIds","commentsEnabled","musicClip","displayMetrics","pinned","illustrative","editedAt"])),
+   comments:rows(raw.comments).filter(c=>postIds.has(c.postId)&&inScope(c.authorId)).map(c=>pick(c,["id","postId","authorId","text","createdAt","parentId","replyToAuthorId","likes","guestHandle"])),
+   stories:rows(raw.stories).filter(s=>inScope(s.authorId)).map(s=>pick(s,["id","authorId","image","caption","createdAt","repostOfStoryId","repostOfPostId","seenBy","likes","mentionedAccountIds","depictedCharacterIds","music","musicClip","reactions","displayMetrics","closeFriendsOnly","allowedViewerIds"])),
+   highlights:rows(raw.highlights).filter(h=>inScope(h.authorId)).map(h=>pick(h,["id","authorId","title","storyIds","coverStoryId","coverImage"])),
+   messages:rows(raw.messages).filter(m=>inScope(m.senderId)&&inScope(m.recipientId)).map(m=>pick(m,["id","threadId","senderId","recipientId","text","createdAt","attachments","hiddenForIds","quoteMessageId","musicTrackId","musicTitle","reactions","storyId","postId","readBy"])),
+  };
+  // Not a complete backup: source and separate relational collections remain
+  // untouched. Do not imply that unsupported or unselected records were moved.
+  const counts=Object.fromEntries(Object.entries(raw).filter(([,v])=>Array.isArray(v)).map(([k,v])=>[k,(v as unknown[]).length]));
+  res.json({format:"echo-legacy-review-v1",revision:snapshot.revision,source,bindings,secondaryIds,sourceCounts:counts,reviewRequired:true,note:"Review authoritative social privacy, separate relational collections and media before restoration."});
+ }catch{res.status(503).json({error:"EXPORT_UNAVAILABLE"});}
+});
