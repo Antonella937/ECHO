@@ -3,7 +3,7 @@ import { useLanguage } from '@/lib/i18n';
 import { useFeedText } from '@/lib/feed-translations';
 import { useRef, useState, type ReactNode } from 'react';
 import { Link } from 'wouter';
-import { Bookmark, Heart, MessageCircle, MoreHorizontal, Pin, Send, UserRound } from 'lucide-react';
+import { Bookmark, Heart, MessageCircle, MoreHorizontal, Music2, Pin, Send, UserRound } from 'lucide-react';
 import { SocialText } from './social-text';
 import { useSocial } from '@/store/social-store';
 import { CharacterAvatar } from './avatar';
@@ -71,6 +71,7 @@ export function PostCard({ post, onCommentClick, eager }: Props) {
         <div className="min-w-0 flex-1 leading-tight">
           <Link href={`/profile/${author.id}`} className="inline-flex items-center gap-1 text-[14.5px] font-semibold">{author.handle}<VerifiedBadge account={author} /></Link>
           {collaborators.length > 0 && <p className="text-xs text-muted-foreground">{t("Con")} {collaborators.map((c, i) => c && <span key={c.id}><Link href={`/profile/${c.id}`} className="font-semibold">@{c.handle}</Link>{i < collaborators.length - 1 ? ', ' : ''}</span>)}</p>}
+          {post.music && !post.musicClip && <span className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground" title={language === 'es' ? 'Etiqueta musical · sin audio' : 'Music credit · no audio'} data-testid={`text-post-music-${post.id}`}><Music2 className="h-3 w-3 shrink-0" /><span className="truncate">{post.music.title} · {post.music.artist}</span></span>}
           {post.musicClip && <div className="mt-0.5 max-w-full"><MusicClipPlayer clip={post.musicClip} compact autoPlay artist={post.musicClip.artist} inline source={{ universeId, surface: 'post', contentId: post.id, viewerUniverseId: universeId, viewerCharacterId: me.id }} /></div>}
           {post.location && <Link href={`/search?location=${encodeURIComponent(post.location)}`} className="block truncate text-xs text-muted-foreground" data-testid={`link-post-location-${post.id}`}>{post.location}</Link>}
         </div>
