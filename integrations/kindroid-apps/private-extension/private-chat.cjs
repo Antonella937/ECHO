@@ -29,7 +29,7 @@ function characterMemory(s,c,id){
 }
 function autoEligible(s,c,id,cfg,core,now=Date.now(),receiptId=null,scheduled=false){
  const p=s.profiles.find(x=>x.id===id),a=s.autonomy;
- if(!eligible(s,id,c,cfg)||!a?.enabled||!p.privateAutoChat||!Array.isArray(p.privateAutoChannels)||!p.privateAutoChannels.includes(c.id)||!a.channels.includes(c.id)||(!scheduled&&(!c.messages.length||c.messages.at(-1)?.source!=="manual"))||c.messages.at(-1)?.author===id )return false;
+ if(!eligible(s,id,c,cfg)||!a?.enabled||(a.rules||[]).some(r=>r.id===id&&r.disabled?.includes("chat"))||!p.privateAutoChat||!Array.isArray(p.privateAutoChannels)||!p.privateAutoChannels.includes(c.id)||!a.channels.includes(c.id)||(!scheduled&&(!c.messages.length||c.messages.at(-1)?.source!=="manual"))||c.messages.at(-1)?.author===id )return false;
  if(scheduled&&(!a.background||p.privateSpontaneous!==true||!["dm","group","scene"].includes(c.kind)||!(a.channelRules||[]).some(r=>r.id===c.id&&r.spontaneous===true)||c.messages.length&&now-(c.messages.at(-1)?.at||0)<3600000))return false;
  const receipts=s.receipts.filter(r=>r.id!==receiptId);
  if(scheduled&&receipts.some(r=>r.author===id&&r.kind==="chat"&&r.auto&&now-r.at<86400000))return false;
