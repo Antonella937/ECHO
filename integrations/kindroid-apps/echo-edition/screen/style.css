@@ -545,3 +545,8 @@ img[data-media-state="loading"],img[data-media-state="error"],video[data-media-s
 .highlight-no-cover>.glyph{width:25px;height:25px;color:var(--muted)}
 @keyframes echo-media-spin{to{transform:translate(-50%,-50%) rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.profile-grid-tile:has(>[data-media-state="loading"])::before,.photo-frame:has(>[data-media-state="loading"])::before,.highlight-button:has(>[data-media-state="loading"])::before{animation:none}}
+
+/* Inline profile mentions resolve only to existing accounts in the active universe. */
+.profile-bio .profile-bio-text{white-space:pre-wrap;overflow-wrap:anywhere}
+.profile-bio .profile-bio-mention.quiet{display:inline;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--accent);font:inherit;font-weight:550;line-height:inherit;text-align:left;vertical-align:baseline;overflow-wrap:anywhere}
+.profile-bio .profile-bio-mention:hover,.profile-bio .profile-bio-mention:focus-visible{text-decoration:underline;text-underline-offset:3px}
