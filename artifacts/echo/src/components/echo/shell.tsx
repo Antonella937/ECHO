@@ -43,7 +43,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [location] = useLocation();
   const t = useTranslation();
   const shared = useSharedShellText();
-  const { me, state, character } = useSocial();
+  const { me, state } = useSocial();
   const { notifications, messages } = useUnreadCounts();
   const creatorUnread = useCreatorNotificationCount();
   const creatorDmStatus = useCreatorHubDmStatus();
@@ -61,10 +61,9 @@ export function Shell({ children }: { children: ReactNode }) {
   ];
   const mobileItems = items.filter(it => it.href !== '/create');
   const profileActive = location === `/profile/${me.id}`;
-  const friends = (state.follows[me.id] ?? []).map(character).filter(Boolean);
 
   return (
-    <div className="grain min-h-[100dvh] bg-background text-foreground lg:grid lg:grid-cols-[248px_minmax(0,1fr)] xl:grid-cols-[248px_minmax(0,1fr)_300px]">
+    <div className="grain min-h-[100dvh] bg-background text-foreground lg:grid lg:grid-cols-[248px_minmax(0,1fr)] xl:grid-cols-[248px_minmax(0,1fr)_252px]">
       {/* Desktop rail */}
       <aside className="sticky top-0 hidden h-[100dvh] min-h-0 flex-col overflow-y-auto border-r border-border/70 px-4 py-8 lg:flex">
         <Link href="/" className="echo-interface-wordmark px-3 text-foreground" data-testid="link-wordmark-rail">
@@ -116,7 +115,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <main className={cn('mx-auto min-w-0 w-full max-w-[520px] lg:max-w-[600px]', !inConversation && 'pb-nav lg:pb-10')}>{children}</main>
 
       {/* Desktop right column */}
-      <aside className="sticky top-0 hidden h-[100dvh] min-h-0 flex-col gap-6 overflow-y-auto px-6 py-10 xl:flex">
+      <aside className="sticky top-0 hidden h-[100dvh] min-h-0 flex-col gap-6 px-6 py-10 xl:flex">
         <div className="rounded-3xl border border-card-border bg-card p-4">
           <div className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">{shared("Publicando como")}</div>
           <Link href={`/profile/${me.id}`} className="mt-3 flex items-center gap-3" data-testid="link-current-identity">
@@ -129,22 +128,6 @@ export function Shell({ children }: { children: ReactNode }) {
           <Link href="/settings" className="mt-3 inline-block text-xs text-primary hover:underline" data-testid="link-switch-identity-aside">
             {shared('Cambiar identidad')}
           </Link>
-        </div>
-        <div>
-          <div className="mb-3 px-1 text-[11px] uppercase tracking-[0.18em] text-muted-foreground">{shared("Amistades")}</div>
-          <div className="flex flex-col gap-1">
-            {friends.map((f) =>
-              f ? (
-                <Link key={f.id} href={`/profile/${f.id}`} className="flex items-center gap-3 rounded-2xl p-2 hover:bg-secondary" data-testid={`link-friend-${f.id}`}>
-                  <CharacterAvatar character={f} size={36} />
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-medium">{f.name}</div>
-                    <div className="truncate text-xs text-muted-foreground">{f.occupation} · {f.location}</div>
-                  </div>
-                </Link>
-              ) : null,
-            )}
-          </div>
         </div>
         <div className="mt-auto space-y-4 pt-6">
         <p className="px-1 text-[11px] leading-relaxed text-muted-foreground/70">
