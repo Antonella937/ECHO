@@ -8,8 +8,6 @@ import { kindroidConnectionCheckRouter } from './kindroid-connection-check';
 import { hybridSharedChannelRouter } from './hybrid-shared-channel';
 import { characterEngineRouter } from './character-engine';
 
-import { privateAppTextRouter } from './private-app-text';
-
 const router: IRouter = Router();
 router.use(imageGenerationRouter);
 router.use(aiTweakRouter);
@@ -18,6 +16,5 @@ router.use(brainPreviewRouter);
 router.use(kindroidConnectionCheckRouter);
 router.use(characterEngineRouter);
 router.use(hybridSharedChannelRouter);
-router.use(privateAppTextRouter);
 
 export default router;
