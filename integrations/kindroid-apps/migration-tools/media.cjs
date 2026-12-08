@@ -59,16 +59,17 @@ function encodeStill(file){
 }
 function prepareAsset(file,{convertImages=false}={}){
  const b=fs.readFileSync(file),kind=kindOf(b),originalSha256=hash(b);if(!kind)throw Error("Unsupported media signature");
- let data,derivative=false;
+ let data,derivative=false,long=false;
  if(["jpg","png","webp"].includes(kind)){
   if(kind==="jpg"&&core.inlineImageOk(dataUri(b,"jpg")))data=dataUri(b,"jpg");
   else if(convertImages){data=encodeStill(file);derivative=true;}
   else throw Error("Still image needs optional local JPEG conversion");
  }else{
-  if(b.length>3000000)throw Error("Original exceeds 3 MB motion/audio limit; no truncation");
-  if(kind==="mp4"){const info=probe(file),duration=Number(info.format?.duration);if(!info.streams?.some(x=>x.codec_type==="video")||!Number.isFinite(duration)||duration<=0||duration>60)throw Error("Video exceeds supported duration or cannot be validated; original retained");}
+  if(kind==="mp4"){const info=probe(file),duration=Number(info.format?.duration);if(!info.streams?.some(x=>x.codec_type==="video")||!Number.isFinite(duration)||duration<=0||duration>600||b.length>30000000)throw Error("Video exceeds provisional full-video limit (30 MB / 10 minutes) or cannot be validated; original retained");long=b.length>3000000||duration>60;}
+  else if(b.length>3000000)throw Error("Original exceeds 3 MB motion/audio limit; no truncation");
   data=dataUri(b,kind);
  }
+ if(long){const ref=core.longVideoName(data,hash(data)),parts=core.longVideoParts(data),names=parts.map(x=>core.longVideoPartName(x,hash(x)));return {ref,data,kind,originalSha256,originalBytes:b.length,derivative,files:[...parts.map((body,i)=>({name:names[i],body})),{name:ref,body:core.longVideoManifest(ref,names)}]};}
  if(!core.inlineVisualOk(data))throw Error("Media does not satisfy current app format");
  const ref=core.mediaKey(data,hash(data));
  return {ref,data,kind,originalSha256,originalBytes:b.length,derivative};
@@ -82,12 +83,11 @@ function pack(bundle,sourceRoot,out,{overrides={},convertImages=false}={}){
   try{
    const rel=relativeSource(item.ref,overrides);if(!rel)throw Error("Source reference needs explicit local mapping");
    const file=sourceFile(root,rel),asset=prepareAsset(file,{convertImages});
-   if(!written.has(asset.ref)){
-    const dst=path.join(blobs,asset.ref);fs.writeFileSync(dst,asset.data,{mode:0o600,flag:"wx"});
-    const actual=fs.readFileSync(dst,"utf8");if(!core.inlineVisualOk(actual)||core.mediaKey(actual,hash(actual))!==asset.ref)throw Error("Staged blob failed integrity check");
-    written.add(asset.ref);
+   for(const piece of asset.files||[{name:asset.ref,body:asset.data}]){
+    if(written.has(piece.name))continue;const dst=path.join(blobs,piece.name);fs.writeFileSync(dst,piece.body,{mode:0o600,flag:"wx"});
+    if(fs.readFileSync(dst,"utf8")!==piece.body)throw Error("Staged blob failed integrity check");written.add(piece.name);
    }
-   media[item.ref]=asset.ref;const {data,...meta}=asset;report.assets.push({...item,...meta});
+   media[item.ref]=asset.ref;const {data,files,...meta}=asset;report.assets.push({...item,...meta});
   }catch(e){report.issues.push({...item,reason:e.code==="ENOENT"?"Source file not exported":e.message});}
  }
  report.preparedRefs=Object.keys(media).length;report.uniqueBlobs=written.size;report.unresolvedRefs=report.issues.length;

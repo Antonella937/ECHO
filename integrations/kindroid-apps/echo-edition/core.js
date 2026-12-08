@@ -18,10 +18,22 @@ function mediaLength(v){return Number(v.split("-").at(-1).slice(0,-4));}
 const imageOk=v=>inlineImageOk(v)||mediaRefOk(v);
 const clipInlineOk=v=>typeof v==="string"&&v.length<=4000100&&/^data:(video\/mp4|image\/gif|audio\/wav|audio\/mpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(v);
 const clipRefOk=v=>typeof v==="string"&&/^clip-(mp4|gif|wav|mp3)-[a-f0-9]{64}-[1-9][0-9]{0,6}\.txt$/.test(v)&&mediaLength(v)<=4000100;
-const visualOk=v=>imageOk(v)||clipInlineOk(v)||clipRefOk(v);
-const storedMediaOk=v=>mediaRefOk(v)||clipRefOk(v);
+const visualOk=v=>imageOk(v)||clipInlineOk(v)||clipRefOk(v)||longVideoRefOk(v)||longVideoInlineOk(v);
+const LONG_VIDEO_LIMIT=40000100,LONG_VIDEO_PART=1000000;
+const longVideoRefOk=v=>typeof v==="string"&&/^long-mp4-[a-f0-9]{64}-[1-9][0-9]{0,7}\.txt$/.test(v)&&mediaLength(v)<=LONG_VIDEO_LIMIT;
+const longVideoInlineOk=v=>typeof v==="string"&&v.length<=LONG_VIDEO_LIMIT&&v.length>22&&v.startsWith("data:video/mp4;base64,")&&/^[A-Za-z0-9+/]+={0,2}$/.test(v.slice(22));
+function longVideoName(body,sha){return "long-mp4-"+sha+"-"+body.length+".txt";}
+function longVideoPartName(body,sha){return "video-part-"+sha+"-"+body.length+".txt";}
+function longVideoParts(body){if(!longVideoInlineOk(body))throw Error("Invalid full MP4");const parts=[];for(let i=0;i<body.length;i+=LONG_VIDEO_PART)parts.push(body.slice(i,i+LONG_VIDEO_PART));return parts;}
+function longVideoIndex(ref,raw){
+ if(!longVideoRefOk(ref)||typeof raw!=="string"||raw.length>10000)throw Error("Invalid video index");
+ const m=JSON.parse(raw);if(m?.format!=="echo-long-mp4-v1"||m.length!==mediaLength(ref)||!Array.isArray(m.parts)||m.parts.length!==Math.ceil(m.length/LONG_VIDEO_PART)||m.parts.some((x,i)=>typeof x!=="string"||!/^video-part-[a-f0-9]{64}-[1-9][0-9]{0,6}\.txt$/.test(x)||mediaLength(x)!==Math.min(LONG_VIDEO_PART,m.length-i*LONG_VIDEO_PART)))throw Error("Invalid video index");
+ return m;
+}
+function longVideoManifest(ref,parts){const raw=JSON.stringify({format:"echo-long-mp4-v1",length:mediaLength(ref),parts});longVideoIndex(ref,raw);return raw;}
+const storedMediaOk=v=>mediaRefOk(v)||clipRefOk(v)||longVideoRefOk(v);
 const inlineVisualOk=v=>inlineImageOk(v)||clipInlineOk(v);
-function visualFormat(v){if(typeof v==="string"){if(v.startsWith("clip-wav-")||v.startsWith("data:audio/wav;"))return "wav";if(v.startsWith("clip-mp3-")||v.startsWith("data:audio/mpeg;"))return "mp3";}return typeof v==="string"&&(v.startsWith("clip-mp4-")||v.startsWith("data:video/mp4;"))?"mp4":typeof v==="string"&&(v.startsWith("clip-gif-")||v.startsWith("data:image/gif;"))?"gif":"jpg";}
+function visualFormat(v){if(typeof v==="string"){if(v.startsWith("clip-wav-")||v.startsWith("data:audio/wav;"))return "wav";if(v.startsWith("clip-mp3-")||v.startsWith("data:audio/mpeg;"))return "mp3";}return typeof v==="string"&&(v.startsWith("clip-mp4-")||v.startsWith("long-mp4-")||v.startsWith("data:video/mp4;"))?"mp4":typeof v==="string"&&(v.startsWith("clip-gif-")||v.startsWith("data:image/gif;"))?"gif":"jpg";}
 function audioMedia(v){return ["wav","mp3"].includes(visualFormat(v))&&visualOk(v);}
 function mediaKey(data,hash){const format=visualFormat(data);return (format==="jpg"?"media-":"clip-"+format+"-")+hash+"-"+data.length+".txt";}
 function supportedAttachments(images){const clips=images.filter(x=>visualFormat(x)!=="jpg");return clips.length===0||images.length===1;}
@@ -29,7 +41,7 @@ function visualAttachmentIndexes(images){const motion=images.findIndex(x=>visual
 
 function mediaSlots(s,includeTracks=true){const slots=[];const add=(o,k)=>{if(o&&visualOk(o[k]))slots.push([o,k]);};for(const p of s.profiles||[]){add(p,"avatar");add(p.phonePrefs,"wallpaper");add(p.phonePrefs,"photo");for(const q of p.musicPersonal?.playlists||[])add(q,"cover");for(const h of p.highlights||[])add(h,"cover");}for(const c of s.chats||[]){add(c,"avatar");add(c,"background");for(const m of c.messages||[])for(let i=0;i<(m.images||[]).length;i++)add(m.images,i);}for(const e of s.phone||[]){add(e,"image");add(e,"audio");}for(const key of ["posts","stories"])for(const p of s[key]||[]){for(let i=0;i<(p.images||[]).length;i++)add(p.images,i);add(p.music?.clip,"audio");}for(const j of s.podcastJobs||[])for(const x of j.segments)add(x,"audio");for(const m of s.musicLibrary||[]){add(m,"cover");add(m,"artistLogo");for(const x of m.dna||[])add(x,"image");for(let i=0;i<m.parts.length;i++)add(m.parts,i);}if(includeTracks)for(const x of s.soundtracks||[]){add(x,"video");add(x,"audio");}return slots;}
 function mediaRefs(s){return new Set(mediaSlots(s).map(([o,k])=>o[k]).filter(storedMediaOk));}
-function mediaStats(s){const refs=mediaRefs(s),inline=new Set(mediaSlots(s).map(([o,k])=>o[k]).filter(inlineVisualOk));return {files:refs.size,legacy:inline.size,bytes:[...refs].reduce((a,v)=>a+mediaLength(v),0)+[...inline].reduce((a,v)=>a+v.length,0),references:mediaSlots(s).length};}
+function mediaStats(s){const refs=mediaRefs(s),inline=new Set(mediaSlots(s).map(([o,k])=>o[k]).filter(v=>inlineVisualOk(v)||longVideoInlineOk(v)));return {files:refs.size,legacy:inline.size,bytes:[...refs].reduce((a,v)=>a+mediaLength(v),0)+[...inline].reduce((a,v)=>a+v.length,0),references:mediaSlots(s).length};}
 function captionStyle(p,kind){return kind==="story"?"story":p?.captionStyle==="long"?"long":"short";}
 function captionLimit(style){return style==="long"?1900:style==="story"?160:180;}
 function captionInstruction(style){return style==="long"?"Write a longer first-person social caption, one or two natural paragraphs, up to 1900 characters. No roleplay narration or asterisks.":style==="story"?"Write only a short story overlay: a few words or one short natural sentence, up to 160 characters. Emojis optional. No roleplay narration, paragraphs or invented tags.":"Write a realistic short social caption: a few words, one short sentence, or just emojis, up to 180 characters. No roleplay narration, long paragraphs or invented tags.";}
@@ -326,3 +338,5 @@ function stateManifest(raw){
 function stateBlockManifest(body,blocks,sha){return JSON.stringify({format:STATE_BLOCK_FORMAT,bytes:stateBytes(body),sha,blocks});}
 
 Object.assign(module.exports,{STATE_INLINE_BYTES,stateBytes,stateBlockParts,stateBlockName,stateManifest,stateBlockManifest});
+
+Object.assign(module.exports,{LONG_VIDEO_LIMIT,LONG_VIDEO_PART,longVideoRefOk,longVideoInlineOk,longVideoName,longVideoPartName,longVideoParts,longVideoIndex,longVideoManifest});

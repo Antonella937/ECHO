@@ -326,10 +326,22 @@ function mediaLength(v){return Number(v.split("-").at(-1).slice(0,-4));}
 const imageOk=v=>inlineImageOk(v)||mediaRefOk(v);
 const clipInlineOk=v=>typeof v==="string"&&v.length<=4000100&&/^data:(video\/mp4|image\/gif|audio\/wav|audio\/mpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(v);
 const clipRefOk=v=>typeof v==="string"&&/^clip-(mp4|gif|wav|mp3)-[a-f0-9]{64}-[1-9][0-9]{0,6}\.txt$/.test(v)&&mediaLength(v)<=4000100;
-const visualOk=v=>imageOk(v)||clipInlineOk(v)||clipRefOk(v);
-const storedMediaOk=v=>mediaRefOk(v)||clipRefOk(v);
+const visualOk=v=>imageOk(v)||clipInlineOk(v)||clipRefOk(v)||longVideoRefOk(v)||longVideoInlineOk(v);
+const LONG_VIDEO_LIMIT=40000100,LONG_VIDEO_PART=1000000;
+const longVideoRefOk=v=>typeof v==="string"&&/^long-mp4-[a-f0-9]{64}-[1-9][0-9]{0,7}\.txt$/.test(v)&&mediaLength(v)<=LONG_VIDEO_LIMIT;
+const longVideoInlineOk=v=>typeof v==="string"&&v.length<=LONG_VIDEO_LIMIT&&v.length>22&&v.startsWith("data:video/mp4;base64,")&&/^[A-Za-z0-9+/]+={0,2}$/.test(v.slice(22));
+function longVideoName(body,sha){return "long-mp4-"+sha+"-"+body.length+".txt";}
+function longVideoPartName(body,sha){return "video-part-"+sha+"-"+body.length+".txt";}
+function longVideoParts(body){if(!longVideoInlineOk(body))throw Error("Invalid full MP4");const parts=[];for(let i=0;i<body.length;i+=LONG_VIDEO_PART)parts.push(body.slice(i,i+LONG_VIDEO_PART));return parts;}
+function longVideoIndex(ref,raw){
+ if(!longVideoRefOk(ref)||typeof raw!=="string"||raw.length>10000)throw Error("Invalid video index");
+ const m=JSON.parse(raw);if(m?.format!=="echo-long-mp4-v1"||m.length!==mediaLength(ref)||!Array.isArray(m.parts)||m.parts.length!==Math.ceil(m.length/LONG_VIDEO_PART)||m.parts.some((x,i)=>typeof x!=="string"||!/^video-part-[a-f0-9]{64}-[1-9][0-9]{0,6}\.txt$/.test(x)||mediaLength(x)!==Math.min(LONG_VIDEO_PART,m.length-i*LONG_VIDEO_PART)))throw Error("Invalid video index");
+ return m;
+}
+function longVideoManifest(ref,parts){const raw=JSON.stringify({format:"echo-long-mp4-v1",length:mediaLength(ref),parts});longVideoIndex(ref,raw);return raw;}
+const storedMediaOk=v=>mediaRefOk(v)||clipRefOk(v)||longVideoRefOk(v);
 const inlineVisualOk=v=>inlineImageOk(v)||clipInlineOk(v);
-function visualFormat(v){if(typeof v==="string"){if(v.startsWith("clip-wav-")||v.startsWith("data:audio/wav;"))return "wav";if(v.startsWith("clip-mp3-")||v.startsWith("data:audio/mpeg;"))return "mp3";}return typeof v==="string"&&(v.startsWith("clip-mp4-")||v.startsWith("data:video/mp4;"))?"mp4":typeof v==="string"&&(v.startsWith("clip-gif-")||v.startsWith("data:image/gif;"))?"gif":"jpg";}
+function visualFormat(v){if(typeof v==="string"){if(v.startsWith("clip-wav-")||v.startsWith("data:audio/wav;"))return "wav";if(v.startsWith("clip-mp3-")||v.startsWith("data:audio/mpeg;"))return "mp3";}return typeof v==="string"&&(v.startsWith("clip-mp4-")||v.startsWith("long-mp4-")||v.startsWith("data:video/mp4;"))?"mp4":typeof v==="string"&&(v.startsWith("clip-gif-")||v.startsWith("data:image/gif;"))?"gif":"jpg";}
 function audioMedia(v){return ["wav","mp3"].includes(visualFormat(v))&&visualOk(v);}
 function mediaKey(data,hash){const format=visualFormat(data);return (format==="jpg"?"media-":"clip-"+format+"-")+hash+"-"+data.length+".txt";}
 function supportedAttachments(images){const clips=images.filter(x=>visualFormat(x)!=="jpg");return clips.length===0||images.length===1;}
@@ -337,13 +349,23 @@ function visualAttachmentIndexes(images){const motion=images.findIndex(x=>visual
 
 function mediaSlots(s,includeTracks=true){const slots=[];const add=(o,k)=>{if(o&&visualOk(o[k]))slots.push([o,k]);};for(const p of s.profiles||[]){add(p,"avatar");add(p.phonePrefs,"wallpaper");add(p.phonePrefs,"photo");for(const q of p.musicPersonal?.playlists||[])add(q,"cover");for(const h of p.highlights||[])add(h,"cover");}for(const c of s.chats||[]){add(c,"avatar");add(c,"background");for(const m of c.messages||[])for(let i=0;i<(m.images||[]).length;i++)add(m.images,i);}for(const e of s.phone||[]){add(e,"image");add(e,"audio");}for(const key of ["posts","stories"])for(const p of s[key]||[]){for(let i=0;i<(p.images||[]).length;i++)add(p.images,i);add(p.music?.clip,"audio");}for(const j of s.podcastJobs||[])for(const x of j.segments)add(x,"audio");for(const m of s.musicLibrary||[]){add(m,"cover");add(m,"artistLogo");for(const x of m.dna||[])add(x,"image");for(let i=0;i<m.parts.length;i++)add(m.parts,i);}if(includeTracks)for(const x of s.soundtracks||[]){add(x,"video");add(x,"audio");}return slots;}
 function mediaRefs(s){return new Set(mediaSlots(s).map(([o,k])=>o[k]).filter(storedMediaOk));}
-function mediaStats(s){const refs=mediaRefs(s),inline=new Set(mediaSlots(s).map(([o,k])=>o[k]).filter(inlineVisualOk));return {files:refs.size,legacy:inline.size,bytes:[...refs].reduce((a,v)=>a+mediaLength(v),0)+[...inline].reduce((a,v)=>a+v.length,0),references:mediaSlots(s).length};}
+function mediaStats(s){const refs=mediaRefs(s),inline=new Set(mediaSlots(s).map(([o,k])=>o[k]).filter(v=>inlineVisualOk(v)||longVideoInlineOk(v)));return {files:refs.size,legacy:inline.size,bytes:[...refs].reduce((a,v)=>a+mediaLength(v),0)+[...inline].reduce((a,v)=>a+v.length,0),references:mediaSlots(s).length};}
 const mediaCache=new Map(),mediaPending=new Map(),mediaQueue=[];let mediaActive=0;
 async function mediaHash(data){if(!crypto.subtle)throw Error("Secure photo storage is not available in this host.");const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(data));return Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,"0")).join("");}
 async function checkedMedia(ref,data){if(!inlineVisualOk(data)||data.length!==mediaLength(ref)||ref!==mediaKey(data,await mediaHash(data)))throw Error("Photo unavailable or damaged.");return data;}
 function cacheMedia(ref,data){mediaCache.delete(ref);mediaCache.set(ref,data);while(mediaCache.size>32||[...mediaCache.values()].reduce((n,v)=>n+v.length,0)>10000000)mediaCache.delete(mediaCache.keys().next().value);return data;}
-function pumpMedia(){while(mediaActive<2&&mediaQueue.length){const job=mediaQueue.shift();mediaActive++;host("files.read",{path:job.ref},25000).then(r=>checkedMedia(job.ref,r.body)).then(data=>job.resolve(cacheMedia(job.ref,data)),job.reject).finally(()=>{mediaActive--;mediaPending.delete(job.ref);pumpMedia();});}}
-function fetchMedia(ref){if(inlineVisualOk(ref))return Promise.resolve(ref);if(!storedMediaOk(ref))return Promise.reject(Error("Invalid photo reference."));if(mediaCache.has(ref))return Promise.resolve(cacheMedia(ref,mediaCache.get(ref)));if(mediaPending.has(ref))return mediaPending.get(ref);const p=new Promise((resolve,reject)=>mediaQueue.push({ref,resolve,reject}));mediaPending.set(ref,p);pumpMedia();return p;}
+async function readLongVideo(ref){
+ const index=longVideoIndex(ref,(await host("files.read",{path:ref},25000)).body),parts=[];
+ for(const name of index.parts){const part=(await host("files.read",{path:name},25000)).body;if(typeof part!=="string"||name!==longVideoPartName(part,await mediaHash(part)))throw Error("Video block missing or damaged");parts.push(part);}
+ const body=parts.join("");if(!longVideoInlineOk(body)||longVideoName(body,await mediaHash(body))!==ref)throw Error("Full video damaged");return body;
+}
+async function storeLongVideo(body,known){
+ const ref=longVideoName(body,await mediaHash(body));if(known.has(ref))return ref;
+ const names=[],written=new Set();for(const part of longVideoParts(body)){const name=longVideoPartName(part,await mediaHash(part));if(!written.has(name)){await host("files.write",{path:name,body:part},25000);const check=(await host("files.read",{path:name},25000)).body;if(check!==part)throw Error("Video block verification failed");written.add(name);}names.push(name);}
+ const manifest=longVideoManifest(ref,names);await host("files.write",{path:ref,body:manifest},25000);if((await host("files.read",{path:ref},25000)).body!==manifest)throw Error("Video index verification failed");known.add(ref);return ref;
+}
+function pumpMedia(){while(mediaActive<2&&mediaQueue.length){const job=mediaQueue.shift();mediaActive++;(longVideoRefOk(job.ref)?readLongVideo(job.ref):host("files.read",{path:job.ref},25000).then(r=>checkedMedia(job.ref,r.body))).then(data=>job.resolve(longVideoRefOk(job.ref)?data:cacheMedia(job.ref,data)),job.reject).finally(()=>{mediaActive--;mediaPending.delete(job.ref);pumpMedia();});}}
+function fetchMedia(ref){if(inlineVisualOk(ref)||longVideoInlineOk(ref))return Promise.resolve(ref);if(!storedMediaOk(ref))return Promise.reject(Error("Invalid photo reference."));if(mediaCache.has(ref))return Promise.resolve(cacheMedia(ref,mediaCache.get(ref)));if(mediaPending.has(ref))return mediaPending.get(ref);const p=new Promise((resolve,reject)=>mediaQueue.push({ref,resolve,reject}));mediaPending.set(ref,p);pumpMedia();return p;}
 const mediaTokens=new WeakMap();let photoObserver=null;
 function showImage(img,src){
  const token={};mediaTokens.set(img,token);if(photoObserver)photoObserver.unobserve(img);
@@ -359,7 +381,7 @@ function showImage(img,src){
  if(typeof IntersectionObserver==="function"){if(!photoObserver)photoObserver=new IntersectionObserver(entries=>{for(const e of entries)if(e.isIntersecting){photoObserver.unobserve(e.target);e.target._echoMediaLoad?.();}},{rootMargin:"200px"});img._echoMediaLoad=run;photoObserver.observe(img);}else run();
 }
 async function storeMedia(data,known){const ref=mediaKey(data,await mediaHash(data));if(!known.has(ref)){await host("files.write",{path:ref,body:data},25000);await checkedMedia(ref,(await host("files.read",{path:ref},25000)).body);known.add(ref);}cacheMedia(ref,data);return ref;}
-async function compactMedia(s,current){const known=mediaRefs(current),mapped=new Map(),newVideos=new Map();const content=new Set(mediaSlots(s,false).map(([o,k])=>o[k]));s.soundtracks=(s.soundtracks||[]).filter(x=>content.has(x.video));for(const [o,k] of mediaSlots(s)){const data=o[k];if(!inlineVisualOk(data))continue;if(!mapped.has(data))mapped.set(data,await storeMedia(data,known));o[k]=mapped.get(data);if(s.videoAudio&&visualFormat(data)==="mp4")newVideos.set(o[k],data);}if(s.videoAudio)for(const [video,data] of newVideos){if(s.soundtracks.length>=MAX_CONTENT||s.soundtracks.some(x=>x.video===video))continue;const audio=await extractSoundtrack(data);if(audio)s.soundtracks.push({video,audio:await storeMedia(audio,known)});}return s;}
+async function compactMedia(s,current){const known=mediaRefs(current),mapped=new Map(),newVideos=new Map();const content=new Set(mediaSlots(s,false).map(([o,k])=>o[k]));s.soundtracks=(s.soundtracks||[]).filter(x=>content.has(x.video));for(const [o,k] of mediaSlots(s)){const data=o[k];if(!inlineVisualOk(data)&&!longVideoInlineOk(data))continue;if(!mapped.has(data))mapped.set(data,await (inlineVisualOk(data)?storeMedia(data,known):storeLongVideo(data,known)));o[k]=mapped.get(data);if(s.videoAudio&&visualFormat(data)==="mp4"&&!longVideoRefOk(o[k]))newVideos.set(o[k],data);}if(s.videoAudio)for(const [video,data] of newVideos){if(s.soundtracks.length>=MAX_CONTENT||s.soundtracks.some(x=>x.video===video))continue;const audio=await extractSoundtrack(data);if(audio)s.soundtracks.push({video,audio:await storeMedia(audio,known)});}return s;}
 async function hydrateMedia(s){const mapped=new Map();for(const [o,k] of mediaSlots(s)){const ref=o[k];if(!storedMediaOk(ref))continue;if(!mapped.has(ref))mapped.set(ref,await fetchMedia(ref));o[k]=mapped.get(ref);}return s;}
 const visualAccept="image/jpeg,image/png,image/webp,image/gif,video/mp4,.mp4,.gif";const chatMediaAccept=visualAccept+",audio/wav,audio/x-wav,audio/mpeg,.wav,.mp3";
 Object.assign(translations,{"Photos & videos":"Fotos y videos","Choose media":"Elegir archivos","Import media":"Importar fotos y videos","Media details":"Detalles del archivo","Send media":"Enviar archivos","Video or GIF (max 3 MB)":"Video o GIF (máx. 3 MB)","Video must be 60 seconds or shorter.":"El video debe durar hasta 60 segundos.","Choose a playable MP4 or GIF up to 3 MB.":"Elegí un MP4 reproducible o GIF de hasta 3 MB.","Generate video with Kindroid":"Generar video con Kindroid","Describe the movement":"Describí el movimiento","Duration":"Duración","Uses Kindroid selfie credits.":"Usa créditos de selfies de Kindroid.","GIF interpretation pending":"Interpretación de GIF pendiente"});

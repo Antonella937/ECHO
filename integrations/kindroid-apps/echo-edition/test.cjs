@@ -677,3 +677,15 @@ test("offline media packing deduplicates source files, preserves GIF bytes, repo
  const result=prepare(bundle,{media});assert.equal(result.report.counts.galleryPrepared,1);assert.equal(result.state.phone[0].share,"private");assert.equal(result.state.phone[0].at,Date.parse(at));assert.equal(result.report.readyToImport,false);assert.equal(result.state.autonomy.enabled,false);
  }finally{fs.rmSync(tmp,{recursive:true,force:true});}
 });
+
+test("full video chunk index validates order and integrity beyond former file size",()=>{
+ const core=require("./core.js"),{createHash}=require("node:crypto"),hash=x=>createHash("sha256").update(x).digest("hex");
+ const bytes=Buffer.alloc(3100000);bytes.write("ftyp",4,"ascii");const body="data:video/mp4;base64,"+bytes.toString("base64"),ref=core.longVideoName(body,hash(body));
+ assert.equal(core.inlineVisualOk(body),false);assert.equal(core.longVideoInlineOk(body),true);assert.equal(core.visualOk(ref),true);assert.equal(core.visualFormat(ref),"mp4");assert.equal(core.audioMedia(ref),false);
+ const parts=core.longVideoParts(body),names=parts.map(x=>core.longVideoPartName(x,hash(x))),raw=core.longVideoManifest(ref,names),index=core.longVideoIndex(ref,raw);
+ assert.ok(parts.length>4);assert.deepEqual(index.parts,names);assert.equal(core.longVideoName(parts.join(""),hash(parts.join(""))),ref);
+ const changed=[...parts];changed[0]="X"+changed[0].slice(1);assert.notEqual(core.longVideoPartName(changed[0],hash(changed[0])),names[0]);
+ assert.throws(()=>core.longVideoIndex(ref,JSON.stringify({...index,parts:["../private"]})),/Invalid video index/);
+ const s=core.validate(core.empty());s.profiles=[{id:"a",name:"A",bio:"",type:"user"}];s.posts=[{id:"p",author:"a",text:"Full video",at:1,source:"manual",images:[ref],likes:[],comments:[]}];assert.ok(core.mediaRefs(core.validate(s)).has(ref));
+ const ctx=screenModel();ctx.fullRef=ref;ctx.fullIndex=raw;assert.equal(vm.runInContext("visualOk(fullRef)&&visualFormat(fullRef)==='mp4'&&longVideoIndex(fullRef,fullIndex).parts.length",ctx),parts.length);
+});
