@@ -33,3 +33,6 @@ Two swipeable home pages, per-character wallpaper and widget photo, clock/date (
 
 ## Fictional phone locks
 Optional independent 4–6 digit phone and Secret Space PINs, editable under Personalize. Numeric glass keypad, session unlock, five failed attempts trigger a 30-second in-memory cooldown. PIN records are salted hashes; Web Crypto support is required. Reset from the profile removes locks without deleting data. Backups omit PIN records. These are roleplay UI gates, not encryption or access control: the owner can reset them and app state, exports and the global journal remain accessible. Never reuse real device PINs. No gesture-pattern lock. Private host/browser testing remains required.
+
+## Phone collections and widgets
+Manual keepsakes (optional giver/date/photo), closet (optional photo and selected outfit), mood history, dated calendar and countdown collections. Per-character optional live fictional location, mood, next-event and countdown widgets; hide optional launcher apps in Personalize. Location and countdown refresh in the open phone. The selected Kin's outfit text is included in its explicit draft requests, not image generation. These collections are not autonomous. Existing 2 MB shared state limit applies; no native host testing yet. Illustrated dreams and podcast are pending.
