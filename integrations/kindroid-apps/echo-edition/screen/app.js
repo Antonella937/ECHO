@@ -183,7 +183,7 @@ function reactions(post){open("React to this post");const a=pick(content,"React 
 function ownProfile(){return state.profiles.find(p=>p.type==="user");}
 function storyBubble(p,label,fn,add=false,closeOnly=false){const b=button("",fn,"story-bubble"),ring=el("span",undefined,"story-ring"+(add?" own-story":closeOnly?" close-story":""));ring.append(p?ava(p):el("span","＋","avatar"));if(add){const badge=el("span","+", "story-plus");ring.append(badge);}b.append(ring,el("span",label,"story-label"));return b;}
 function renderFeed(){
- const stories=el("div",undefined,"stories");const me=ownProfile();stories.append(storyBubble(me,t("Your story"),()=>compose("story",null,me?.id),true));
+ const stories=el("div",undefined,"stories");const me=state.profiles.find(p=>p.id===currentViewer())||ownProfile();stories.append(storyBubble(me,t("Your story"),()=>compose("story",null,me?.id),true));
  const v=currentViewer();
  if(state.profiles.length){const row=el("div",undefined,"story-viewer");const choice=pick(row,t("View stories as"),state.profiles);choice.value=v||"";if(!v){const option=el("option","Choose fictional viewer");option.value="";choice.prepend(option);choice.value="";}choice.addEventListener("change",()=>{storyViewer=choice.value||null;render();});view.append(row);}
  const recent=state.stories.filter(s=>storyVisible(s,v));for(const id of new Set(recent.map(s=>s.author))){const entries=recent.filter(s=>s.author===id);let i=0;const show=()=>{const entry=entries[i];open(profile(id).name+" · Story "+(i+1)+"/"+entries.length);content.append(line(profile(id),stamp(entry.at)));if(entry.audience==="close")content.append(el("p",t("★ Close friends"),"close-label"));if(entry.images?.length)content.append(photoCarousel(entry.images));content.append(el("p",entry.text));if(entries.length>1)content.append(button("Next story",()=>{i=(i+1)%entries.length;show();},"quiet"));content.append(button(t("Remove"),()=>remove("stories",entry.id),"danger"));};stories.append(storyBubble(profile(id),profile(id).name,show,false,entries.some(e=>e.audience==="close")));}
@@ -239,7 +239,7 @@ async function generateTurn(channel,id,automatic=false,kind="chat"){
  if(failed)status.textContent="Generation failed or timed out. No automatic retry.";
  }finally{autoRunning=false;busy=false;render();}
 }
-function chatPeer(c){const viewer=currentViewer();return c.kind==="dm"?profile(c.members.find(id=>id!==viewer)||c.members[0]):null;}
+function chatPeer(c){const viewer=currentViewer();return c.kind==="dm"&&c.members.includes(viewer)?profile(c.members.find(id=>id!==viewer)):null;}
 function chatAvatar(c){const peer=chatPeer(c);if(peer)return ava(peer);return ava({id:c.id,name:c.title,type:"npc",avatar:c.avatar});}
 function chatTitle(c){return chatPeer(c)?.name||c.title;}
 function richMessage(body,text){for(const [i,part] of text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g).entries()){if(i%2){const bold=part.startsWith("**");body.append(el(bold?"strong":"em",part.slice(bold?2:1,bold?-2:-1)));}else body.append(document.createTextNode(part));}}
