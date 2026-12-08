@@ -125,3 +125,20 @@ test("secondary auto reply respects global pause, local opt-in, channel, budget 
  s.autonomy.channels=["chat"];s.autonomy.limit=0;assert.match(await bridge.autoTick("chat"),/No eligible/);
  s.autonomy.limit=20;assert.equal(await bridge.autoTick("chat"),"Secondary reply saved");assert.equal(s.chats[0].messages.at(-1).author,"npc");assert.equal(s.receipts[0].status,"done");assert.match(await bridge.autoTick("chat"),/No eligible/);assert.equal(calls,1);
 });
+
+const {createPrivateSocial}=require("./private-extension/private-social.cjs");
+test("secondary social action uses explicit permissions, shared budgets and safe caption-only context",async()=>{
+ let state={revision:1,profiles:[{id:"npc",name:"Artist",bio:"Painter",type:"npc",privateSocialKinds:["comment"],privateCanon:"SECRET MEMORY"},{id:"kin",name:"Friend",type:"kin",privacy:"private",followersIds:["npc"]}],posts:[{id:"post",author:"kin",text:"new drawing",images:["media"],likes:[],comments:[]}],stories:[],phone:[],receipts:[],autonomy:{enabled:true,background:true,characters:[],rules:[],interval:5,limit:20,comment:true}};
+ let calls=0;
+ const social=createPrivateSocial({readState:()=>structuredClone(state),save:s=>{state=structuredClone(s);},core:{autoBudget:s=>s.autonomy.limit>0,textTaskEligible:(s,id,kind,target)=>s.autonomy.characters.includes(id)&&kind==="comment"&&target==="post"},authorized:(s,id)=>id==="npc",generate:async(s,id,request,prompt)=>{calls++;assert.match(prompt,/new drawing/);assert.doesNotMatch(prompt,/SECRET MEMORY/);assert.equal(s.receipts.at(-1).status,"pending");return "Love the caption";},apply:(s,t,r,answer)=>{assert.ok(s.autonomy.characters.includes("npc"));s.posts[0].comments.push({author:t.id,text:answer});s.receipts.find(x=>x.id===r).status="done";}});
+ state.autonomy.background=false;assert.equal(social.choose(state),undefined);state.autonomy.background=true;
+ state.profiles[1].followersIds=[];assert.equal(social.choose(state),undefined);state.profiles[1].followersIds=["npc"];
+ state.autonomy.rules=[{id:"kin",blockedPeers:["npc"]}];assert.equal(social.choose(state),undefined);state.autonomy.rules=[];
+ state.autonomy.limit=0;assert.equal(social.choose(state),undefined);state.autonomy.limit=20;
+ assert.equal(await social.tick(),"Secondary social action handled");assert.equal(state.posts[0].comments[0].author,"npc");assert.deepEqual(state.autonomy.characters,[]);assert.equal(state.receipts[0].status,"done");assert.equal(await social.tick(),"No due secondary activity");assert.equal(calls,1);
+});
+test("secondary social never selects text-only feed publication or unapproved gallery media",()=>{
+ const s={profiles:[{id:"npc",type:"npc",privateSocialKinds:["post","story","gallery_post","pulse"]}],posts:[],stories:[],phone:[{id:"photo",author:"npc",kind:"gallery",image:"img",text:""}],receipts:[],autonomy:{enabled:true,background:true,characters:[],rules:[],interval:5,limit:20,gallery_post:true,pulse:false}};
+ const social=createPrivateSocial({core:{autoBudget:()=>true,textTaskEligible:()=>true,audioMedia:()=>false},authorized:()=>true});
+ assert.equal(social.choose(s),undefined);
+});
