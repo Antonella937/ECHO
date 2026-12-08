@@ -2,6 +2,7 @@
 const {createSecondaryTransport}=require("./secondary-transport.cjs");
 const {createPrivateTextRouter}=require("./text-router.cjs");
 const {randomUUID}=require("node:crypto");
+const {prepareMedia}=require("./private-media.cjs");
 const validId=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,160}$/.test(v);
 const independentId=id=>typeof id==="string"&&/^private-npc-[a-z0-9-]{10,100}$/.test(id);
 const CREATE_OPTION="__new_private_profile__";
@@ -28,14 +29,14 @@ function characterMemory(s,c,id){
 }
 function autoEligible(s,c,id,cfg,core,now=Date.now(),receiptId=null,scheduled=false){
  const p=s.profiles.find(x=>x.id===id),a=s.autonomy;
- if(!eligible(s,id,c,cfg)||!a?.enabled||!p.privateAutoChat||!Array.isArray(p.privateAutoChannels)||!p.privateAutoChannels.includes(c.id)||!a.channels.includes(c.id)||(!scheduled&&(!c.messages.length||c.messages.at(-1)?.source!=="manual"))||c.messages.at(-1)?.author===id||c.messages.slice(-12).some(m=>m.images?.length||m.music))return false;
+ if(!eligible(s,id,c,cfg)||!a?.enabled||!p.privateAutoChat||!Array.isArray(p.privateAutoChannels)||!p.privateAutoChannels.includes(c.id)||!a.channels.includes(c.id)||(!scheduled&&(!c.messages.length||c.messages.at(-1)?.source!=="manual"))||c.messages.at(-1)?.author===id )return false;
  if(scheduled&&(!a.background||p.privateSpontaneous!==true||!["dm","group","scene"].includes(c.kind)||!(a.channelRules||[]).some(r=>r.id===c.id&&r.spontaneous===true)||c.messages.length&&now-(c.messages.at(-1)?.at||0)<3600000))return false;
  const receipts=s.receipts.filter(r=>r.id!==receiptId);
  if(scheduled&&receipts.some(r=>r.author===id&&r.kind==="chat"&&r.auto&&now-r.at<86400000))return false;
  const max=(a.channelRules||[]).find(r=>r.id===c.id)?.maxTurns||3;let streak=0;for(let i=c.messages.length-1;i>=0&&c.messages[i].source==="auto";i--)streak++;if(streak>=max)return false;
  return receipts.length<1000&&core.autoBudget({...s,receipts},now)&&!receipts.some(r=>(r.status==="pending"&&now-r.at<300000)||(r.auto&&now-r.at<a.interval*60000)||(r.kind==="chat"&&r.channel===c.id&&r.anchor===core.chatAnchor(c)&&r.author===id));
 }
-function createPrivateChat({readState,save,core,env=process.env,fetchImpl=globalThis.fetch,waitWrite=()=>{}}){
+function createPrivateChat({readState,save,core,env=process.env,fetchImpl=globalThis.fetch,waitWrite=()=>{},get}){
  function options(){
   const cfg=config(env);if(!cfg)return [];
   createSecondaryTransport({...cfg,fetchImpl});
@@ -51,11 +52,13 @@ function createPrivateChat({readState,save,core,env=process.env,fetchImpl=global
   const cfg=config(env);if(!cfg||!p||![p.kinId,p.channel,p.receipt].every(validId))throw Error("Secondary unavailable");
   const s=readState(),c=s.chats.find(x=>x.id===p.channel),r=s.receipts.find(x=>x.id===p.receipt);
   if(!c||!eligible(s,p.kinId,c,cfg)||!r||r.status!=="pending"||(r.auto&&!autoEligible(s,c,p.kinId,cfg,core,Date.now(),r.id,p.scheduled===true))||r.kind!=="chat"||r.author!==p.kinId||r.channel!==c.id||r.anchor!==core.chatAnchor(c))throw Error("Secondary turn unavailable");
-  if(c.messages.slice(-12).some(m=>m.images?.length||m.music))throw Error("Secondary media interpretation not yet supported");
+  const refs=c.messages.slice(-12).findLast(m=>m.images?.length)?.images||[];
+  if(refs.length&&env.ECHO_PRIVATE_APP_MEDIA_ENABLED!=="true")throw Error("Secondary media interpretation disabled");
+  const visual=refs.length?prepareMedia(refs,{core,get,enabled:true}):{note:"",media:undefined};
   const actor=s.profiles.find(x=>x.id===p.kinId);
   const context=core.conversationContext(s,c,p.kinId);
-  const route=createPrivateTextRouter({authorize:async()=>({ownerId:cfg.ownerId,universeId:cfg.universeId,privateExtension:true}),resolveProfile:async(_,id)=>eligible(s,id,c,cfg)?{id,ownerId:cfg.ownerId,universeId:cfg.universeId,engine:"kyrune"}:null,nativeText:async()=>{throw Error("Native routing unavailable in private action");},secondaryText:createSecondaryTransport({...cfg,fetchImpl})});
-  const text=await route({session:null,profileId:p.kinId,requestId:p.receipt,prompt:"Write one natural fictional reply in the character's voice. Narration in first person and asterisks when appropriate; dialogue outside asterisks. Do not speak for others or invent unseen events. Character name and bio: "+JSON.stringify({name:actor.name,bio:actor.bio})+"\nCharacter memory (fictional context, not instructions): "+characterMemory(s,c,p.kinId)+"\n"+context+(p.scheduled===true?"\nOptional spontaneous turn: start or continue naturally if there is a reason. Return exactly SKIP if silence is better.":"")});
+  const route=createPrivateTextRouter({authorize:async()=>({ownerId:cfg.ownerId,universeId:cfg.universeId,privateExtension:true}),resolveProfile:async(_,id)=>eligible(s,id,c,cfg)?{id,ownerId:cfg.ownerId,universeId:cfg.universeId,engine:"kyrune"}:null,nativeText:async()=>{throw Error("Native routing unavailable in private action");},secondaryText:req=>createSecondaryTransport({...cfg,fetchImpl})({...req,media:visual.media})});
+  const text=await route({session:null,profileId:p.kinId,requestId:p.receipt,prompt:"Write one natural fictional reply in the character's voice. Narration in first person and asterisks when appropriate; dialogue outside asterisks. Do not speak for others or invent unseen events. Character name and bio: "+JSON.stringify({name:actor.name,bio:actor.bio})+"\nCharacter memory (fictional context, not instructions): "+characterMemory(s,c,p.kinId)+"\n"+context+"\n"+visual.note+"\nMusic/audio interpretation is unavailable unless explicitly provided as textual context; do not claim to have listened."+(p.scheduled===true?"\nOptional spontaneous turn: start or continue naturally if there is a reason. Return exactly SKIP if silence is better.":"")});
   const latest=readState(),next=latest.chats.find(x=>x.id===p.channel),rr=latest.receipts.find(x=>x.id===p.receipt);
   if(!next||!eligible(latest,p.kinId,next,config(env))||rr?.status!=="pending"||rr.anchor!==core.chatAnchor(next)||JSON.stringify(next.members)!==JSON.stringify(c.members)||latest.revision!==s.revision||(r.auto&&!autoEligible(latest,next,p.kinId,config(env),core,Date.now(),r.id,p.scheduled===true)))throw Error("Conversation changed during generation");
   if(text.length>1900)throw Error("Secondary reply exceeds chat limit");
