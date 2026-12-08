@@ -300,3 +300,21 @@ test("legacy personal records and audio stay scoped, preserve lyrics, and reject
  assert.equal(result.state.journal[0].author,"a");assert.equal(result.state.journal[0].text,"Only A knows");assert.equal(result.state.phone.find(e=>e.kind==="memories").author,"b");assert.equal(result.state.phone.find(e=>e.kind==="pulse").author,"a");assert.equal(result.state.musicLibrary[0].lyrics,"[00:01]Example line");assert.equal(result.report.validationError,null);assert.equal(result.report.ready,false);assert.ok(result.report.issues.some(i=>i.id==="x"));
  const missing=convertLegacy({source,selection,media:{}},core);assert.equal(missing.state.musicLibrary.length,0);assert.ok(missing.report.issues.some(i=>i.id==="song"));
 });
+
+test("legacy Song DNA and official video links use exact contributor and imported publication",()=>{
+ const core=require("./echo-edition/core.js"),source={version:1,primaryCharacterId:"me",characters:[{id:"me",name:"Owner",handle:"owner",bio:"",location:""}],posts:[{id:"video-post",authorId:"me",image:"video",caption:"Official video",location:"",likes:[],createdAt:"2026-01-01T00:00:00Z"}],musicLibrary:[{id:"song",characterId:"me",title:"Synthetic",artistName:"Demo Band",audioPath:"audio",trackDetails:{credits:"Alex — guitar",officialVideoPaths:["video"]},dnaPortraits:{alex:"portrait"},createdAt:"2026-01-01T00:00:00Z"}]};
+ const selection=[{sourceId:"me",type:"user"}],media={audio:"data:audio/wav;base64,UklGRg==",portrait:"data:image/jpeg;base64,/9j/2Q==",video:"data:video/mp4;base64,AAAA"};
+ const r=convertLegacy({source,selection,media},core);
+ assert.equal(r.state.musicLibrary[0].dna[0].name,"Alex");assert.equal(r.state.musicLibrary[0].dna[0].roles,"guitar");assert.deepEqual(r.state.musicLibrary[0].privateVideoPosts,["video-post"]);assert.equal(r.state.posts.length,1);
+ source.posts.push({...source.posts[0],id:"duplicate"});const duplicate=convertLegacy({source,selection,media},core);assert.equal(duplicate.state.musicLibrary[0].privateVideoPosts,undefined);assert.equal(duplicate.report.ready,false);
+});
+test("private character recall needs approval, relevance, matching owner and matching DM peer",()=>{
+ const {characterMemory}=require("./private-extension/private-chat.cjs");
+ const state={profiles:[{id:"a",name:"A",privateRecallIds:["own","target","other"]},{id:"b",name:"B"},{id:"c",name:"C"}],phone:[{id:"own",author:"a",kind:"memories",text:"Studio rehearsal remembered",at:1},{id:"target",author:"a",kind:"memories",privateRecallPeer:"b",text:"Studio rehearsal secret",at:2},{id:"other",author:"b",kind:"memories",text:"Studio rehearsal other person",at:3},{id:"unapproved",author:"a",kind:"memories",text:"Studio rehearsal unapproved",at:4}]};
+ const chat={kind:"dm",members:["a","b"],messages:[{author:"b",text:"studio rehearsal"}]};
+ const read=c=>JSON.parse(characterMemory(state,c,"a")).approvedRelevantPersonalMemories;
+ assert.deepEqual(read(chat),["Studio rehearsal secret","Studio rehearsal remembered"]);
+ assert.deepEqual(read({...chat,members:["a","c"]}),["Studio rehearsal remembered"]);
+ assert.deepEqual(read({...chat,kind:"group",members:["a","b","c"]}),["Studio rehearsal remembered"]);
+ assert.deepEqual(read({...chat,messages:[{author:"b",text:"hello"}]}),[]);
+});
