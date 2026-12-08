@@ -332,3 +332,19 @@ test("private build preserves full-length custom diary folders and explicit podc
   profile.privateSecretArchive.entries[0].folderId="missing";assert.throws(()=>core.validate(result.state),/Invalid private secret archive/);
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
+
+test("offline legacy media prep keeps original bytes, rejects traversal and reports long clips",()=>{
+ const {prepareMedia,durationOk,compatible}=require("./prepare-legacy-media.cjs"),{spawnSync}=require("node:child_process");
+ assert.equal(durationOk(60,60.1),true);assert.equal(durationOk(60,50),false);assert.equal(compatible("video/mp4",Buffer.from("0000ftyp0000")),true);
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),"echo-media-local-"));
+ try{
+  const input=path.join(root,"source");fs.mkdirSync(input);fs.writeFileSync(path.join(root,"outside"),"outside");
+  assert.throws(()=>prepareMedia([{ref:"bad",file:"../outside",kind:"photo"}],input,path.join(root,"bad")),/Invalid local mapping/);
+  const check=spawnSync("ffmpeg",["-version"]);if(check.error||check.status!==0)return;
+  const video=path.join(input,"long.mp4");
+  const generated=spawnSync("ffmpeg",["-nostdin","-v","error","-f","lavfi","-i","color=c=black:s=64x64:r=1:d=61","-c:v","libx264","-pix_fmt","yuv420p",video],{timeout:30000});assert.equal(generated.status,0);
+  const before=fs.readFileSync(video);
+  const result=prepareMedia([{ref:"long",file:"long.mp4",kind:"video"}],input,path.join(root,"output"));
+  assert.equal(result[0].status,"review");assert.match(result[0].reason,/60-second/);assert.deepEqual(fs.readFileSync(video),before);assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root,"output","media.json"),"utf8")),{});
+ }finally{fs.rmSync(root,{recursive:true,force:true});}
+});
