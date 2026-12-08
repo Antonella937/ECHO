@@ -63,13 +63,15 @@ export function Shell({ children }: { children: ReactNode }) {
   const profileActive = location === `/profile/${me.id}`;
 
   return (
-    <div className="grain min-h-[100dvh] bg-background text-foreground lg:grid lg:grid-cols-[248px_minmax(0,1fr)] xl:grid-cols-[248px_minmax(0,1fr)_252px]">
+    <div className="grain min-h-[100dvh] bg-background text-foreground lg:grid lg:grid-cols-[76px_minmax(0,1fr)] xl:grid-cols-[76px_minmax(0,1fr)_252px]">
       {/* Desktop rail */}
-      <aside className="sticky top-0 hidden h-[100dvh] min-h-0 flex-col overflow-y-auto border-r border-border/70 px-4 py-8 lg:flex">
-        <Link href="/" className="echo-interface-wordmark px-3 text-foreground" data-testid="link-wordmark-rail">
-          Echo
+      <aside className="echo-desktop-rail-slot hidden lg:block">
+      <div className="echo-desktop-rail" data-testid="desktop-rail">
+        <Link href="/" aria-label="Echo" className="echo-rail-logo" data-testid="link-wordmark-rail">
+          <img src={`${import.meta.env.BASE_URL}icon.svg`} className="echo-rail-icon" alt="" width={30} height={30} />
+          <span className="echo-interface-wordmark echo-rail-wordmark" aria-hidden="true">Echo</span>
         </Link>
-        <nav className="mt-10 flex flex-col gap-1">
+        <nav className="echo-rail-links" aria-label={shared("Navegación principal")}>
           {items.map((it) => {
             const active = it.match(location);
             return (
@@ -77,39 +79,46 @@ export function Shell({ children }: { children: ReactNode }) {
                 key={it.href}
                 href={it.href}
                 className={cn(
-                  'flex h-12 items-center gap-4 rounded-2xl px-3 text-[15px] transition-colors hover:bg-secondary',
+                  'echo-rail-link',
                   active ? 'font-semibold text-foreground' : 'text-muted-foreground',
                 )}
+                aria-label={it.label}
+                aria-current={active ? "page" : undefined}
                 data-testid={`link-rail-${it.label.toLowerCase()}`}
               >
                 <span className="relative">
                   <it.icon className="h-6 w-6" strokeWidth={active ? 2 : 1.6} />
                   {!!it.badge && <Dot />}
                 </span>
-                {it.label}
+                <span className="echo-rail-label">{it.label}</span>
               </Link>
             );
           })}
           <Link
             href="/saved"
-            className={cn('flex h-12 items-center gap-4 rounded-2xl px-3 text-[15px] hover:bg-secondary', location === '/saved' ? 'font-semibold' : 'text-muted-foreground')}
+            className={cn('echo-rail-link', location === '/saved' ? 'font-semibold' : 'text-muted-foreground')}
+            aria-label={t("saved")}
+            aria-current={location === "/saved" ? "page" : undefined}
             data-testid="link-rail-saved"
           >
-            <Bookmark className="h-6 w-6" strokeWidth={1.6} /> {t('saved')}
+            <Bookmark className="h-6 w-6" strokeWidth={1.6} /><span className="echo-rail-label">{t('saved')}</span>
           </Link>
           <Link
             href={`/profile/${me.id}`}
-            className={cn('flex h-12 items-center gap-4 rounded-2xl px-3 text-[15px] hover:bg-secondary', profileActive ? 'font-semibold' : 'text-muted-foreground')}
+            className={cn('echo-rail-link', profileActive ? 'font-semibold' : 'text-muted-foreground')}
+            aria-label={t("profile")}
+            aria-current={profileActive ? "page" : undefined}
             data-testid="link-rail-profile"
           >
-            <CharacterAvatar character={me} size={26} /> {t('profile')}
+            <CharacterAvatar character={me} size={26} /><span className="echo-rail-label">{t('profile')}</span>
           </Link>
         </nav>
-        <div className="mt-auto">
-          <Link href="/settings" className="flex h-12 items-center gap-4 rounded-2xl px-3 text-[15px] text-muted-foreground hover:bg-secondary" data-testid="link-rail-settings">
-            <Settings className="h-6 w-6" strokeWidth={1.6} /> {t('settings')}
+        <div className="echo-rail-bottom">
+          <Link href="/settings" className="echo-rail-link text-muted-foreground" aria-label={t('settings')} aria-current={location === '/settings' ? 'page' : undefined} data-testid="link-rail-settings">
+            <Settings className="h-6 w-6" strokeWidth={1.6} /><span className="echo-rail-label">{t('settings')}</span>
           </Link>
         </div>
+      </div>
       </aside>
 
       <main className={cn('mx-auto min-w-0 w-full max-w-[520px] lg:max-w-[600px]', !inConversation && 'pb-nav lg:pb-10')}>{children}</main>
