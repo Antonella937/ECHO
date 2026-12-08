@@ -312,3 +312,46 @@ dialog.clean-sheet #close{display:none}
 .story-screen .story-shared-post{max-width:350px}
 @media(min-width:600px){#view>.feed-post .photo-frame,.publication-page-list>.feed-post .photo-frame{width:calc(100% - 24px);margin-inline:auto;border-radius:12px}.profile-screen #view .profile-grid button.profile-grid-tile{border-radius:8px}.profile-screen #view .profile-grid{gap:6px}}
 @media(prefers-reduced-motion:reduce){#view>.feed-post *,#view>.story-viewer *{scroll-behavior:auto}}
+
+/* Story viewer interaction states — scoped to social stories, not the phone. */
+.story-screen .story-viewer{position:relative;width:100%;background:#0d1216}
+.story-screen .story-stage{border-radius:10px;touch-action:pan-x}
+.story-screen .story-footer{min-height:70px;gap:12px;padding:12px 16px max(12px,env(safe-area-inset-bottom));background:#0d1216;margin:0}
+.story-screen .story-footer .story-reply-field{flex:1;min-width:0;min-height:44px;border:1px solid #ffffff62;border-radius:999px;background:transparent;color:#fff;font-size:14px;font-weight:400;text-align:left;padding:10px 16px}
+.story-screen .story-footer .icon-button{width:36px;min-width:36px;min-height:44px;padding:5px;background:transparent;color:#fff}
+.story-screen .story-footer .icon-button .glyph{width:25px;height:25px}
+.story-screen .story-top-info .story-close-star{display:grid;place-items:center;border-radius:999px;padding:5px 11px;background:#00bc45;color:white;font-size:15px}
+.story-screen .story-public-bubble{position:absolute;z-index:5;bottom:12px;left:12px;max-width:85%;display:flex;align-items:center;gap:8px;padding:0;background:transparent;color:#fff;border:0;text-align:left;font-weight:400}
+.story-screen .story-public-bubble .avatar{width:30px;height:30px;flex:none}
+.story-screen .story-public-bubble>span:last-child{max-width:100%;background:#252327ce;border-radius:18px 18px 18px 4px;padding:10px 14px;font-size:14px;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.story-screen .story-stage:has(.story-public-bubble) .story-overlay:not(.story-reshare-content){bottom:64px}
+.story-screen .story-stage:has(.story-public-bubble) .story-reshare-content{padding-bottom:64px}
+.story-screen .story-own-metrics{width:100%;display:flex;justify-content:space-around;gap:4px}
+.story-screen .story-own-metrics .story-metric{display:grid;grid-template-columns:auto auto;justify-content:center;align-items:center;column-gap:5px;row-gap:4px;background:transparent;color:#fff;border:0;padding:4px;min-width:0;font-weight:500}
+.story-screen .story-metric .glyph{width:20px;height:20px}
+.story-screen .story-metric small{grid-column:1/-1;color:#d6d6db;font-size:10px;letter-spacing:0;white-space:normal}
+.story-screen .story-interaction{position:absolute;z-index:12;inset:0;display:flex;flex-direction:column;justify-content:flex-end;color:white;background:#0007;isolation:isolate;overflow:hidden}
+.story-screen .story-interaction-head{display:flex;justify-content:space-between;align-items:center;min-height:35px;padding:5px 12px;position:relative}
+.story-screen .story-interaction-head .icon-button{margin-left:auto;background:transparent;color:white;border:0}
+.story-screen .story-sheet-grip{position:absolute;left:calc(50% - 18px);top:12px;width:36px;height:3px;border-radius:3px;background:#ffffff75}
+.story-screen .story-private-panel .story-interaction-head{position:absolute;inset:8px 0 auto}
+.story-screen .story-private-panel .story-quick-reactions{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;padding:20px 30px;margin:auto 0}
+.story-screen .story-interaction .story-emoji{font-size:clamp(34px,11vw,58px);line-height:1.1;padding:8px;background:transparent;border:0;box-shadow:none;color:#fff;font-weight:400;min-width:0}
+.story-screen .story-public-panel{top:auto;min-height:45%;max-height:80%;border-radius:30px 30px 0 0;background:rgba(72,59,81,.84);backdrop-filter:blur(22px);box-shadow:0 -10px 0 100vmax #0005}
+.story-screen .story-public-panel .story-quick-reactions{display:flex;justify-content:space-around;gap:1px;padding:8px 10px}
+.story-screen .story-public-panel .story-emoji{font-size:clamp(18px,5.5vw,29px);padding:4px 2px}
+.story-screen .story-comment-list{flex:1;min-height:80px;overflow:auto;scrollbar-width:none;padding:8px 16px}
+.story-screen .story-comment-row{display:flex;align-items:flex-start;gap:10px;padding:8px 0}
+.story-screen .story-comment-row>.avatar{width:32px;height:32px}
+.story-screen .story-comment-row>div{flex:1;min-width:0}
+.story-screen .story-comment-row strong{font-size:13px}
+.story-screen .story-comment-row p{font-size:14px;margin:3px 0;line-height:1.4;color:white}
+.story-screen .story-comment-row small{font-size:11px;letter-spacing:0;color:#ffffffa3}
+.story-screen .story-comment-row .icon-button{background:transparent;color:#ddd;border:0;min-width:30px;padding:4px}
+.story-screen .story-interaction-form{display:flex;gap:8px;align-items:center;margin:6px 14px 3px}
+.story-screen .story-interaction-form input{flex:1;min-width:0;min-height:44px;margin:0;border:1px solid #ffffff70;border-radius:999px;background:#0d12163b;color:white;padding:10px 14px;font-size:16px}
+.story-screen .story-interaction-form input::placeholder{color:#ffffffae}
+.story-screen .story-interaction-form>.avatar{width:36px;height:36px}
+.story-screen .story-interaction-form .story-send-button{background:transparent;color:white;border:0;padding:8px;min-width:34px}
+.story-screen .story-interaction-hint{font-size:11px;color:#ffffffbf;margin:3px 16px max(12px,env(safe-area-inset-bottom));min-height:12px}
+@media(max-height:520px){.story-screen .story-private-panel .story-quick-reactions{gap:5px;padding:5px 24px}.story-screen .story-private-panel .story-emoji{font-size:34px}.story-screen .story-public-panel{max-height:94%}}
