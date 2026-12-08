@@ -360,3 +360,12 @@ test("full music video reconstructs exact bytes and rejects tampering before res
   checkFiles(result.state,core,ref=>result.files.get(ref));video.sha256="0".repeat(64);assert.throws(()=>checkFiles(result.state,core,ref=>result.files.get(ref)),/checksum/);
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
+
+test("private readiness uses only scoped GET and exposes no credentials or conversation contents",async()=>{
+ const {checkSecondary}=require("./private-extension/secondary-transport.cjs");
+ const cfg={endpoint:"https://example.invalid/ai-engine/private-app/text",token:"x".repeat(40),ownerId:"owner",universeId:"universe"};
+ let calls=0;const flags={version:1,authenticated:true,schemaReady:true,textConfigured:true,mediaEnabled:false,audioEnabled:false,generationEnabled:false,providerCalls:0};
+ const result=await checkSecondary({...cfg,fetchImpl:async(url,options)=>{calls++;assert.equal(options.method,"GET");assert.equal(options.redirect,"error");assert.equal(options.body,undefined);assert.equal(options.headers["X-Echo-Owner"],"owner");assert.equal(options.headers.Authorization,"Bearer "+cfg.token);return new Response(JSON.stringify({...flags,unexpected:"not returned"}),{headers:{"content-type":"application/json"}});}});
+ assert.equal(calls,1);assert.equal(result.authenticated,true);assert.equal(result.schemaReady,true);assert.equal(result.unexpected,undefined);assert.ok(!JSON.stringify(result).includes(cfg.token));
+ await assert.rejects(()=>checkSecondary({...cfg,fetchImpl:async()=>new Response(JSON.stringify({...flags,providerCalls:1}),{headers:{"content-type":"application/json"}})}),/Invalid readiness/);
+});
