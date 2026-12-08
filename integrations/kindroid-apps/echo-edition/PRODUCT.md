@@ -102,3 +102,6 @@ Lyric synchronization: native Kindroid timestamp proposal on explicit request, o
 
 
 Music capability review: official Kindroid documentation describes native recording transcription, not validated musical audio recognition. Full-recording report remains an explicit experimental library action, not a paid auto-analysis on each share. Creator sound notes are separately labeled. Same-channel musical recall retrieves older retained song shares on explicit title or music cues and retrieves only the acting Kin’s anchored prior replies; retained story reply context requires current story access. No private cross-channel recall, no new model call for retrieval; existing channel capacity and deletion apply. Real Kindroid host still required for audio capability validation.
+
+
+Personal music: each profile has independent favorite track references (songs or podcast episodes), ordered song playlists with editable title, description and optional artwork, add/remove/reorder, and collection-scoped playback queue. No audio duplication, generation credits, cross-character sharing, or autonomous changes. Removal from shared library cleans all playlist/favorite references. Up to 30 playlists per profile; existing library maximum 100 items. Playback transition/autoplay needs real mobile host validation. Persistent mini-player and autonomous music actions remain separate.
