@@ -82,3 +82,5 @@ Voice notes: direct microphone capture with local preview and cancellation, file
 Spontaneous conversations: same selected Kin chooses text or voice in one native ask, using separately opted-in characters/conversations and rolling audio budget. Foreground/background share runtime; original roster/anchor and pause rechecked before delivery. Text remains available, no external service.
 
 Notification UX: owner-scoped phone notification center, native-style foreground banners, message/social toggles, preview privacy and accurate unread badges; original ECHO icon from public assets. No claim of OS push or separate iOS installation under Kindroid.
+
+Music and Podcasts library foundation: imported MP3/WAV with original byte reassembly, cover and supplied lyrics/transcripts, compact library UI, linked story and conversation shares. No external music generator. Spoken podcast generation using native Kin voices is a subsequent step; do not claim music synthesis or song analysis from metadata.
