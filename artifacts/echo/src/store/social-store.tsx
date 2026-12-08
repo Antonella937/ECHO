@@ -53,7 +53,7 @@ export interface SocialActions {
   addCommunityComment(postId: string, handle: string, text: string): void;
   respondCollaboration(postId: string, accept: boolean): void;
   votePoll(postId: string, optionId: string): void;
-  createPost(input: { image: string; media?: PostMedia[]; caption: string; location: string; taggedAccountIds?: string[]; depictedCharacterIds?: string[]; collaborationInvites?: string[]; poll?: import('@/domain/types').Post['poll']; commentsEnabled?: boolean; musicClip?: import('@/domain/types').MusicClip }): string;
+  createPost(input: { image: string; media?: PostMedia[]; caption: string; location: string; taggedAccountIds?: string[]; depictedCharacterIds?: string[]; collaborationInvites?: string[]; poll?: import('@/domain/types').Post['poll']; commentsEnabled?: boolean; music?: import('@workspace/api-client-react').StoryMusic; musicClip?: import('@/domain/types').MusicClip }): string;
   createStory(input: { image: string; mediaMimeType?: string; caption: string; mentionedAccountIds?: string[]; depictedCharacterIds?: string[]; music?: import('@workspace/api-client-react').StoryMusic; closeFriendsOnly?: boolean; musicClip?: import('@/domain/types').MusicClip; repostOfPostId?: string }): string;
   repostMentionedStory(storyId: string, caption?: string): string;
   deletePost(postId: string): void;
@@ -462,7 +462,7 @@ export function SocialStoreProvider({ children, fallback, userId }: { children: 
       respondCollaboration(postId, accept) {
         dispatch({ type: 'post.collaboration.responded', postId, actorId: myId(), accept });
       },
-      createPost({ image, media, caption, location, taggedAccountIds, depictedCharacterIds, collaborationInvites, poll, commentsEnabled, musicClip }) {
+      createPost({ image, media, caption, location, taggedAccountIds, depictedCharacterIds, collaborationInvites, poll, commentsEnabled, music, musicClip }) {
         if (media) validatePostMedia(media);
         const id = uid('p');
         dispatch({
@@ -484,6 +484,7 @@ export function SocialStoreProvider({ children, fallback, userId }: { children: 
             ...(poll ? { poll } : {}),
             ...(collaborationInvites?.length ? { collaborationInvites: [...new Set(collaborationInvites)].filter(id => id !== myId()).slice(0, 10) } : {}),
             ...(commentsEnabled !== undefined ? { commentsEnabled } : {}),
+            ...(music && !musicClip ? { music } : {}),
             ...(musicClip ? { musicClip } : {}),
           },
         });
