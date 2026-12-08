@@ -1,0 +1,62 @@
+"use strict";
+const {randomUUID}=require("node:crypto");
+const KINDS=["pulse","like","comment","story_view","story_like","gallery_post","gallery_story"];
+const peerOk=(s,a,b)=>!(s.autonomy.rules||[]).some(r=>(r.id===a&&r.blockedPeers.includes(b))||(r.id===b&&r.blockedPeers.includes(a)));
+const visible=(s,p,id)=>!!p&&(p.privacy!=="private"||p.id===id||p.followersIds?.includes(id));
+function createPrivateSocial({readState,save,core,apply,authorized,generate,waitWrite=()=>{}}){
+ function project(s,id,receipt){return {...s,receipts:s.receipts.filter(r=>r.id!==receipt),autonomy:{...s.autonomy,characters:[...new Set([...s.autonomy.characters,id])]}};}
+ function allowed(s,t,receipt,now=Date.now()){
+  const p=s.profiles.find(p=>p.id===t.id);
+  if(!p||!authorized(s,t.id)||!s.autonomy.enabled||!s.autonomy.background||!KINDS.includes(t.kind)||!Array.isArray(p.privateSocialKinds)||!p.privateSocialKinds.includes(t.kind)||!s.autonomy[t.kind])return false;
+  const check=project(s,t.id,receipt);
+  if(check.receipts.length>=1000||!core.autoBudget(check,now)||check.receipts.some(r=>r.status==="pending"&&now-r.at<300000||r.auto&&now-r.at<s.autonomy.interval*60000||r.author===t.id&&r.kind===t.kind&&(r.anchor===t.target||now-r.at<86400000)))return false;
+  if(!core.textTaskEligible(check,t.id,t.kind,t.target,now))return false;
+  if(["like","comment","story_view","story_like"].includes(t.kind)){
+   const e=(t.kind.startsWith("story")?s.stories:s.posts).find(x=>x.id===t.target);
+   if(!e||!peerOk(s,t.id,e.author)||!visible(s,s.profiles.find(x=>x.id===e.author),t.id))return false;
+   // Secondary model sees caption only, never the image or inaccessible reshare.
+   if(e.sharedPostId)return false;
+   if(t.kind==="comment"&&!e.text?.trim())return false;
+  }
+  if(t.kind.startsWith("gallery_")){
+   const e=s.phone.find(x=>x.id===t.target&&x.author===t.id);
+   if(!e?.text?.trim()||!e.image||core.audioMedia(e.image))return false;
+   if(s.profiles.some(x=>x.id!==t.id&&visible(s,p,x.id)&&!peerOk(s,t.id,x.id)))return false;
+  }
+  return true;
+ }
+ function choose(s){
+  const tasks=[];
+  for(const p of s.profiles.filter(p=>authorized(s,p.id))){
+   for(const kind of KINDS){
+    const targets=kind==="pulse"?[""]:kind.startsWith("gallery_")?s.phone.filter(e=>e.kind==="gallery"&&e.author===p.id).map(e=>e.id):kind.startsWith("story_")?s.stories.map(e=>e.id):s.posts.map(e=>e.id);
+    for(const target of targets){const t={id:p.id,kind,target};if(allowed(s,t,null))tasks.push(t);}
+   }
+  }
+  const last=t=>Math.max(0,...s.receipts.filter(r=>r.author===t.id&&r.kind===t.kind&&r.auto).map(r=>r.at));
+  return tasks.sort((a,b)=>last(a)-last(b)||Math.max(0,...s.receipts.filter(r=>r.author===a.id&&r.auto).map(r=>r.at))-Math.max(0,...s.receipts.filter(r=>r.author===b.id&&r.auto).map(r=>r.at)))[0];
+ }
+ function prompt(s,t){
+  const p=s.profiles.find(p=>p.id===t.id),e=(t.kind.startsWith("gallery_")?s.phone:t.kind.startsWith("story_")?s.stories:s.posts).find(e=>e.id===t.target);
+  const context={name:p.name,bio:p.bio,personality:typeof p.privatePersonality==="string"?p.privatePersonality.slice(0,2000):"",action:t.kind,target:e?{author:s.profiles.find(p=>p.id===e.author)?.name,caption:e.text?.slice(0,600),hasMedia:!!(e.image||e.images?.length)}:null};
+  return "Decide whether this fictional social action fits your character. Return exactly SKIP if not. For like/story_like/story_view return exactly YES or SKIP. For pulse write a natural standalone text status, max 280 characters. For comment write a short natural comment based ONLY on the supplied caption. For gallery_post/gallery_story write a caption for the owner-approved media description; do not invent what the image shows. No private chats, secret facts, invented events, or claims of viewing pixels. Output plain text only. Fictional context: "+JSON.stringify(context);
+ }
+ async function tick(){
+  const s=readState(),t=choose(s);if(!t)return "No due secondary activity";
+  const r={id:randomUUID(),author:t.id,kind:t.kind,anchor:t.target,at:Date.now(),auto:true,status:"pending"};
+  s.receipts.push(r);s.revision++;save(s);
+  let answer="";try{answer=(await generate(s,t.id,r.id,prompt(s,t))).trim();}catch{}
+  waitWrite();
+  const latest=readState(),receipt=latest.receipts.find(x=>x.id===r.id);
+  if(latest.revision!==s.revision||receipt?.status!=="pending")return "State changed; no retry";
+  if(!answer||!allowed(latest,t,r.id)||(["like","story_view","story_like"].includes(t.kind)&&!["YES","SKIP"].includes(answer))){receipt.status="failed";}
+  else if(answer==="SKIP"){receipt.status="done";}
+  else {
+   const original=latest.autonomy;
+   try{latest.autonomy=project(latest,t.id,r.id).autonomy;apply(latest,t,r.id,answer,Date.now());}finally{latest.autonomy=original;}
+  }
+  latest.revision++;save(latest);return "Secondary social action handled";
+ }
+ return {tick,choose};
+}
+module.exports={createPrivateSocial,KINDS};
