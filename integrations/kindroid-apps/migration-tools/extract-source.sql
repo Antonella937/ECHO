@@ -25,4 +25,8 @@ SELECT jsonb_build_object(
  'musicArtists',coalesce((SELECT jsonb_agg(to_jsonb(a)-'owner_id') FROM echo_music_artist_profiles a WHERE a.owner_id=p.owner_id AND EXISTS (SELECT 1 FROM tracks t WHERE lower(trim(t.artist_name))=lower(trim(a.artist_key)))),'[]'::jsonb),
  'musicSaves',coalesce((SELECT jsonb_agg(to_jsonb(a)-'owner_id') FROM echo_music_character_saves a JOIN tracks t ON t.owner_id=a.owner_id AND t.id=a.track_id WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(p.state->'characters') c WHERE c->>'id'=a.character_id)),'[]'::jsonb),
  'musicShares',coalesce((SELECT jsonb_agg(to_jsonb(a)-'owner_id') FROM echo_music_shares a JOIN tracks t ON t.owner_id=a.owner_id AND t.id=a.track_id),'[]'::jsonb)
+,
+ 'privacy',coalesce((SELECT jsonb_agg(to_jsonb(x)-'owner_id'-'universe_id') FROM echo_character_privacy x WHERE x.owner_id=p.owner_id AND x.universe_id=p.universe_id),'[]'::jsonb),
+ 'autonomyCharacters',coalesce((SELECT jsonb_agg(to_jsonb(x)-'owner_id'-'universe_id') FROM echo_ai_autonomy_characters x WHERE x.owner_id=p.owner_id AND x.universe_id=p.universe_id),'[]'::jsonb),
+ 'autonomyOwners',coalesce((SELECT jsonb_agg(to_jsonb(x)-'owner_id') FROM echo_ai_autonomy_owners x WHERE x.owner_id=p.owner_id),'[]'::jsonb)
 ) AS private_bundle FROM unique_pv p;

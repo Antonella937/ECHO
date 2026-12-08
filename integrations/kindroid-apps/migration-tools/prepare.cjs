@@ -4,6 +4,7 @@ const fs=require("node:fs"),{createHash}=require("node:crypto"),core=require("..
 const {prepareSocial}=require("./social.cjs");
 const {prepareContinuity}=require("./continuity.cjs");
 const {prepareMusic}=require("./music.cjs");
+const {prepareSettings}=require("./settings.cjs");
 const digest=s=>createHash("sha256").update(s).digest("hex");
 const local=(kind,id)=>kind+"-"+digest(String(id)).slice(0,32);
 const arr=v=>Array.isArray(v)?v:[];
@@ -45,6 +46,7 @@ function prepare(bundle,{media={},musicParts={},followDirection,attachedKinIds=[
  const chats=new Map(),seenMessages=new Set();
  function add(c,m,group=false){
   if(!m.id||seenMessages.has(m.id))throw Error("Missing or duplicate source message ID");seenMessages.add(m.id);
+  if(!group&&arr(m.hiddenForIds).length){issue("message",m.id,"Source message hidden for a participant; retained only in private archive");return;}
   const author=lookup(group?m.sender_id:m.senderId);
   if(!c.members.includes(author))throw Error("Message sender outside conversation");
   const text=(group?m.body:m.text)||"",attachments=arr(m.attachments),images=[];
@@ -82,9 +84,10 @@ function prepare(bundle,{media={},musicParts={},followDirection,attachedKinIds=[
  }
  const continuityCounts=prepareContinuity(bundle,s,{local,date,ids,issue});
  const musicCounts=prepareMusic(bundle,s,{local,date,ids,media,musicParts,issue});
+ const settingsCounts=prepareSettings(bundle,s,{ids,issue});
  // All generation settings remain disabled, including background and paid jobs.
  core.validate(s);
- report.counts={...socialCounts,...continuityCounts,...musicCounts,gallerySource:arr(bundle.gallery).length,galleryPrepared,profilesSource:src.characters.length,profilesPrepared:s.profiles.length,kinLinksSource:links.size,kinLinksVerified:s.profiles.filter(p=>p.type==="kin").length,dmSource:arr(src.messages).length,dmPrepared:s.chats.filter(c=>c.kind==="dm").reduce((n,c)=>n+c.messages.length,0),groupsSource:arr(bundle.groups).length,groupsPrepared:s.chats.filter(c=>c.kind==="group").length,groupMessagesSource:arr(bundle.groupMessages).length,groupMessagesPrepared:s.chats.filter(c=>c.kind==="group").reduce((n,c)=>n+c.messages.length,0)};
+ report.counts={...socialCounts,...continuityCounts,...musicCounts,...settingsCounts,gallerySource:arr(bundle.gallery).length,galleryPrepared,profilesSource:src.characters.length,profilesPrepared:s.profiles.length,kinLinksSource:links.size,kinLinksVerified:s.profiles.filter(p=>p.type==="kin").length,dmSource:arr(src.messages).length,dmPrepared:s.chats.filter(c=>c.kind==="dm").reduce((n,c)=>n+c.messages.length,0),groupsSource:arr(bundle.groups).length,groupsPrepared:s.chats.filter(c=>c.kind==="group").length,groupMessagesSource:arr(bundle.groupMessages).length,groupMessagesPrepared:s.chats.filter(c=>c.kind==="group").reduce((n,c)=>n+c.messages.length,0)};
  return {state:s,report};
 }
 module.exports={prepare};
