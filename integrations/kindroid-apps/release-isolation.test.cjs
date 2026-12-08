@@ -426,3 +426,19 @@ test("offline chunk review preserves over 2 MB of history, UTF-8 and old snapsho
  assert.throws(()=>restoreChunks({...old,parts:[...old.parts].reverse()},options.get),/checksum/);
  const tiny=prepareChunks({revision:3,text:"ñ🖤漢"},4);assert.deepEqual(restoreChunks(tiny.manifest,ref=>tiny.files.get(ref)),{revision:3,text:"ñ🖤漢"});
 });
+
+test("record pages isolate chat appends from unrelated stored history",()=>{
+ const {pack,unpack,PAGE}=require("./private-extension/state-record-pages-review.cjs");
+ const state={revision:1,profiles:[{id:"a",name:"Nela"}],posts:Array.from({length:75},(_,i)=>({id:"p"+i,text:"Photo 🖤"})),chats:[{id:"one",messages:Array.from({length:181},(_,i)=>({id:"m"+i,text:"Texto ñ 🖤 "+i})),title:"One"},{id:"two",messages:Array.from({length:125},(_,i)=>({id:"n"+i,text:"Other "+i})),title:"Two"}],stories:[]};
+ const first=pack(state);assert.deepEqual(unpack(first.manifest,k=>first.files.get(k)),state);
+ const next=structuredClone(state);next.revision++;next.chats[0].messages.push({id:"new",text:"Latest"});
+ const second=pack(next);assert.deepEqual(unpack(second.manifest,k=>second.files.get(k)),next);
+ const one=m=>m.sections.find(s=>s.id==="one"),two=m=>m.sections.find(s=>s.id==="two"),posts=m=>m.sections.find(s=>s.key==="posts");
+ assert.deepEqual(one(first.manifest).pages.slice(0,3),one(second.manifest).pages.slice(0,3));
+ assert.notDeepEqual(one(first.manifest).pages.at(-1),one(second.manifest).pages.at(-1));
+ assert.deepEqual(two(first.manifest),two(second.manifest));assert.deepEqual(posts(first.manifest),posts(second.manifest));
+ assert.equal([...second.files.keys()].filter(k=>!first.files.has(k)).length,2);
+ const broken=structuredClone(second.manifest);broken.sections.find(s=>s.id==="one").count++;
+ assert.throws(()=>unpack(broken,k=>second.files.get(k)),/Wrong page length/);
+ assert.equal(PAGE,60);
+});
