@@ -1,5 +1,11 @@
 name: ECHO Kindroid edition
 on:
+  push:
+    branches:
+      - 'feat/echo-kindroid-app-preview'
+    paths:
+      - 'integrations/kindroid-apps/echo-edition/**'
+      - '.github/workflows/echo-kindroid-edition.yml'
   pull_request:
     paths:
       - 'integrations/kindroid-apps/echo-edition/**'
