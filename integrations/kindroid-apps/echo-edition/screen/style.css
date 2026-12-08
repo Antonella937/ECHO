@@ -490,3 +490,24 @@ html[data-theme=light] .echo-launch-credit small{color:#6e6178}
 #view .inbox-pin{width:32px;min-height:32px;background:transparent}
 #view .inbox-request-actions{width:100%;display:flex;gap:8px;padding:0 0 8px 58px}
 #view .inbox-request-actions button{min-height:32px;padding:6px 12px;font-size:12px;border-radius:9px}
+
+/* Settings navigation and conversation avatar placeholders (Kindroid edition only). */
+.settings-stack>.menu-row,.profile-settings-menu>.menu-row{min-height:58px;border-radius:14px;gap:12px}
+.settings-stack .menu-row>.disclosure-icon,.profile-settings-menu .menu-row>.disclosure-icon,.settings-side-shell .menu-row>.disclosure-icon{width:34px;height:34px;padding:7px;border-radius:10px;box-sizing:border-box;background:color-mix(in srgb,currentColor 14%,transparent)}
+.menu-row[data-setting-icon="sparkles"]>.disclosure-icon{color:#aa85f4}
+.menu-row[data-setting-icon="photo"]>.disclosure-icon{color:#e18daf}
+.menu-row[data-setting-icon="mic"]>.disclosure-icon{color:#e6a76d}
+.menu-row[data-setting-icon="palette"]>.disclosure-icon{color:#b18ce9}
+.menu-row[data-setting-icon="globe"]>.disclosure-icon{color:#69b8ed}
+.menu-row[data-setting-icon="heart"]>.disclosure-icon,.menu-row[data-setting-icon="users"]>.disclosure-icon{color:#7bcaa4}
+.menu-row[data-setting-icon="storage"]>.disclosure-icon,.menu-row[data-setting-icon="layers"]>.disclosure-icon{color:#7daceb}
+.menu-row[data-setting-icon="lock"]>.disclosure-icon{color:#d8b26a}
+.menu-row[data-setting-icon="edit"]>.disclosure-icon{color:#e18daf}
+dialog.settings-side-shell[open]{animation:echo-settings-slide .22s ease-out both;margin:0 0 0 auto;width:min(100%,540px);max-width:100%;height:100dvh;max-height:100dvh;border-radius:0}
+.settings-side-shell .settings-page-body{margin:0;border:0;background:transparent;padding:4px 0 20px;box-shadow:none}
+@keyframes echo-settings-slide{from{transform:translateX(36px);opacity:.55}to{transform:translateX(0);opacity:1}}
+@media(prefers-reduced-motion:reduce){dialog.settings-side-shell[open]{animation:none}}
+.avatar.echo-conversation-avatar{position:relative;background:var(--surface-raised);color:var(--muted);border:1px solid var(--line)}
+.avatar.echo-conversation-avatar>.glyph{width:51%;height:51%;stroke-width:1.7}
+.avatar.echo-conversation-avatar>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.avatar.echo-conversation-avatar>img[hidden]{display:none!important}
