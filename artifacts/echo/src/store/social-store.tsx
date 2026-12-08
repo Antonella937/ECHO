@@ -33,6 +33,7 @@ export interface SocialActions {
   setImageStyle(style: ImageStyle): void;
   createAccount(input: AccountInput): string;
   createLinkedAccount(sourceId: string, input: AccountInput): string;
+  setInboxNote(id: string, text: string): void;
   updateAccount(id: string, input: AccountInput, expected?: AccountInput): void;
   archiveAccount(id: string, archived: boolean): void;
   duplicateAccount(id: string): string;
@@ -219,6 +220,14 @@ export function SocialStoreProvider({ children, fallback, userId }: { children: 
         };
         coordinator.current?.edit(s => ({ ...s, characters: [...s.characters, linked] }));
         return id;
+      },
+      setInboxNote(id, text) {
+        const engine = coordinator.current;
+        if (!engine) throw Error('La sincronización no está disponible.');
+        const value = text.trim();
+        if (value.length > 60) throw Error('La nota admite hasta 60 caracteres.');
+        const at = Date.now();
+        engine.edit(current => ({ ...current, characters: current.characters.map(c => c.id === id && !c.archived ? { ...c, inboxNote: value ? { text: value, at } : undefined } : c) }));
       },
       updateAccount(id, input, expected) {
         const engine = coordinator.current;
