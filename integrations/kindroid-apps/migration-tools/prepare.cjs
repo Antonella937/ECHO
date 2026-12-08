@@ -68,9 +68,19 @@ function prepare(bundle,{media={},followDirection,attachedKinIds=[]}={}){
  for(const m of arr(bundle.groupMessages)){const c=chats.get("group:"+m.group_id);if(!c)throw Error("Orphan group message");add(c,m,true);}
  for(const c of chats.values()){c.messages.sort((a,b)=>a.at-b.at);s.chats.push(c);}
  const socialCounts=prepareSocial(src,s,{local,date,ids,media,issue});
+ const galleryIds=new Set();let galleryPrepared=0;
+ for(const g of arr(bundle.gallery)){
+  if(!g.id||galleryIds.has(g.id))throw Error("Invalid or duplicate gallery record");galleryIds.add(g.id);
+  if(!ids.has(g.character_id)){issue("gallery",g.id,"Gallery owner not mapped");continue;}
+  const ref=Object.prototype.hasOwnProperty.call(media,g.media_ref)?media[g.media_ref]:null;
+  if(!core.visualOk(ref)){issue("gallery",g.id,"Original gallery media pending conversion");continue;}
+  const description=g.description||"";if(typeof description!=="string"||description.length>600){issue("gallery",g.id,"Original description exceeds supported limit; record deferred");continue;}
+  s.phone.push({id:local("gallery",g.id),author:lookup(g.character_id),kind:"gallery",text:description,image:ref,share:"private",storyAudience:"all",at:date(g.created_at)});galleryPrepared++;
+  if(g.reusable||g.reserved||g.used_count||g.vision_analysis||g.placement)issue("gallery",g.id,"Original reuse/analysis/placement metadata archived; keep private until policy reviewed");
+ }
  // All generation settings remain disabled, including background and paid jobs.
  core.validate(s);
- report.counts={...socialCounts,profilesSource:src.characters.length,profilesPrepared:s.profiles.length,kinLinksSource:links.size,kinLinksVerified:s.profiles.filter(p=>p.type==="kin").length,dmSource:arr(src.messages).length,dmPrepared:s.chats.filter(c=>c.kind==="dm").reduce((n,c)=>n+c.messages.length,0),groupsSource:arr(bundle.groups).length,groupsPrepared:s.chats.filter(c=>c.kind==="group").length,groupMessagesSource:arr(bundle.groupMessages).length,groupMessagesPrepared:s.chats.filter(c=>c.kind==="group").reduce((n,c)=>n+c.messages.length,0)};
+ report.counts={...socialCounts,gallerySource:arr(bundle.gallery).length,galleryPrepared,profilesSource:src.characters.length,profilesPrepared:s.profiles.length,kinLinksSource:links.size,kinLinksVerified:s.profiles.filter(p=>p.type==="kin").length,dmSource:arr(src.messages).length,dmPrepared:s.chats.filter(c=>c.kind==="dm").reduce((n,c)=>n+c.messages.length,0),groupsSource:arr(bundle.groups).length,groupsPrepared:s.chats.filter(c=>c.kind==="group").length,groupMessagesSource:arr(bundle.groupMessages).length,groupMessagesPrepared:s.chats.filter(c=>c.kind==="group").reduce((n,c)=>n+c.messages.length,0)};
  return {state:s,report};
 }
 module.exports={prepare};

@@ -663,3 +663,17 @@ test("social migration preserves publication chronology and references, defers g
  assert.equal(state.stories[0].sharedPostId,p.id);assert.deepEqual(state.stories[0].views,[a]);assert.deepEqual(state.stories[0].storyLikes,[a]);const h=state.profiles[0].highlights[0];assert.deepEqual(h.storyIds,[state.stories[1].id,state.stories[0].id]);assert.equal(h.coverStory,state.stories[1].id);
  assert.equal(report.counts.postsPrepared,2);assert.equal(report.counts.guestCommentsDeferred,1);assert.equal(report.counts.storiesPrepared,2);assert.ok(report.issues.some(x=>x.id==="p2"));assert.equal(report.readyToImport,false);assert.equal(state.autonomy.enabled,false);
 });
+
+test("offline media packing deduplicates source files, preserves GIF bytes, reports missing or unsafe references",()=>{
+ const {inventory,pack,relativeSource,sourceFile}=require("../migration-tools/media.cjs"),{prepare}=require("../migration-tools/prepare.cjs"),fs=require("node:fs"),os=require("node:os"),path=require("node:path");
+ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"echo-media-"));try{
+ const input=path.join(tmp,"input"),out=path.join(tmp,"out");fs.mkdirSync(path.join(input,"r2"),{recursive:true});fs.mkdirSync(path.join(input,"uploads"));
+ const gif=Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7","base64");
+ fs.writeFileSync(path.join(input,"r2","first"),gif);fs.writeFileSync(path.join(input,"uploads","second"),gif);fs.writeFileSync(path.join(tmp,"outside"),gif);
+ const at="2026-01-01T01:02:03Z",bundle={version:1,state:{primaryCharacterId:"u",characters:[{id:"u",name:"User",handle:"user",bio:""},{id:"b",name:"Band",handle:"prettyviolence",bio:""}],posts:[{id:"p",authorId:"u",caption:"GIF",createdAt:at,image:"/objects/r2/first",media:[{url:"/objects/r2/first"}]}],stories:[{id:"s",authorId:"u",caption:"GIF",createdAt:at,image:"/objects/uploads/second"}]},gallery:[{id:"g",character_id:"u",media_ref:"/objects/r2/first",description:"Gallery",created_at:at,reusable:true},{id:"missing",character_id:"u",media_ref:"/objects/r2/missing",created_at:at},{id:"unsafe",character_id:"u",media_ref:"other",created_at:at}]};
+ assert.equal(inventory(bundle).length,4);assert.equal(relativeSource("/objects/r2/../outside"),null);assert.throws(()=>sourceFile(fs.realpathSync(input),"../outside"),/Invalid local source path/);
+ const {media,report}=pack(bundle,input,out,{overrides:{other:"../outside"}});assert.equal(report.preparedRefs,2);assert.equal(report.uniqueBlobs,1);assert.equal(report.unresolvedRefs,2);assert.equal(media["/objects/r2/first"],media["/objects/uploads/second"]);assert.equal(report.readyToUpload,false);
+ const raw=fs.readFileSync(path.join(out,"blobs",media["/objects/r2/first"]),"utf8");assert.deepEqual(Buffer.from(raw.split(",")[1],"base64"),gif);
+ const result=prepare(bundle,{media});assert.equal(result.report.counts.galleryPrepared,1);assert.equal(result.state.phone[0].share,"private");assert.equal(result.state.phone[0].at,Date.parse(at));assert.equal(result.report.readyToImport,false);assert.equal(result.state.autonomy.enabled,false);
+ }finally{fs.rmSync(tmp,{recursive:true,force:true});}
+});
