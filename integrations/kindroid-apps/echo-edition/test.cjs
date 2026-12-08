@@ -72,3 +72,14 @@ test("independent fictional PIN records are hashed, validated and match only cor
  vm.runInContext('state=empty();state.profiles.push({id:"a",name:"A",bio:"",type:"npc",phonePrefs:{phonePin:phone,secretPin:secret}});validate(state)',ctx);
  assert.throws(()=>vm.runInContext('state.profiles[0].phonePrefs.phonePin="1234";validate(state)',ctx),/Invalid phone preferences/);
 });
+
+test("new phone collections validate ownership, giver, date, selected outfit and widgets",()=>{
+ const ctx=screenModel();
+ vm.runInContext('state=empty();state.profiles.push({id:"a",name:"A",bio:"",type:"npc",phonePrefs:{extraWidgets:["mood","countdown"],hiddenApps:["shirt"]}},{id:"b",name:"B",bio:"",type:"npc"});state.phone.push({id:"g",author:"a",kind:"keepsake",title:"A bracelet",text:"A gift",giver:"b",at:1000},{id:"c",author:"a",kind:"closet",title:"Jacket",text:"Black",active:true,at:1000},{id:"m",author:"a",kind:"mood",title:"Inspired",text:"After rehearsal",at:1000},{id:"e",author:"a",kind:"calendar",title:"Rehearsal",text:"",date:"2026-12-08T19:00:00Z",at:1000});validate(state)',ctx);
+ assert.equal(vm.runInContext('latestPhone("a","mood").title',ctx),"Inspired");
+ assert.equal(vm.runInContext('latestPhone("b","mood")',ctx),undefined);
+ assert.equal(vm.runInContext('upcomingPhone("a","calendar",Date.parse("2026-12-07T19:00:00Z")).title',ctx),"Rehearsal");
+ assert.equal(vm.runInContext('countdownLabel("2026-12-08T19:00:00Z",Date.parse("2026-12-07T19:00:00Z"))',ctx),"1 days");
+ assert.throws(()=>vm.runInContext('state.phone[0].giver="missing";validate(state)',ctx),/Invalid gift giver/);
+ assert.throws(()=>vm.runInContext('state.phone[0].giver="b";state.profiles[0].phonePrefs.extraWidgets=["mood","mood"];validate(state)',ctx),/Invalid extra widgets/);
+});
