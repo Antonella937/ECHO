@@ -341,3 +341,18 @@ test("new media references require verified private files before canonical commi
  assert.match(call().stdout,/--failed/);assert.equal(JSON.parse(fs.readFileSync(path.join(temp,"universe.json"))).revision,0);fs.writeFileSync(path.join(temp,ref),"data:image/jpeg;base64,ZGVm");assert.match(call().stdout,/--failed/);fs.writeFileSync(path.join(temp,ref),data);assert.match(call().stdout,/Saved/);assert.equal(JSON.parse(fs.readFileSync(path.join(temp,"universe.json"))).profiles[0].avatar,ref);
  }finally{fs.rmSync(temp,{recursive:true,force:true});}
 });
+
+
+test("native picture jobs validate participants and paths",()=>{
+ const core=require("./core.js"),s=core.validate(core.empty());s.profiles.push({id:"a",name:"A",bio:"",type:"kin"},{id:"b",name:"B",bio:"",type:"kin"});
+ const j={id:"req",author:"a",prompt:"Coffee at home",aspect:"portrait",with:["me","b"],at:1,status:"pending",job:"job-1"};s.pictureJobs.push(j);assert.doesNotThrow(()=>core.validate(s));j.with=["a"];assert.throws(()=>core.validate(s),/Invalid picture jobs/);j.with=["b"];j.status="ready";j.path="../private.jpg";assert.throws(()=>core.validate(s),/Invalid picture jobs/);j.path="pictures/sample.jpg";assert.doesNotThrow(()=>core.validate(s));assert.equal(core.picturePath("shared/sample.jpg"),false);
+});
+test("native generation reserves a request, sends one paid call, and checks without regeneration",()=>{
+ const core=require("./core.js"),temp=fs.mkdtempSync(path.join(os.tmpdir(),"echo-picture-"));try{
+ const s=core.validate(core.empty());s.profiles.push({id:"a",name:"A",bio:"",type:"kin"},{id:"b",name:"B",bio:"",type:"kin"});fs.writeFileSync(path.join(temp,"universe.json"),JSON.stringify(s));
+ const fake=path.join(temp,"kin");fs.writeFileSync(fake,"#!/usr/bin/env node\nconst fs=require('node:fs'),path=require('node:path');const a=process.argv.slice(2),dir=process.env.ECHO_TEST_DIR;fs.appendFileSync(path.join(dir,'calls'),JSON.stringify(a)+'\\n');if(a[0]==='files'){const p=path.join(dir,a[2]);if(a[1]==='get')process.stdout.write(fs.readFileSync(p));if(a[1]==='put')fs.writeFileSync(p,fs.readFileSync(0));if(a[1]==='rm')fs.rmSync(p,{force:true});}else if(a[0]==='kins')console.log(JSON.stringify([{id:'a'},{id:'b'}]));else if(a[0]==='picture')console.log('job-1');else if(a[0]==='media'){if(process.env.ECHO_PENDING==='1')process.exit(3);console.log('pictures/sample.jpg');}else if(a[0]==='end')console.log(JSON.stringify(a));");fs.chmodSync(fake,0o755);
+ const call=(action,input,pending=false)=>cp.spawnSync(process.execPath,[path.join(dir,"main.js")],{encoding:"utf8",input:JSON.stringify({trigger:"action",action,input}),env:{...process.env,PATH:temp+path.delimiter+process.env.PATH,ECHO_TEST_DIR:temp,ECHO_PENDING:pending?"1":"0"},timeout:15000});
+ const input={id:"req",kinId:"a",prompt:"Coffee",aspect:"portrait",with:["b","me"]};assert.match(call("picture_start",input).stdout,/Picture requested/);assert.match(call("picture_start",input).stdout,/already recorded/);assert.match(call("picture_check",{id:"req"},true).stdout,/still generating/);assert.match(call("picture_check",{id:"req"}).stdout,/Picture ready/);assert.match(call("picture_start",{...input,id:"req2",kinId:"a",with:["unattached"]}).stdout,/--failed/);
+ const calls=fs.readFileSync(path.join(temp,"calls"),"utf8").trim().split("\n").map(JSON.parse);assert.deepEqual(calls.filter(a=>a[0]==="picture"),[["picture","Coffee","--kin","a","--aspect","portrait","--with","b","--with","me","--no-wait"]]);assert.equal(calls.filter(a=>a[0]==="media").length,2);assert.equal(JSON.parse(fs.readFileSync(path.join(temp,"universe.json"))).pictureJobs[0].status,"ready");
+ }finally{fs.rmSync(temp,{recursive:true,force:true});}
+});

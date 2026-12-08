@@ -41,3 +41,6 @@ Default short social captions, including emoji-only; optional long natural feed 
 
 ## Private media storage
 Use individual content-addressed files in the user's Kindroid app copy, one stored compressed photo per exact encoded content, shared references for gallery/posts/stories/avatars/wallpaper. Keep metadata separately, lazy-load visible media, retain safe legacy migration and portable backup. Show referenced usage, not a fabricated platform quota. Safe orphan reclamation and real host quota/rate testing remain release gates.
+
+## Native photo generation
+User-triggered native picture generation with selfie-credit warning, selected attached Kin, aspect, up to two companions, durable job and explicit status check. Finished photos enter the private gallery and can be authorized for visual autonomy. Never repeat a paid request automatically. No external API or default autonomous spending.

@@ -11,7 +11,7 @@ function save(s){core.validate(s);const body=JSON.stringify(s);if(Buffer.byteLen
 function readState(){const raw=get(PATH,true);return core.validate(raw===null?core.empty():JSON.parse(raw));}
 function verifyNewMedia(current,next){const existing=core.mediaRefs(current);for(const ref of core.mediaRefs(next)){if(existing.has(ref))continue;const body=get(ref);if(!core.inlineImageOk(body)||body.length!==core.mediaLength(ref)||ref!==("media-"+createHash("sha256").update(body).digest("hex")+"-"+body.length+".txt"))throw Error("Missing or invalid media file");}}
 function stageCommit(p){if(!p||typeof p.stage!=="string"||!/^stage-[a-f0-9-]{36}\.json$/.test(p.stage)||!Number.isSafeInteger(p.expected)||p.expected<0)throw Error("Invalid save request");
- try{const current=readState();if(current.revision!==p.expected)throw Error("Revision conflict. Refresh and try again.");const raw=get(p.stage);if(Buffer.byteLength(raw)>2000000)throw Error("State exceeds limit");const next=core.validate(JSON.parse(raw));if(next.revision!==current.revision+1)throw Error("Invalid revision");core.validateVisualTransition(current,next);verifyNewMedia(current,next);save(next);}finally{command(["files","rm",p.stage]);}}
+ try{const current=readState();if(current.revision!==p.expected)throw Error("Revision conflict. Refresh and try again.");const raw=get(p.stage);if(Buffer.byteLength(raw)>2000000)throw Error("State exceeds limit");const next=core.validate(JSON.parse(raw));if(next.revision!==current.revision+1)throw Error("Invalid revision");core.validateVisualTransition(current,next);if(next.pictureJobs.some(j=>!current.pictureJobs.some(old=>JSON.stringify(old)===JSON.stringify(j))))throw Error("Picture jobs are runtime managed.");verifyNewMedia(current,next);save(next);}finally{command(["files","rm",p.stage]);}}
 function ask(p){
  if(!p||typeof p.kinId!=="string"||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,159}$/.test(p.kinId)||!["post","story","comment","journal","dm","group","scene","pulse","story_reply","phone_note","dream","thought","mood","collab","memory","idea","unsent","search"].includes(p.kind)||typeof p.context!=="string"||p.context.length>6000||(p.captionStyle!==undefined&&(p.kind!=="post"||!["short","long"].includes(p.captionStyle))))throw Error("Invalid request");
  // The platform enforces the attached-Kin boundary on --kin. Never fall back to the first Kin.
@@ -24,6 +24,27 @@ function ask(p){
  return style?core.fitCaption(answer,style):answer.slice(0,1900);
 }
 function attachedIds(){const r=JSON.parse(cli(["kins","--json"]));const arr=Array.isArray(r)?r:r.kins;if(!Array.isArray(arr))throw Error("Cannot verify attached Kins");return new Set(arr.filter(x=>x&&typeof x.id==="string").map(x=>x.id));}
+function pictureStart(p){
+ const s=readState();if(!p||!core.pictureJobId(p.id)||!core.pictureJobId(p.kinId)||typeof p.prompt!=="string"||!p.prompt.trim()||p.prompt.length>600||!Array.isArray(p.with)||!["square","portrait","landscape"].includes(p.aspect))throw Error("Invalid picture request");
+ const prior=s.pictureJobs.find(j=>j.id===p.id);if(prior){if(prior.author!==p.kinId)throw Error("Invalid picture request");return "Request already recorded; open the gallery.";}
+ if(s.pictureJobs.length>=30||s.phone.length>=core.MAX)throw Error("Picture queue or gallery full");
+ if(s.pictureJobs.some(j=>j.author===p.kinId&&["submitting","pending","uncertain"].includes(j.status)))throw Error("Resolve the existing picture request first");
+ const j={id:p.id,author:p.kinId,prompt:p.prompt.trim(),aspect:p.aspect,with:p.with,at:Date.now(),status:"submitting"};
+ if(!core.validPictureJob(j,s))throw Error("Invalid picture participants");
+ const attached=attachedIds();if(!attached.has(j.author)||j.with.some(id=>id!=="me"&&!attached.has(id)))throw Error("Select attached Kins only");
+ s.pictureJobs.push(j);s.revision++;save(s);
+ const r=command(["picture",j.prompt,"--kin",j.author,"--aspect",j.aspect,...j.with.flatMap(id=>["--with",id]),"--no-wait"]);const token=(r.stdout||"").trim();
+ if(!r.error&&r.status===0&&core.pictureJobId(token)){j.job=token;j.status="pending";}else j.status="uncertain";
+ Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1200);s.revision++;save(s);
+ return j.status==="pending"?"Picture requested. Check its status in the gallery.":"Request outcome unknown. Do not generate again automatically.";
+}
+function pictureCheck(p){
+ if(!p||!core.pictureJobId(p.id))throw Error("Invalid picture request");const s=readState(),j=s.pictureJobs.find(x=>x.id===p.id);
+ if(!j)throw Error("Picture request missing");if(j.status==="ready")return "Picture ready";if(j.status!=="pending")return "Request outcome unknown. No automatic retry.";
+ const r=command(["media",j.job,"--no-wait"]);if(!r.error&&r.status===3)return "Picture still generating";
+ const path=(r.stdout||"").trim();if(r.error||r.status!==0||!core.picturePath(path))throw Error("Could not check picture. No new generation was requested.");
+ j.path=path;j.status="ready";s.revision++;save(s);return "Picture ready";
+}
 function choose(s,attached,now){if(!s.autonomy.enabled||!s.autonomy.background||!core.autoBudget(s,now)||s.receipts.length>=1000||s.receipts.some(r=>r.status==="pending"&&now-r.at<300000)||s.receipts.some(r=>r.auto&&now-r.at<s.autonomy.interval*60000))return null;
  const choices=[];for(const c of s.chats){if(c.messages.length>=core.MAX)continue;for(const id of c.members){if(attached.has(id)&&core.autoAllowed(s,id,c)&&id!==c.messages.at(-1)?.author&&!s.receipts.some(r=>r.kind==="chat"&&r.channel===c.id&&r.author===id&&r.anchor===core.chatAnchor(c)))choices.push({id,kind:"chat",channel:c.id,anchor:core.chatAnchor(c),priority:c.messages.at(-1)?.source==="manual"?1:0});}}
  for(const id of s.autonomy.characters)if(attached.has(id))choices.push(...core.textTasks(s,id,now));const last=x=>Math.max(0,...s.receipts.filter(r=>r.auto&&r.author===x.id).map(r=>r.at)),lastTask=x=>Math.max(0,...s.receipts.filter(r=>r.auto&&r.author===x.id&&r.kind===x.kind).map(r=>r.at));choices.sort((a,b)=>(b.priority||0)-(a.priority||0)||last(a)-last(b)||lastTask(a)-lastTask(b));return choices[0]||null;}
@@ -48,6 +69,8 @@ if(require.main===module){try{const event=JSON.parse(fs.readFileSync(0,"utf8"));
  else if(event.trigger==="action"&&event.action==="commit_state"){stageCommit(event.input);finish(true,"Saved");}
  else if(event.trigger==="action"&&event.action==="pause_autonomy"){const s=readState();s.autonomy.enabled=false;s.autonomy.background=false;s.revision++;save(s);finish(true,"Paused");}
  else if(event.trigger==="action"&&event.action==="draft_post"){finish(true,ask(event.input));}
+ else if(event.trigger==="action"&&event.action==="picture_start"){finish(true,pictureStart(event.input));}
+ else if(event.trigger==="action"&&event.action==="picture_check"){finish(true,pictureCheck(event.input));}
  else throw Error("Unknown action");
 }catch{finish(false,"Operation failed. Refresh before retrying; no automatic retry.");}}
 module.exports={choose,apply};
