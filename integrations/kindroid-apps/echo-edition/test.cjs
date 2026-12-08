@@ -585,3 +585,22 @@ test("inbox notes expire after one day and DM requests require recipient accepta
  delete c.dmDecision;s.profiles[0].followersIds=["bob"];s.profiles[1].followersIds=["alice"];assert.equal(core.dmRequestOpen(s,c),true);
  s.profiles[0].inboxNote.text="x".repeat(61);assert.throws(()=>core.validate(s),/Invalid inbox note/);
 });
+
+test("saved posts are private to active profile and respect current author visibility",()=>{
+ const ctx=screenModel(),core=require("./core.js"),s=core.validate(core.empty());
+ s.profiles=[{id:"me",type:"user",name:"Me",bio:""},{id:"other",type:"npc",name:"Other",bio:""},{id:"third",type:"npc",name:"Third",bio:""}];
+ s.posts=[{id:"p",author:"other",text:"A post",at:1000,source:"manual",likes:[],comments:[]}];
+ ctx.bookmarkState=s;
+ vm.runInContext('toggleSavedPost(bookmarkState,"p","me")',ctx);
+ assert.deepEqual(JSON.parse(JSON.stringify(s.posts[0].savedBy)),["me"]);
+ assert.equal(vm.runInContext('savedPublications(bookmarkState,"me").length',ctx),1);
+ assert.equal(vm.runInContext('savedPublications(bookmarkState,"third").length',ctx),0);
+ core.validate(s);
+ s.profiles[1].privacy="private";s.profiles[1].followersIds=[];
+ assert.equal(vm.runInContext('savedPublications(bookmarkState,"me").length',ctx),0);
+ assert.throws(()=>vm.runInContext('toggleSavedPost(bookmarkState,"p","third")',ctx),/Post not visible/);
+ s.profiles[1].followersIds=["me"];
+ vm.runInContext('toggleSavedPost(bookmarkState,"p","me")',ctx);
+ assert.equal(s.posts[0].savedBy.length,0);
+ for(const invalid of [["missing"],["me","me"]]){s.posts[0].savedBy=invalid;assert.throws(()=>core.validate(s),/Invalid post bookmarks/);}
+});
