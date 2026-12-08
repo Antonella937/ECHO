@@ -120,3 +120,6 @@ Calls: documented Kindroid Apps bridge has no live call start/control or streami
 
 
 Incoming calls: opt-in autonomous CALL/SKIP choice using one native text request, existing allowed DM and reciprocal blocked-peer checks, per-Kin 24h cooldown and general budget. Five-minute invitation with accept/decline/missed states and participant-only history, callback, in-app incoming banner and missed-call activity notice. Per-profile autonomous-call availability plus optional quiet hours using explicit UTC offset. Accepting uses existing turn-based voice screen; no audio request until a spoken/typed turn. No system push, closed-app ringing, real-time calls or native video integration claimed. Runtime and iPhone tests required.
+
+
+Phone review: replaced remaining launcher placeholders with personal voice memo recording/import, playback and deletion, plus approximate session-only ECHO phone usage (not iOS Screen Time). Voice memos use existing private content-addressed audio storage. Fixed five-column header, compact four-column launcher, small screen safe areas and clean borderless icon treatment. Added synthetic playable song in isolated preview. Actual microphone and Kindroid permissions remain live-host tests.
