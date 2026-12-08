@@ -1,0 +1,37 @@
+"use strict";
+// Produces a private candidate from the same allowlisted public code. Never
+// upload this candidate to the library. Host network/secret grants must be
+// supplied using the verified Kindroid guide; no invented grant names here.
+const fs=require("node:fs"),path=require("node:path");
+const {buildPublic}=require("./build-public.cjs");
+function replaceOnce(s,old,next){if(s.indexOf(old)<0||s.indexOf(old)!==s.lastIndexOf(old))throw Error("Private overlay anchor changed: "+old.slice(0,70));return s.replace(old,next);}
+function overlayMain(s){
+ s=replaceOnce(s,'if(require.main===module){try{const event=JSON.parse(fs.readFileSync(0,"utf8"));','if(require.main===module){void (async()=>{try{const event=JSON.parse(fs.readFileSync(0,"utf8"));');
+ s=replaceOnce(s,' else if(event.trigger==="action"&&event.action==="conversation_draft"){finish(true,conversationDraft(event.input));}',` else if(event.trigger==="action"&&event.action==="private_capabilities"){const bridge=require("./private-chat.cjs").createPrivateChat({readState,core});finish(true,JSON.stringify(bridge.capabilities()));}
+ else if(event.trigger==="action"&&event.action==="private_chat_turn"){const bridge=require("./private-chat.cjs").createPrivateChat({readState,core});finish(true,await bridge.draft(event.input));}
+ else if(event.trigger==="action"&&event.action==="conversation_draft"){finish(true,conversationDraft(event.input));}`);
+ return replaceOnce(s,'}catch{finish(false,"Operation failed. Refresh before retrying; no automatic retry.");}}','}catch{finish(false,"Operation failed. Refresh before retrying; no automatic retry.");}})();}');
+}
+function overlayScreen(s){
+ s=replaceOnce(s,'async function generateTurn(channel,id,automatic=false,kind="chat"){','async function generateTurn(channel,id,automatic=false,kind="chat",secondary=false){');
+ s=replaceOnce(s,'if(busy||autoRunning||!state||!eligibleKin(id)||kind!=="chat")return;','if(busy||autoRunning||!state||(!secondary&&!eligibleKin(id))||(secondary&&(automatic||profile(id).type!=="npc"))||kind!=="chat")return;');
+ s=replaceOnce(s,'name:"conversation_draft",input:{kinId:id,channel,receipt}','name:secondary?"private_chat_turn":"conversation_draft",input:{kinId:id,channel,receipt}');
+ const anchor='page.append(menuRow(t("Send media"),"photo",()=>chatPhotoComposer(c,author)),menuRow(t("Record voice note"),"mic",()=>recordVoiceNote(c,author)));';
+ const add=`if(c.members.some(id=>profile(id).type==="npc"))page.append(menuRow("Private secondary reply","sparkles",async()=>{try{const r=await host("action",{name:"private_capabilities",input:{}},20000);const ids=JSON.parse(r.summary);if(!Array.isArray(ids))throw Error("Invalid private capabilities");const choices=c.members.filter(id=>ids.includes(id)&&profile(id).type==="npc");if(!choices.length){status.textContent="No authorized secondary character in this conversation.";return;}const sheet=cleanSheet("Private secondary reply"),next=pick(sheet,"Character",choices.map(profile));sheetAction(sheet,"Generate text",()=>{const id=next.value;close();prepareSound();generateTurn(c.id,id,false,"chat",true);});}catch(e){showError(e);}}));`;
+ return replaceOnce(s,anchor,add+anchor);
+}
+function buildPrivate(destination){
+ const out=path.resolve(destination);buildPublic(out);
+ try{
+  const main=path.join(out,"main.js"),screen=path.join(out,"screen/app.js"),manifest=path.join(out,"kin.json");
+  fs.writeFileSync(main,overlayMain(fs.readFileSync(main,"utf8")));fs.writeFileSync(screen,overlayScreen(fs.readFileSync(screen,"utf8")));
+  const m=JSON.parse(fs.readFileSync(manifest,"utf8")),schema=m.actions.find(a=>a.name==="conversation_draft");
+  if(!schema)throw Error("Missing conversation schema");
+  m.name="ECHO — Private";m.purpose="Private fictional universe with an owner-authorized external text bridge.";
+  m.actions.push({name:"private_capabilities",description:"List locally configured secondary profiles without generating text.",input:{type:"object",properties:{},additionalProperties:false},by:["user"]},{...schema,name:"private_chat_turn",description:"Generate one authorized fictional secondary text turn."});
+  fs.writeFileSync(manifest,JSON.stringify(m,null,2)+"\n");
+  for(const name of ["private-chat.cjs","secondary-transport.cjs","text-router.cjs"])fs.copyFileSync(path.join(__dirname,"private-extension",name),path.join(out,name),fs.constants.COPYFILE_EXCL);
+ }catch(e){fs.rmSync(out,{recursive:true,force:true});throw e;}
+}
+if(require.main===module){if(process.argv.length!==3)throw Error("Usage: node build-private.cjs NEW_OUTPUT_DIRECTORY");buildPrivate(process.argv[2]);console.log("Private candidate only; configure verified host network and server secret permissions before installation.");}
+module.exports={buildPrivate,overlayMain,overlayScreen};
