@@ -58,8 +58,8 @@ function convertLegacy({source,selection,media},core){
    if(c.parentId||c.replyToAuthorId||c.likes?.length)report("comment",c.id,"Thread/reaction metadata requires review");
    return [{id:c.id,author:map.get(c.authorId),text:c.text,at:time(c.createdAt)}];
   });
-  if(p.musicClip||p.savedBy?.length||p.displayMetrics||p.pinned||p.illustrative||p.editedAt)report("post",p.id,"Additional source metadata requires review");
-  s.posts.push({id:p.id,author,text:p.caption,location:p.location,at:time(p.createdAt),source:"manual",images,likes:ids(p.likes,"post",p.id),comments,tags:ids(p.taggedAccountIds,"post",p.id,author),depicted:ids(p.depictedCharacterIds,"post",p.id),...(typeof p.commentsEnabled==="boolean"?{commentsEnabled:p.commentsEnabled}:{})});includedPosts.add(p.id);
+  if(p.musicClip||p.displayMetrics||p.pinned||p.illustrative||p.editedAt)report("post",p.id,"Additional source metadata requires review");
+  s.posts.push({id:p.id,author,text:p.caption,location:p.location,at:time(p.createdAt),source:"manual",images,likes:ids(p.likes,"post",p.id),savedBy:ids(p.savedBy,"post",p.id),comments,tags:ids(p.taggedAccountIds,"post",p.id,author),depicted:ids(p.depictedCharacterIds,"post",p.id),...(typeof p.commentsEnabled==="boolean"?{commentsEnabled:p.commentsEnabled}:{})});includedPosts.add(p.id);
  }
  for(const st of source.stories||[]){
   if(!map.has(st.authorId)){report("story",st.id,"Excluded author");continue;}
