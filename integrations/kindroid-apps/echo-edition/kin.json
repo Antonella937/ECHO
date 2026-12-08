@@ -655,6 +655,18 @@
       "by": [
         "user"
       ]
+    },
+    {
+      "name": "import_attached_kins",
+      "description": "Import currently linked Kins into the private universe without generating content.",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
     }
   ],
   "grants": [
