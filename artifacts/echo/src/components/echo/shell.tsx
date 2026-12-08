@@ -97,15 +97,6 @@ export function Shell({ children }: { children: ReactNode }) {
             );
           })}
           <Link
-            href="/saved"
-            className={cn('echo-rail-link', location === '/saved' ? 'font-semibold' : 'text-muted-foreground')}
-            aria-label={t("saved")}
-            aria-current={location === "/saved" ? "page" : undefined}
-            data-testid="link-rail-saved"
-          >
-            <Bookmark className="h-6 w-6" strokeWidth={1.6} /><span className="echo-rail-label">{t('saved')}</span>
-          </Link>
-          <Link
             href={`/profile/${me.id}`}
             className={cn('echo-rail-link', profileActive ? 'font-semibold' : 'text-muted-foreground')}
             aria-label={t("profile")}
@@ -113,6 +104,15 @@ export function Shell({ children }: { children: ReactNode }) {
             data-testid="link-rail-profile"
           >
             <CharacterAvatar character={me} size={26} /><span className="echo-rail-label">{t('profile')}</span>
+          </Link>
+          <Link
+            href="/saved"
+            className={cn('echo-rail-link', location === '/saved' ? 'font-semibold' : 'text-muted-foreground')}
+            aria-label={t("saved")}
+            aria-current={location === "/saved" ? "page" : undefined}
+            data-testid="link-rail-saved"
+          >
+            <Bookmark className="h-6 w-6" strokeWidth={1.6} /><span className="echo-rail-label">{t('saved')}</span>
           </Link>
         </nav>
         <div className="echo-rail-bottom">
