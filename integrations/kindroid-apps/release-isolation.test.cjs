@@ -262,8 +262,8 @@ test("private migration refuses overflow and pending generation rather than drop
  const core=require("./echo-edition/core.js"),s=core.validate(core.empty());
  s.profiles.push({id:"npc",name:"Artist",bio:"",type:"npc"});s.receipts.push({id:"r",author:"npc",kind:"post",anchor:"",at:1000,auto:true,status:"pending"});
  assert.throws(()=>prepareState(s,core),/archived separately/);
- s.receipts=[];s.posts=Array.from({length:301},(_,i)=>({id:"post"+i,author:"npc",text:"Example",at:1000,source:"manual",likes:[],comments:[]}));
- assert.throws(()=>prepareState(s,core));assert.equal(s.posts.length,301);
+ s.receipts=[];s.posts=Array.from({length:core.MAX_CONTENT+1},(_,i)=>({id:"post"+i,author:"npc",text:"Example",at:1000,source:"manual",likes:[],comments:[]}));
+ assert.throws(()=>prepareState(s,core));assert.equal(s.posts.length,core.MAX_CONTENT+1);
 });
 
 const {convertLegacy}=require("./private-extension/legacy-converter.cjs");
