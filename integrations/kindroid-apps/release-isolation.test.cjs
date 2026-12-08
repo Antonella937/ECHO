@@ -265,3 +265,16 @@ test("private migration refuses overflow and pending generation rather than drop
  s.receipts=[];s.posts=Array.from({length:301},(_,i)=>({id:"post"+i,author:"npc",text:"Example",at:1000,source:"manual",likes:[],comments:[]}));
  assert.throws(()=>prepareState(s,core));assert.equal(s.posts.length,301);
 });
+
+const {convertLegacy}=require("./private-extension/legacy-converter.cjs");
+test("legacy conversion preserves two fictional aliases sharing one native Kin and exact DM ownership",()=>{
+ const core=require("./echo-edition/core.js");
+ const character=(id,name)=>({id,name,bio:"",handle:id,location:"",privateAccount:true});
+ const source={version:1,primaryCharacterId:"me",creatorSetup:{universeName:"Synthetic"},characters:[character("me","Owner"),character("first","First"),character("second","Second")],follows:{},posts:[],stories:[],comments:[],messages:[{id:"m",threadId:"dm",senderId:"first",recipientId:"me",text:"Hello",createdAt:"2026-01-01T00:00:00Z"}]};
+ const selection=[{sourceId:"me",type:"user"},{sourceId:"first",type:"kin",nativeKinId:"native-123"},{sourceId:"second",type:"kin",nativeKinId:"native-123"}];
+ const result=convertLegacy({source,selection,media:{}},core);
+ assert.equal(result.state.profiles.length,3);assert.notEqual(result.state.profiles[1].id,result.state.profiles[2].id);assert.equal(result.state.profiles[1].nativeKinId,result.state.profiles[2].nativeKinId);assert.equal(result.state.chats[0].messages[0].author,result.state.profiles[1].id);assert.equal(result.state.autonomy.enabled,false);
+ assert.equal(result.report.validationError,null);
+ source.stories.push({id:"st",authorId:"first",caption:"Private story",createdAt:"2026-01-01T00:00:00Z",image:"unknown"});
+ const review=convertLegacy({source,selection,media:{}},core);assert.equal(review.state.stories.length,0);assert.equal(review.report.ready,false);assert.ok(review.report.issues.some(x=>x.id==="st"));
+});
