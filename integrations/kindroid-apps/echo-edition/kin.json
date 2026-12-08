@@ -50,6 +50,13 @@
           "context": {
             "type": "string",
             "maxLength": 6000
+          },
+          "captionStyle": {
+            "type": "string",
+            "enum": [
+              "short",
+              "long"
+            ]
           }
         },
         "required": [

@@ -309,3 +309,18 @@ test("gallery albums and favorites are isolated by character and old photos rema
  e.albumIds=["b1"];assert.throws(()=>core.validate(s),/Invalid gallery organization/);e.albumIds=["a1","a1"];assert.throws(()=>core.validate(s),/Invalid gallery organization/);e.albumIds=["a1"];e.favorite="yes";assert.throws(()=>core.validate(s),/Invalid gallery organization/);e.favorite=false;
  s.profiles[0].galleryAlbums.push({id:"a3",name:"studio"});assert.throws(()=>core.validate(s),/Invalid gallery albums/);s.profiles[0].galleryAlbums.pop();s.profiles[0].galleryAlbums=s.profiles[0].galleryAlbums.filter(a=>a.id!=="a1");e.albumIds=[];assert.doesNotThrow(()=>core.validate(s));assert.equal(s.phone.length,1);
 });
+
+
+test("caption styles are short by default, long opt-in, and story text always short",()=>{
+ const core=require("./core.js");assert.equal(core.captionStyle({},"post"),"short");assert.equal(core.captionStyle({captionStyle:"long"},"story"),"story");assert.equal(core.captionStyle({captionStyle:"long"},"post"),"long");
+ assert.equal(core.fitCaption("☕","short"),"☕");assert.ok(core.fitCaption("a".repeat(600),"short").length<=180);assert.equal(core.fitCaption("a".repeat(600),"long").length,600);assert.ok(core.fitCaption("a".repeat(600),"story").length<=160);
+ assert.deepEqual(core.storyHashtags("#café #music #music invalid!"),["#café","#music"]);assert.match(core.storyCaption("Coffee",["#music"]),/Coffee #music/);
+ const short=run(request),long=run({...request,input:{...request.input,captionStyle:"long"}}),story=run({...request,input:{...request.input,kind:"story"}});
+ assert.match(short[0][1],/180 characters/);assert.match(long[0][1],/1900 characters/);assert.match(story[0][1],/160 characters/);
+});
+test("gallery story tags respect close friends and blocked peers",()=>{
+ const core=require("./core.js"),s=core.validate(core.empty());s.profiles.push({id:"a",name:"A",bio:"",type:"kin",closeFriends:["b"],captionStyle:"long"},{id:"b",name:"B",bio:"",type:"kin"},{id:"c",name:"C",bio:"",type:"kin"});
+ const e={id:"p",author:"a",kind:"gallery",text:"Coffee",image:"data:image/jpeg;base64,YWJj",share:"either",storyAudience:"close",storyHashtags:["#coffee"],storyMentions:["b","c"],captionStyle:"short",at:1};s.phone.push(e);core.validate(s);
+ assert.deepEqual(core.galleryStoryMentions(s,e,"a"),["b"]);assert.match(core.textTaskContext(s,"a","gallery_post","p"),/180 characters/);
+ s.autonomy.rules=[{id:"a",disabled:[],blockedPeers:["b"]}];assert.deepEqual(core.galleryStoryMentions(s,e,"a"),[]);e.captionStyle="invalid";assert.throws(()=>core.validate(s),/Invalid gallery caption preferences/);
+});

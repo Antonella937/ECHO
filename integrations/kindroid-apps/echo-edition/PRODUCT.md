@@ -35,3 +35,6 @@ Device import must accept user-owned photos irrespective of generation source. N
 
 ## Photos-style gallery
 Use an iPhone-inspired full-screen library with ECHO theme, custom character albums, Favorites and Published tabs. Albums are non-destructive groupings; photos may belong to multiple albums. Favorites are independent of authorization. Batch import and individual photo details provide optional short description, destination and story audience. No third-party generation API.
+
+## Caption style
+Default short social captions, including emoji-only; optional long natural feed captions per character and per saved photo/draft. Stories always short with optional hashtags and selected fictional account mentions. Do not force roleplay-length narrative into the social feed. No extra generation provider.
