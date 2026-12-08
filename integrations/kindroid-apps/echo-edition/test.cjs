@@ -535,3 +535,15 @@ test("reshared stories reference original visual posts and do not leak private o
 
 
 test("account pickers return nothing without a query and match names and handles without accents",()=>{const ctx=screenModel();ctx.people=[{id:"a",name:"Álvaro",handle:"alv"},{id:"b",name:"Mar Mulligan",handle:"mar"},{id:"c",name:"María",handle:"maria"},...Array.from({length:25},(_,i)=>({id:"x"+i,name:"Extra "+i,handle:"extra"+i}))];const run=q=>JSON.parse(vm.runInContext(q,ctx));assert.deepEqual(run('JSON.stringify(accountPickerMatches(people,"",new Set()).map(p=>p.id))'),[]);assert.deepEqual(run('JSON.stringify(accountPickerMatches(people," @ ",new Set()).map(p=>p.id))'),[]);assert.deepEqual(run('JSON.stringify(accountPickerMatches(people,"alvaro",new Set()).map(p=>p.id))'),["a"]);assert.deepEqual(run('JSON.stringify(accountPickerMatches(people,"@mar",new Set(["c"])).map(p=>p.id))'),["b"]);assert.deepEqual(run('JSON.stringify(accountPickerMatches(people,"mar",new Set(),"b").map(p=>p.id))'),["c"]);assert.equal(run('JSON.stringify(accountPickerMatches(people,"extra",new Set()).length)'),8);});
+
+test("native import uses runtime roster, preserves existing profiles and never saves an empty roster",()=>{
+ const core=require("./core.js"),temp=fs.mkdtempSync(path.join(os.tmpdir(),"echo-native-import-"));
+ try{
+  const file=path.join(temp,"universe.json"),fake=path.join(temp,"kin"),s=core.validate(core.empty());fs.writeFileSync(file,JSON.stringify(s));
+  fs.writeFileSync(fake,`const fs=require("node:fs"),path=require("node:path"),a=process.argv.slice(2),dir=process.env.ECHO_TEST_DIR;if(a[0]==="files"){const p=path.join(dir,a[2]);if(a[1]==="get")process.stdout.write(fs.readFileSync(p));if(a[1]==="put")fs.writeFileSync(p,fs.readFileSync(0));}if(a[0]==="kins")console.log(JSON.stringify(process.env.ECHO_EMPTY==="1"?[]:[{id:"kin-one",name:"Demo Kin"}]));if(a[0]==="end")console.log(a.at(-1));`);
+  const call=empty=>JSON.parse(cp.spawnSync(process.execPath,["--require",path.join(dir,"test-kin-preload.cjs"),path.join(dir,"main.js")],{encoding:"utf8",input:JSON.stringify({trigger:"action",action:"import_attached_kins",input:{}}),env:{...process.env,ECHO_TEST_MOCK:fake,ECHO_TEST_DIR:temp,ECHO_EMPTY:empty?"1":"0"},timeout:15000}).stdout);
+  assert.equal(call(true).attached,0);assert.equal(JSON.parse(fs.readFileSync(file)).revision,0);
+  assert.equal(call(false).added,1);assert.equal(JSON.parse(fs.readFileSync(file)).profiles[0].name,"Demo Kin");
+  assert.equal(call(false).added,0);assert.equal(JSON.parse(fs.readFileSync(file)).revision,1);
+ }finally{fs.rmSync(temp,{recursive:true,force:true});}
+});
