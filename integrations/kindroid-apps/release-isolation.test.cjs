@@ -142,3 +142,21 @@ test("secondary social never selects text-only feed publication or unapproved ga
  const social=createPrivateSocial({core:{autoBudget:()=>true,textTaskEligible:()=>true,audioMedia:()=>false},authorized:()=>true});
  assert.equal(social.choose(s),undefined);
 });
+
+test("scheduled secondary chat needs explicit spontaneity, quiet interval and daily cap; can choose silence",async()=>{
+ const env={ECHO_PRIVATE_APP_ENABLED:"true",ECHO_PRIVATE_APP_OWNER_ID:"o",ECHO_PRIVATE_APP_UNIVERSE_ID:"u",ECHO_PRIVATE_APP_PROFILE_IDS:"npc",ECHO_PRIVATE_APP_ENDPOINT:"https://example.invalid/text",ECHO_PRIVATE_APP_TOKEN:"x".repeat(40)};
+ let s={revision:1,profiles:[{id:"npc",type:"npc",name:"Artist",bio:"Painter",privateTextEnabled:true,privateAutoChat:true,privateAutoChannels:["chat"],privateSpontaneous:true},{id:"me",type:"user",name:"Me"}],chats:[{id:"chat",kind:"dm",members:["npc","me"],messages:[{id:"last",author:"me",text:"hello",source:"manual",at:Date.now()-7200000}]}],receipts:[],autonomy:{enabled:true,background:true,channels:["chat"],rules:[],channelRules:[{id:"chat",spontaneous:true,maxTurns:3}],interval:5,limit:20}};
+ let calls=0;
+ const bridge=createPrivateChat({env,core:{chatAnchor:c=>c.messages.at(-1)?.id,autoBudget:()=>true,conversationContext:()=> "current conversation"},readState:()=>structuredClone(s),save:n=>{s=structuredClone(n);},fetchImpl:async(_,o)=>{calls++;const p=JSON.parse(o.body);assert.match(p.prompt,/Optional spontaneous turn/);return new Response(JSON.stringify({requestId:p.requestId,profileId:"npc",text:"SKIP"}),{headers:{"content-type":"application/json"}});}});
+ s.autonomy.background=false;assert.match(await bridge.autoTick(null,true),/No eligible/);s.autonomy.background=true;
+ s.profiles[0].privateSpontaneous=false;assert.match(await bridge.autoTick(null,true),/No eligible/);s.profiles[0].privateSpontaneous=true;
+ s.autonomy.channelRules[0].spontaneous=false;assert.match(await bridge.autoTick(null,true),/No eligible/);s.autonomy.channelRules[0].spontaneous=true;
+ s.chats[0].messages[0].at=Date.now();assert.match(await bridge.autoTick(null,true),/No eligible/);s.chats[0].messages[0].at=Date.now()-7200000;
+ assert.equal(await bridge.autoTick(null,true),"Secondary chose silence");assert.equal(s.chats[0].messages.length,1);assert.equal(s.receipts[0].status,"done");assert.match(await bridge.autoTick(null,true),/No eligible/);assert.equal(calls,1);
+});
+test("secondary story reply requires authorized existing DM and Pulse can recur after cooldown",()=>{
+ const s={profiles:[{id:"npc",type:"npc",privateSocialKinds:["story_reply","pulse"],privateAutoChat:true,privateAutoChannels:["dm"]},{id:"kin",type:"kin"}],chats:[{id:"dm",kind:"dm",members:["npc","kin"],messages:[]}],posts:[],stories:[{id:"story",author:"kin",text:"hello"}],phone:[],receipts:[],autonomy:{enabled:true,background:true,characters:[],channels:["dm"],rules:[],interval:5,limit:20,story_reply:true,pulse:false}};
+ const social=createPrivateSocial({core:{autoBudget:()=>true,textTaskEligible:()=>true},authorized:(s,id)=>id==="npc"});
+ assert.equal(social.choose(s)?.kind,"story_reply");s.profiles[0].privateAutoChannels=[];assert.equal(social.choose(s),undefined);s.profiles[0].privateAutoChannels=["dm"];s.chats[0].ended=true;assert.equal(social.choose(s),undefined);
+ s.autonomy.story_reply=false;s.autonomy.pulse=true;s.receipts.push({author:"npc",kind:"pulse",anchor:"",at:Date.now()-90000000,auto:true,status:"done"});assert.equal(social.choose(s)?.kind,"pulse");
+});
