@@ -22,6 +22,12 @@ function checkFiles(s,core,get){
   const body=get(ref);
   if(!core.inlineVisualOk(body)||body.length!==core.mediaLength(ref)||core.mediaKey(body,digest(body))!==ref)throw Error("Missing or corrupt migration media");
  }
+ for(const m of s.musicLibrary||[])for(const v of m.privateFullVideos||[]){
+  if(!s.profiles.some(p=>p.id===v.author))throw Error("Full video author missing");
+  const hash=createHash("sha256");let length=0;
+  for(const ref of v.parts){const body=get(ref);if(!core.inlineVisualOk(body)||core.mediaKey(body,digest(body))!==ref)throw Error("Full video part damaged");const bytes=Buffer.from(body.split(",")[1],"base64");if(length===0&&bytes.toString("ascii",4,8)!=="ftyp")throw Error("Invalid MP4 header");length+=bytes.length;hash.update(bytes);}
+  if(length!==v.bytes||hash.digest("hex")!==v.sha256)throw Error("Full video checksum mismatch");
+ }
 }
 function restoreFresh({core,readState,get,save,attachedIds,input}){
  if(!input||!/^restore-[a-f0-9]{64}\.json$/.test(input.stage)||input.confirm!=="RESTORE_EMPTY_PRIVATE_INSTANCE")throw Error("Explicit restore confirmation required");
