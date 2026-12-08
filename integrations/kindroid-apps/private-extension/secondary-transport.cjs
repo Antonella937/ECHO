@@ -7,11 +7,12 @@ function createSecondaryTransport({endpoint,token,fetchImpl=globalThis.fetch,tim
  const url=new URL(endpoint);
  if(url.protocol!=="https:"||url.username||url.password||url.search||url.hash||typeof token!=="string"||token.length<32||/\s/.test(token)||typeof fetchImpl!=="function"||!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>80000)throw Error("Invalid private transport configuration");
  const id=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,160}$/.test(v);
- return async ({ownerId,universeId,profileId,requestId,prompt})=>{
+ return async ({ownerId,universeId,profileId,requestId,prompt,media})=>{
   if(![ownerId,universeId,profileId,requestId].every(id)||typeof prompt!=="string"||!prompt.trim()||prompt.length>24000)throw Error("Invalid private request");
+  if(media!==undefined&&(!["image/jpeg","image/gif","video/mp4"].includes(media?.mimeType)||typeof media.base64!=="string"||media.base64.length>4000000||!/^[A-Za-z0-9+/]+={0,2}$/.test(media.base64)))throw Error("Invalid private media");
   let response;
   try{
-   response=await fetchImpl(url.href,{method:"POST",redirect:"error",signal:AbortSignal.timeout(timeoutMs),headers:{"Content-Type":"application/json","Accept":"application/json","Authorization":"Bearer "+token,"Idempotency-Key":requestId},body:JSON.stringify({version:1,ownerId,universeId,profileId,requestId,prompt})});
+   response=await fetchImpl(url.href,{method:"POST",redirect:"error",signal:AbortSignal.timeout(timeoutMs),headers:{"Content-Type":"application/json","Accept":"application/json","Authorization":"Bearer "+token,"Idempotency-Key":requestId},body:JSON.stringify({version:1,ownerId,universeId,profileId,requestId,prompt,...(media?{media}:{})})});
   }catch{throw Error("Private text request unavailable; do not retry automatically");}
   if(!response.ok)throw Error("Private text request rejected");
   if(!response.headers.get("content-type")?.toLowerCase().includes("application/json"))throw Error("Invalid private response");
