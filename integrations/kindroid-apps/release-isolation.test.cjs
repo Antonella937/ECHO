@@ -197,3 +197,18 @@ test("private voice media requires explicit audio opt-in and preserves audio MIM
  assert.equal(prepareMedia([ref],{core,get,enabled:false,audioEnabled:true}).media,undefined);
  assert.equal(reads,1);
 });
+
+const {createPrivateGeneration}=require("./private-extension/private-generation.cjs");
+test("private generation obeys pause and permission, saves photos privately and never requests a native Kin",async()=>{
+ let s={revision:1,profiles:[{id:"npc",type:"npc",privateGeneratePhoto:true,privatePhotoPrompt:"A fictional studio portrait"},{id:"kin",type:"kin",privateGeneratePhoto:true,privatePhotoPrompt:"wrong"}],autonomy:{enabled:false,background:true,interval:5,rules:[],channels:[]},receipts:[],phone:[],chats:[]};
+ let calls=0;
+ const gen=createPrivateGeneration({readState:()=>structuredClone(s),save:n=>{s=structuredClone(n);},core:{MAX:300,autoBudget:()=>true,inlineVisualOk:()=>true,visualFormat:()=>"jpg"},authorized:(s,id)=>id==="npc",photoEnabled:true,generate:async p=>{calls++;assert.equal(p.id,"npc");assert.equal(p.output,"photo");assert.equal(s.receipts.at(-1).status,"pending");return "data:image/jpeg;base64,/9j/2Q==";},store:()=>"media-ref"});
+ assert.equal(gen.choose(s),undefined);s.autonomy.enabled=true;
+ assert.equal(await gen.tick(),"Secondary media saved");assert.equal(s.phone[0].share,"private");assert.equal(s.receipts[0].status,"done");assert.equal(await gen.tick(),"No due secondary generation");assert.equal(calls,1);
+});
+test("private generated voice attaches only to the authorized character's existing auto reply",async()=>{
+ let s={revision:1,profiles:[{id:"npc",type:"npc",privateGenerateVoice:true,privateVoiceId:"echo-m-01",privateAutoChat:true,privateAutoChannels:["dm"]},{id:"me",type:"user"}],autonomy:{enabled:true,background:true,interval:5,rules:[],channels:["dm"]},receipts:[],phone:[],chats:[{id:"dm",kind:"dm",members:["npc","me"],messages:[{id:"m",author:"npc",source:"auto",text:"*smiles* Hello."}]}]};
+ const gen=createPrivateGeneration({readState:()=>structuredClone(s),save:n=>{s=structuredClone(n);},core:{MAX:300,autoBudget:()=>true,inlineVisualOk:()=>true,audioMedia:()=>true},authorized:(s,id)=>id==="npc",voiceEnabled:true,generate:async p=>{assert.equal(p.prompt,"Hello.");assert.equal(p.voiceId,"echo-m-01");return "data:audio/wav;base64,UklGRg==";},store:()=>"clip-ref"});
+ s.autonomy.rules=[{id:"me",blockedPeers:["npc"]}];assert.equal(gen.choose(s),undefined);s.autonomy.rules=[];
+ assert.equal(await gen.tick(),"Secondary media saved");assert.equal(s.chats[0].messages.length,1);assert.deepEqual(s.chats[0].messages[0].images,["clip-ref"]);
+});
