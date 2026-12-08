@@ -686,6 +686,12 @@ components:
       type: object
       required: [id, handle, name, occupation, bio, location, avatar, providerRef, identity]
       properties:
+        inboxNote:
+          type: object
+          required: [text, at]
+          properties:
+            text: { type: string, minLength: 1, maxLength: 60 }
+            at: { type: number, minimum: 0 }
         configuration: { $ref: "#/components/schemas/CharacterConfiguration" }
         accountType: { type: string, enum: [personal, artist, band, business, venue, organization] }
         privateAccount: { type: boolean }
