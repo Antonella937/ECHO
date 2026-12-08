@@ -140,13 +140,20 @@ function convertLegacy({source,selection,media},core){
  for(const group of source.phoneSecret||[]){
   const author=map.get(group.characterId);
   if(!author){report("secret",group.characterId,"Excluded owner");continue;}
+  const profile=s.profiles.find(p=>p.id===author);
+  const archiveFolders=(group.folders||[]).map(f=>({id:f.id,name:f.name}));
+  const archiveEntries=[];
   for(const e of group.entries||[]){
+   if(typeof e.text==="string"&&e.text.length<=6000&&archiveFolders.some(f=>f.id===e.folderId)){
+    archiveEntries.push({id:e.id,folderId:e.folderId,title:e.title||"",text:e.text,mood:e.mood||"",date:e.date||"",createdAt:time(e.createdAt),updatedAt:e.updatedAt?time(e.updatedAt):time(e.createdAt),signature:e.signature||""});
+   }else report("secret",e.id,"Missing source folder or incompatible entry; retain in source");
    const kind=Object.hasOwn(folders,e.folderId)?folders[e.folderId]:null;
-   if(!kind||typeof e.text!=="string"||e.text.length>1900){report("secret",e.id,"Custom folder or entry length requires private archive");continue;}
+   if(!kind||typeof e.text!=="string"||e.text.length>1900){if(!archiveEntries.some(x=>x.id===e.id))report("secret",e.id,"Custom folder or entry length requires private archive");continue;}
    const entry={id:localId("secret",group.characterId,e.id),author,text:e.text,at:time(e.createdAt)};
    if(kind==="journal")s.journal.push({...entry,source:"manual"});else s.phone.push({...entry,kind,...(e.title?{title:e.title}:{}),...(e.date?{date:e.date}:{})});
-   if(e.title||e.mood||e.signature||e.updatedAt)report("secret",e.id,"Original diary metadata retained only in source; review");
+   if((e.title||e.mood||e.signature||e.updatedAt)&&!archiveEntries.some(x=>x.id===e.id))report("secret",e.id,"Original diary metadata retained only in source; review");
   }
+  if(archiveFolders.length||archiveEntries.length)profile.privateSecretArchive={folders:archiveFolders,entries:archiveEntries};
  }
  for(const c of source.characters.filter(c=>map.has(c.id)))for(const e of c.personalConfig?.memories||[]){
   if(e.targetId&&!map.has(e.targetId)){report("memory",e.id,"Unselected memory target; retained in source");continue;}
@@ -188,9 +195,10 @@ function convertLegacy({source,selection,media},core){
   const chunks=Array.isArray(raw)?raw:raw?[raw]:[];
   if(!chunks.length||chunks.length>5||chunks.some(x=>!core.inlineVisualOk(x)||!core.audioMedia(x))||new Set(chunks.map(core.visualFormat)).size!==1){report("music",m.id,"Audio missing or incompatible; track withheld");continue;}
   const details=m.trackDetails||{},description=details.about||m.prompt||"";
-  if(description.length>1900||(details.lyrics||"").length>12000){report("music",m.id,"Long metadata requires review; track withheld");continue;}
+  if(description.length>1900||(details.lyrics||"").length>12000||(details.transcript||"").length>12000){report("music",m.id,"Long metadata requires review; track withheld");continue;}
   const parts=chunks.map(data=>{const ref=core.mediaKey(data,hash(data));files.set(ref,data);return ref;});
-  const track={id:m.id,kind:"song",title:m.title,artist:m.artistName||"",description,lyrics:details.lyrics||"",at:time(m.createdAt),parts,artistBio:m.artistBio||details.artistBio||"",credits:details.credits||"",trivia:details.trivia||""};
+  const podcast=m.kind==="podcast";if(m.kind!==undefined&&!["song","podcast"].includes(m.kind)){report("music",m.id,"Unknown media kind");continue;}if(m.sequence===true&&(!podcast||chunks.some(x=>core.visualFormat(x)!=="mp3"))){report("music",m.id,"Invalid episode sequence");continue;}
+  const track={id:m.id,kind:podcast?"podcast":"song",...(m.sequence===true?{sequence:true}:{}),title:m.title,artist:m.artistName||"",description,lyrics:(podcast?details.transcript??details.lyrics:details.lyrics)||"",at:time(m.createdAt),parts,artistBio:m.artistBio||details.artistBio||"",credits:details.credits||"",trivia:details.trivia||""};
   for(const [key,path] of [["cover",m.coverPath],["artistLogo",m.artistLogoPath]])if(path){const ref=file(path,"music",m.id);if(ref&&core.visualFormat(ref)==="jpg")track[key]=ref;else report("music",m.id,"Artwork missing");}
   const contributors=core.musicContributors(track),portraits=m.dnaPortraits||{};
   for(const [name,path] of Object.entries(portraits)){
