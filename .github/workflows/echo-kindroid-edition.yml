@@ -19,3 +19,9 @@ jobs:
           node-version: 22
       - run: node --check screen/app.js && node --check main.js
       - run: node --test test.cjs
+      - run: node preview.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: echo-visual-preview
+          path: integrations/kindroid-apps/echo-edition/preview-dist/index.html
+          retention-days: 14
