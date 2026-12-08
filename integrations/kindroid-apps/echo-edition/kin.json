@@ -196,7 +196,8 @@
               "story_reply",
               "collab",
               "gallery_post",
-              "gallery_story"
+              "gallery_story",
+              "gallery_chat"
             ]
           }
         },

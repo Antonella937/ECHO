@@ -53,3 +53,6 @@ Separate visible scene evidence from owner-confirmed fictional cast, social meta
 
 ## Conversation vision
 DMs, groups and scenes share the publication visual interpretation path: actual photo attachments, text and optional fictional cast, scoped to the participating character and conversation. Photo-only messages are allowed. Bounded recent photo context prevents unbounded credit use. No cross-channel leakage or inferred facial identity.
+
+## Autonomous photo messages
+Allow explicit saved-photo permission for one chosen conversation, with participant snapshot and per-character autonomy. Use Kindroid for natural accompanying text, never generate a paid image in this mode. Native paid autonomous generation remains a separate opt-in feature.

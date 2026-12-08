@@ -404,3 +404,15 @@ test("conversation draft resolves recent attachments on the server only for a re
  assert.match(call("c").stdout,/--failed/);assert.equal(fs.existsSync(path.join(temp,"ask")),false);assert.match(call("b").stdout,/Nice photo/);const q=JSON.parse(fs.readFileSync(path.join(temp,"ask")));assert.equal(q.bytes,"ffd8ffd9");assert.match(q.args[1],/Attachment 1/);
  }finally{fs.rmSync(temp,{recursive:true,force:true});}
 });
+
+
+test("autonomous gallery photos are locked to one authorized conversation and never reused",()=>{
+ const core=require("./core.js"),{apply}=require("./main.js"),s=core.validate(core.empty()),image="data:image/jpeg;base64,/9j/2Q==";
+ s.profiles.push({id:"a",name:"A",bio:"",type:"kin"},{id:"b",name:"B",bio:"",type:"user"},{id:"c",name:"C",bio:"",type:"kin"});
+ const dm={id:"dm",title:"DM",kind:"dm",members:["a","b"],context:"Coffee",ended:false,messages:[{id:"m",author:"b",text:"How are you?",at:1,source:"manual"}]};s.chats.push(dm,{id:"g",title:"Group",kind:"group",members:["a","b","c"],context:"SECRET GROUP",ended:false,messages:[]});
+ const e={id:"photo",author:"a",kind:"gallery",text:"Morning coffee",image,share:"private",storyAudience:"all",at:1};s.phone.push(e);Object.assign(s.autonomy,{enabled:true,background:true,characters:["a"],channels:["dm","g"],gallery_chat:true});
+ assert.equal(core.textTaskEligible(s,"a","gallery_chat","photo",1000),false);Object.assign(e,{share:"chat",chatChannel:"dm",chatAudience:["a","b"]});core.validate(s);
+ assert.equal(core.textTaskEligible(s,"a","gallery_chat","photo",1000),true);assert.deepEqual(core.visualTaskImages(s,"a","gallery_chat","photo",1000),[image]);assert.doesNotMatch(core.textTaskContext(s,"a","gallery_chat","photo"),/SECRET GROUP/);
+ assert.equal(core.textTaskEligible(s,"a","gallery_post","photo",1000),false);e.chatChannel="g";assert.equal(core.textTaskEligible(s,"a","gallery_chat","photo",1000),false);e.chatChannel="dm";
+ const task={id:"a",kind:"gallery_chat",target:"photo"};s.receipts.push({id:"r",author:"a",kind:"gallery_chat",anchor:"photo",at:1000,auto:true,status:"pending"});apply(s,task,"r","Coffee time",2000);core.validate(s);assert.equal(dm.messages.at(-1).images[0],image);assert.equal(s.chats[1].messages.length,0);assert.equal(e.published,"gallery_chat");assert.equal(core.textTaskEligible(s,"a","gallery_chat","photo",90000000),false);
+});
