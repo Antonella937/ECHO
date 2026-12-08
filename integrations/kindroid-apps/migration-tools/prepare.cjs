@@ -1,6 +1,7 @@
 "use strict";
 // Offline, private migration preparation only. Never ship this script or its inputs in the app package.
 const fs=require("node:fs"),{createHash}=require("node:crypto"),core=require("../echo-edition/core.js");
+const {prepareSocial}=require("./social.cjs");
 const digest=s=>createHash("sha256").update(s).digest("hex");
 const local=(kind,id)=>kind+"-"+digest(String(id)).slice(0,32);
 const arr=v=>Array.isArray(v)?v:[];
@@ -11,7 +12,7 @@ function prepare(bundle,{media={},followDirection,attachedKinIds=[]}={}){
  const src=bundle.state;
  const primary=src.characters.find(c=>c.id===src.primaryCharacterId);
  if(!primary||!src.characters.some(c=>c.handle==="prettyviolence"))throw Error("Wrong source universe");
- const report={phase:"profiles-and-conversations",readyToImport:false,issues:[],counts:{},profileMap:Object.create(null),deferred:["posts","stories","highlights","comments","notifications","scenes","music","memories","phone","remaining preferences and social interactions"]};
+ const report={phase:"profiles-conversations-and-social",readyToImport:false,issues:[],counts:{},profileMap:Object.create(null),deferred:["guest comments","comment threads and likes","story reactions","display metrics","music excerpts","notifications","scenes","music","memories","phone","remaining preferences and social interactions"]};
  const issue=(kind,id,reason)=>report.issues.push({kind,id,reason});
  const s=core.validate(core.empty());s.world="Pretty Violence";
  const ids=new Map(),links=new Map(),attached=new Set(attachedKinIds);
@@ -66,9 +67,10 @@ function prepare(bundle,{media={},followDirection,attachedKinIds=[]}={}){
  }
  for(const m of arr(bundle.groupMessages)){const c=chats.get("group:"+m.group_id);if(!c)throw Error("Orphan group message");add(c,m,true);}
  for(const c of chats.values()){c.messages.sort((a,b)=>a.at-b.at);s.chats.push(c);}
+ const socialCounts=prepareSocial(src,s,{local,date,ids,media,issue});
  // All generation settings remain disabled, including background and paid jobs.
  core.validate(s);
- report.counts={profilesSource:src.characters.length,profilesPrepared:s.profiles.length,kinLinksSource:links.size,kinLinksVerified:s.profiles.filter(p=>p.type==="kin").length,dmSource:arr(src.messages).length,dmPrepared:s.chats.filter(c=>c.kind==="dm").reduce((n,c)=>n+c.messages.length,0),groupsSource:arr(bundle.groups).length,groupsPrepared:s.chats.filter(c=>c.kind==="group").length,groupMessagesSource:arr(bundle.groupMessages).length,groupMessagesPrepared:s.chats.filter(c=>c.kind==="group").reduce((n,c)=>n+c.messages.length,0)};
+ report.counts={...socialCounts,profilesSource:src.characters.length,profilesPrepared:s.profiles.length,kinLinksSource:links.size,kinLinksVerified:s.profiles.filter(p=>p.type==="kin").length,dmSource:arr(src.messages).length,dmPrepared:s.chats.filter(c=>c.kind==="dm").reduce((n,c)=>n+c.messages.length,0),groupsSource:arr(bundle.groups).length,groupsPrepared:s.chats.filter(c=>c.kind==="group").length,groupMessagesSource:arr(bundle.groupMessages).length,groupMessagesPrepared:s.chats.filter(c=>c.kind==="group").reduce((n,c)=>n+c.messages.length,0)};
  return {state:s,report};
 }
 module.exports={prepare};
