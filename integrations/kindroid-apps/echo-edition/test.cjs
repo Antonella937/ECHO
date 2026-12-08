@@ -139,3 +139,20 @@ test("group avatars and individual backgrounds must be valid bounded images",()=
  vm.runInContext('state=empty();state.profiles.push({id:"a",name:"A",bio:"",type:"user"},{id:"b",name:"B",bio:"",type:"kin"});validate(state);state.chats.push({id:"g",title:"Group",kind:"group",members:["a","b"],context:"",ended:false,messages:[],avatar:"data:image/jpeg;base64,YWJj",background:"data:image/jpeg;base64,YWJj"});validate(state)',ctx);
  assert.throws(()=>vm.runInContext('state.chats[0].avatar="https://example.com/avatar";validate(state)',ctx),/Invalid conversation/);
 });
+
+test("independent highlight cover does not need to be a story photo and story cover obeys visibility",()=>{
+ const ctx=screenModel();
+ vm.runInContext('state=empty();state.profiles.push({id:"a",name:"A",bio:"",type:"user",highlights:[{id:"h",title:"Art",storyIds:["st","secret"],cover:"data:image/jpeg;base64,YWJj"}]},{id:"b",name:"B",bio:"",type:"npc"});state.stories.push({id:"st",author:"a",text:"Open",at:1000,source:"manual",images:["data:image/jpeg;base64,YWJk"]},{id:"secret",author:"a",text:"Close",at:1000,source:"manual",audience:"close",audienceIds:[],images:["data:image/jpeg;base64,YWJl"]});validate(state)',ctx);
+ assert.equal(vm.runInContext('highlightCover(state,state.profiles[0],state.profiles[0].highlights[0],"b")',ctx),"data:image/jpeg;base64,YWJj");
+ vm.runInContext('delete state.profiles[0].highlights[0].cover;state.profiles[0].highlights[0].coverStory="secret";validate(state)',ctx);
+ assert.equal(vm.runInContext('highlightCover(state,state.profiles[0],state.profiles[0].highlights[0],"b")',ctx),"data:image/jpeg;base64,YWJk");
+ assert.equal(vm.runInContext('highlightCover(state,state.profiles[0],state.profiles[0].highlights[0],"a")',ctx),"data:image/jpeg;base64,YWJl");
+ assert.throws(()=>vm.runInContext('state.profiles[0].highlights[0].cover="https://example.com";validate(state)',ctx),/Invalid highlights/);
+});
+test("publication options validate poll votes, collaborators and music metadata",()=>{
+ const ctx=screenModel();
+ vm.runInContext('state=empty();state.profiles.push({id:"a",name:"A",bio:"",type:"user"},{id:"b",name:"B",bio:"",type:"npc"});state.posts.push({id:"p",author:"a",text:"Caption",at:1000,source:"manual",likes:[],comments:[],commentsEnabled:false,location:"Studio",music:{song:"Track",artist:"Band"},collaborators:[{id:"b",status:"pending"}],poll:{question:"Which?",options:["A","B"],votes:[{id:"b",option:1}]}});state.stories.push({id:"s",author:"a",text:"Story",at:1000,source:"manual",mentions:["b"],music:{song:"Track",artist:"Band"}});validate(state)',ctx);
+ assert.throws(()=>vm.runInContext('state.posts[0].poll.votes.push({id:"b",option:0});validate(state)',ctx),/Invalid post options/);
+ assert.throws(()=>vm.runInContext('state.posts[0].poll.votes.pop();state.posts[0].collaborators[0].status="unknown";validate(state)',ctx),/Invalid post options/);
+ assert.throws(()=>vm.runInContext('state.posts[0].collaborators[0].status="accepted";state.stories[0].mentions=["missing"];validate(state)',ctx),/Invalid publication metadata/);
+});
