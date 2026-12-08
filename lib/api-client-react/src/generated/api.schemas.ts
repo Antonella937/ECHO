@@ -827,6 +827,7 @@ export type PostDisplayMetrics = {
 };
 
 export interface Post {
+  music?: StoryMusic;
   /** @maxItems 50 */
   taggedAccountIds?: string[];
   commentsEnabled?: boolean;
