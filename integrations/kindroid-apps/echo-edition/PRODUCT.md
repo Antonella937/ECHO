@@ -76,3 +76,5 @@ Motion interpretation: original MP4 visual attachment, timed ordered GIF frame s
 Audio interpretation: attach real standalone recordings to chat, optional local MP4 soundtrack extraction plus separate native ask to the same selected Kin, with explicit opt-in for extra calls. No unsupported music/speaker identification, no external provider. Native audio format and iOS extraction require testing.
 
 Native character voice in video: one selected Kin, explicit dialogue, generated audio review, duration check, separate confirmation for video credits. New native voice grant requires approval. Preserve the user's configured voice; no external voice provider. No-dialogue prompt does not guarantee silence; live lip sync and actual playback require testing.
+
+Voice notes: direct microphone capture with local preview and cancellation, file import fallback, actual audio attachment interpretation, native selected Kin voice reply with durable scoped request and separate review/send. No extra providers. Spontaneous audio generation needs separate opt-in budget and live validation.

@@ -272,6 +272,76 @@
       "by": [
         "user"
       ]
+    },
+    {
+      "name": "voice_note_start",
+      "description": "Draft and generate a voice note in the selected attached Kin's configured voice.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "channel": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "id",
+          "kinId",
+          "channel"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "voice_note_check",
+      "description": "Check an existing voice note generation without spending again.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "voice_note_send",
+      "description": "Send a reviewed voice note only to its original conversation.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
     }
   ],
   "grants": [
