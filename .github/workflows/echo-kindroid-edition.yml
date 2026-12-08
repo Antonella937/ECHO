@@ -5,11 +5,17 @@ on:
       - 'feat/echo-kindroid-app-preview'
     paths:
       - 'integrations/kindroid-apps/**'
+      - 'artifacts/api-server/src/routes/private-app-text.ts'
+      - 'artifacts/api-server/src/vision/private-app-*.ts'
+      - 'artifacts/api-server/src/ai-engine/private-app-text.sql'
       - '.github/workflows/echo-kindroid-edition.yml'
   pull_request:
     paths:
       - 'integrations/kindroid-apps/**'
       - '.github/workflows/echo-kindroid-edition.yml'
+concurrency:
+  group: echo-kindroid-edition-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
