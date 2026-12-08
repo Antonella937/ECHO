@@ -211,6 +211,17 @@ function convertLegacy({source,selection,media},core){
   // Keep an exact link to existing, imported video publications only.
   // No duplication into the feed and no wider audience.
   for(const path of details.officialVideoPaths||[]){
+   const full=Object.hasOwn(media,path)?media[path]:null;
+   if(full?.kind==="full-mp4"){
+    const matches=(source.posts||[]).filter(p=>map.has(p.authorId)&&(p.media?.length?p.media.map(v=>v.url):[p.image]).includes(path));
+    if(matches.length!==1||!Number.isSafeInteger(full.bytes)||full.bytes<12||full.bytes>48000000||!Array.isArray(full.parts)||!full.parts.length||full.parts.length>16||full.parts.some(x=>!core.inlineVisualOk(x)||core.visualFormat(x)!=="mp4")||!(/^[a-f0-9]{64}$/).test(full.sha256)){report("music",m.id,"Full video manifest or source publication ambiguous");continue;}
+    const bytes=Buffer.concat(full.parts.map(x=>Buffer.from(x.split(",")[1],"base64")));
+    if(bytes.length!==full.bytes||hash(bytes)!==full.sha256||bytes.toString("ascii",4,8)!=="ftyp"){report("music",m.id,"Full video checksum mismatch");continue;}
+    const parts=full.parts.map(data=>{const ref=core.mediaKey(data,hash(data));files.set(ref,data);return ref;});
+    (track.privateFullVideos||=[]).push({postId:matches[0].id,author:map.get(matches[0].authorId),bytes:full.bytes,sha256:full.sha256,parts});
+    report("music",m.id,"Full original preserved for author-only playback; original feed publication requires separate reconciliation");
+    continue;
+   }
    const ref=file(path,"music",m.id);
    if(!ref||core.visualFormat(ref)!=="mp4"){report("music",m.id,"Official video missing or exceeds supported size");continue;}
    const matches=s.posts.filter(p=>p.images?.includes(ref)&&p.images.filter(v=>core.visualFormat(v)==="mp4").length===1);
