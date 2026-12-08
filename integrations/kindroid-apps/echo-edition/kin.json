@@ -521,6 +521,39 @@
       "by": [
         "user"
       ]
+    },
+    {
+      "name": "music_analyze",
+      "description": "Analyze one complete saved song recording or creator-supplied lyrics with an attached Kin, save a reusable evidence report.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "trackId": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "lyrics",
+              "audio"
+            ]
+          }
+        },
+        "required": [
+          "trackId",
+          "kinId",
+          "mode"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
     }
   ],
   "grants": [
