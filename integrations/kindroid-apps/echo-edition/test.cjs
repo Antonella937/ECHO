@@ -616,3 +616,16 @@ test("long migrated conversations preserve all turns and long historical text",(
  const large=structuredClone(s);large.chats[0].messages=Array.from({length:core.MAX_CHAT+1},(_,i)=>({id:"m"+i,author:"me",text:"Turn",at:i+1,source:"manual"}));assert.throws(()=>core.validate(large),/Invalid conversation/);
  s.chats[0].messages[0].text="a".repeat(4001);assert.throws(()=>core.validate(s),/Invalid conversation message/);
 });
+
+test("larger retained collections do not hit former prototype limits",()=>{
+ const core=require("./core.js"),ctx=screenModel(),s=core.validate(core.empty());
+ s.profiles=[{id:"me",name:"Me",type:"user",bio:""},{id:"peer",name:"Peer",type:"npc",bio:""}];
+ s.posts=Array.from({length:650},(_,i)=>({id:"p"+i,author:"me",text:"Photo",at:i+1,source:"manual",likes:[],comments:[]}));
+ s.stories=Array.from({length:400},(_,i)=>({id:"st"+i,author:"me",text:"Story",at:i+1,source:"manual",audience:"all"}));
+ s.phone=Array.from({length:400},(_,i)=>({id:"g"+i,author:"me",kind:"gallery",text:"Photo",image:"data:image/jpeg;base64,/9j/2Q==",share:"private",storyAudience:"all",at:i+1}));
+ s.posts[0].comments=Array.from({length:100},(_,i)=>({id:"c"+i,author:"peer",text:"Nice",at:i+1}));
+ s.chats=[{id:"dm",kind:"dm",members:["me","peer"],title:"Conversation",context:"",ended:false,messages:Array.from({length:1200},(_,i)=>({id:"m"+i,author:i%2?"me":"peer",text:"Turn "+i,at:i+1,source:"manual"}))}];
+ assert.equal(core.validate(s).phone.length,400);ctx.capacity=structuredClone(s);assert.equal(vm.runInContext("validate(capacity).chats[0].messages.length",ctx),1200);
+ assert.ok(Buffer.byteLength(JSON.stringify(s))<core.MAX_STATE_BYTES);
+ for(const key of ["MAX_CONTENT","MAX_CHAT","MAX_CHANNELS","MAX_COMMENTS","MAX_MUSIC","MAX_ALBUMS","MAX_HIGHLIGHTS","MAX_HIGHLIGHT_STORIES","MAX_PLAYLISTS","MAX_RECEIPTS","MAX_STATE_BYTES"])assert.equal(vm.runInContext(key,ctx),core[key]);
+});
