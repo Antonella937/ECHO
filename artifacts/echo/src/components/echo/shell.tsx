@@ -9,7 +9,7 @@ import { useSocial } from '@/store/social-store';
 import { CharacterAvatar } from './avatar';
 import { cn } from '@/lib/utils';
 import { useTranslation } from '@/lib/i18n';
-import { useUnreadCounts } from '@/hooks/use-social-selectors';
+import { useUnreadCounts, useThreads } from '@/hooks/use-social-selectors';
 
 function useCreatorNotificationCount() {
   const { user } = useUser();
@@ -45,6 +45,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const shared = useSharedShellText();
   const { me, state } = useSocial();
   const { notifications, messages } = useUnreadCounts();
+  const threads = useThreads();
+  const recentDmPeers = [...threads].sort((a, b) => Number(b.unread > 0) - Number(a.unread > 0) || b.last.createdAt.localeCompare(a.last.createdAt)).slice(0, 3);
   const creatorUnread = useCreatorNotificationCount();
   const creatorDmStatus = useCreatorHubDmStatus();
   const creatorDmUnread = creatorDmStatus.enabled ? creatorDmStatus.items.filter(item => item.unread).length : 0;
@@ -145,6 +147,18 @@ export function Shell({ children }: { children: ReactNode }) {
         <Link href="/creator-hub" aria-label="Creator Hub" className="flex min-h-11 items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-4 text-xs font-semibold text-primary transition-colors hover:bg-primary/20" data-testid="link-aside-creator-hub"><Palette className="h-5 w-5" strokeWidth={1.7} /><span>Creator Hub</span></Link>
         </div>
       </aside>
+
+      {/* Desktop feed shortcut: a normal inbox link, never a floating chat. */}
+      {location === '/' && (
+        <Link href="/messages" className="echo-feed-dm-shortcut" aria-label={t('messages') + (messages ? ` (${messages})` : '')} data-testid="link-feed-dm-shortcut">
+          <span className="echo-feed-dm-symbol" aria-hidden="true">
+            <Send className="h-6 w-6" strokeWidth={1.7} />
+            {messages > 0 && <span className="echo-feed-dm-count">{messages > 9 ? '9+' : messages}</span>}
+          </span>
+          <span>{t('messages')}</span>
+          {recentDmPeers.length > 0 && <span className="echo-feed-dm-avatars" aria-hidden="true">{recentDmPeers.map(({other}) => <CharacterAvatar key={other.id} character={other} size={25} />)}</span>}
+        </Link>
+      )}
 
       {/* Mobile bottom nav */}
       {!inConversation && (
