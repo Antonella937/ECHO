@@ -1163,6 +1163,5 @@ $("refresh").onclick=load;
 $("create").onclick=()=>{if(busy||!state)return;compose("post",null,currentViewer());};
 $("activity").onclick=()=>go("activity");$("messages").onclick=()=>go("messages");
 $("world").onclick=()=>go("world");
-load();
-
 Object.assign(translations,{"No saved stories in this highlight.":"Esta destacada no tiene historias guardadas."});
+load();
