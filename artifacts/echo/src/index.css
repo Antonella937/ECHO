@@ -569,3 +569,8 @@ html.theme-light .echo-phone :not(.phone-wallpaper) > time[class~="text-transpar
  .echo-feed-dm-avatars>span{border:1px solid var(--color-card);border-radius:50%}
 }
 @media(prefers-reduced-motion:reduce){.echo-feed-dm-shortcut{transition:none}}
+
+/* Compact composer only — leave other headers and virtual phone unchanged. */
+.echo-create-page>header h1{font-size:15px;letter-spacing:0}
+.echo-create-page>header>div{height:48px}
+.echo-create-page>form textarea{scroll-margin-top:58px}
