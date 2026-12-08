@@ -123,3 +123,6 @@ Incoming calls: opt-in autonomous CALL/SKIP choice using one native text request
 
 
 Phone review: replaced remaining launcher placeholders with personal voice memo recording/import, playback and deletion, plus approximate session-only ECHO phone usage (not iOS Screen Time). Voice memos use existing private content-addressed audio storage. Fixed five-column header, compact four-column launcher, small screen safe areas and clean borderless icon treatment. Added synthetic playable song in isolated preview. Actual microphone and Kindroid permissions remain live-host tests.
+
+
+Release freeze: no new optional product features until full visual/browser and native host review. Portable export remaps resolved call participants and validates the exported state; pending invitations are closed, not transferred as active calls. This is not a legacy production importer.

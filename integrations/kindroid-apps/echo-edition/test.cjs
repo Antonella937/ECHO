@@ -519,3 +519,6 @@ test("incoming calls obey opt-in, quiet hours, permissions, expiry and recipient
 
 
 test("voice memos are private profile-owned playable audio references, not gallery photos",()=>{const core=require("./core.js"),s=core.validate(core.empty());s.profiles.push({id:"a",name:"A",type:"user",bio:""});s.phone.push({id:"memo",author:"a",kind:"voice_memo",title:"Test",text:"",at:1,audio:"data:audio/mpeg;base64,SUQzAA=="});core.validate(s);assert.equal(core.mediaStats(s).references,1);s.phone[0].kind="notes";assert.throws(()=>core.validate(s),/Invalid voice memo/);});
+
+
+test("resolved call histories survive portable backups without attached Kin identities",()=>{const core=require("./core.js"),s=core.validate(core.empty());s.profiles.push({id:"a",name:"A",bio:"",type:"npc"},{id:"b",name:"B",bio:"",type:"user"});s.chats.push({id:"dm",title:"DM",kind:"dm",members:["a","b"],context:"",ended:false,messages:[]});s.callInvites.push({id:"call",channel:"dm",from:"a",to:"b",at:1,expires:300001,status:"missed",resolved:300001});core.validate(s);s.callInvites[0].status="ringing";delete s.callInvites[0].resolved;assert.throws(()=>core.validate(s),/Invalid call invitations/);});
