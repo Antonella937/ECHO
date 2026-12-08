@@ -78,16 +78,16 @@ test("private overlay builds separately, has valid JS, and leaves public package
  assert.equal(manifest(priv).actions.some(a=>a.name==="private_chat_turn"),true);
  assert.deepEqual(manifest(pub).grants,manifest(priv).grants);
  assert.equal(fs.existsSync(path.join(pub,"private-chat.cjs")),false);
- assert.match(fs.readFileSync(path.join(priv,"screen/app.js"),"utf8"),/Private secondary reply/);
+ assert.match(fs.readFileSync(path.join(priv,"screen/app.js"),"utf8"),/Private secondary reply/);assert.match(fs.readFileSync(path.join(priv,"screen/app.js"),"utf8"),/Kyrune Mini/);assert.doesNotMatch(fs.readFileSync(path.join(pub,"screen/app.js"),"utf8"),/Kyrune Mini|private_profile_options/);
  for(const name of ["main.js","screen/app.js","private-chat.cjs"])assert.equal(spawnSync(process.execPath,["--check",path.join(priv,name)],{encoding:"utf8"}).status,0);
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
 test("private chat uses only selected channel and blocks stale, native, media and unconfigured turns",async()=>{
  const env={ECHO_PRIVATE_APP_ENABLED:"true",ECHO_PRIVATE_APP_OWNER_ID:"o",ECHO_PRIVATE_APP_UNIVERSE_ID:"u",ECHO_PRIVATE_APP_PROFILE_IDS:"secondary,native",ECHO_PRIVATE_APP_ENDPOINT:"https://example.invalid/text",ECHO_PRIVATE_APP_TOKEN:"x".repeat(40)};
- const s={revision:1,profiles:[{id:"secondary",type:"npc",bio:"fictional drummer"},{id:"native",type:"kin"},{id:"user",type:"user"}],chats:[{id:"group",kind:"group",members:["user","secondary","native"],messages:[{id:"last",author:"native",text:"hello"}]},{id:"secret",kind:"dm",members:["native","user"],messages:[{id:"secret",text:"not for secondary"}]}],receipts:[{id:"r",author:"secondary",channel:"group",anchor:"last",kind:"chat",status:"pending",auto:false}],autonomy:{rules:[]}};
+ const s={revision:1,profiles:[{id:"secondary",type:"npc",bio:"fictional drummer",privateTextEnabled:true},{id:"native",type:"kin"},{id:"user",type:"user"}],chats:[{id:"group",kind:"group",members:["user","secondary","native"],messages:[{id:"last",author:"native",text:"hello"}]},{id:"secret",kind:"dm",members:["native","user"],messages:[{id:"secret",text:"not for secondary"}]}],receipts:[{id:"r",author:"secondary",channel:"group",anchor:"last",kind:"chat",status:"pending",auto:false}],autonomy:{rules:[]}};
  let calls=0;const core={chatAnchor:c=>c.messages.at(-1)?.id,conversationContext:(_,c)=>c.messages.map(m=>m.text).join(" ")};
  const bridge=createPrivateChat({env,core,readState:()=>structuredClone(s),fetchImpl:async(_,options)=>{calls++;const p=JSON.parse(options.body);assert.equal(p.profileId,"secondary");assert.match(p.prompt,/hello/);assert.doesNotMatch(p.prompt,/not for secondary/);return new Response(JSON.stringify({requestId:"r",profileId:"secondary",text:"hi"}),{headers:{"content-type":"application/json"}});}});
- assert.deepEqual(bridge.capabilities(),["secondary"]);
+ assert.deepEqual(bridge.options(),["secondary","native"]);assert.deepEqual(bridge.capabilities(),["secondary"]);s.profiles[0].privateTextEnabled=false;assert.deepEqual(bridge.capabilities(),[]);s.profiles[0].privateTextEnabled=true;
  const p={kinId:"secondary",channel:"group",receipt:"r"};
  assert.equal(await bridge.draft(p),"hi");
  await assert.rejects(bridge.draft({...p,kinId:"native"}));await assert.rejects(bridge.draft({...p,channel:"secret"}));
