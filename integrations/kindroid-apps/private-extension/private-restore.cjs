@@ -32,7 +32,7 @@ function restoreFresh({core,readState,get,save,attachedIds,input}){
  const candidate=prepareState(JSON.parse(raw),core);
  // Offline preparation already normalized the state; any alteration is rejected.
  if(candidate.json!==raw)throw Error("Restore snapshot not normalized");
- if(candidate.s.profiles.some(p=>p.type==="kin")&&!candidate.s.profiles.filter(p=>p.type==="kin").every(p=>attachedIds().has(p.id)))throw Error("Unattached native character mapping");
+ const native=candidate.s.profiles.filter(p=>p.type==="kin");if(native.length){const mapped=core.attachedProfileIds(candidate.s,attachedIds());if(!native.every(p=>mapped.has(p.id)))throw Error("Unattached native character mapping");}
  checkFiles(candidate.s,core,get);
  const current=readState();
  if(current.revision!==0||collections.some(k=>current[k]?.length)||jobs.some(k=>current[k]?.length))throw Error("Destination changed");
