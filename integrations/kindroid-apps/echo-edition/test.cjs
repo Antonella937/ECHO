@@ -16,3 +16,30 @@ function run(input, fail=false){
 const request={trigger:"action",action:"draft_post",input:{kinId:"fictional-kin-2",kind:"post",context:"A rehearsal."}};
 test("asks only selected Kin and returns reviewable draft",()=>{const calls=run(request);assert.equal(calls.length,2);assert.equal(calls[0][0],"ask");assert.deepEqual(calls[0].slice(-2),["--kin","fictional-kin-2"]);assert.deepEqual(calls[1],["end","A fictional draft."]);});
 test("failure and invalid input fail closed",()=>{assert.equal(run(request,true)[1][1],"--failed");const bad=run({...request,input:{...request.input,kinId:"--other"}});assert.equal(bad.length,1);assert.equal(bad[0][1],"--failed");});
+
+const vm=require("node:vm");
+function screenModel(){
+ const node={addEventListener(){},querySelectorAll(){return[];}};
+ const ctx=vm.createContext({document:{getElementById(){return node;}},window:{addEventListener(){}},setInterval(){},Date,structuredClone});
+ const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8").replace('$("refresh").onclick=load;load();','');
+ vm.runInContext(source,ctx);return ctx;
+}
+test("old saves acquire empty world and phone collections",()=>{
+ const ctx=screenModel();
+ const sample=JSON.parse(fs.readFileSync(path.join(dir,"sample/universe.json")));
+ ctx.sample=sample;assert.equal(vm.runInContext("validate(sample).places.length",ctx),0);
+ assert.equal(vm.runInContext("sample.phone.length+sample.relationships.length+sample.positions.length",ctx),0);
+});
+test("fictional travel interpolates and arrives without device tracking",()=>{
+ const ctx=screenModel();
+ vm.runInContext('state=empty();state.profiles.push({id:"a",name:"A",bio:"",type:"npc"});state.places.push({id:"x",name:"Home",x:0,y:0},{id:"y",name:"Studio",x:100,y:50});state.positions.push({character:"a",from:"x",to:"y",start:1000,end:121000});validate(state)',ctx);
+ assert.equal(vm.runInContext('positionOf("a",61000).x',ctx),50);
+ assert.equal(vm.runInContext('positionOf("a",61000).y',ctx),25);
+ assert.equal(vm.runInContext('positionOf("a",121000).label',ctx),"Studio");
+ assert.throws(()=>vm.runInContext('state.positions[0].to="unknown";validate(state)',ctx),/Invalid positions/);
+});
+test("private phone entries and relationships must reference existing profiles",()=>{
+ const ctx=screenModel();
+ vm.runInContext('state=empty();state.profiles.push({id:"a",name:"A",bio:"",type:"npc"},{id:"b",name:"B",bio:"",type:"npc"});state.relationships.push({from:"a",to:"b",label:"friend",note:"Known from school"});state.phone.push({id:"p",author:"a",kind:"unsent",text:"A draft",at:1000});validate(state)',ctx);
+ assert.throws(()=>vm.runInContext('state.phone[0].author="missing";validate(state)',ctx),/Invalid phone entries/);
+});
