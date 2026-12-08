@@ -44,3 +44,6 @@ Use individual content-addressed files in the user's Kindroid app copy, one stor
 
 ## Native photo generation
 User-triggered native picture generation with selfie-credit warning, selected attached Kin, aspect, up to two companions, durable job and explicit status check. Finished photos enter the private gallery and can be authorized for visual autonomy. Never repeat a paid request automatically. No external API or default autonomous spending.
+
+## Visual-aware reactions
+Send the actual eligible publication images to the selected Kin using native attachments rather than treating caption as visual evidence. Honor visibility and interaction rules, keep one text/model request per action, and do not silently fall back on corrupted photos. Video/audio and manual draft uploads follow separately.

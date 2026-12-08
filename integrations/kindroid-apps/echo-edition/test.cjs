@@ -356,3 +356,24 @@ test("native generation reserves a request, sends one paid call, and checks with
  const calls=fs.readFileSync(path.join(temp,"calls"),"utf8").trim().split("\n").map(JSON.parse);assert.deepEqual(calls.filter(a=>a[0]==="picture"),[["picture","Coffee","--kin","a","--aspect","portrait","--with","b","--with","me","--no-wait"]]);assert.equal(calls.filter(a=>a[0]==="media").length,2);assert.equal(JSON.parse(fs.readFileSync(path.join(temp,"universe.json"))).pictureJobs[0].status,"ready");
  }finally{fs.rmSync(temp,{recursive:true,force:true});}
 });
+
+
+test("visual attachments resolve only the selected visible content",()=>{
+ const core=require("./core.js"),s=core.validate(core.empty()),image="data:image/jpeg;base64,/9j/2Q==";
+ s.profiles.push({id:"a",name:"A",bio:"",type:"kin",privacy:"private",followersIds:["b"]},{id:"b",name:"B",bio:"",type:"kin"},{id:"c",name:"C",bio:"",type:"kin"});
+ s.posts.push({id:"p",author:"a",text:"",at:1,source:"manual",images:[image],likes:[],comments:[]});
+ assert.deepEqual(core.visualTaskImages(s,"b","comment","p",10),[image]);assert.throws(()=>core.visualTaskImages(s,"c","comment","p",10),/not available/);
+ s.stories.push({id:"st",author:"a",text:"",images:[image],at:1,source:"manual",audience:"close",audienceIds:["b"]});s.chats.push({id:"dm",kind:"dm",title:"DM",members:["a","b"],context:"",ended:false,messages:[]});
+ assert.deepEqual(core.visualTaskImages(s,"b","story_reply","st",10),[image]);assert.throws(()=>core.visualTaskImages(s,"b","story_reply","st",90000000),/not available/);
+ s.phone.push({id:"g",author:"a",kind:"gallery",text:"",image,share:"private",storyAudience:"all",at:1});assert.throws(()=>core.visualTaskImages(s,"a","gallery_post","g",10),/not authorized/);s.phone[0].share="feed";assert.deepEqual(core.visualTaskImages(s,"a","gallery_post","g",10),[image]);assert.throws(()=>core.visualTaskImages(s,"b","gallery_post","g",10),/not authorized/);
+ s.autonomy.rules=[{id:"b",disabled:[],blockedPeers:["a"]}];assert.throws(()=>core.visualTaskImages(s,"b","comment","p",10),/not available/);
+});
+test("visual draft attaches actual JPEG bytes to selected Kin, never a caption-only fallback",()=>{
+ const core=require("./core.js"),temp=fs.mkdtempSync(path.join(os.tmpdir(),"echo-vision-test-"));try{
+ const s=core.validate(core.empty());s.profiles.push({id:"a",name:"A",bio:"",type:"kin"},{id:"b",name:"B",bio:"",type:"kin"});s.posts.push({id:"p",author:"a",text:"",at:1,source:"manual",images:["data:image/jpeg;base64,/9j/2Q=="],likes:[],comments:[]});fs.writeFileSync(path.join(temp,"universe.json"),JSON.stringify(s));
+ const fake=path.join(temp,"kin");fs.writeFileSync(fake,"#!/usr/bin/env node\nconst fs=require('node:fs'),path=require('node:path'),a=process.argv.slice(2),dir=process.env.ECHO_TEST_DIR; if(a[0]==='files'&&a[1]==='get')process.stdout.write(fs.readFileSync(path.join(dir,a[2])));if(a[0]==='kins')console.log(JSON.stringify([{id:'a'},{id:'b'}]));if(a[0]==='ask'){const i=a.indexOf('--attach');fs.writeFileSync(path.join(dir,'ask'),JSON.stringify({args:a,bytes:i<0?null:fs.readFileSync(a[i+1]).toString('hex')}));console.log('Nice shot!');}if(a[0]==='end')console.log(JSON.stringify(a));");fs.chmodSync(fake,0o755);
+ const call=()=>cp.spawnSync(process.execPath,[path.join(dir,"main.js")],{encoding:"utf8",input:JSON.stringify({trigger:"action",action:"visual_draft",input:{kinId:"b",kind:"comment",target:"p"}}),env:{...process.env,PATH:temp+path.delimiter+process.env.PATH,ECHO_TEST_DIR:temp},timeout:15000});
+ assert.match(call().stdout,/Nice shot/);const q=JSON.parse(fs.readFileSync(path.join(temp,"ask")));assert.equal(q.bytes,"ffd8ffd9");assert.equal(q.args[q.args.indexOf("--kin")+1],"b");assert.equal(fs.existsSync(q.args[q.args.indexOf("--attach")+1]),false);fs.rmSync(path.join(temp,"ask"));
+ s.posts[0].images=["data:image/jpeg;base64,YWJj"];fs.writeFileSync(path.join(temp,"universe.json"),JSON.stringify(s));assert.match(call().stdout,/--failed/);assert.equal(fs.existsSync(path.join(temp,"ask")),false);
+ }finally{fs.rmSync(temp,{recursive:true,force:true});}
+});
