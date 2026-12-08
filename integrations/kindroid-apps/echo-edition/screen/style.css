@@ -842,3 +842,17 @@ h1,h2,h3,.section-header strong,.profile-header>strong,.publish-header strong,.b
 .feed-post .post-actions .post-bookmark[aria-pressed="true"] .glyph{fill:var(--accent);stroke:var(--accent)}
 .saved-post-grid{margin:8px 0 0}
 @media(max-width:355px){.profile-header.has-saved-shortcut{grid-template-columns:32px minmax(0,1fr) 36px 36px 36px;gap:2px;padding-inline:8px}.profile-header.has-saved-shortcut>strong{font-size:14px}}
+
+/* Final social composer polish: no native resize grip in captions or draft context. */
+.publish-page textarea,.publish-shell textarea{resize:none;overflow-y:auto}
+.inbox-options-shell .inbox-option-rows{display:grid;gap:0;padding:4px 0;border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow:hidden}
+.inbox-options-shell .inbox-option-rows>button{border:0;border-radius:0;background:transparent;color:var(--ink);width:100%;min-height:48px;padding:10px 12px;text-align:left;font-size:13px;font-weight:500}
+.inbox-options-shell .inbox-option-rows>button+button{border-top:1px solid var(--line)}
+.inbox-options-shell .inbox-option-rows>button:hover{background:var(--surface-control)}
+.inbox-options-shell .inbox-option-rows>p{padding:12px}
+.inbox-options-shell .inbox-identity-row{display:flex;align-items:center;gap:10px}
+.inbox-options-shell .inbox-identity-row .avatar{width:36px;height:36px;flex-shrink:0}
+.inbox-options-shell .inbox-identity-row>span:not(.avatar){display:flex;flex-direction:column;flex:1;min-width:0;gap:3px}
+.inbox-options-shell .inbox-identity-row small{color:var(--muted);font-size:11px}
+.inbox-options-shell .inbox-identity-row>.glyph{width:16px;height:16px;color:var(--accent)}
+@media(min-width:700px){dialog.clean-sheet.inbox-options-shell{inset:0;margin:auto;width:min(340px,calc(100% - 32px));max-height:min(460px,calc(100dvh - 32px));border:1px solid var(--line);border-radius:22px}.inbox-options-shell .clean-sheet-grip{display:none}.inbox-options-shell .clean-sheet-header{padding-top:14px}.inbox-options-shell::backdrop{backdrop-filter:none}}
