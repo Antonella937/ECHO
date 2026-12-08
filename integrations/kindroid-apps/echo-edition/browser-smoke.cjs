@@ -55,7 +55,7 @@ await frame.evaluate(()=>{const stage=document.querySelector(".story-stage");sta
 assert.equal(await frame.locator(".story-private-panel .story-emoji").count(),6);
 if(width===390)await page.screenshot({path:path.join(out,width+"-story-reactions.png")});
 await frame.locator(".story-private-panel .story-emoji").last().click();
-await frame.waitForFunction(()=>!busy&&state.chats.some(c=>c.messages.some(m=>m.storyReplyId==="demo-story2"&&m.text==="🔥")));
+try{await frame.waitForFunction(()=>!busy&&state.chats.some(c=>c.messages.some(m=>m.storyReplyId==="demo-story2"&&m.text==="🔥")),null,{timeout:12000});}catch(e){const details=await frame.evaluate(()=>({busy,notice:status.textContent,hint:document.querySelector(".story-interaction-hint")?.textContent,active:activeStory()?.id,viewer:currentViewer(),revision:state.revision}));throw Error("Story reaction did not persist: "+JSON.stringify(details),{cause:e});}
 assert.equal(await frame.locator(".story-public-bubble").count(),0);
 await frame.locator(".story-footer button[aria-label='Comentarios de la historia']").click();
 assert.equal(await frame.locator(".story-public-panel .story-emoji").count(),8);
