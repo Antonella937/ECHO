@@ -410,3 +410,19 @@ test("legacy story audience normalization and highlights preserve viewer permiss
  const p=result.state.profiles[0],h=p.highlights[0];assert.equal(cover(result.state,p,h,"outsider"),open.images[0]);assert.equal(cover(result.state,p,h,"friend"),restricted.images[0]);
  assert.ok(result.report.issues.some(x=>x.id==="unknown"));assert.ok(result.report.issues.some(x=>x.id==="bad"));
 });
+
+test("offline chunk review preserves over 2 MB of history, UTF-8 and old snapshot on failure",()=>{
+ const {prepareChunks,restoreChunks,reviewCommit,CHUNK_BYTES}=require("./private-extension/state-chunks-review.cjs");
+ const state={revision:1,chats:[{id:"long",messages:Array.from({length:4000},(_,i)=>({id:"m"+i,text:"🖤 café 漢字 ".repeat(40)}))}],posts:[{id:"p1",savedBy:["me"]}]};
+ assert.ok(Buffer.byteLength(JSON.stringify(state))>2000000);
+ const files=new Map();let current=null,writes=0;
+ const options={get:ref=>files.get(ref),put:(ref,body)=>{files.set(ref,body);writes++;},commit:m=>{current=m;}};
+ const old=reviewCommit(state,options);assert.deepEqual(restoreChunks(old,options.get),state);assert.ok(old.parts.every(x=>x.bytes<=CHUNK_BYTES));
+ const count=writes;reviewCommit(state,options);assert.equal(writes,count);
+ const next={...state,revision:2,posts:[...state.posts,{id:"p2"}]},draft=prepareChunks(next);
+ assert.throws(()=>reviewCommit(next,{...options,put:()=>{throw Error("Disk full");}}),/Disk full/);assert.equal(current.sha256,old.sha256);assert.deepEqual(restoreChunks(current,options.get),state);
+ assert.throws(()=>restoreChunks(draft.manifest,()=>null),/Missing or corrupt/);
+ assert.throws(()=>restoreChunks(old,ref=>files.get(ref)+"x"),/Missing or corrupt/);
+ assert.throws(()=>restoreChunks({...old,parts:[...old.parts].reverse()},options.get),/checksum/);
+ const tiny=prepareChunks({revision:3,text:"ñ🖤漢"},4);assert.deepEqual(restoreChunks(tiny.manifest,ref=>tiny.files.get(ref)),{revision:3,text:"ñ🖤漢"});
+});
