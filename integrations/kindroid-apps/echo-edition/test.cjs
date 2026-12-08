@@ -547,3 +547,25 @@ test("native import uses runtime roster, preserves existing profiles and never s
   assert.equal(call(false).added,0);assert.equal(JSON.parse(fs.readFileSync(file)).revision,1);
  }finally{fs.rmSync(temp,{recursive:true,force:true});}
 });
+
+test("story comments respect audience, private replies open only a DM, likes and views stay distinct",()=>{
+ const core=require("./core.js"),now=Date.now(),s=core.validate(core.empty());
+ s.profiles.push({id:"owner",name:"Owner",bio:"",type:"user"},{id:"friend",name:"Friend",bio:"",type:"npc"},{id:"other",name:"Other",bio:"",type:"npc"});
+ s.stories.push({id:"story",author:"owner",text:"Demo",at:now-1000,source:"manual",audience:"close",audienceIds:["friend"]});
+ const act=(actor,kind,text,id="c1")=>core.applyStoryInteraction(s,{storyId:"story",actor,kind,text,id,channelId:"dm1",now});
+ assert.throws(()=>act("other","comment","Not allowed"),/Story unavailable/);
+ act("friend","comment","Visible only to the audience");
+ assert.equal(core.visibleStoryComments(s,s.stories[0],"owner").length,1);
+ assert.equal(core.visibleStoryComments(s,s.stories[0],"other").length,0);
+ assert.equal(s.chats.length,0);
+ act("friend","reaction","🔥","m1");act("friend","reply","Private words","m2");
+ assert.equal(s.chats.length,1);assert.deepEqual(s.chats[0].members,["friend","owner"]);
+ assert.equal(s.chats[0].messages[1].storyReplyId,"story");
+ assert.equal(s.stories[0].storyComments.length,1);
+ assert.deepEqual(s.stories[0].views,["friend"]);assert.equal(s.stories[0].storyLikes,undefined);
+ act("friend","like","");assert.deepEqual(s.stories[0].storyLikes,["friend"]);
+ act("friend","like","");assert.deepEqual(s.stories[0].storyLikes,[]);
+ assert.doesNotThrow(()=>core.validate(s));assert.throws(()=>act("other","delete-comment",""),/Story unavailable/);
+ act("owner","delete-comment","");assert.equal(s.stories[0].storyComments.length,0);
+ assert.throws(()=>core.applyStoryInteraction(s,{storyId:"story",actor:"friend",kind:"comment",text:"Late",id:"late",now:now+core.DAY}),/Story unavailable/);
+});
