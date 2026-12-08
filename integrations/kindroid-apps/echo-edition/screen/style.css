@@ -375,3 +375,13 @@ dialog.clean-sheet #close{display:none}
 #view .activity-notice .unread-dot.read{background:transparent}
 #view>.activity-empty{text-align:center;color:var(--muted);font-size:13px;margin:36px 16px}
 @media(min-width:600px){#view>.activity-group{padding-inline:12px}#view .activity-group button.activity-notice{padding-inline:12px;gap:12px}}
+
+/* Branded startup screen; only visible until initial universe read settles. */
+.echo-launch-screen{position:fixed;inset:0;z-index:1000;background:#111113;color:#e5c5f6;display:grid;place-items:center;font-family:system-ui,sans-serif}
+.echo-launch-screen[hidden]{display:none}
+.echo-launch-icon{width:64px;height:64px;display:block;object-fit:contain}
+.echo-launch-credit{position:absolute;bottom:max(28px,calc(env(safe-area-inset-bottom,0px) + 20px));left:0;right:0;text-align:center;display:flex;flex-direction:column;align-items:center;gap:3px}
+.echo-launch-credit span{font-size:13px;font-weight:600;letter-spacing:.16em}
+.echo-launch-credit small{font-size:12px;letter-spacing:.02em;color:#b5a6bf;font-weight:400}
+html[data-theme=light] .echo-launch-screen{background:#faf8fc;color:#30233d}
+html[data-theme=light] .echo-launch-credit small{color:#6e6178}
