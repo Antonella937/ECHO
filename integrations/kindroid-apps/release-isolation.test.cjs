@@ -222,3 +222,19 @@ test("generated photos require extra opt-in for social distribution and honor la
  s.receipts=[];const social=createPrivateSocial({core,authorized:auth});assert.equal(social.choose(s)?.kind,"gallery_story");
  s.profiles[0].privatePhotoShare="private";assert.equal(social.choose(s),undefined);
 });
+
+test("private runtime validates actual persisted settings and supports secondary blocking rules",()=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),"echo-private-schema-"));
+ try{
+  const out=path.join(root,"app");buildPrivate(out);
+  const privateCore=require(path.join(out,"core.js")),publicCore=require("./echo-edition/core.js");
+  const s=privateCore.empty();s.profiles.push({id:"npc",name:"Fictional artist",bio:"Synthetic test",type:"npc",privateTextEnabled:true,privatePersonality:"Dry humor",privateAutoChannels:[],privateSocialKinds:["pulse"]},{id:"peer",name:"Peer",bio:"",type:"user"});
+  s.autonomy.rules.push({id:"npc",disabled:["chat"],blockedPeers:["peer"]});
+  s.receipts.push({id:"r",author:"npc",kind:"private_media",anchor:"photo",auto:true,at:Date.now(),status:"done"});
+  assert.doesNotThrow(()=>privateCore.validate(structuredClone(s)));
+  assert.throws(()=>publicCore.validate(structuredClone(s)));
+  const invalid=structuredClone(s);invalid.profiles[0].privateSocialKinds=["unknown"];assert.throws(()=>privateCore.validate(invalid),/Invalid private character settings/);
+  invalid.profiles[0].privateSocialKinds=[];invalid.profiles[0].privateCanon="a".repeat(3001);assert.throws(()=>privateCore.validate(invalid),/Invalid private character settings/);
+  invalid.profiles[0].privateCanon="";invalid.profiles[0].privateGeneratePhoto="true";assert.throws(()=>privateCore.validate(invalid),/Invalid private character settings/);
+ }finally{fs.rmSync(root,{recursive:true,force:true});}
+});
