@@ -151,7 +151,7 @@ function convertLegacy({source,selection,media},core){
  for(const c of source.characters.filter(c=>map.has(c.id)))for(const e of c.personalConfig?.memories||[]){
   if(e.targetId&&!map.has(e.targetId)){report("memory",e.id,"Unselected memory target; retained in source");continue;}
   if(typeof e.text!=="string"||e.text.length>1900){report("memory",e.id,"Long character memory; retained in source");continue;}
-  s.phone.push({id:localId("character-memory-"+e.kind,c.id,e.id),author:map.get(c.id),kind:"memories",text:e.text,at:time(e.createdAt)});
+  s.phone.push({id:localId("character-memory-"+e.kind,c.id,e.id),author:map.get(c.id),kind:"memories",text:e.text,at:time(e.createdAt),...(e.targetId?{privateRecallPeer:map.get(e.targetId)}:{})});
   report("memory",e.id,"Imported as private character record; model recall requires separate review");
  }
  for(const e of source.memoryArchive||[]){
