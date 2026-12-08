@@ -1,0 +1,57 @@
+{
+  "kin": 1,
+  "name": "ECHO — Social Universe",
+  "purpose": "Build a private fictional social world with your Kins: profiles, posts, stories, reactions and character-written drafts.",
+  "run": {
+    "entry": "node main.js",
+    "timeout": "2m"
+  },
+  "screens": [
+    {
+      "slot": "panel",
+      "entry": "screen/index.html",
+      "title": "ECHO"
+    }
+  ],
+  "actions": [
+    {
+      "name": "draft_post",
+      "description": "Draft a fictional social post as the selected attached Kin, for the user to review in ECHO.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "post",
+              "story",
+              "comment",
+              "journal"
+            ]
+          },
+          "context": {
+            "type": "string",
+            "maxLength": 1800
+          }
+        },
+        "required": [
+          "kinId",
+          "kind",
+          "context"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    }
+  ],
+  "grants": [
+    "kin:read",
+    "kin:picture"
+  ]
+}
