@@ -15,6 +15,8 @@ function inventory(bundle){
  for(const e of arr(bundle.groups)){add(e.avatar,"group-avatar",e.id);add(e.wallpaper_url,"group-wallpaper",e.id);}
  for(const e of arr(bundle.groupMessages))attachments(e.attachments,"group-message",e.id);
  for(const e of arr(bundle.gallery))add(e.media_ref,"gallery",e.id);
+ for(const e of arr(bundle.musicTracks)){add(e.audio_path,"music-audio",e.id);add(e.cover_path,"music-cover",e.id);for(const url of Object.values(e.dna_portraits||{}))add(url,"music-dna",e.id);for(const url of arr(e.track_details?.officialVideoPaths))add(url,"music-video",e.id);}
+ for(const e of arr(bundle.musicArtists))add(e.logo_path,"music-logo",e.artist_key);
  return [...refs.values()].sort((a,b)=>a.ref.localeCompare(b.ref));
 }
 function relativeSource(ref,overrides={}){
@@ -74,27 +76,34 @@ function prepareAsset(file,{convertImages=false}={}){
  const ref=core.mediaKey(data,hash(data));
  return {ref,data,kind,originalSha256,originalBytes:b.length,derivative};
 }
+function prepareMusicAsset(file){
+ const bytes=fs.readFileSync(file),kind=kindOf(bytes);
+ if(!["mp3","wav"].includes(kind)||bytes.length>12000000)throw Error("Original music exceeds 12 MB limit or has unsupported encoding; retained without truncation");
+ const files=[],parts=[];
+ for(let offset=0;offset<bytes.length;offset+=2900000){const body=dataUri(bytes.subarray(offset,offset+2900000),kind);if(!core.inlineVisualOk(body))throw Error("Invalid music part");const name=core.mediaKey(body,hash(body));parts.push(name);files.push({name,body});}
+ return {parts,files,kind,originalSha256:hash(bytes),originalBytes:bytes.length,derivative:false};
+}
 function pack(bundle,sourceRoot,out,{overrides={},convertImages=false}={}){
  const refs=inventory(bundle),root=fs.realpathSync(sourceRoot);
  if(!fs.statSync(root).isDirectory())throw Error("Source export must be a directory");
  fs.mkdirSync(out,{mode:0o700});const blobs=path.join(out,"blobs");fs.mkdirSync(blobs,{mode:0o700});
- const media=Object.create(null),report={readyToUpload:false,sourceRefs:refs.length,sourceUses:refs.reduce((n,x)=>n+x.uses.length,0),assets:[],issues:[]},written=new Set();
+ const media=Object.create(null),musicParts=Object.create(null),report={readyToUpload:false,sourceRefs:refs.length,sourceUses:refs.reduce((n,x)=>n+x.uses.length,0),assets:[],issues:[]},written=new Set();
  for(const item of refs){
   try{
    const rel=relativeSource(item.ref,overrides);if(!rel)throw Error("Source reference needs explicit local mapping");
-   const file=sourceFile(root,rel),asset=prepareAsset(file,{convertImages});
+   const file=sourceFile(root,rel),isMusic=item.uses.some(u=>u.kind==="music-audio"),asset=isMusic?prepareMusicAsset(file):prepareAsset(file,{convertImages});
    for(const piece of asset.files||[{name:asset.ref,body:asset.data}]){
     if(written.has(piece.name))continue;const dst=path.join(blobs,piece.name);fs.writeFileSync(dst,piece.body,{mode:0o600,flag:"wx"});
     if(fs.readFileSync(dst,"utf8")!==piece.body)throw Error("Staged blob failed integrity check");written.add(piece.name);
    }
-   media[item.ref]=asset.ref;const {data,files,...meta}=asset;report.assets.push({...item,...meta});
+   if(isMusic)musicParts[item.ref]=asset.parts;else media[item.ref]=asset.ref;const {data,files,...meta}=asset;report.assets.push({...item,...meta});
   }catch(e){report.issues.push({...item,reason:e.code==="ENOENT"?"Source file not exported":e.message});}
  }
- report.preparedRefs=Object.keys(media).length;report.uniqueBlobs=written.size;report.unresolvedRefs=report.issues.length;
- for(const [name,body] of [["media-map.json",media],["media-report.json",report]])fs.writeFileSync(path.join(out,name),JSON.stringify(body,null,2),{mode:0o600,flag:"wx"});
- return {media,report};
+ report.preparedRefs=Object.keys(media).length+Object.keys(musicParts).length;report.uniqueBlobs=written.size;report.unresolvedRefs=report.issues.length;
+ for(const [name,body] of [["media-map.json",media],["music-parts.json",musicParts],["media-report.json",report]])fs.writeFileSync(path.join(out,name),JSON.stringify(body,null,2),{mode:0o600,flag:"wx"});
+ return {media,musicParts,report};
 }
-module.exports={inventory,relativeSource,sourceFile,kindOf,prepareAsset,pack};
+module.exports={inventory,relativeSource,sourceFile,kindOf,prepareAsset,prepareMusicAsset,pack};
 if(require.main===module){
  const [action,input,source,out,options]=process.argv.slice(2);
  if(!input||!["plan","pack"].includes(action))throw Error("Usage: media.cjs plan private-source.json | pack private-source.json private-export-dir NEW-output-dir [private-media-options.json]");

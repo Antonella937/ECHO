@@ -3,12 +3,13 @@
 const fs=require("node:fs"),{createHash}=require("node:crypto"),core=require("../echo-edition/core.js");
 const {prepareSocial}=require("./social.cjs");
 const {prepareContinuity}=require("./continuity.cjs");
+const {prepareMusic}=require("./music.cjs");
 const digest=s=>createHash("sha256").update(s).digest("hex");
 const local=(kind,id)=>kind+"-"+digest(String(id)).slice(0,32);
 const arr=v=>Array.isArray(v)?v:[];
 const still=v=>core.visualOk(v)&&/^(?:media-|data:image\/jpeg;)/.test(v);
 const date=v=>{const n=typeof v==="number"?v:Date.parse(v);if(!Number.isFinite(n)||n<0)throw Error("Invalid source timestamp");return n;};
-function prepare(bundle,{media={},followDirection,attachedKinIds=[]}={}){
+function prepare(bundle,{media={},musicParts={},followDirection,attachedKinIds=[]}={}){
  if(!bundle||bundle.version!==1||!bundle.state||!Array.isArray(bundle.state.characters))throw Error("Expected versioned private source bundle");
  const src=bundle.state;
  const primary=src.characters.find(c=>c.id===src.primaryCharacterId);
@@ -80,9 +81,10 @@ function prepare(bundle,{media={},followDirection,attachedKinIds=[]}={}){
   if(g.reusable||g.reserved||g.used_count||g.vision_analysis||g.placement)issue("gallery",g.id,"Original reuse/analysis/placement metadata archived; keep private until policy reviewed");
  }
  const continuityCounts=prepareContinuity(bundle,s,{local,date,ids,issue});
+ const musicCounts=prepareMusic(bundle,s,{local,date,ids,media,musicParts,issue});
  // All generation settings remain disabled, including background and paid jobs.
  core.validate(s);
- report.counts={...socialCounts,...continuityCounts,gallerySource:arr(bundle.gallery).length,galleryPrepared,profilesSource:src.characters.length,profilesPrepared:s.profiles.length,kinLinksSource:links.size,kinLinksVerified:s.profiles.filter(p=>p.type==="kin").length,dmSource:arr(src.messages).length,dmPrepared:s.chats.filter(c=>c.kind==="dm").reduce((n,c)=>n+c.messages.length,0),groupsSource:arr(bundle.groups).length,groupsPrepared:s.chats.filter(c=>c.kind==="group").length,groupMessagesSource:arr(bundle.groupMessages).length,groupMessagesPrepared:s.chats.filter(c=>c.kind==="group").reduce((n,c)=>n+c.messages.length,0)};
+ report.counts={...socialCounts,...continuityCounts,...musicCounts,gallerySource:arr(bundle.gallery).length,galleryPrepared,profilesSource:src.characters.length,profilesPrepared:s.profiles.length,kinLinksSource:links.size,kinLinksVerified:s.profiles.filter(p=>p.type==="kin").length,dmSource:arr(src.messages).length,dmPrepared:s.chats.filter(c=>c.kind==="dm").reduce((n,c)=>n+c.messages.length,0),groupsSource:arr(bundle.groups).length,groupsPrepared:s.chats.filter(c=>c.kind==="group").length,groupMessagesSource:arr(bundle.groupMessages).length,groupMessagesPrepared:s.chats.filter(c=>c.kind==="group").reduce((n,c)=>n+c.messages.length,0)};
  return {state:s,report};
 }
 module.exports={prepare};

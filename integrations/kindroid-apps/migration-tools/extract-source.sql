@@ -4,7 +4,9 @@ WITH pv AS (
  SELECT owner_id,universe_id,state FROM echo_universes
  WHERE universe_id='primary' AND deleted_at IS NULL
  AND EXISTS (SELECT 1 FROM jsonb_array_elements(state->'characters') c WHERE c->>'handle'='prettyviolence')
-), unique_pv AS (SELECT * FROM pv WHERE (SELECT count(*) FROM pv)=1)
+), unique_pv AS (SELECT * FROM pv WHERE (SELECT count(*) FROM pv)=1),
+tracks AS (SELECT t.* FROM unique_pv p JOIN echo_music_library t USING(owner_id)
+ WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(p.state->'characters') c WHERE c->>'id'=t.character_id))
 SELECT jsonb_build_object(
  'version',1,'state',p.state,
  'links',coalesce((SELECT jsonb_agg(to_jsonb(l)-'owner_id'-'universe_id') FROM echo_kindroid_character_links l WHERE l.owner_id=p.owner_id AND l.universe_id=p.universe_id),'[]'::jsonb),
@@ -18,4 +20,9 @@ SELECT jsonb_build_object(
  'scenePresence',coalesce((SELECT jsonb_agg(to_jsonb(x)-'owner_id'-'universe_id' ORDER BY x.updated_at) FROM echo_scene_presence x WHERE x.owner_id=p.owner_id AND x.universe_id=p.universe_id),'[]'::jsonb),
  'memories',coalesce((SELECT jsonb_agg(to_jsonb(x)-'owner_id'-'universe_id' ORDER BY x.occurred_at) FROM echo_memory_archive x WHERE x.owner_id=p.owner_id AND x.universe_id=p.universe_id),'[]'::jsonb),
  'relationshipLedger',coalesce((SELECT jsonb_agg(to_jsonb(x)-'owner_id'-'universe_id' ORDER BY x.last_applied_at) FROM echo_relationship_ledger x WHERE x.owner_id=p.owner_id AND x.universe_id=p.universe_id),'[]'::jsonb)
+,
+ 'musicTracks',coalesce((SELECT jsonb_agg(to_jsonb(t)-'owner_id' ORDER BY t.created_at) FROM tracks t),'[]'::jsonb),
+ 'musicArtists',coalesce((SELECT jsonb_agg(to_jsonb(a)-'owner_id') FROM echo_music_artist_profiles a WHERE a.owner_id=p.owner_id AND EXISTS (SELECT 1 FROM tracks t WHERE lower(trim(t.artist_name))=lower(trim(a.artist_key)))),'[]'::jsonb),
+ 'musicSaves',coalesce((SELECT jsonb_agg(to_jsonb(a)-'owner_id') FROM echo_music_character_saves a JOIN tracks t ON t.owner_id=a.owner_id AND t.id=a.track_id WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(p.state->'characters') c WHERE c->>'id'=a.character_id)),'[]'::jsonb),
+ 'musicShares',coalesce((SELECT jsonb_agg(to_jsonb(a)-'owner_id') FROM echo_music_shares a JOIN tracks t ON t.owner_id=a.owner_id AND t.id=a.track_id),'[]'::jsonb)
 ) AS private_bundle FROM unique_pv p;
