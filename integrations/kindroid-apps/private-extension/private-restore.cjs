@@ -79,4 +79,56 @@ function archiveDemo({core,readState,get,put,save,input}){
  if(JSON.stringify(readState())!==JSON.stringify(fresh))throw Error("Empty state readback failed; original backup retained");
  return {backup,empty:true,autonomyEnabled:false};
 }
-module.exports={prepareState,checkFiles,restoreFresh,inventory,digest,readSnapshot,demoStatus,archiveDemo};
+
+function restoreBatch({core,readState,get,put,save,attachedIds,input,now=Date.now}){
+ if(!input||!/^restore-[a-f0-9]{64}\.json$/.test(input.stage)||input.confirm!=="RESTORE_EMPTY_PRIVATE_INSTANCE")throw Error("Explicit restore confirmation required");
+ const started=now(),empty=s=>s.revision===0&&!collections.some(k=>s[k]?.length)&&!jobs.some(k=>s[k]?.length)&&!s.autonomy.enabled&&!s.autonomy.background;
+ const before=readState();
+ // A lost final response is recoverable without another write.
+ if(!empty(before)){
+  if(input.stage==="restore-"+digest(JSON.stringify(before))+".json"&&before.revision===1&&!before.autonomy.enabled)return {restored:true,sha256:digest(JSON.stringify(before)),counts:inventory(before,core),autonomyEnabled:false};
+  throw Error("Restore requires empty destination");
+ }
+ const raw=readSnapshot(core,get,get(input.stage));
+ if(input.stage!=="restore-"+digest(raw)+".json")throw Error("Restore snapshot checksum mismatch");
+ const candidate=prepareState(JSON.parse(raw),core);
+ if(candidate.json!==raw)throw Error("Restore snapshot not normalized");
+ const refs=[...core.mediaRefs(candidate.s)],videos=(candidate.s.musicLibrary||[]).flatMap(m=>m.privateFullVideos||[]);
+ const total=refs.length+videos.length,checkpoint="restore-progress-"+candidate.sha256+".json";
+ const old=get(checkpoint,true);
+ let done=0;
+ if(old!==null){
+  const p=JSON.parse(old);
+  if(p.version!==1||p.stage!==input.stage||p.total!==total||!Number.isSafeInteger(p.done)||p.done<0||p.done>total)throw Error("Invalid restore checkpoint");
+  done=p.done;
+ }
+ if(done===total){
+  const native=candidate.s.profiles.filter(p=>p.type==="kin");
+  if(native.length){const mapped=core.attachedProfileIds(candidate.s,attachedIds());if(!native.every(p=>mapped.has(p.id)))throw Error("Unattached native character mapping");}
+  if(!empty(readState()))throw Error("Destination changed");
+  save(candidate.s);
+  if(digest(JSON.stringify(readState()))!==candidate.sha256)throw Error("Restore read-back mismatch; preserve source, inspect destination");
+  return {restored:true,done,total,sha256:candidate.sha256,counts:candidate.counts,autonomyEnabled:false};
+ }
+ const initial=done;
+ while(done<total&&done-initial<30&&(done===initial||now()-started<35000)){
+  if(done<refs.length){
+   const ref=refs[done];
+   if(core.longVideoRefOk(ref))checkedLongVideo(core,get,ref);
+   else {const body=get(ref);if(!core.inlineVisualOk(body)||body.length!==core.mediaLength(ref)||core.mediaKey(body,digest(body))!==ref)throw Error("Missing or corrupt migration media");}
+  }else{
+   const v=videos[done-refs.length];
+   if(!candidate.s.profiles.some(p=>p.id===v.author))throw Error("Full video author missing");
+   const hash=createHash("sha256");let length=0;
+   for(const ref of v.parts){const body=get(ref);if(!core.inlineVisualOk(body)||core.mediaKey(body,digest(body))!==ref)throw Error("Full video part damaged");const bytes=Buffer.from(body.split(",")[1],"base64");if(length===0&&bytes.toString("ascii",4,8)!=="ftyp")throw Error("Invalid MP4 header");length+=bytes.length;hash.update(bytes);}
+   if(length!==v.bytes||hash.digest("hex")!==v.sha256)throw Error("Full video checksum mismatch");
+  }
+  done++;
+ }
+ if(!empty(readState()))throw Error("Destination changed");
+ const next=JSON.stringify({version:1,stage:input.stage,total,done});
+ put(checkpoint,next);if(get(checkpoint)!==next)throw Error("Restore checkpoint readback failed");
+ return {restored:false,done,total,sha256:candidate.sha256,autonomyEnabled:false};
+}
+
+module.exports={restoreBatch,prepareState,checkFiles,restoreFresh,inventory,digest,readSnapshot,demoStatus,archiveDemo};

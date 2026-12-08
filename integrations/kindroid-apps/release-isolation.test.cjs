@@ -500,3 +500,18 @@ test("private export restricts source references, never forwards authorization t
 });
 
 test("private action schemas avoid Kindroid-rejected keywords",()=>{const root=fs.mkdtempSync(path.join(os.tmpdir(),"echo-private-schema-"));try{const out=path.join(root,"private");require("./build-private.cjs").buildPrivate(out);const m=JSON.parse(fs.readFileSync(path.join(out,"kin.json"),"utf8"));function walk(v){if(!v||typeof v!=="object")return;for(const [k,x] of Object.entries(v)){assert.ok(!["pattern","format","$ref","$id"].includes(k),"Unsupported schema keyword: "+k);walk(x);}}for(const action of m.actions)walk(action.input);assert.equal(m.actions.find(a=>a.name==="private_archive_demo").input.properties.sha256.maxLength,64);}finally{fs.rmSync(root,{recursive:true,force:true});}});
+
+test("batched private restore checks media, checkpoints and only saves after final verified step",()=>{
+ const {restoreBatch,digest}=require("./private-extension/private-restore.cjs"),core=require("./echo-edition/core.js");
+ const source=core.validate(core.empty());source.profiles.push({id:"me",name:"Owner",bio:"",type:"user"});
+ const image="data:image/jpeg;base64,/9j/2Q==",ref=core.mediaKey(image,digest(image));
+ source.posts.push({id:"post",author:"me",text:"Example",at:1000,source:"manual",images:[ref],likes:[],comments:[]});
+ const candidate=prepareState(source,core),stage="restore-"+candidate.sha256+".json",input={stage,confirm:"RESTORE_EMPTY_PRIVATE_INSTANCE"};
+ const files=new Map([[stage,candidate.json],[ref,"damaged"]]);let dest=core.validate(core.empty()),writes=0;
+ const opts={core,input,get:(key,missing)=>{if(files.has(key))return files.get(key);if(missing)return null;throw Error("missing");},put:(key,body)=>files.set(key,body),readState:()=>structuredClone(dest),save:s=>{dest=structuredClone(s);writes++;},attachedIds:()=>new Set()};
+ assert.throws(()=>restoreBatch(opts),/corrupt/);assert.equal(writes,0);
+ files.set(ref,image);const first=restoreBatch(opts);assert.equal(first.restored,false);assert.equal(first.done,1);assert.equal(writes,0);
+ const final=restoreBatch(opts);assert.equal(final.restored,true);assert.equal(final.sha256,candidate.sha256);assert.equal(writes,1);assert.equal(dest.autonomy.enabled,false);
+ assert.equal(restoreBatch(opts).restored,true);assert.equal(writes,1);
+ dest.revision++;assert.throws(()=>restoreBatch(opts),/empty destination/);
+});
