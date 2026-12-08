@@ -35,7 +35,7 @@ function prepareSocial(src,s,{local,date,ids,media,issue}){
  for(const e of arr(src.comments)){
   if(!e.id||commentIds.has(e.id))throw Error("Missing or duplicate comment");commentIds.add(e.id);
   const p=posts.get(e.postId);if(!p){issue("comment",e.id,"Original post missing");continue;}
-  if(e.guestHandle){guestComments++;issue("comment",e.id,"Guest author requires native display support; original preserved without misattribution");continue;}
+  if(e.guestHandle){if(typeof e.guestHandle!=="string"||e.guestHandle.length>100||!e.guestHandle.trim()){guestComments++;issue("comment",e.id,"Unsupported guest handle; retained in archive");continue;}p.comments.push({id:local("comment",e.id),guestHandle:e.guestHandle,text:e.text||"",at:date(e.createdAt)});if(e.parentId||e.replyToAuthorId||arr(e.likes).length)issue("comment",e.id,"Guest comment thread and likes retained in archive");continue;}
   const c={id:local("comment",e.id),author:author("comment",e.id,e.authorId),text:e.text||"",at:date(e.createdAt)};
   if(e.parentId||e.replyToAuthorId||arr(e.likes).length)issue("comment",e.id,"Thread and comment likes retained in archive; UI mapping pending");
   p.comments.push(c);
@@ -64,6 +64,6 @@ function prepareSocial(src,s,{local,date,ids,media,issue}){
   if(!h.cover&&e.coverStoryId){const st=stories.get(e.coverStoryId);if(st&&h.storyIds.includes(st.id))h.coverStory=st.id;else issue("highlight",e.id,"Cover story unavailable");}
   if(!p.highlights)p.highlights=[];p.highlights.push(h);
  }
- return {postsSource:arr(src.posts).length,postsPrepared:s.posts.length,storiesSource:arr(src.stories).length,storiesPrepared:s.stories.length,commentsSource:arr(src.comments).length,commentsPrepared:s.posts.reduce((n,p)=>n+p.comments.length,0),guestCommentsDeferred:guestComments,highlightsSource:arr(src.highlights).length,highlightsPrepared:s.profiles.reduce((n,p)=>n+(p.highlights||[]).length,0),postLikesPrepared:s.posts.reduce((n,p)=>n+p.likes.length,0),storyViewsPrepared:s.stories.reduce((n,p)=>n+p.views.length,0),sharedStoriesPrepared:s.stories.filter(st=>st.sharedPostId).length};
+ return {postsSource:arr(src.posts).length,postsPrepared:s.posts.length,storiesSource:arr(src.stories).length,storiesPrepared:s.stories.length,commentsSource:arr(src.comments).length,commentsPrepared:s.posts.reduce((n,p)=>n+p.comments.length,0),guestCommentsDeferred:guestComments,guestCommentsPrepared:s.posts.reduce((n,p)=>n+p.comments.filter(c=>c.guestHandle!==undefined).length,0),highlightsSource:arr(src.highlights).length,highlightsPrepared:s.profiles.reduce((n,p)=>n+(p.highlights||[]).length,0),postLikesPrepared:s.posts.reduce((n,p)=>n+p.likes.length,0),storyViewsPrepared:s.stories.reduce((n,p)=>n+p.views.length,0),sharedStoriesPrepared:s.stories.filter(st=>st.sharedPostId).length};
 }
 module.exports={prepareSocial};

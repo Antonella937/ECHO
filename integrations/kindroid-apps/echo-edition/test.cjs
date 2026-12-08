@@ -661,7 +661,7 @@ test("social migration preserves publication chronology and references, defers g
  const {state,report}=prepare(src,{media:{one:jpg,two:"data:image/jpeg;base64,YWJj"}}),p=state.posts[0],a=report.profileMap.a;
  assert.deepEqual(p.images,[jpg,"data:image/jpeg;base64,YWJj"]);assert.equal(p.at,Date.parse(at));assert.equal(p.text,"Original 🖤");assert.deepEqual(p.likes,[a]);assert.deepEqual(p.savedBy,[a]);assert.deepEqual(p.tags,[a]);assert.equal(p.commentsEnabled,false);assert.equal(p.comments.length,1);assert.equal(p.comments[0].author,a);
  assert.equal(state.stories[0].sharedPostId,p.id);assert.deepEqual(state.stories[0].views,[a]);assert.deepEqual(state.stories[0].storyLikes,[a]);const h=state.profiles[0].highlights[0];assert.deepEqual(h.storyIds,[state.stories[1].id,state.stories[0].id]);assert.equal(h.coverStory,state.stories[1].id);
- assert.equal(report.counts.postsPrepared,2);assert.equal(report.counts.guestCommentsDeferred,1);assert.equal(report.counts.storiesPrepared,2);assert.ok(report.issues.some(x=>x.id==="p2"));assert.equal(report.readyToImport,false);assert.equal(state.autonomy.enabled,false);
+ assert.equal(report.counts.postsPrepared,2);assert.equal(report.counts.guestCommentsDeferred,0);assert.equal(report.counts.guestCommentsPrepared,1);assert.equal(state.posts[0].comments.find(c=>c.guestHandle==="guest").author,undefined);assert.equal(report.counts.storiesPrepared,2);assert.ok(report.issues.some(x=>x.id==="p2"));assert.equal(report.readyToImport,false);assert.equal(state.autonomy.enabled,false);
 });
 
 test("offline media packing deduplicates source files, preserves GIF bytes, reports missing or unsafe references",()=>{
