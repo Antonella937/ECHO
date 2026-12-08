@@ -48,6 +48,7 @@ export function accountsForPerson(characters: Character[], account: Character): 
 }
 
 export interface Character {
+  inboxNote?: { text: string; at: number };
   /** Shared AI identity key across personal, professional or alternate accounts.
    * For a legacy single-account character, defaults to id.
    * Set this to the original character's personId/id when adding another account.
