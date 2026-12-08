@@ -97,3 +97,28 @@ test("appearance and close friends are backward compatible and story audiences a
  assert.throws(()=>vm.runInContext('state.appearance.accent="url(foo)";validate(state)',ctx),/Invalid appearance/);
  assert.throws(()=>vm.runInContext('state.appearance.accent="#ad88f7";state.stories[0].audienceIds=["missing"];validate(state)',ctx),/Invalid story audience/);
 });
+
+test("chat turns select only the requested Kin and support scene narration",()=>{
+ const calls=run({...request,input:{...request.input,kind:"scene",context:"A fictional scene in a studio."}});
+ assert.deepEqual(calls[0].slice(-2),["--kin","fictional-kin-2"]);assert.match(calls[0][1],/single fictional scene turn/);
+});
+test("chat context excludes other channels, private diary, unrelated relationships and user persona generation",()=>{
+ const ctx=screenModel();
+ vm.runInContext('state=empty();state.profiles.push({id:"a",name:"A",bio:"",type:"user"},{id:"b",name:"B",bio:"",type:"kin"},{id:"c",name:"C",bio:"",type:"kin"});validate(state);state.chats.push({id:"ab",title:"AB",kind:"dm",members:["a","b"],context:"Shared studio",ended:false,messages:[{id:"m1",author:"a",text:"Public to AB",at:1000,source:"manual"}]},{id:"bc",title:"BC",kind:"dm",members:["b","c"],context:"SECRET OTHER CHANNEL",ended:false,messages:[{id:"m2",author:"c",text:"SECRET OTHER MESSAGE",at:1000,source:"manual"}]});state.journal.push({id:"j",author:"c",text:"SECRET DIARY",at:1000,source:"manual"});state.relationships.push({from:"c",to:"b",label:"SECRET RELATIONSHIP",note:""});validate(state)',ctx);
+ const prompt=vm.runInContext('conversationContext(state,state.chats[0],"b")',ctx);assert.match(prompt,/Public to AB/);assert.doesNotMatch(prompt,/SECRET/);
+ assert.throws(()=>vm.runInContext('conversationContext(state,state.chats[0],"c")',ctx),/not a participant/);
+ assert.equal(vm.runInContext('autoAllowed(state,"b",state.chats[0])',ctx),false);
+ vm.runInContext('state.autonomy.enabled=true;state.autonomy.characters=["b"];state.autonomy.channels=["ab"]',ctx);
+ assert.equal(vm.runInContext('autoAllowed(state,"b",state.chats[0])',ctx),true);
+ assert.equal(vm.runInContext('autoAllowed(state,"b",state.chats[1])',ctx),false);
+ assert.equal(vm.runInContext('autoAllowed(state,"b",null,"story")',ctx),false);
+ assert.throws(()=>vm.runInContext('state.autonomy.characters=["a"];validate(state)',ctx),/Invalid autonomy/);
+});
+test("chat settings, language and budget are validated",()=>{
+ const ctx=screenModel();
+ vm.runInContext('state=empty();state.profiles.push({id:"a",name:"A",bio:"",type:"user"},{id:"b",name:"B",bio:"",type:"kin"});validate(state);state.chats.push({id:"ab",title:"AB",kind:"dm",members:["a","b"],context:"",ended:false,messages:[],sound:"chime",background:"data:image/jpeg;base64,YWJj"});state.preferences={language:"es",sound:"soft"};state.autonomy.limit=1;state.receipts.push({id:"r",author:"b",channel:"ab",anchor:"start",kind:"chat",status:"failed",auto:true,at:1000});validate(state)',ctx);
+ assert.equal(vm.runInContext('t("Messages")',ctx),"Mensajes");
+ assert.equal(vm.runInContext('autoBudget(state,2000)',ctx),false);
+ assert.equal(vm.runInContext('autoBudget(state,86402000)',ctx),true);
+ assert.throws(()=>vm.runInContext('state.chats[0].members=["a","a"];validate(state)',ctx),/Invalid conversation/);
+});
