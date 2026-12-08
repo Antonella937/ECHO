@@ -38,6 +38,7 @@ function validate(s){
  if(s.phone.some(p=>!p||!idOk(p.id)||!ids.has(p.author)||!["notes","thoughts","searches","unsent","dreams"].includes(p.kind)||!string(p.text,1900)||!Number.isFinite(p.at)))throw Error("Invalid phone entries.");
  for(const key of ["posts","stories","journal"])for(const p of s[key]){
   if(!p||!idOk(p.id)||!ids.has(p.author)||!string(p.text,1900)||!Number.isFinite(p.at)||!["manual","kin-draft"].includes(p.source))throw Error("Invalid saved entry.");
+  if(p.images!==undefined&&(!Array.isArray(p.images)||p.images.length>(key==="posts"?4:key==="stories"?1:0)||p.images.some(v=>!imageOk(v))))throw Error("Invalid photos.");
   if(key==="posts"&&(!Array.isArray(p.likes)||p.likes.some(id=>!ids.has(id))||!Array.isArray(p.comments)||p.comments.length>60||p.comments.some(c=>!c||!idOk(c.id)||!ids.has(c.author)||!string(c.text,500)||!Number.isFinite(c.at))))throw Error("Invalid reactions.");
  }
  return s;
@@ -56,6 +57,10 @@ function ava(p){
  }
  return a;
 }
+const iconPaths={home:'M3 10 12 3l9 7v11h-6v-7H9v7H3z',search:'M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',send:'M22 2 2 9l8 4 4 9 8-20zM22 2 10 13',bell:'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4',user:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21v-2a8 8 0 0 1 16 0v2',plus:'M12 4v16M4 12h16',heart:'M20.8 4.6a5.5 5.5 0 0 0-7.8 0l-1 1-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z',comment:'M21 11a9 9 0 0 1-9 9 9 9 0 0 1-4-.9L3 21l1.9-5A9 9 0 1 1 21 11z',more:'M4 12h.1M12 12h.1M20 12h.1',chevronLeft:'M15 5l-7 7 7 7',chevronRight:'M9 5l7 7-7 7',map:'M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15',settings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2'};
+function glyph(name){const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg"),path=document.createElementNS(ns,"path");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");svg.setAttribute("class","glyph");path.setAttribute("d",iconPaths[name]||iconPaths.more);svg.append(path);return svg;}
+function iconButton(name,label,fn,count){const b=button("",fn,"icon-button");b.setAttribute("aria-label",label);b.title=label;b.append(glyph(name));if(count!==undefined)b.append(el("span",String(count),"count"));return b;}
+function go(next){if(!busy){tab=next;render();window.scrollTo(0,0);}}
 function line(p,detail){const row=el("div",undefined,"row");const d=el("div");d.append(el("strong",p.name),el("div",detail,"muted"));row.append(ava(p),d);return row;}
 const stamp=at=>new Date(at).toLocaleString();
 const uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2);
@@ -75,11 +80,26 @@ async function change(fn){
  }catch(e){showError(e);}finally{busy=false;render();}
 }
 function requireProfiles(){if(!state.profiles.length){status.textContent="Add a profile or import your attached Kins first.";tab="profiles";render();return false;}return true;}
+const imageOk=v=>typeof v==="string"&&v.length<=300000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(v);
+async function prepareImage(file){
+ if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>12000000)throw Error("Choose a JPEG, PNG or WebP under 12 MB.");
+ const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();if(!img.naturalWidth||!img.naturalHeight||img.naturalWidth*img.naturalHeight>40000000)throw Error("Image dimensions are too large.");
+ const ratio=Math.min(1,1080/Math.max(img.naturalWidth,img.naturalHeight)),canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(img.naturalWidth*ratio));canvas.height=Math.max(1,Math.round(img.naturalHeight*ratio));const ctx=canvas.getContext("2d");ctx.fillStyle="#0d0d0e";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+ for(const quality of [.82,.65,.48,.32]){const data=canvas.toDataURL("image/jpeg",quality);if(imageOk(data))return data;}throw Error("Image too large after compression. Choose a smaller photo.");
+ }finally{URL.revokeObjectURL(url);}
+}
+function photoCarousel(images){const frame=el("div",undefined,"photo-frame"),img=el("img");img.alt="Fictional post photo";frame.append(img);let i=0;const counter=el("span",undefined,"photo-counter"),dots=el("div",undefined,"carousel-dots");
+ function display(){img.src=images[i];counter.textContent=(i+1)+"/"+images.length;dots.replaceChildren(...images.map((_,j)=>{const d=button("",()=>{i=j;display();},"carousel-dot"+(i===j?" selected":""));d.setAttribute("aria-label","Photo "+(j+1));return d;}));}
+ if(images.length>1){const prev=iconButton("chevronLeft","Previous photo",()=>{i=(i+images.length-1)%images.length;display();}),next=iconButton("chevronRight","Next photo",()=>{i=(i+1)%images.length;display();});prev.classList.add("photo-prev");next.classList.add("photo-next");frame.append(counter,prev,next);let touch=null;frame.addEventListener("touchstart",e=>{touch=e.touches[0].clientX;},{passive:true});frame.addEventListener("touchend",e=>{if(touch!==null){const delta=e.changedTouches[0].clientX-touch;if(Math.abs(delta)>45){i=(i+(delta<0?1:images.length-1))%images.length;display();}touch=null;}},{passive:true});}
+ display();const wrap=el("div");wrap.append(frame);if(images.length>1)wrap.append(dots);return wrap;
+}
 function compose(kind,target,fixedAuthor){
  if(busy||!requireProfiles())return;
  open({post:"New post",story:"New story · 24 hours",comment:"New comment",journal:"Private journal entry"}[kind]);
  const author=pick(content,"Write as",fixedAuthor?state.profiles.filter(p=>p.id===fixedAuthor):state.profiles);
  const text=field(content,"Text","",kind==="comment"?500:1900,true);
+ const media=kind==="post"||kind==="story"?el("input"):null;
+ if(media){media.type="file";media.accept="image/jpeg,image/png,image/webp";media.multiple=kind==="post";const l=el("label","Photos (optional)");l.append(media);content.append(l,el("p","Up to four photos per post; one per story. Stored privately, compressed to fit app storage.","muted"));}
  const hint=el("p","Optional: ask an attached Kin for a draft. Uses app credits. Review the result before saving.","muted");content.append(hint);
  const context=field(content,"Fictional context for the draft","",1400,true);
  const draft=button("Ask this Kin for a draft",async()=>{
@@ -93,8 +113,11 @@ function compose(kind,target,fixedAuthor){
    text.value=r.summary.slice(0,text.maxLength);text.dataset.draftAuthor=p.id;hint.textContent="Generated draft — edit it if you like. Not published yet.";status.textContent="Draft ready.";
   }catch(e){showError(e);hint.textContent="Draft failed; nothing was saved.";}finally{busy=false;draft.disabled=false;save.disabled=false;author.disabled=false;}
  });
- const save=button("Save "+kind,()=>{const value=text.value.trim();if(!value){hint.textContent="Enter some text first.";return;}
- const id=author.value;change(s=>{const entry={id:uid(),author:id,text:value,at:Date.now(),source:text.dataset.draftAuthor===id?"kin-draft":"manual"};
+ const save=button("Save "+kind,async()=>{if(busy)return;const value=text.value.trim(),files=media?Array.from(media.files||[]):[];if(!value&&!files.length){hint.textContent="Enter text or choose a photo first.";return;}
+ if(files.length>(kind==="story"?1:4)){hint.textContent="Too many photos.";return;}
+ const id=author.value;let images=[];busy=true;save.disabled=true;draft.disabled=true;author.disabled=true;if(media)media.disabled=true;
+ try{for(const file of files)images.push(await prepareImage(file));}catch(e){showError(e);hint.textContent=e.message;return;}finally{busy=false;save.disabled=false;draft.disabled=false;author.disabled=false;if(media)media.disabled=false;}
+ change(s=>{const entry={id:uid(),author:id,text:value,at:Date.now(),source:text.dataset.draftAuthor===id?"kin-draft":"manual"};if(images.length)entry.images=images;
  if(kind==="comment"){const post=s.posts.find(x=>x.id===target);if(!post||post.comments.length>=60)throw Error("Comment limit reached or post removed.");post.comments.push({id:entry.id,author:id,text:value,at:entry.at});}
  else{const key=kind==="post"?"posts":kind==="story"?"stories":"journal";if(s[key].length>=MAX)throw Error("Entry limit reached. Remove old entries first.");s[key].unshift(kind==="post"?{...entry,likes:[],comments:[]}:entry);}
  });});
@@ -102,26 +125,31 @@ function compose(kind,target,fixedAuthor){
 }
 function remove(key,id){if(busy)return;open("Remove this entry?");content.append(el("p","This removes the entry from your private ECHO copy."),button("Remove",()=>change(s=>{s[key]=s[key].filter(x=>x.id!==id);}),"danger"));}
 function reactions(post){open("React to this post");const a=pick(content,"React as",state.profiles);content.append(button("Toggle like",()=>change(s=>{const p=s.posts.find(x=>x.id===post.id);if(!p)throw Error("Post not found.");p.likes=p.likes.includes(a.value)?p.likes.filter(x=>x!==a.value):[...p.likes,a.value];})));}
+function ownProfile(){return state.profiles.find(p=>p.type==="user");}
+function storyBubble(p,label,fn,add=false){const b=button("",fn,"story-bubble"),ring=el("span",undefined,"story-ring"+(add?" own-story":""));ring.append(p?ava(p):el("span","＋","avatar"));if(add){const badge=el("span","+", "story-plus");ring.append(badge);}b.append(ring,el("span",label,"story-label"));return b;}
 function renderFeed(){
- const header=el("div",undefined,"row spread");header.append(el("h1",state.world),button("+ Post",()=>compose("post")));view.append(header);
- const stories=el("div",undefined,"stories");stories.append(button("+ Story",()=>compose("story"),"story"));
- for(const s of state.stories.filter(s=>Date.now()-s.at<DAY)){stories.append(button(profile(s.author).name+" · "+s.text.slice(0,32),()=>{open("Story");content.append(line(profile(s.author),stamp(s.at)),el("p",s.text),button("Remove",()=>remove("stories",s.id),"danger"));},"story"));}
+ const stories=el("div",undefined,"stories");const me=ownProfile();stories.append(storyBubble(me,"Your story",()=>compose("story",null,me?.id),true));
+ const recent=state.stories.filter(s=>Date.now()-s.at<DAY);for(const id of new Set(recent.map(s=>s.author))){const entries=recent.filter(s=>s.author===id);let i=0;const show=()=>{const entry=entries[i];open(profile(id).name+" · Story "+(i+1)+"/"+entries.length);content.append(line(profile(id),stamp(entry.at)));if(entry.images?.length)content.append(photoCarousel(entry.images));content.append(el("p",entry.text));if(entries.length>1)content.append(button("Next story",()=>{i=(i+1)%entries.length;show();},"quiet"));content.append(button("Remove",()=>remove("stories",entry.id),"danger"));};stories.append(storyBubble(profile(id),profile(id).name,show));}
  view.append(stories);
- if(!state.posts.length)view.append(el("p","Your feed is waiting for its first post. Add your characters and start their story.","muted"));
- for(const p of state.posts){const a=el("article");a.append(line(profile(p.author),stamp(p.at)+(p.source==="kin-draft"?" · Kin draft":" · fictional")),el("p",p.text));
- const actions=el("div",undefined,"actions");actions.append(button("♡ "+p.likes.length,()=>reactions(p),"quiet"),button("Comment · "+p.comments.length,()=>compose("comment",p.id),"quiet"),button("Remove",()=>remove("posts",p.id),"danger"));a.append(actions);
- for(const c of p.comments){const t=el("div",undefined,"comment");t.append(el("strong",profile(c.author).name+" "),document.createTextNode(c.text));a.append(t);}
- view.append(a);}
+ if(!state.posts.length){const empty=el("div",undefined,"feed-empty");empty.append(el("h2","Your world starts here"),el("p","Import your Kins or create a profile, then share a photo or a moment.","muted"),button("Create a post",()=>compose("post")),button("Explore profiles",()=>go("profiles"),"quiet"));view.append(empty);}
+ for(const p of state.posts){const a=el("article",undefined,"feed-post"),top=el("div",undefined,"post-header row spread");top.append(line(profile(p.author),stamp(p.at)),iconButton("more","Post options",()=>{open("Post options");content.append(button("Remove post",()=>remove("posts",p.id),"danger"));}));a.append(top);
+ if(p.images?.length)a.append(photoCarousel(p.images));
+ const actions=el("div",undefined,"post-actions");actions.append(iconButton("heart","Like or unlike",()=>reactions(p),p.likes.length),iconButton("comment","Write comment",()=>compose("comment",p.id),p.comments.length));a.append(actions);
+ if(p.text){const caption=el("p",undefined,"post-caption");caption.append(el("strong",profile(p.author).name+" "),document.createTextNode(p.text));a.append(caption);}
+ for(const c of p.comments){const t=el("div",undefined,"comment");t.append(el("strong",profile(c.author).name+" "),document.createTextNode(c.text));a.append(t);}view.append(a);}
 }
+function renderActivity(){view.append(el("h1","Activity"));const events=[];for(const p of state.posts){for(const id of p.likes)events.push({id,text:"Liked a post by "+profile(p.author).name,at:p.at});for(const c of p.comments)events.push({id:c.author,text:"Commented: "+c.text,at:c.at});}events.sort((a,b)=>b.at-a.at);if(!events.length)view.append(el("p","No activity yet.","muted"));for(const e of events.slice(0,100)){const a=el("article");a.append(line(profile(e.id),e.text));view.append(a);}}
+function renderMessages(){view.append(el("h1","Messages"),el("p","Fictional private and group chats are not available in this build yet.","muted"),button("Back to feed",()=>go("feed"),"quiet"));}
+function renderMe(){const me=ownProfile();view.append(el("h1","Your profile"));if(me){const a=el("article");a.append(line(me,me.bio||"Your fictional persona"),button("Edit profile",()=>editProfile(me),"quiet"),button("Phone",()=>phone(me.id),"quiet"));view.append(a);}else view.append(button("Create a profile",()=>editProfile()));const actions=el("div",undefined,"actions");actions.append(button("World",()=>go("world")),button("All profiles",()=>go("profiles"),"quiet"),button("Journal",()=>go("journal"),"quiet"),button("Settings",()=>go("settings"),"quiet"));view.append(actions);}
 function editProfile(p){
  open(p?"Edit profile":"Create fictional profile");const n=field(content,"Name",p?.name||"",80);const bio=field(content,"Bio",p?.bio||"",500,true);
  let type=null;if(!p)type=pick(content,"Profile type",[{id:"user",name:"My persona"},{id:"npc",name:"Original NPC"}]);
  content.append(el("p","Use fictional identities, not profiles impersonating real people.","muted"),button("Save profile",()=>{if(!n.value.trim())return;change(s=>{if(p){const old=s.profiles.find(x=>x.id===p.id);old.name=n.value.trim();old.bio=bio.value;}else{if(s.profiles.length>=100)throw Error("Profile limit reached.");s.profiles.push({id:"local-"+uid(),name:n.value.trim(),bio:bio.value,type:type.value});}});}));
 }
 function renderProfiles(){
- view.append(el("h1","Profiles"));const actions=el("div",undefined,"actions");actions.append(button("+ Profile",()=>editProfile()),button("Import attached Kins",()=>{if(!attachedReady){status.textContent="Refresh to load attached Kins.";return;}change(s=>{for(const k of kins)if(!s.profiles.some(p=>p.id===k.id)){if(s.profiles.length>=100)throw Error("Profile limit reached.");s.profiles.push({id:k.id,name:k.name.slice(0,80),bio:"",type:"kin"});}});},"quiet"));view.append(actions);
+ view.append(el("h1","Explore"));const search=field(view,"Search profiles","",80);search.type="search";search.placeholder="Search characters";const actions=el("div",undefined,"actions");actions.append(button("+ Profile",()=>editProfile()),button("Import attached Kins",()=>{if(!attachedReady){status.textContent="Refresh to load attached Kins.";return;}change(s=>{for(const k of kins)if(!s.profiles.some(p=>p.id===k.id)){if(s.profiles.length>=100)throw Error("Profile limit reached.");s.profiles.push({id:k.id,name:k.name.slice(0,80),bio:"",type:"kin"});}});},"quiet"));view.append(actions);
  view.append(el("p",attachedReady?kins.length+" attached Kins. Import only into your private fictional world.":"Attached Kins unavailable until Kindroid responds.","muted"));
- for(const p of state.profiles){const a=el("article");a.append(line(p,p.type==="kin"?(kins.some(k=>k.id===p.id)?"Attached Kin":"Kin · not attached"):p.type==="user"?"Your fictional persona":"Original fictional NPC"),el("p",p.bio||"No biography yet."),button("Edit",()=>editProfile(p),"quiet"),button("Phone",()=>phone(p.id),"quiet"),button("Relationships",()=>relationships(p.id),"quiet"));view.append(a);}
+ const results=el("div");view.append(results);const populate=()=>{results.replaceChildren();for(const p of state.profiles.filter(p=>p.name.toLowerCase().includes(search.value.toLowerCase()))){const a=el("article");a.append(line(p,p.type==="kin"?(kins.some(k=>k.id===p.id)?"Attached Kin":"Kin · not attached"):p.type==="user"?"Your fictional persona":"Original fictional NPC"),el("p",p.bio||"No biography yet."),button("Edit",()=>editProfile(p),"quiet"),button("Phone",()=>phone(p.id),"quiet"),button("Relationships",()=>relationships(p.id),"quiet"));results.append(a);}};search.addEventListener("input",populate);populate();
 }
 function positionOf(character,now=Date.now()){
  const p=state.positions.find(x=>x.character===character);if(!p)return null;
@@ -176,11 +204,15 @@ function phoneEntries(id,kind,title){
 setInterval(()=>{if(tab==="world"&&state&&!busy&&!dialog.open)render();},15000);
 function renderJournal(){view.append(el("h1","Private journal"),button("+ Entry",()=>compose("journal")),el("p","Entries are fictional drafts saved to this app. They are not automatically shared with other Kins.","muted"));for(const j of state.journal){const a=el("article");a.append(line(profile(j.author),stamp(j.at)),el("p",j.text),button("Remove",()=>remove("journal",j.id),"danger"));view.append(a);}}
 function renderSettings(){view.append(el("h1","Your universe"));const a=el("section",undefined,"panel"),name=field(a,"Universe name",state.world,80);a.append(button("Save name",()=>{if(name.value.trim())change(s=>{s.world=name.value.trim();});}));view.append(a);
- const b=el("section",undefined,"panel");b.append(el("h2","Private backup"),el("p","Export your own fictional profiles, posts, stories and journal as JSON. Kin IDs are omitted or replaced with local IDs. No chat history, avatars or external account credentials are included.","muted"),button("Export JSON",async()=>{if(busy)return;busy=true;try{const s=structuredClone(await read());const ids=new Map(s.profiles.map((p,i)=>[p.id,"character-"+(i+1)]));for(const p of s.positions)p.character=ids.get(p.character);for(const r of s.relationships){r.from=ids.get(r.from);r.to=ids.get(r.to);}for(const p of s.phone)p.author=ids.get(p.author);for(const p of s.profiles){p.id=ids.get(p.id);if(p.type==="kin")p.type="npc";}for(const key of ["posts","stories","journal"])for(const p of s[key]){p.author=ids.get(p.author);if(key==="posts"){p.likes=p.likes.map(id=>ids.get(id));for(const c of p.comments)c.author=ids.get(c.author);}}await host("save",{name:"echo-universe.json",body:JSON.stringify(s,null,2)});status.textContent="Export saved.";}catch(e){showError(e);}finally{busy=false;render();}}));view.append(b);
+ const b=el("section",undefined,"panel");b.append(el("h2","Private backup"),el("p","Export your own fictional profiles, posts, stories and journal as JSON. Kin IDs are omitted or replaced with local IDs. Uploaded post and story photos are included. No chat history, Kin avatar files or external account credentials are included.","muted"),button("Export JSON",async()=>{if(busy)return;busy=true;try{const s=structuredClone(await read());const ids=new Map(s.profiles.map((p,i)=>[p.id,"character-"+(i+1)]));for(const p of s.positions)p.character=ids.get(p.character);for(const r of s.relationships){r.from=ids.get(r.from);r.to=ids.get(r.to);}for(const p of s.phone)p.author=ids.get(p.author);for(const p of s.profiles){p.id=ids.get(p.id);if(p.type==="kin")p.type="npc";}for(const key of ["posts","stories","journal"])for(const p of s[key]){p.author=ids.get(p.author);if(key==="posts"){p.likes=p.likes.map(id=>ids.get(id));for(const c of p.comments)c.author=ids.get(c.author);}}await host("save",{name:"echo-universe.json",body:JSON.stringify(s,null,2)});status.textContent="Export saved.";}catch(e){showError(e);}finally{busy=false;render();}}));view.append(b);
  view.append(el("p","No external network access. No chat-history permission. No scheduled generation. The app asks Kins only when you request a draft; avatar permission uses their existing profile picture.","muted"));}
 function render(){view.replaceChildren();for(const b of $("nav").querySelectorAll("button")){b.classList.toggle("active",b.dataset.tab===tab);b.disabled=busy;}
- if(!state){view.append(el("p","Unable to load a universe. Refresh to try again; no data was overwritten."));return;}({feed:renderFeed,profiles:renderProfiles,world:renderWorld,journal:renderJournal,settings:renderSettings}[tab])();if(busy)for(const b of view.querySelectorAll("button"))b.disabled=true;}
-$("nav").addEventListener("click",e=>{if(!busy&&e.target.dataset.tab){tab=e.target.dataset.tab;render();}});
+ if(!state){view.append(el("p","Unable to load a universe. Refresh to try again; no data was overwritten."));return;}({feed:renderFeed,profiles:renderProfiles,world:renderWorld,journal:renderJournal,settings:renderSettings,activity:renderActivity,messages:renderMessages,me:renderMe}[tab])();if(busy)for(const b of view.querySelectorAll("button"))b.disabled=true;}
+$("nav").addEventListener("click",e=>{const b=e.target.closest?.("button[data-tab]");if(b)go(b.dataset.tab);});
 async function load(){if(busy)return;busy=true;status.textContent="Loading private universe…";try{state=await read();status.textContent="Your private fictional world";}catch(e){state=null;showError(e);}finally{busy=false;render();}
  host("kins").catch(()=>{if(!attachedReady)status.textContent="Universe loaded, but attached Kins are unavailable.";});}
-$("refresh").onclick=load;load();
+$("refresh").onclick=load;
+$("create").onclick=()=>{if(busy||!state)return;open("Create");content.append(button("New post",()=>compose("post")),button("New story",()=>compose("story"),"quiet"));};
+$("activity").onclick=()=>go("activity");$("messages").onclick=()=>go("messages");
+$("world").onclick=()=>go("world");
+load();
