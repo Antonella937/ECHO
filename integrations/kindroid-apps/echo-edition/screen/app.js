@@ -525,6 +525,12 @@ $("nav").addEventListener("click",e=>{const b=e.target.closest?.("button[data-ta
 async function load(){if(busy)return;busy=true;status.textContent="Loading private universe…";try{state=await read();status.textContent="Your private fictional world";}catch(e){state=null;showError(e);}finally{busy=false;render();}
  host("kins").catch(()=>{if(!attachedReady)status.textContent="Universe loaded, but attached Kins are unavailable.";});}
 window.matchMedia?.("(prefers-color-scheme: light)").addEventListener?.("change",()=>{if(state?.appearance?.theme==="system")applyAppearance();});
+// Observe committed scheduled activity without discarding a form or an unsent message.
+let refreshing=false;
+function canRefreshView(){return !!state&&!busy&&!autoRunning&&!dialog.open&&!document.hidden&&["feed","messages","activity","me"].includes(tab)&&!document.activeElement?.matches?.("input,textarea,select,button")&&![...view.querySelectorAll("textarea")].some(x=>x.value.trim());}
+async function refreshCommitted(){if(refreshing||!canRefreshView())return;refreshing=true;const revision=state.revision;try{const next=await read();if(canRefreshView()&&state.revision===revision&&next.revision>revision){state=next;render();}}catch{}finally{refreshing=false;}}
+setInterval(()=>{refreshCommitted();},30000);
+document.addEventListener?.("visibilitychange",()=>{if(!document.hidden)refreshCommitted();});
 $("refresh").onclick=load;
 $("create").onclick=()=>{if(busy||!state)return;compose("post",null,currentViewer());};
 $("activity").onclick=()=>go("activity");$("messages").onclick=()=>go("messages");
