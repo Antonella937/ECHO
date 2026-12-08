@@ -4,11 +4,11 @@ on:
     branches:
       - 'feat/echo-kindroid-app-preview'
     paths:
-      - 'integrations/kindroid-apps/echo-edition/**'
+      - 'integrations/kindroid-apps/**'
       - '.github/workflows/echo-kindroid-edition.yml'
   pull_request:
     paths:
-      - 'integrations/kindroid-apps/echo-edition/**'
+      - 'integrations/kindroid-apps/**'
       - '.github/workflows/echo-kindroid-edition.yml'
 permissions:
   contents: read
@@ -24,7 +24,14 @@ jobs:
         with:
           node-version: 22
       - run: node --check screen/app.js && node --check main.js
-      - run: node --test test.cjs
+      - run: node --test test.cjs ../release-isolation.test.cjs
+      - name: Build clean public package (not published)
+        run: node ../build-public.cjs "$RUNNER_TEMP/echo-public"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: echo-public-candidate
+          path: ${{ runner.temp }}/echo-public/
+          retention-days: 14
       - run: node preview.cjs
       - uses: actions/upload-artifact@v4
         with:
