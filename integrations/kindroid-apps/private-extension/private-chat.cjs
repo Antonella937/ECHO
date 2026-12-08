@@ -10,9 +10,14 @@ function config(env){
  return {ownerId,universeId,ids:new Set(ids),endpoint:env.ECHO_PRIVATE_APP_ENDPOINT,token:env.ECHO_PRIVATE_APP_TOKEN};
 }
 function eligible(s,id,c,cfg){
- return !!cfg&&cfg.ids.has(id)&&s.profiles.some(p=>p.id===id&&p.type==="npc")&&(!c||(!c.ended&&["dm","group","scene"].includes(c.kind)&&c.members.includes(id)&&c.messages.length<300&&c.members.every(peer=>peer===id||!(s.autonomy.rules||[]).some(r=>(r.id===id&&r.blockedPeers.includes(peer))||(r.id===peer&&r.blockedPeers.includes(id))))));
+ return !!cfg&&cfg.ids.has(id)&&s.profiles.some(p=>p.id===id&&p.type==="npc"&&p.privateTextEnabled===true)&&(!c||(!c.ended&&["dm","group","scene"].includes(c.kind)&&c.members.includes(id)&&c.messages.length<300&&c.members.every(peer=>peer===id||!(s.autonomy.rules||[]).some(r=>(r.id===id&&r.blockedPeers.includes(peer))||(r.id===peer&&r.blockedPeers.includes(id))))));
 }
 function createPrivateChat({readState,core,env=process.env,fetchImpl=globalThis.fetch}){
+ function options(){
+  const cfg=config(env);if(!cfg)return [];
+  createSecondaryTransport({...cfg,fetchImpl});
+  return [...cfg.ids];
+ }
  function capabilities(){
   const cfg=config(env);if(!cfg)return [];
   // Validate endpoint and credential configuration without sending anything.
@@ -33,6 +38,6 @@ function createPrivateChat({readState,core,env=process.env,fetchImpl=globalThis.
   if(text.length>1900)throw Error("Secondary reply exceeds chat limit");
   return text;
  }
- return {capabilities,draft};
+ return {capabilities,options,draft};
 }
 module.exports={createPrivateChat};
