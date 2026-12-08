@@ -27,7 +27,7 @@ export function EchoSplash() {
   return (
     <div className="echo-launch-screen" role="status" aria-label="Cargando ECHO" aria-busy="true">
       <img className="echo-launch-icon" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={64} height={64} />
-      <div className="echo-launch-credit"><span>ECHO</span><small>by Nela</small></div>
+      <div className="echo-launch-credit"><span className="echo-interface-wordmark">Echo</span><small className="echo-signature echo-signature-script">by Nela</small></div>
     </div>
   );
 }
