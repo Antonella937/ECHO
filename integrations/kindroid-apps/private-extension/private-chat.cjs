@@ -32,7 +32,7 @@ function autoEligible(s,c,id,cfg,core,now=Date.now(),receiptId=null){
  const receipts=s.receipts.filter(r=>r.id!==receiptId);
  return receipts.length<1000&&core.autoBudget({...s,receipts},now)&&!receipts.some(r=>(r.status==="pending"&&now-r.at<300000)||(r.auto&&now-r.at<a.interval*60000)||(r.kind==="chat"&&r.channel===c.id&&r.anchor===core.chatAnchor(c)&&r.author===id));
 }
-function createPrivateChat({readState,save,core,env=process.env,fetchImpl=globalThis.fetch}){
+function createPrivateChat({readState,save,core,env=process.env,fetchImpl=globalThis.fetch,waitWrite=()=>{}}){
  function options(){
   const cfg=config(env);if(!cfg)return [];
   createSecondaryTransport({...cfg,fetchImpl});
@@ -66,6 +66,7 @@ function createPrivateChat({readState,save,core,env=process.env,fetchImpl=global
   if(!id)return "No eligible secondary turn";
   const r={id:randomUUID(),kind:"chat",author:id,channel,anchor:core.chatAnchor(c),at:Date.now(),auto:true,status:"pending"};s.receipts.push(r);s.revision++;save(s);
   let answer;try{answer=await draft({kinId:id,channel,receipt:r.id});}catch{}
+  waitWrite();
   const latest=readState(),next=latest.chats.find(x=>x.id===channel),receipt=latest.receipts.find(x=>x.id===r.id);
   if(latest.revision!==s.revision||!receipt||receipt.status!=="pending")return "Turn changed; no retry";
   if(!answer||!next||!autoEligible(latest,next,id,config(env),core,Date.now(),r.id)||core.chatAnchor(next)!==r.anchor){receipt.status="failed";latest.revision++;save(latest);return "Secondary turn canceled; no retry";}
@@ -73,4 +74,4 @@ function createPrivateChat({readState,save,core,env=process.env,fetchImpl=global
  }
  return {capabilities,options,draft,autoTick};
 }
-module.exports={createPrivateChat};
+module.exports={createPrivateChat,config,eligible};
