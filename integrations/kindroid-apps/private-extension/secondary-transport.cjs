@@ -9,7 +9,7 @@ function createSecondaryTransport({endpoint,token,fetchImpl=globalThis.fetch,tim
  const id=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,160}$/.test(v);
  return async ({ownerId,universeId,profileId,requestId,prompt,media})=>{
   if(![ownerId,universeId,profileId,requestId].every(id)||typeof prompt!=="string"||!prompt.trim()||prompt.length>24000)throw Error("Invalid private request");
-  if(media!==undefined&&(!["image/jpeg","image/gif","video/mp4"].includes(media?.mimeType)||typeof media.base64!=="string"||media.base64.length>4000000||!/^[A-Za-z0-9+/]+={0,2}$/.test(media.base64)))throw Error("Invalid private media");
+  if(media!==undefined&&(!["image/jpeg","image/gif","video/mp4","audio/wav","audio/mpeg"].includes(media?.mimeType)||typeof media.base64!=="string"||media.base64.length>4000000||!/^[A-Za-z0-9+/]+={0,2}$/.test(media.base64)))throw Error("Invalid private media");
   let response;
   try{
    response=await fetchImpl(url.href,{method:"POST",redirect:"error",signal:AbortSignal.timeout(timeoutMs),headers:{"Content-Type":"application/json","Accept":"application/json","Authorization":"Bearer "+token,"Idempotency-Key":requestId},body:JSON.stringify({version:1,ownerId,universeId,profileId,requestId,prompt,...(media?{media}:{})})});
