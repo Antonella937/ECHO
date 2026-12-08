@@ -64,3 +64,34 @@ test("private transport refuses mismatched replies, errors and redirects without
  }
  assert.equal(calls,4);
 });
+
+const {buildPrivate}=require("./build-private.cjs");
+const {createPrivateChat}=require("./private-extension/private-chat.cjs");
+const {spawnSync}=require("node:child_process");
+test("private overlay builds separately, has valid JS, and leaves public package native only",()=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),"echo-overlay-"));
+ try{
+ const pub=path.join(root,"public"),priv=path.join(root,"private");
+ buildPublic(pub);buildPrivate(priv);
+ const manifest=dir=>JSON.parse(fs.readFileSync(path.join(dir,"kin.json"),"utf8"));
+ assert.equal(manifest(pub).actions.some(a=>a.name==="private_chat_turn"),false);
+ assert.equal(manifest(priv).actions.some(a=>a.name==="private_chat_turn"),true);
+ assert.deepEqual(manifest(pub).grants,manifest(priv).grants);
+ assert.equal(fs.existsSync(path.join(pub,"private-chat.cjs")),false);
+ assert.match(fs.readFileSync(path.join(priv,"screen/app.js"),"utf8"),/Private secondary reply/);
+ for(const name of ["main.js","screen/app.js","private-chat.cjs"])assert.equal(spawnSync(process.execPath,["--check",path.join(priv,name)],{encoding:"utf8"}).status,0);
+ }finally{fs.rmSync(root,{recursive:true,force:true});}
+});
+test("private chat uses only selected channel and blocks stale, native, media and unconfigured turns",async()=>{
+ const env={ECHO_PRIVATE_APP_ENABLED:"true",ECHO_PRIVATE_APP_OWNER_ID:"o",ECHO_PRIVATE_APP_UNIVERSE_ID:"u",ECHO_PRIVATE_APP_PROFILE_IDS:"secondary,native",ECHO_PRIVATE_APP_ENDPOINT:"https://example.invalid/text",ECHO_PRIVATE_APP_TOKEN:"x".repeat(40)};
+ const s={revision:1,profiles:[{id:"secondary",type:"npc",bio:"fictional drummer"},{id:"native",type:"kin"},{id:"user",type:"user"}],chats:[{id:"group",kind:"group",members:["user","secondary","native"],messages:[{id:"last",author:"native",text:"hello"}]},{id:"secret",kind:"dm",members:["native","user"],messages:[{id:"secret",text:"not for secondary"}]}],receipts:[{id:"r",author:"secondary",channel:"group",anchor:"last",kind:"chat",status:"pending",auto:false}],autonomy:{rules:[]}};
+ let calls=0;const core={chatAnchor:c=>c.messages.at(-1)?.id,conversationContext:(_,c)=>c.messages.map(m=>m.text).join(" ")};
+ const bridge=createPrivateChat({env,core,readState:()=>structuredClone(s),fetchImpl:async(_,options)=>{calls++;const p=JSON.parse(options.body);assert.equal(p.profileId,"secondary");assert.match(p.prompt,/hello/);assert.doesNotMatch(p.prompt,/not for secondary/);return new Response(JSON.stringify({requestId:"r",profileId:"secondary",text:"hi"}),{headers:{"content-type":"application/json"}});}});
+ assert.deepEqual(bridge.capabilities(),["secondary"]);
+ const p={kinId:"secondary",channel:"group",receipt:"r"};
+ assert.equal(await bridge.draft(p),"hi");
+ await assert.rejects(bridge.draft({...p,kinId:"native"}));await assert.rejects(bridge.draft({...p,channel:"secret"}));
+ s.chats[0].messages[0].images=["media"];await assert.rejects(bridge.draft(p));delete s.chats[0].messages[0].images;
+ s.receipts[0].anchor="wrong";await assert.rejects(bridge.draft(p));s.receipts[0].anchor="last";
+ env.ECHO_PRIVATE_APP_ENABLED="false";assert.deepEqual(bridge.capabilities(),[]);await assert.rejects(bridge.draft(p));assert.equal(calls,1);
+});
