@@ -4,9 +4,9 @@ Standalone fictional social-world app. This is a separate distribution from the 
 
 ## Implemented
 - Import attached Kins as editable fictional profiles; use their existing avatars. Add original NPCs and a user persona.
-- Private chronological text feed, author-specific likes and comments, text stories shown for 24h, private journal, manual entry removal, editable world name.
+- Private chronological feed, author-specific likes and comments, stories shown for 24h, private journal, manual entry removal, editable world name.
 - Explicit, on-demand Kin-written drafts of posts, stories, comments and journal entries. User reviews/edits before saving. Each draft uses app credits; existing avatar reads do not use selfie credits according to the guide. No posting to real Kindroid chats or public social sites.
-- Versioned JSON backup via the host save bridge, with local profile IDs substituted for Kin IDs. Backup does not include avatar files, real chat history or credentials. Export compatibility with standalone ECHO is not implemented; mobile host may refuse saving.
+- Versioned JSON backup via the host save bridge, with local profile IDs substituted for Kin IDs. Backup includes uploaded post/story photos but does not include avatar files, real chat history or credentials. Export compatibility with standalone ECHO is not implemented; mobile host may refuse saving.
 - Own app file storage; failed reads never overwrite state. Revision check detects many stale edits, but the platform file bridge has no atomic compare-and-swap: use one editing window at a time. Storage intentionally bounded to 300 items per collection, 100 profiles and 2 MB total. Expired stories are hidden, not automatically deleted.
 
 ## Added world and phone foundation
@@ -15,7 +15,7 @@ Standalone fictional social-world app. This is a separate distribution from the 
 - Export includes these modules and remaps character references. No standalone import yet. Backward compatible defaults for existing saved v1 data.
 
 ## Not implemented
-Automatic posting, notifications, generated photo posts, profile follower counts, fictional private and group DMs, automatic relationship evolution, multiple universes, full virtual phone, music, video, migration importer, full media backups. Do not advertise these as available. No real-world identity claims or invented verification badges. No ads, referrals or promotion of another AI companion app: the Kindroid Library explicitly prohibits these.
+Automatic posting, notifications, AI-generated photo posts, profile follower counts, fictional private and group DMs, automatic relationship evolution, multiple universes, full virtual phone, music, video, migration importer, full media backups. Do not advertise these as available. No real-world identity claims or invented verification badges. No ads, referrals or promotion of another AI companion app: the Kindroid Library explicitly prohibits these.
 
 ## Private testing / publication
 Official guide: https://downloads.kinusercontent.com/workshop/GUIDE.md
@@ -24,3 +24,6 @@ Use Node 22+, git, a local copy of only this folder, and the official kin.mjs CL
 Test imports, avatar retrieval, selecting different Kins, failed generation, edited drafts, save and reload, likes/comments, story expiry, export, malformed/failed host storage, and mobile layout. Test two independent copies and ensure neither has the other's data. Check credits and permission prompts. Verify no actual chat messages are generated and no external transfer. The included sample is fictional reviewer data, not actual user state. Use the Settings > share workflow only after successful private tests and owner approval; publication is subject to Kindroid review. Do not include the other ECHO edition or any migration promotion in the listing.
 
 Current proposed permissions: kin:read (explicit draft requests), kin:picture (avatars only; this permission also enables media generation at platform level, but no such command is used). The runtime does not request chat history, secrets or external hosts.
+
+## Original Echo UI update
+Near-black background, centered white Echo wordmark, circular story avatars, full-width photo posts, floating five-icon navigation and local activity list. Users can upload JPEG/PNG/WebP photos (up to four per post, one per story); images are resized and re-encoded to bounded JPEGs in-browser, saved in private app state, and included in backup. Total state remains capped at 2 MB; this is a limited private-test media implementation, not the final storage architecture. Messages opens an explicit not-yet-available screen. No AI image generation or live host/browser verification yet. Personal founder images and worlds are not included in the distributable app.
