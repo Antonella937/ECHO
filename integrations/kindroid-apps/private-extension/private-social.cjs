@@ -23,6 +23,7 @@ function createPrivateSocial({readState,save,core,apply,authorized,generate,wait
   if(t.kind.startsWith("gallery_")){
    const e=s.phone.find(x=>x.id===t.target&&x.author===t.id);
    if(!e||(!e.text?.trim()&&!mediaEnabled)||!e.image||core.audioMedia(e.image))return false;
+   if(e.privateGenerated===true&&(!p.privateGeneratePhoto||!(p.privatePhotoShare==="either"||p.privatePhotoShare===(t.kind==="gallery_post"?"feed":"story"))||t.kind==="gallery_story"&&p.privatePhotoStoryAudience==="close"&&e.storyAudience!=="close"))return false;
    if(s.profiles.some(x=>x.id!==t.id&&visible(s,p,x.id)&&!peerOk(s,t.id,x.id)))return false;
   }
   return true;
