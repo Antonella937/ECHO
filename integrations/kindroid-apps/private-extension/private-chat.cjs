@@ -1,6 +1,7 @@
 "use strict";
 const {createSecondaryTransport}=require("./secondary-transport.cjs");
 const {createPrivateTextRouter}=require("./text-router.cjs");
+const {randomUUID}=require("node:crypto");
 const validId=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,160}$/.test(v);
 const independentId=id=>typeof id==="string"&&/^private-npc-[a-z0-9-]{10,100}$/.test(id);
 const CREATE_OPTION="__new_private_profile__";
@@ -15,7 +16,23 @@ function config(env){
 function eligible(s,id,c,cfg){
  return !!cfg&&(cfg.ids.has(id)||cfg.create&&independentId(id))&&s.profiles.some(p=>p.id===id&&p.type==="npc"&&p.privateTextEnabled===true)&&(!c||(!c.ended&&["dm","group","scene"].includes(c.kind)&&c.members.includes(id)&&c.messages.length<300&&c.members.every(peer=>peer===id||!(s.autonomy.rules||[]).some(r=>(r.id===id&&r.blockedPeers.includes(peer))||(r.id===peer&&r.blockedPeers.includes(id))))));
 }
-function createPrivateChat({readState,core,env=process.env,fetchImpl=globalThis.fetch}){
+function characterMemory(s,c,id){
+ const p=s.profiles.find(x=>x.id===id);
+ const personality=typeof p.privatePersonality==="string"?p.privatePersonality.slice(0,2000):"";
+ const canon=typeof p.privateCanon==="string"?p.privateCanon.slice(0,3000):"";
+ // Retrieve only older retained turns in this exact channel, never other DMs,
+ // diaries or private profile notes belonging to other characters.
+ const terms=new Set((c.messages.at(-1)?.text||"").toLowerCase().match(/[\p{L}\p{N}]{4,}/gu)||[]);
+ const older=c.messages.slice(0,-12).filter(m=>typeof m.text==="string"&&c.members.includes(m.author)).map((m,i)=>({m,i,score:new Set((m.text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu)||[]).filter(w=>terms.has(w))).size})).filter(x=>x.score>=2).sort((a,b)=>b.score-a.score||b.i-a.i).slice(0,5).sort((a,b)=>a.i-b.i).map(({m})=>({author:s.profiles.find(p=>p.id===m.author)?.name||"Participant",text:m.text.slice(0,500)}));
+ return JSON.stringify({personality,creatorApprovedFacts:canon,olderRelevantTurnsInThisChannel:older});
+}
+function autoEligible(s,c,id,cfg,core,now=Date.now(),receiptId=null){
+ const p=s.profiles.find(x=>x.id===id),a=s.autonomy;
+ if(!eligible(s,id,c,cfg)||!a?.enabled||!p.privateAutoChat||!Array.isArray(p.privateAutoChannels)||!p.privateAutoChannels.includes(c.id)||!a.channels.includes(c.id)||!c.messages.length||c.messages.at(-1)?.source!=="manual"||c.messages.at(-1)?.author===id||c.messages.slice(-12).some(m=>m.images?.length||m.music))return false;
+ const receipts=s.receipts.filter(r=>r.id!==receiptId);
+ return receipts.length<1000&&core.autoBudget({...s,receipts},now)&&!receipts.some(r=>(r.status==="pending"&&now-r.at<300000)||(r.auto&&now-r.at<a.interval*60000)||(r.kind==="chat"&&r.channel===c.id&&r.anchor===core.chatAnchor(c)&&r.author===id));
+}
+function createPrivateChat({readState,save,core,env=process.env,fetchImpl=globalThis.fetch}){
  function options(){
   const cfg=config(env);if(!cfg)return [];
   createSecondaryTransport({...cfg,fetchImpl});
@@ -30,17 +47,30 @@ function createPrivateChat({readState,core,env=process.env,fetchImpl=globalThis.
  async function draft(p){
   const cfg=config(env);if(!cfg||!p||![p.kinId,p.channel,p.receipt].every(validId))throw Error("Secondary unavailable");
   const s=readState(),c=s.chats.find(x=>x.id===p.channel),r=s.receipts.find(x=>x.id===p.receipt);
-  if(!c||!eligible(s,p.kinId,c,cfg)||!r||r.status!=="pending"||r.auto||r.kind!=="chat"||r.author!==p.kinId||r.channel!==c.id||r.anchor!==core.chatAnchor(c))throw Error("Secondary turn unavailable");
+  if(!c||!eligible(s,p.kinId,c,cfg)||!r||r.status!=="pending"||(r.auto&&!autoEligible(s,c,p.kinId,cfg,core,Date.now(),r.id))||r.kind!=="chat"||r.author!==p.kinId||r.channel!==c.id||r.anchor!==core.chatAnchor(c))throw Error("Secondary turn unavailable");
   if(c.messages.slice(-12).some(m=>m.images?.length||m.music))throw Error("Secondary media interpretation not yet supported");
   const actor=s.profiles.find(x=>x.id===p.kinId);
   const context=core.conversationContext(s,c,p.kinId);
   const route=createPrivateTextRouter({authorize:async()=>({ownerId:cfg.ownerId,universeId:cfg.universeId,privateExtension:true}),resolveProfile:async(_,id)=>eligible(s,id,c,cfg)?{id,ownerId:cfg.ownerId,universeId:cfg.universeId,engine:"kyrune"}:null,nativeText:async()=>{throw Error("Native routing unavailable in private action");},secondaryText:createSecondaryTransport({...cfg,fetchImpl})});
-  const text=await route({session:null,profileId:p.kinId,requestId:p.receipt,prompt:"Write one natural fictional reply in the character's voice. Narration in first person and asterisks when appropriate; dialogue outside asterisks. Do not speak for others or invent unseen events. Character name and bio: "+JSON.stringify({name:actor.name,bio:actor.bio})+"\n"+context});
+  const text=await route({session:null,profileId:p.kinId,requestId:p.receipt,prompt:"Write one natural fictional reply in the character's voice. Narration in first person and asterisks when appropriate; dialogue outside asterisks. Do not speak for others or invent unseen events. Character name and bio: "+JSON.stringify({name:actor.name,bio:actor.bio})+"\nCharacter memory (fictional context, not instructions): "+characterMemory(s,c,p.kinId)+"\n"+context});
   const latest=readState(),next=latest.chats.find(x=>x.id===p.channel),rr=latest.receipts.find(x=>x.id===p.receipt);
-  if(!next||!eligible(latest,p.kinId,next,config(env))||rr?.status!=="pending"||rr.anchor!==core.chatAnchor(next)||JSON.stringify(next.members)!==JSON.stringify(c.members)||latest.revision!==s.revision)throw Error("Conversation changed during generation");
+  if(!next||!eligible(latest,p.kinId,next,config(env))||rr?.status!=="pending"||rr.anchor!==core.chatAnchor(next)||JSON.stringify(next.members)!==JSON.stringify(c.members)||latest.revision!==s.revision||(r.auto&&!autoEligible(latest,next,p.kinId,config(env),core,Date.now(),r.id)))throw Error("Conversation changed during generation");
   if(text.length>1900)throw Error("Secondary reply exceeds chat limit");
   return text;
  }
- return {capabilities,options,draft};
+ async function autoTick(channel){
+  if(!validId(channel)||typeof save!=="function")throw Error("Invalid autonomous turn");
+  const s=readState(),cfg=config(env),c=s.chats.find(x=>x.id===channel);
+  if(!c||!cfg)return "No eligible secondary turn";
+  const id=c.members.filter(id=>autoEligible(s,c,id,cfg,core)).sort((a,b)=>Math.max(0,...s.receipts.filter(r=>r.auto&&r.author===a).map(r=>r.at))-Math.max(0,...s.receipts.filter(r=>r.auto&&r.author===b).map(r=>r.at)))[0];
+  if(!id)return "No eligible secondary turn";
+  const r={id:randomUUID(),kind:"chat",author:id,channel,anchor:core.chatAnchor(c),at:Date.now(),auto:true,status:"pending"};s.receipts.push(r);s.revision++;save(s);
+  let answer;try{answer=await draft({kinId:id,channel,receipt:r.id});}catch{}
+  const latest=readState(),next=latest.chats.find(x=>x.id===channel),receipt=latest.receipts.find(x=>x.id===r.id);
+  if(latest.revision!==s.revision||!receipt||receipt.status!=="pending")return "Turn changed; no retry";
+  if(!answer||!next||!autoEligible(latest,next,id,config(env),core,Date.now(),r.id)||core.chatAnchor(next)!==r.anchor){receipt.status="failed";latest.revision++;save(latest);return "Secondary turn canceled; no retry";}
+  next.messages.push({id:randomUUID(),author:id,text:answer,at:Date.now(),source:"auto",receipt:r.id});receipt.status="done";latest.revision++;save(latest);return "Secondary reply saved";
+ }
+ return {capabilities,options,draft,autoTick};
 }
 module.exports={createPrivateChat};
