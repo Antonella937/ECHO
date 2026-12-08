@@ -22,16 +22,12 @@ export function EchoLoader({ size = 56, decorative = false }: { size?: number; d
   );
 }
 
-/** Shown only while the existing authentication state is unresolved. Never holds navigation. */
+/** Minimal branded splash for actual startup loading. No artificial delay. */
 export function EchoSplash() {
   return (
-    <div className="echo-splash" role="status" aria-label="Cargando ECHO" aria-busy="true">
-      <div className="echo-splash-content">
-        <div className="echo-interface-wordmark echo-splash-wordmark" aria-hidden="true">Echo</div>
-        <div className="echo-splash-rule" aria-hidden="true" />
-        <p className="echo-splash-tagline">EVERY WORLD HAS A STORY</p>
-        <EchoLoader size={88} decorative />
-      </div>
+    <div className="echo-launch-screen" role="status" aria-label="Cargando ECHO" aria-busy="true">
+      <img className="echo-launch-icon" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={64} height={64} />
+      <div className="echo-launch-credit"><span>ECHO</span><small>by Nela</small></div>
     </div>
   );
 }
