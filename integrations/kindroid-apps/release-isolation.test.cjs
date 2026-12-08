@@ -460,3 +460,13 @@ test("record storage adapter verifies writes, refuses stale updates and leaves p
  assert.throws(()=>saveSnapshot(io,next,1,validate),/Revision conflict/);
  assert.deepEqual(readSnapshot(io,old),state);
 });
+
+test("private synthetic storage probe verifies >2 MB without touching universe and cleans failures",()=>{
+ const {probe}=require("./private-extension/private-storage-probe.cjs");
+ const files=new Map([["universe.json","original"]]),id="12345678-1234-1234-1234-123456789abc",calls=[];
+ const io={get:(k,missing)=>{if(files.has(k))return files.get(k);if(missing)return null;throw Error("not found");},command:(args,body)=>{const [,op,k]=args;calls.push(k);assert.ok(k.startsWith("echo-storage-probe-"+id));if(op==="put")files.set(k,body);else if(op==="rm")files.delete(k);else throw Error("unexpected command");return {status:0};},makeId:()=>id,input:{confirm:"CHECK_SYNTHETIC_STORAGE"}};
+ assert.throws(()=>probe({...io,input:{}}),/confirmation/);assert.equal(calls.length,0);
+ const good=probe(io);assert.equal(good.verified,true);assert.equal(good.largestFileBytes,2200000);assert.deepEqual([...files],[["universe.json","original"]]);
+ const bad=probe({...io,command:(args,body)=>{const r=io.command(args,body);if(args[1]==="put"&&args[2].endsWith("small.txt"))return {status:1};return r;}});
+ assert.equal(bad.verified,false);assert.deepEqual(bad.cleanupPending,[]);assert.deepEqual([...files],[["universe.json","original"]]);
+});
