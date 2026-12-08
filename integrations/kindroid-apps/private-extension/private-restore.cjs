@@ -1,0 +1,44 @@
+"use strict";
+const {createHash}=require("node:crypto");
+const digest=value=>createHash("sha256").update(value).digest("hex");
+const collections=["profiles","posts","stories","journal","places","positions","relationships","phone","chats","musicLibrary","soundtracks","callInvites"];
+const jobs=["receipts","voiceJobs","pictureJobs","podcastJobs"];
+function inventory(s,core){
+ return {...Object.fromEntries(collections.map(k=>[k,(s[k]||[]).length])),messages:(s.chats||[]).reduce((n,c)=>n+c.messages.length,0),comments:(s.posts||[]).reduce((n,p)=>n+p.comments.length,0),media:core.mediaRefs(s).size};
+}
+function prepareState(input,core){
+ const s=core.validate(structuredClone(input));
+ if(jobs.some(k=>s[k]?.length))throw Error("Active jobs or generation receipts must be archived separately before restore");
+ if(s.callInvites.some(x=>x.status==="ringing"))throw Error("Active call must be archived before restore");
+ // Keep identity, dates, permissions and content; never resume autonomous activity.
+ s.revision=1;s.autonomy.enabled=false;s.autonomy.background=false;
+ s.nativePhotos.enabled=false;s.nativePhotos.groupEnabled=false;s.voiceAutonomy.enabled=false;
+ const json=JSON.stringify(s);
+ if(Buffer.byteLength(json)>2000000)throw Error("State exceeds limit; no truncation allowed");
+ return {s,json,sha256:digest(json),counts:inventory(s,core)};
+}
+function checkFiles(s,core,get){
+ for(const ref of core.mediaRefs(s)){
+  const body=get(ref);
+  if(!core.inlineVisualOk(body)||body.length!==core.mediaLength(ref)||core.mediaKey(body,digest(body))!==ref)throw Error("Missing or corrupt migration media");
+ }
+}
+function restoreFresh({core,readState,get,save,attachedIds,input}){
+ if(!input||!/^restore-[a-f0-9]{64}\.json$/.test(input.stage)||input.confirm!=="RESTORE_EMPTY_PRIVATE_INSTANCE")throw Error("Explicit restore confirmation required");
+ const before=readState();
+ if(before.revision!==0||collections.some(k=>before[k]?.length)||jobs.some(k=>before[k]?.length))throw Error("Restore requires empty destination");
+ const raw=get(input.stage);
+ if(typeof raw!=="string"||Buffer.byteLength(raw)>2000000||input.stage!=="restore-"+digest(raw)+".json")throw Error("Restore snapshot checksum mismatch");
+ const candidate=prepareState(JSON.parse(raw),core);
+ // Offline preparation already normalized the state; any alteration is rejected.
+ if(candidate.json!==raw)throw Error("Restore snapshot not normalized");
+ if(candidate.s.profiles.some(p=>p.type==="kin")&&!candidate.s.profiles.filter(p=>p.type==="kin").every(p=>attachedIds().has(p.id)))throw Error("Unattached native character mapping");
+ checkFiles(candidate.s,core,get);
+ const current=readState();
+ if(current.revision!==0||collections.some(k=>current[k]?.length)||jobs.some(k=>current[k]?.length))throw Error("Destination changed");
+ save(candidate.s);
+ const after=readState();
+ if(digest(JSON.stringify(after))!==candidate.sha256)throw Error("Restore read-back mismatch; preserve source, inspect destination");
+ return {sha256:candidate.sha256,counts:candidate.counts,autonomyEnabled:false};
+}
+module.exports={prepareState,checkFiles,restoreFresh,inventory,digest};
