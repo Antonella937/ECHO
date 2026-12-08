@@ -12,13 +12,26 @@ function prepareState(input,core){
  if(s.callInvites.some(x=>x.status==="ringing"))throw Error("Active call must be archived before restore");
  // Keep identity, dates, permissions and content; never resume autonomous activity.
  s.revision=1;s.autonomy.enabled=false;s.autonomy.background=false;
- s.nativePhotos.enabled=false;s.nativePhotos.groupEnabled=false;s.voiceAutonomy.enabled=false;
+ s.nativePhotos.enabled=false;s.nativePhotos.groupEnabled=false;s.voiceAutonomy.enabled=false;s.videoAudio=false;
+ for(const p of s.profiles)for(const k of ["privateAutoChat","privateSpontaneous","privateGeneratePhoto","privateGenerateVoice"])if(p[k]!==undefined)p[k]=false;
  const json=JSON.stringify(s);
- if(Buffer.byteLength(json)>2000000)throw Error("State exceeds limit; no truncation allowed");
+ if(core.stateBytes(json)>core.MAX_STATE_BYTES)throw Error("State exceeds limit; no truncation allowed");
  return {s,json,sha256:digest(json),counts:inventory(s,core)};
+}
+function readSnapshot(core,get,raw){
+ if(typeof raw!=="string"||core.stateBytes(raw)>core.MAX_STATE_BYTES)throw Error("Restore snapshot exceeds limit");
+ const index=core.stateManifest(raw);if(!index)return raw;
+ const body=index.blocks.map(name=>{const part=get(name);if(typeof part!=="string"||core.stateBlockName(part,digest(part))!==name)throw Error("Missing or corrupt restore state block");return part;}).join("");
+ if(core.stateBytes(body)!==index.bytes||digest(body)!==index.sha)throw Error("Restore snapshot checksum mismatch");return body;
+}
+function checkedLongVideo(core,get,ref){
+ const index=core.longVideoIndex(ref,get(ref));
+ const body=index.parts.map(name=>{const part=get(name);if(typeof part!=="string"||core.longVideoPartName(part,digest(part))!==name)throw Error("Missing or corrupt migration video block");return part;}).join("");
+ if(!core.longVideoInlineOk(body)||core.longVideoName(body,digest(body))!==ref||Buffer.from(body.slice(22),"base64").toString("ascii",4,8)!=="ftyp")throw Error("Missing or corrupt migration video");
 }
 function checkFiles(s,core,get){
  for(const ref of core.mediaRefs(s)){
+  if(core.longVideoRefOk(ref)){checkedLongVideo(core,get,ref);continue;}
   const body=get(ref);
   if(!core.inlineVisualOk(body)||body.length!==core.mediaLength(ref)||core.mediaKey(body,digest(body))!==ref)throw Error("Missing or corrupt migration media");
  }
@@ -33,8 +46,8 @@ function restoreFresh({core,readState,get,save,attachedIds,input}){
  if(!input||!/^restore-[a-f0-9]{64}\.json$/.test(input.stage)||input.confirm!=="RESTORE_EMPTY_PRIVATE_INSTANCE")throw Error("Explicit restore confirmation required");
  const before=readState();
  if(before.revision!==0||collections.some(k=>before[k]?.length)||jobs.some(k=>before[k]?.length))throw Error("Restore requires empty destination");
- const raw=get(input.stage);
- if(typeof raw!=="string"||Buffer.byteLength(raw)>2000000||input.stage!=="restore-"+digest(raw)+".json")throw Error("Restore snapshot checksum mismatch");
+ const raw=readSnapshot(core,get,get(input.stage));
+ if(input.stage!=="restore-"+digest(raw)+".json")throw Error("Restore snapshot checksum mismatch");
  const candidate=prepareState(JSON.parse(raw),core);
  // Offline preparation already normalized the state; any alteration is rejected.
  if(candidate.json!==raw)throw Error("Restore snapshot not normalized");
@@ -47,4 +60,4 @@ function restoreFresh({core,readState,get,save,attachedIds,input}){
  if(digest(JSON.stringify(after))!==candidate.sha256)throw Error("Restore read-back mismatch; preserve source, inspect destination");
  return {sha256:candidate.sha256,counts:candidate.counts,autonomyEnabled:false};
 }
-module.exports={prepareState,checkFiles,restoreFresh,inventory,digest};
+module.exports={prepareState,checkFiles,restoreFresh,inventory,digest,readSnapshot};

@@ -470,3 +470,22 @@ test("private synthetic storage probe verifies >2 MB without touching universe a
  const bad=probe({...io,command:(args,body)=>{const r=io.command(args,body);if(args[1]==="put"&&args[2].endsWith("small.txt"))return {status:1};return r;}});
  assert.equal(bad.verified,false);assert.deepEqual(bad.cleanupPending,[]);assert.deepEqual([...files],[["universe.json","original"]]);
 });
+
+test("review-bound private staging supports large metadata and rejects missing video blocks before restore",()=>{
+ const {assemble}=require("./migration-tools/assemble.cjs"),{prepareState,restoreFresh,digest}=require("./private-extension/private-restore.cjs"),core=require("./echo-edition/core.js"),root=fs.mkdtempSync(path.join(os.tmpdir(),"echo-stage-"));
+ try{
+ const candidate=core.validate(core.empty());candidate.world="Pretty Violence";candidate.profiles.push({id:"a",name:"A",bio:"",type:"user"},{id:"b",name:"B",bio:"",type:"npc"});
+ const body="data:video/mp4;base64,"+Buffer.concat([Buffer.from("0000ftyp0000"),Buffer.alloc(3100000)]).toString("base64"),ref=core.longVideoName(body,digest(body)),parts=core.longVideoParts(body),names=parts.map(x=>core.longVideoPartName(x,digest(x)));
+ for(let i=0;i<parts.length;i++)fs.writeFileSync(path.join(root,names[i]),parts[i]);fs.writeFileSync(path.join(root,ref),core.longVideoManifest(ref,names));
+ candidate.posts.push({id:"p",author:"a",text:"Video",at:1,source:"manual",images:[ref],likes:[],comments:[]});
+ candidate.chats.push({id:"c",kind:"dm",title:"DM",context:"",members:["a","b"],ended:false,messages:Array.from({length:720},(_,i)=>({id:"m"+i,author:"a",text:"ñ🖤".repeat(950),at:i,source:"manual"}))});
+ const report={issues:[{kind:"test",reason:"synthetic deferred"}],deferred:["test"]},sourceArchive={version:1,state:{characters:[{handle:"prettyviolence"}]}},opts={candidate,report,sourceArchive,blobRoot:root};
+ const {audit}=assemble(opts);assert.equal(audit.ready,false);assert.throws(()=>assemble({...opts,review:{confirm:"ACCEPT_REVIEWED_PARTIAL_SNAPSHOT",fingerprint:"bad",notes:"review"}}),/review required/);
+ const review={confirm:"ACCEPT_REVIEWED_PARTIAL_SNAPSHOT",fingerprint:audit.fingerprint,notes:"synthetic test only"};
+ const staged=assemble({...opts,review});assert.equal(staged.audit.ready,true);assert.ok(core.stateManifest(staged.files.get(staged.audit.stage)));assert.ok(staged.files.has(ref));
+ let dest=core.validate(core.empty()),writes=0;
+ const input={stage:staged.audit.stage,confirm:"RESTORE_EMPTY_PRIVATE_INSTANCE"},options={core,readState:()=>structuredClone(dest),get:k=>staged.files.get(k),save:s=>{dest=structuredClone(s);writes++;},attachedIds:()=>new Set(),input};
+ const block=names[0],old=staged.files.get(block);staged.files.set(block,"damaged");assert.throws(()=>restoreFresh(options),/corrupt/);assert.equal(writes,0);staged.files.set(block,old);
+ assert.equal(restoreFresh(options).sha256,staged.audit.sha256);assert.equal(dest.chats[0].messages.length,720);assert.equal(dest.autonomy.enabled,false);assert.equal(writes,1);assert.throws(()=>restoreFresh(options),/empty destination/);
+ }finally{fs.rmSync(root,{recursive:true,force:true});}
+});
