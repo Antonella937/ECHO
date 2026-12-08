@@ -45,3 +45,22 @@ test("secondary provider errors do not trigger fallback or retries",async()=>{
  await assert.rejects(route({session:"s",profileId:"b",prompt:"turn",requestId:"r"}));
  assert.equal(native,0);assert.equal(secondary,1);
 });
+
+const {createSecondaryTransport}=require("./private-extension/secondary-transport.cjs");
+test("private transport authenticates only the configured endpoint and binds response to request",async()=>{
+ const req={ownerId:"o",universeId:"u",profileId:"p",requestId:"r",prompt:"test fiction"};
+ const token="x".repeat(40);let count=0;
+ const transport=createSecondaryTransport({endpoint:"https://example.invalid/private/text",token,fetchImpl:async(url,options)=>{
+  count++;assert.equal(url,"https://example.invalid/private/text");assert.equal(options.redirect,"error");assert.equal(options.headers.Authorization,"Bearer "+token);assert.equal(options.headers["Idempotency-Key"],"r");assert.deepEqual(JSON.parse(options.body),{version:1,...req});
+  return new Response(JSON.stringify({requestId:"r",profileId:"p",text:"secondary response"}),{headers:{"content-type":"application/json"}});
+ }});
+ assert.equal(await transport(req),"secondary response");assert.equal(count,1);
+ assert.throws(()=>createSecondaryTransport({endpoint:"http://example.invalid",token}));
+});
+test("private transport refuses mismatched replies, errors and redirects without retries",async()=>{
+ const req={ownerId:"o",universeId:"u",profileId:"p",requestId:"r",prompt:"test fiction"};let calls=0;
+ for(const response of [()=>new Response(JSON.stringify({requestId:"other",profileId:"p",text:"wrong"}),{headers:{"content-type":"application/json"}}),()=>new Response("rate limit",{status:429}),()=>new Response(null,{status:302,headers:{location:"https://example.net"}}),()=>new Response("x".repeat(128001),{headers:{"content-type":"application/json"}})]){
+  const transport=createSecondaryTransport({endpoint:"https://example.invalid",token:"x".repeat(40),fetchImpl:async()=>{calls++;return response();}});await assert.rejects(transport(req));
+ }
+ assert.equal(calls,4);
+});
