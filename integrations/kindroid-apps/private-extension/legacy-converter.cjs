@@ -90,13 +90,56 @@ function convertLegacy({source,selection,media},core){
   c.messages.push({id:m.id,author:map.get(m.senderId),text:m.text,at:time(m.createdAt),source:"manual",...(images.length?{images}:{})});
  }
  s.chats=[...threads.values()].filter(c=>c.messages.length);for(const c of s.chats)c.messages.sort((a,b)=>a.at-b.at);
- for(const k of ["notifications","groups","groupMessages","scenes","sceneEvents","musicLibrary","characterGallery","phoneExtras","memoryArchive"])if(source[k]?.length||source[k]&&typeof source[k]==="object"&&!Array.isArray(source[k])&&Object.keys(source[k]).length)report("collection",k,"Additional collection requires dedicated converter");
+ // The target chat exposes every message to every participant. Never
+ // shrink a roster or widen a private scene event to make it fit.
+ for(const [kind,channels,events] of [["group",source.groups||[],source.groupMessages||[]],["scene",source.scenes||[],source.sceneEvents||[]]]){
+  const key=kind==="group"?"groupId":"sceneId";
+  const knownChannels=new Set(channels.map(c=>c.id));
+  for(const m of events)if(!knownChannels.has(m[key]))report(kind+"Message",m.id,"Missing source conversation");
+  for(const c of channels){
+   const roster=c.participantIds;
+   if(!Array.isArray(roster)||roster.length<2||roster.length>12||new Set(roster).size!==roster.length||roster.some(id=>!map.has(id))){report(kind,c.id,"Roster incomplete or exceeds destination limit; whole conversation withheld");continue;}
+   if(s.chats.some(x=>x.id===c.id)){report(kind,c.id,"Conversation ID collision");continue;}
+   if(kind==="scene"&&!["active","ended","closed","completed"].includes(c.status)){report(kind,c.id,"Unrecognized scene status; withheld");continue;}
+   const members=roster.map(id=>map.get(id)),messages=[];
+   let incomplete=false;
+   const entries=events.filter(m=>m[key]===c.id);
+   for(const m of entries){
+    const sender=kind==="group"?m.senderId:m.actorId;
+    if(!roster.includes(sender)||m.hiddenForIds?.length){report(kind+"Message",m.id,"Unresolved author or hidden event; whole conversation withheld");incomplete=true;continue;}
+    if(kind==="scene"){
+     const audience=m.audienceIds;
+     const safe=m.visibility==="public"||m.visibility==="participants"&&Array.isArray(audience)&&(audience.length===0||roster.every(id=>id===sender||audience.includes(id)));
+     if(!safe){report("sceneEvent",m.id,"Restricted audience cannot be represented; whole scene withheld");incomplete=true;continue;}
+    }
+    const paths=kind==="scene"?(m.photoPath?[m.photoPath]:[]):(m.attachments||[]).map(a=>a.url);
+    const images=attachments(paths,kind+"Message",m.id,4,true);
+    if(images===null||typeof m.text!=="string"||(!m.text.trim()&&!images.length)){report(kind+"Message",m.id,"Unresolved content; whole conversation withheld");incomplete=true;continue;}
+    if(m.quoteMessageId||m.pinnedAt||m.readBy?.length)report(kind+"Message",m.id,"Quote, pin or read state requires review");
+    messages.push({id:m.id,author:map.get(sender),text:m.text,at:time(m.createdAt),source:"manual",...(images.length?{images}:{})});
+   }
+   if(incomplete)continue;
+   const chat={id:c.id,title:kind==="group"?c.name:c.title,kind,members,context:kind==="scene"?c.premise||"":"",ended:kind==="scene"&&c.status!=="active",messages:messages.sort((a,b)=>a.at-b.at)};
+   if(c.observer||kind==="scene"&&c.canon)report(kind,c.id,"Observer or canon settings require review");
+   for(const [field,path] of [["avatar",c.avatar],["background",c.wallpaperUrl]])if(path){const ref=file(path,kind,c.id);if(ref&&core.visualFormat(ref)==="jpg")chat[field]=ref;else{report(kind,c.id,"Conversation image unavailable");incomplete=true;}}
+   if(!incomplete)s.chats.push(chat);
+  }
+ }
+ for(const g of source.characterGallery||[]){
+  if(!map.has(g.characterId)){report("gallery",g.id,"Excluded owner");continue;}
+  const ref=file(g.mediaRef,"gallery",g.id);if(!ref||core.audioMedia(ref)){report("gallery",g.id,"Unsupported gallery media");continue;}
+  // Original reusable/reserved/placement rules are not equivalent to permission
+  // to autonomously republish. Restore privately and review each sharing rule.
+  s.phone.push({id:g.id,author:map.get(g.characterId),kind:"gallery",text:g.description||"",image:ref,share:"private",storyAudience:"all",at:time(g.createdAt)});
+  report("gallery",g.id,"Restored privately; original placement and reuse settings require review");
+ }
+ for(const k of ["notifications","musicLibrary","phoneExtras","memoryArchive"])if(source[k]?.length||source[k]&&typeof source[k]==="object"&&!Array.isArray(source[k])&&Object.keys(source[k]).length)report("collection",k,"Additional collection requires dedicated converter");
  for(const c of source.comments||[])if(!includedPosts.has(c.postId))report("comment",c.id,"Parent post not imported");
  // Unknown source fields are explicitly listed, never silently treated as migrated.
  const known=new Set(["characters","posts","stories","comments","messages","follows","highlights","closeFriends","appearance","creatorSetup","version","currentCharacterId","primaryCharacterId","accountCatalogVersion","notifications","groups","groupMessages","scenes","sceneEvents","musicLibrary","characterGallery","phoneExtras","memoryArchive"]);
  for(const k of Object.keys(source))if(!known.has(k))report("field",k,"Unmapped source field");
  s.autonomy.enabled=false;s.autonomy.background=false;
  let validationError=null;try{core.validate(s);if(Buffer.byteLength(JSON.stringify(s))>2000000)throw Error("State exceeds limit");}catch(e){validationError=e.message;}
- return {state:s,files,report:{ready:issues.length===0&&!validationError,issues,validationError,counts:{profiles:s.profiles.length,posts:s.posts.length,stories:s.stories.length,chats:s.chats.length,messages:s.chats.reduce((n,c)=>n+c.messages.length,0),media:files.size}}};
+ return {state:s,files,report:{ready:issues.length===0&&!validationError,issues,validationError,counts:{profiles:s.profiles.length,posts:s.posts.length,stories:s.stories.length,chats:s.chats.length,messages:s.chats.reduce((n,c)=>n+c.messages.length,0),media:files.size,gallery:s.phone.filter(e=>e.kind==="gallery").length}}};
 }
 module.exports={convertLegacy};
