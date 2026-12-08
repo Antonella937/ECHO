@@ -629,3 +629,21 @@ test("larger retained collections do not hit former prototype limits",()=>{
  assert.ok(Buffer.byteLength(JSON.stringify(s))<core.MAX_STATE_BYTES);
  for(const key of ["MAX_CONTENT","MAX_CHAT","MAX_CHANNELS","MAX_COMMENTS","MAX_MUSIC","MAX_ALBUMS","MAX_HIGHLIGHTS","MAX_HIGHLIGHT_STORIES","MAX_PLAYLISTS","MAX_RECEIPTS","MAX_STATE_BYTES"])assert.equal(vm.runInContext(key,ctx),core[key]);
 });
+
+test("block storage preserves Unicode and verifies a large staged snapshot before commit",()=>{
+ const core=require("./core.js"),{createHash}=require("node:crypto"),temp=fs.mkdtempSync(path.join(os.tmpdir(),"echo-block-"));
+ try{
+ const hash=s=>createHash("sha256").update(s).digest("hex"),stage="stage-00000000-0000-4000-8000-000000000000.json",file=path.join(temp,"universe.json"),s=core.validate(core.empty());
+ s.profiles=[{id:"a",name:"A",bio:"",type:"user"},{id:"b",name:"B",bio:"",type:"npc"}];fs.writeFileSync(file,JSON.stringify(s));
+ const next=structuredClone(s);next.revision=1;next.chats.push({id:"dm",kind:"dm",title:"DM",members:["a","b"],context:"",ended:false,messages:Array.from({length:720},(_,i)=>({id:"m"+i,author:i%2?"a":"b",text:"ñ🖤".repeat(950),at:i+1,source:"manual"}))});
+ const body=JSON.stringify(core.validate(next)),parts=core.stateBlockParts(body),names=parts.map(p=>core.stateBlockName(p,hash(p))),manifest=core.stateBlockManifest(body,names,hash(body));assert.ok(core.stateBytes(body)>core.STATE_INLINE_BYTES);assert.equal(parts.join(""),body);assert.ok(parts.every(p=>core.stateBytes(p)<=1500000));assert.deepEqual(core.stateManifest(manifest).blocks,names);
+ assert.equal(core.stateBlockParts("a".repeat(499999)+"🖤b").join(""),"a".repeat(499999)+"🖤b");
+ assert.throws(()=>core.stateManifest(JSON.stringify({...JSON.parse(manifest),blocks:["../secret"]})),/Invalid private state index/);
+ const fake=path.join(temp,"kin");fs.writeFileSync(fake,"#!/usr/bin/env node\nconst fs=require('node:fs'),path=require('node:path');const a=process.argv.slice(2);if(a[0]==='files'){const p=path.join(process.env.ECHO_TEST_DIR,a[2]);if(a[1]==='get'){if(!fs.existsSync(p)){console.error('file not found');process.exit(1);}process.stdout.write(fs.readFileSync(p));}if(a[1]==='put')fs.writeFileSync(p,fs.readFileSync(0));if(a[1]==='rm')fs.rmSync(p,{force:true});}else if(a[0]==='end')console.log(JSON.stringify(a));");fs.chmodSync(fake,0o755);
+ const call=(action,input)=>cp.spawnSync(process.execPath,["--require",path.join(dir,"test-kin-preload.cjs"),path.join(dir,"main.js")],{encoding:"utf8",input:JSON.stringify({trigger:"action",action,input}),env:{...process.env,ECHO_TEST_MOCK:fake,ECHO_TEST_DIR:temp},timeout:60000});
+ fs.writeFileSync(path.join(temp,stage),manifest);assert.match(call("commit_state",{stage,expected:0}).stdout,/--failed/);assert.equal(JSON.parse(fs.readFileSync(file)).revision,0);
+ parts.forEach((p,i)=>fs.writeFileSync(path.join(temp,names[i]),p));fs.writeFileSync(path.join(temp,stage),manifest);assert.match(call("commit_state",{stage,expected:0}).stdout,/Saved/);
+ const committed=fs.readFileSync(file,"utf8"),idx=core.stateManifest(committed);assert.ok(idx);const restored=idx.blocks.map(n=>fs.readFileSync(path.join(temp,n),"utf8")).join("");assert.equal(hash(restored),idx.sha);assert.equal(JSON.parse(restored).chats[0].messages.length,720);
+ fs.writeFileSync(path.join(temp,idx.blocks[0]),"corrupt");assert.match(call("pause_autonomy",{}).stdout,/--failed/);assert.equal(fs.readFileSync(file,"utf8"),committed);
+ }finally{fs.rmSync(temp,{recursive:true,force:true});}
+});

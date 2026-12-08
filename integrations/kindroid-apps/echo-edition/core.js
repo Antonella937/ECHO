@@ -1,6 +1,6 @@
 "use strict";
 // Pure shared rules mirrored from screen/app.js; parity checked in test.cjs.
-const MAX=300, MAX_CONTENT=5000, MAX_CHAT=5000, MAX_CHAT_TEXT=4000, MAX_CHANNELS=500, MAX_COMMENTS=1000, MAX_MUSIC=1000, MAX_ALBUMS=200, MAX_HIGHLIGHTS=200, MAX_HIGHLIGHT_STORIES=1000, MAX_PLAYLISTS=200, MAX_RECEIPTS=5000, MAX_STATE_BYTES=2000000, DAY=86400000;
+const MAX=300, MAX_CONTENT=5000, MAX_CHAT=5000, MAX_CHAT_TEXT=4000, MAX_CHANNELS=500, MAX_COMMENTS=1000, MAX_MUSIC=1000, MAX_ALBUMS=200, MAX_HIGHLIGHTS=200, MAX_HIGHLIGHT_STORIES=1000, MAX_PLAYLISTS=200, MAX_RECEIPTS=5000, MAX_STATE_BYTES=20000000, DAY=86400000;
 const empty=()=>({version:1,revision:0,world:"My universe",profiles:[],posts:[],stories:[],journal:[],places:[],positions:[],relationships:[],phone:[]});
 const string=(v,n)=>typeof v==="string"&&v.length<=n;
 const idOk=v=>string(v,200)&&v.length>0;
@@ -309,3 +309,20 @@ function validateVisualTransition(current,next){
  }
 }
 module.exports={empty,validate,canSeeProfile,canSeeStory,inboxNoteText,mutualInboxFollow,dmRequestState,dmRequestOpen,decideDmRequest,applyStoryInteraction,visibleStoryComments,storyQuickReactions,sharedStoryPost,sharedStoryEvidence,kinAliasOk,nativeKinFor,attachedProfileIds,resolveKinArguments,musicClipOk,musicDetailsOk,musicPersonalOk,musicAutoKinds,musicAutoCandidates,musicAutoEligible,musicAutoPrompt,applyMusicAuto,musicPersonal,editMusicPersonal,musicToggleFavorite,musicCollectionTracks,removeMusicReferences,parseMusicLyrics,musicLyricIndex,musicRows,musicSyncOk,musicSyncTimesOk,parseMusicSyncDraft,musicContributors,musicTrivia,podcastJobOk,podcastAutoKinds,podcastHostAllowed,podcastRosterAllowed,podcastAutoTask,podcastAutoPrompt,parsePodcastPlan,podcastAutoBudget,podcastVoiceBudget,musicEntryOk,musicLinkOk,musicContext,musicExcerptLyrics,fullMusicContext,conversationMusic,conversationMusicMemory,noticePrefs,noticePrefsOk,voiceDefaults,voicePolicy,voiceAttempts,voiceCanChoose,voicePending,parseChatFormat,validVoiceJob,voiceChat,callEligible,callHistory,callPrefs,callAvailable,callInviteStatus,callInviteEligible,resolveCallInvite,expireCallInvites,voicePath,audioMedia,visualAttachmentIndexes,visualOk,clipInlineOk,clipRefOk,storedMediaOk,inlineVisualOk,visualFormat,mediaKey,supportedAttachments,groupPhotoContext,groupPhotoCandidate,nativePolicyOk,nativePolicyChat,nativePhotoDefaults,nativePhotoAttempts,nativePhotoChoice,nativePhotoPrompt,galleryChat,galleryChatStamp,conversationPhotos,conversationPhotoContext,visualContext,validDepicted,visualTaskImages,pictureJobId,picturePath,validPictureJob,inlineImageOk,mediaRefOk,mediaLength,mediaSlots,mediaRefs,mediaStats,captionStyle,captionLimit,captionInstruction,fitCaption,storyHashtags,galleryStoryMentions,storyCaption,validateVisualTransition,conversationContext,chatAnchor,autoAllowed,autoBudget,textTaskEligible,textTasks,textTaskContext,MAX,MAX_CONTENT,MAX_CHAT,MAX_CHAT_TEXT,MAX_CHANNELS,MAX_COMMENTS,MAX_MUSIC,MAX_ALBUMS,MAX_HIGHLIGHTS,MAX_HIGHLIGHT_STORIES,MAX_PLAYLISTS,MAX_RECEIPTS,MAX_STATE_BYTES,DAY};
+
+const STATE_INLINE_BYTES=2000000, STATE_BLOCK_CHARS=500000, STATE_BLOCK_FORMAT="echo-state-blocks-v1";
+const stateBytes=s=>new TextEncoder().encode(s).length;
+function stateBlockParts(body){
+ if(typeof body!=="string"||stateBytes(body)>MAX_STATE_BYTES)throw Error("Universe storage limit reached");
+ const parts=[];for(let start=0;start<body.length;){let end=Math.min(body.length,start+STATE_BLOCK_CHARS);if(end<body.length&&/[\uD800-\uDBFF]/.test(body[end-1]))end--;parts.push(body.slice(start,end));start=end;}return parts;
+}
+function stateBlockName(body,hash){return "state-block-"+hash+"-"+stateBytes(body)+".txt";}
+function stateManifest(raw){
+ if(typeof raw!=="string"||stateBytes(raw)>MAX_STATE_BYTES)throw Error("Invalid private state file");
+ const m=JSON.parse(raw);if(m?.format===undefined)return null;
+ if(m.format!==STATE_BLOCK_FORMAT||!Number.isSafeInteger(m.bytes)||m.bytes<=STATE_INLINE_BYTES||m.bytes>MAX_STATE_BYTES||typeof m.sha!=="string"||!/^[a-f0-9]{64}$/.test(m.sha)||!Array.isArray(m.blocks)||!m.blocks.length||m.blocks.length>64||m.blocks.some(n=>typeof n!=="string"||!/^state-block-[a-f0-9]{64}-[1-9][0-9]{0,6}\.txt$/.test(n)||Number(n.split("-").at(-1).slice(0,-4))>1500000)||m.blocks.reduce((sum,n)=>sum+Number(n.split("-").at(-1).slice(0,-4)),0)!==m.bytes)throw Error("Invalid private state index");
+ return m;
+}
+function stateBlockManifest(body,blocks,sha){return JSON.stringify({format:STATE_BLOCK_FORMAT,bytes:stateBytes(body),sha,blocks});}
+
+Object.assign(module.exports,{STATE_INLINE_BYTES,stateBytes,stateBlockParts,stateBlockName,stateManifest,stateBlockManifest});
