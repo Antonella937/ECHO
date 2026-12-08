@@ -14,8 +14,9 @@ async function checkVisualPolish(frame,page,out,label){
  const switches=frame.locator(".publish-toggle input[type=checkbox]");assert.equal(await switches.count(),3);
  assert.equal(await switches.nth(1).isChecked(),true);assert.equal(await switches.nth(1).evaluate(n=>getComputedStyle(n).appearance),"none");
  await switches.nth(1).click();assert.equal(await switches.nth(1).isChecked(),false);
- await frame.locator(".publish-ai summary").click();assert.equal(await frame.locator(".publish-ai textarea").isVisible(),true);
+ await frame.locator(".publish-ai summary").click();assert.equal(await frame.locator(".publish-ai textarea").isVisible(),true);assert.equal(await frame.locator(".publish-ai textarea").evaluate(n=>getComputedStyle(n).resize),"none");assert.equal(await frame.locator(".publish-caption").evaluate(n=>getComputedStyle(n).resize),"none");assert.equal(await frame.locator('[data-account-picker="People pictured (optional)"]').count(),0);
  await frame.evaluate(()=>{close();socialComposer("story","demo-mira");});
+ await frame.locator(".publish-ai summary").click();assert.equal(await frame.locator(".publish-ai textarea").evaluate(n=>getComputedStyle(n).resize),"none");assert.equal(await frame.locator(".publish-caption").evaluate(n=>getComputedStyle(n).resize),"none");assert.equal(await frame.locator('[data-account-picker="People pictured (optional)"]').count(),0);assert.equal(await frame.locator('[data-account-picker="Mention accounts"]').count(),1);
  const audience=frame.locator(".publish-audience");
  assert.equal(await audience.locator("button").count(),2);
  await audience.locator("button").nth(1).click();assert.equal(await audience.locator("button").nth(1).getAttribute("aria-pressed"),"true");
@@ -31,6 +32,12 @@ async function checkVisualPolish(frame,page,out,label){
  await panel.locator("details.embedded-disclosure summary").first().click();assert.equal(await panel.locator("details.embedded-disclosure").first().getAttribute("open"),"");
  await page.screenshot({path:path.join(out,label+"-refined-settings.png")});
  await frame.evaluate(()=>{close();go("feed");});
+ await frame.evaluate(()=>{close();go("messages");});
+ await frame.getByRole("button",{name:"Opciones de bandeja",exact:true}).click();
+ const menu=frame.locator("dialog.inbox-options-shell");assert.ok(await menu.isVisible());assert.equal(await menu.locator(".inbox-option-rows button").count(),2);
+ await menu.getByRole("button",{name:"Cambiar identidad",exact:true}).click();assert.ok(await menu.locator(".inbox-identity-row").count()>=3);
+ await menu.locator(".inbox-identity-row").first().click();assert.equal(await menu.isVisible(),false);
+ await frame.evaluate(()=>go("feed"));
  console.log("PASS visual polish "+label);
 }
 
@@ -81,7 +88,7 @@ assert.ok(await frame.locator(".activity-notice").count()>0);
 assert.equal(await frame.locator(".activity-notice .activity-thumb").count(),0);
 await frame.locator(".activity-filter").first().click();
 if(width===390)await page.screenshot({path:path.join(out,width+"-social-notifications.png")});
-await frame.evaluate(()=>{if(dialog.open)close();socialComposer("post","demo-mira");});const picker=frame.locator('[data-account-picker="Tag characters"]');await picker.locator("summary").click();assert.equal(await picker.locator(".account-picker-result").count(),0);await picker.locator("input[type=search]").fill("@jules");assert.equal(await picker.locator(".account-picker-result").count(),1);await picker.locator(".account-picker-result").click();assert.equal(await picker.locator(".account-picker-chip").count(),1);assert.equal(await picker.locator(".account-picker-result").count(),0);await picker.locator("input[type=search]").fill("rhea");assert.equal(await picker.locator(".account-picker-result").count(),1);await picker.locator(".account-picker-chip").click();assert.equal(await picker.locator(".account-picker-chip").count(),0);const cast=frame.locator('[data-account-picker="People pictured (optional)"]');await cast.locator("summary").click();assert.equal(await cast.locator(".account-picker-result").count(),0);await cast.locator("input[type=search]").fill("mira");assert.equal(await cast.locator(".account-picker-result").count(),1);await cast.locator(".account-picker-result").click();assert.equal(await cast.locator(".account-picker-chip").count(),1);if(width===390)await page.screenshot({path:path.join(out,width+"-account-search.png")});await frame.evaluate(()=>close());
+await frame.evaluate(()=>{if(dialog.open)close();socialComposer("post","demo-mira");});const picker=frame.locator('[data-account-picker="Tag characters"]');await picker.locator("summary").click();assert.equal(await picker.locator(".account-picker-result").count(),0);await picker.locator("input[type=search]").fill("@jules");assert.equal(await picker.locator(".account-picker-result").count(),1);await picker.locator(".account-picker-result").click();assert.equal(await picker.locator(".account-picker-chip").count(),1);assert.equal(await picker.locator(".account-picker-result").count(),0);await picker.locator("input[type=search]").fill("rhea");assert.equal(await picker.locator(".account-picker-result").count(),1);await picker.locator(".account-picker-chip").click();assert.equal(await picker.locator(".account-picker-chip").count(),0);assert.equal(await frame.locator('[data-account-picker="People pictured (optional)"]').count(),0);if(width===390)await page.screenshot({path:path.join(out,width+"-account-search.png")});await frame.evaluate(()=>close());
 await frame.evaluate(()=>socialComposer("story","demo-mira"));
 const music=frame.locator(".publish-page .publish-music");await music.locator("summary").click();await music.locator("select").first().selectOption("credit");
 const creditFields=music.locator(".music-attachment-fields input[type=text]");await creditFields.nth(0).fill("Demo song");await creditFields.nth(1).fill("Demo artist");
