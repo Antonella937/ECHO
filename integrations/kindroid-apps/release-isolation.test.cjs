@@ -160,3 +160,27 @@ test("secondary story reply requires authorized existing DM and Pulse can recur 
  assert.equal(social.choose(s)?.kind,"story_reply");s.profiles[0].privateAutoChannels=[];assert.equal(social.choose(s),undefined);s.profiles[0].privateAutoChannels=["dm"];s.chats[0].ended=true;assert.equal(social.choose(s),undefined);
  s.autonomy.story_reply=false;s.autonomy.pulse=true;s.receipts.push({author:"npc",kind:"pulse",anchor:"",at:Date.now()-90000000,auto:true,status:"done"});assert.equal(social.choose(s)?.kind,"pulse");
 });
+
+const {prepareMedia}=require("./private-extension/private-media.cjs");
+test("private visual resolver preserves GIF and video types, checks stored hashes and does not send audio",()=>{
+ const core=require("./echo-edition/core.js"),{createHash}=require("node:crypto");
+ const photo="data:image/jpeg;base64,"+Buffer.from([255,216,255,217]).toString("base64");
+ const gif="data:image/gif;base64,"+Buffer.from("GIF89a").toString("base64");
+ const mp4="data:video/mp4;base64,"+Buffer.from("0000ftyp0000").toString("base64");
+ for(const [body,mime] of [[photo,"image/jpeg"],[gif,"image/gif"],[mp4,"video/mp4"]]){
+  const ref=core.mediaKey(body,createHash("sha256").update(body).digest("hex"));
+  const visual=prepareMedia([ref],{core,get:()=>body,enabled:true});
+  assert.equal(visual.media?.mimeType,mime);
+  assert.equal(prepareMedia([ref],{core,get:()=>photo+"bad",enabled:true}).media,undefined);
+  assert.equal(prepareMedia([ref],{core,get:()=>{throw Error("must not read");},enabled:false}).media,undefined);
+ }
+ assert.equal(prepareMedia(["data:audio/wav;base64,QUJDRA=="],{core,get:()=>{throw Error("must not read");},enabled:true}).media,undefined);
+});
+test("private transport passes optional real media only to the authorized endpoint",async()=>{
+ const media={mimeType:"image/gif",base64:"R0lGODlh"};
+ let calls=0;
+ const transport=require("./private-extension/secondary-transport.cjs").createSecondaryTransport({endpoint:"https://example.invalid/text",token:"x".repeat(40),fetchImpl:async(_,o)=>{calls++;const p=JSON.parse(o.body);assert.deepEqual(p.media,media);return new Response(JSON.stringify({requestId:"r",profileId:"npc",text:"response"}),{headers:{"content-type":"application/json"}});}});
+ const p={ownerId:"o",universeId:"u",profileId:"npc",requestId:"r",prompt:"describe only supplied evidence"};
+ assert.equal(await transport({...p,media}),"response");
+ await assert.rejects(transport({...p,media:{mimeType:"text/html",base64:"R0lGODlh"}}));assert.equal(calls,1);
+});
