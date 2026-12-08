@@ -30,8 +30,12 @@ privateMigrationExportRouter.post("/private-migration/export",requireAuth,async(
   const privacyReview=characters.filter(c=>privacyById.has(c.id)&&(privacyById.get(c.id)==="private")!==(c.privateAccount===true)).map(c=>({sourceId:c.id,reason:"Privacy sources disagree; more restrictive visibility retained"}));
   const closeLists=(raw.closeFriends||{}) as Row;
   function storyAudience(st:Row){
-   if(st.closeFriendsOnly===true){const current=closeLists[String(st.authorId)],snapshot=Array.isArray(st.allowedViewerIds)?st.allowedViewerIds:current;return {audience:"close",audienceIds:Array.isArray(current)&&Array.isArray(snapshot)?current.filter(id=>inScope(id)&&snapshot.includes(id)):[]};}
-   if(st.closeFriendsOnly===undefined||st.closeFriendsOnly===false)return {audience:"all"};
+   if(st.closeFriendsOnly===true){
+    const current=closeLists[String(st.authorId)],snapshot=st.allowedViewerIds===undefined?current:st.allowedViewerIds;
+    if(!Array.isArray(current)||!Array.isArray(snapshot)||current.some(id=>typeof id!=="string")||snapshot.some(id=>typeof id!=="string"))return {audience:"unresolved"};
+    return {audience:"close",audienceIds:[...new Set(current.filter(id=>inScope(id)&&snapshot.includes(id)))]};
+   }
+   if((st.closeFriendsOnly===undefined||st.closeFriendsOnly===false)&&(st.allowedViewerIds===undefined||Array.isArray(st.allowedViewerIds)&&st.allowedViewerIds.length===0))return {audience:"all"};
    return {audience:"unresolved"};
   }
   const posts=rows(raw.posts).filter(p=>inScope(p.authorId));
