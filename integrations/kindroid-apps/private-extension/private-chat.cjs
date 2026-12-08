@@ -15,7 +15,7 @@ function config(env){
  return {ownerId,universeId,ids:new Set(ids),create,endpoint:env.ECHO_PRIVATE_APP_ENDPOINT,token:env.ECHO_PRIVATE_APP_TOKEN};
 }
 function eligible(s,id,c,cfg){
- return !!cfg&&(cfg.ids.has(id)||cfg.create&&independentId(id))&&s.profiles.some(p=>p.id===id&&p.type==="npc"&&p.privateTextEnabled===true)&&(!c||(!c.ended&&["dm","group","scene"].includes(c.kind)&&c.members.includes(id)&&c.messages.length<1000&&c.members.every(peer=>peer===id||!(s.autonomy.rules||[]).some(r=>(r.id===id&&r.blockedPeers.includes(peer))||(r.id===peer&&r.blockedPeers.includes(id))))));
+ return !!cfg&&(cfg.ids.has(id)||cfg.create&&independentId(id))&&s.profiles.some(p=>p.id===id&&p.type==="npc"&&p.privateTextEnabled===true)&&(!c||(!c.ended&&["dm","group","scene"].includes(c.kind)&&c.members.includes(id)&&c.messages.length<5000&&c.members.every(peer=>peer===id||!(s.autonomy.rules||[]).some(r=>(r.id===id&&r.blockedPeers.includes(peer))||(r.id===peer&&r.blockedPeers.includes(id))))));
 }
 function characterMemory(s,c,id){
  const p=s.profiles.find(x=>x.id===id);
@@ -36,7 +36,7 @@ function autoEligible(s,c,id,cfg,core,now=Date.now(),receiptId=null,scheduled=fa
  const receipts=s.receipts.filter(r=>r.id!==receiptId);
  if(scheduled&&receipts.some(r=>r.author===id&&r.kind==="chat"&&r.auto&&now-r.at<86400000))return false;
  const max=(a.channelRules||[]).find(r=>r.id===c.id)?.maxTurns||3;let streak=0;for(let i=c.messages.length-1;i>=0&&c.messages[i].source==="auto";i--)streak++;if(streak>=max)return false;
- return receipts.length<1000&&core.autoBudget({...s,receipts},now)&&!receipts.some(r=>(r.status==="pending"&&now-r.at<300000)||(r.auto&&now-r.at<a.interval*60000)||(r.kind==="chat"&&r.channel===c.id&&r.anchor===core.chatAnchor(c)&&r.author===id));
+ return receipts.length<(core.MAX_RECEIPTS??5000)&&core.autoBudget({...s,receipts},now)&&!receipts.some(r=>(r.status==="pending"&&now-r.at<300000)||(r.auto&&now-r.at<a.interval*60000)||(r.kind==="chat"&&r.channel===c.id&&r.anchor===core.chatAnchor(c)&&r.author===id));
 }
 function createPrivateChat({readState,save,core,env=process.env,fetchImpl=globalThis.fetch,waitWrite=()=>{},get}){
  function options(){
