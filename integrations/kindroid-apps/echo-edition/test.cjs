@@ -50,3 +50,12 @@ test("photo data is bounded and only allowed on posts and stories",()=>{
  assert.throws(()=>vm.runInContext('state.posts[0].images=["data:image/svg+xml;base64,YWJj"];validate(state)',ctx),/Invalid photos/);
  assert.throws(()=>vm.runInContext('state.posts[0].images=Array(5).fill("data:image/jpeg;base64,YWJj");validate(state)',ctx),/Invalid photos/);
 });
+
+test("phone customization is per-character and backward compatible",()=>{
+ const ctx=screenModel();
+ vm.runInContext('state=empty();state.profiles.push({id:"a",name:"A",bio:"",type:"user",phonePrefs:{wallpaper:"data:image/jpeg;base64,YWJj",showMusic:false,widgetOrder:["music","photo"]}},{id:"b",name:"B",bio:"",type:"npc"});validate(state)',ctx);
+ assert.equal(vm.runInContext('state.profiles[0].phonePrefs.showMusic',ctx),false);
+ assert.equal(vm.runInContext('state.profiles[1].phonePrefs',ctx),undefined);
+ assert.throws(()=>vm.runInContext('state.profiles[0].phonePrefs.wallpaper="https://example.com/a.jpg";validate(state)',ctx),/Invalid phone preferences/);
+ assert.throws(()=>vm.runInContext('state.profiles[0].phonePrefs.wallpaper="data:image/jpeg;base64,YWJj";state.profiles[0].phonePrefs.widgetOrder=["music","music"];validate(state)',ctx),/Invalid phone preferences/);
+});
