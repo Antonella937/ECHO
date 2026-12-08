@@ -86,3 +86,5 @@ Notification UX: owner-scoped phone notification center, native-style foreground
 Music and Podcasts library foundation: imported MP3/WAV with original byte reassembly, cover and supplied lyrics/transcripts, compact library UI, linked story and conversation shares. No external music generator. Spoken podcast generation using native Kin voices is a subsequent step; do not claim music synthesis or song analysis from metadata.
 
 Podcast pilot: short user-directed episode with up to three attached speaking Kins, at most five contributions; each drafts its own part, approved native voice per part, durable generation status and sequential private library playback. Manual generation only until live verification.
+
+Match original ECHO Music now-playing design: darkened artwork backdrop, large aspect-preserving cover, controls, lyric card, Song DNA portraits, artist logo and bio, trivia, about, credits and related tracks. All metadata editable; podcasts use equivalent episode/show/host sections. LRC-based timing only until reliable native alignment is verified. No overlaying nav on player controls.
