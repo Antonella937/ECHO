@@ -132,3 +132,6 @@ Mobile visual polish from user screenshots: shared compact conversation header a
 
 
 Social visual refinement: profile photos and tagged entries open the shared feed card renderer in a full-page, chronological publication list, positioned at the selected card, with back navigation preserving the source tab. Normal and highlighted stories share a full-height viewer, persistent top controls, segmented manual navigation, caption and mentions overlay, archive status, owner view/reaction list and visible story likes/replies in existing DMs. Story media retains its aspect ratio. No new external services. Mobile browser coverage includes profile and tagged post lists, archived highlights and normal stories.
+
+
+Story reshares use a sharedPostId reference to a visible original visual publication. Normal and archived/highlight stories show a centered original-author media card with navigation to the full publication feed and back to the story. Missing or restricted originals are unavailable, and native reply context and attachments check original visibility and peer rules. No media duplication or automatic reshare.
