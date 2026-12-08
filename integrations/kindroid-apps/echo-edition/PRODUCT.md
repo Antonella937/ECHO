@@ -105,3 +105,6 @@ Music capability review: official Kindroid documentation describes native record
 
 
 Personal music: each profile has independent favorite track references (songs or podcast episodes), ordered song playlists with editable title, description and optional artwork, add/remove/reorder, and collection-scoped playback queue. No audio duplication, generation credits, cross-character sharing, or autonomous changes. Removal from shared library cleans all playlist/favorite references. Up to 30 playlists per profile; existing library maximum 100 items. Playback transition/autoplay needs real mobile host validation. Persistent mini-player and autonomous music actions remain separate.
+
+
+Persistent in-app music: single audio element outside replaceable screens, shared full player and compact bar in feed, chat and dialog/phone. Current song, elapsed time, play/pause, next, collection queue, shuffle and repeat survive navigation; bar can open player or stop. Audio loading is guarded against stale track requests, full player follows global session, podcast segments advance without closing screens. Other media pauses music; switching to another character or changing/deleting playing audio stops the session. No persistent playback across Kindroid app closure, reload, iOS background suspension or system lock promised. Mobile autoplay and layout require live host testing.
