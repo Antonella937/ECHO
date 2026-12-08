@@ -21,7 +21,7 @@ const vm=require("node:vm");
 function screenModel(){
  const node={addEventListener(){},querySelectorAll(){return[];}};
  const ctx=vm.createContext({document:{getElementById(){return node;}},window:{addEventListener(){}},setInterval(){},Date,structuredClone});
- const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8").replace('$("refresh").onclick=load;load();','');
+ const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8").replace(/\nload\(\);\s*$/,"");
  vm.runInContext(source,ctx);return ctx;
 }
 test("old saves acquire empty world and phone collections",()=>{
@@ -42,4 +42,11 @@ test("private phone entries and relationships must reference existing profiles",
  const ctx=screenModel();
  vm.runInContext('state=empty();state.profiles.push({id:"a",name:"A",bio:"",type:"npc"},{id:"b",name:"B",bio:"",type:"npc"});state.relationships.push({from:"a",to:"b",label:"friend",note:"Known from school"});state.phone.push({id:"p",author:"a",kind:"unsent",text:"A draft",at:1000});validate(state)',ctx);
  assert.throws(()=>vm.runInContext('state.phone[0].author="missing";validate(state)',ctx),/Invalid phone entries/);
+});
+
+test("photo data is bounded and only allowed on posts and stories",()=>{
+ const ctx=screenModel();
+ vm.runInContext('state=empty();state.profiles.push({id:"a",name:"A",bio:"",type:"user"});state.posts.push({id:"p",author:"a",text:"",at:1000,source:"manual",likes:[],comments:[],images:["data:image/jpeg;base64,YWJj"]});validate(state)',ctx);
+ assert.throws(()=>vm.runInContext('state.posts[0].images=["data:image/svg+xml;base64,YWJj"];validate(state)',ctx),/Invalid photos/);
+ assert.throws(()=>vm.runInContext('state.posts[0].images=Array(5).fill("data:image/jpeg;base64,YWJj");validate(state)',ctx),/Invalid photos/);
 });
