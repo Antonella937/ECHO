@@ -28,4 +28,16 @@ function createSecondaryTransport({endpoint,token,fetchImpl=globalThis.fetch,tim
   return result.text;
  };
 }
-module.exports={createSecondaryTransport};
+async function checkSecondary({endpoint,token,ownerId,universeId,fetchImpl=globalThis.fetch}){
+ createSecondaryTransport({endpoint,token,fetchImpl});
+ if(![ownerId,universeId].every(v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,160}$/.test(v)))throw Error("Invalid private scope");
+ const response=await fetchImpl(new URL(endpoint).href,{method:"GET",redirect:"error",signal:AbortSignal.timeout(12000),headers:{Accept:"application/json",Authorization:"Bearer "+token,"X-Echo-Owner":ownerId,"X-Echo-Universe":universeId}});
+ if(!response.ok||!response.headers.get("content-type")?.includes("application/json")){await response.body?.cancel();throw Error("Bridge readiness rejected");}
+ const reader=response.body?.getReader();if(!reader)throw Error("Empty readiness response");
+ let total=0,body="";const decoder=new TextDecoder("utf-8",{fatal:true});
+ try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>4096)throw Error("Readiness response too large");body+=decoder.decode(value,{stream:true});}body+=decoder.decode();}finally{await reader.cancel().catch(()=>{});}
+ const result=JSON.parse(body),keys=["schemaReady","textConfigured","mediaEnabled","audioEnabled","generationEnabled"];
+ if(result?.version!==1||result.authenticated!==true||result.providerCalls!==0||keys.some(k=>typeof result[k]!=="boolean"))throw Error("Invalid readiness response");
+ return {authenticated:true,...Object.fromEntries(keys.map(k=>[k,result[k]]))};
+}
+module.exports={createSecondaryTransport,checkSecondary};
