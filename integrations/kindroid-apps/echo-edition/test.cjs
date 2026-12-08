@@ -237,3 +237,8 @@ test("serialized commit refuses stale revisions and only writes validated staged
  fs.writeFileSync(path.join(temp,stage),JSON.stringify({...next,world:"Stale"}));assert.match(call(0).stdout,/--failed/);assert.equal(JSON.parse(fs.readFileSync(path.join(temp,"universe.json"))).world,"New name");
  }finally{fs.rmSync(temp,{recursive:true,force:true});}
 });
+
+test("a pending interactive turn blocks scheduled generation until its cooldown expires",()=>{
+ const core=require("./core.js"),{choose}=require("./main.js");const s=core.empty();s.profiles.push({id:"a",name:"A",bio:"",type:"user"},{id:"b",name:"B",bio:"",type:"kin"});core.validate(s);Object.assign(s.autonomy,{enabled:true,background:true,pulse:true,characters:["b"]});s.chats.push({id:"dm",title:"DM",kind:"dm",members:["a","b"],context:"",ended:false,messages:[]});s.receipts.push({id:"r",author:"b",kind:"chat",channel:"dm",anchor:"start",at:1000,auto:false,status:"pending"});core.validate(s);assert.equal(choose(s,new Set(["b"]),2000),null);assert.equal(choose(s,new Set(["b"]),301001).kind,"pulse");
+});
+test("staging identifier is safe for the backend file boundary",()=>{const ctx=screenModel();assert.match(vm.runInContext("stageId()",ctx),/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);});
