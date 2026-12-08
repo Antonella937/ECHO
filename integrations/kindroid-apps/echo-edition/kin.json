@@ -147,6 +147,10 @@
               8,
               15
             ]
+          },
+          "dialogue": {
+            "type": "string",
+            "maxLength": 180
           }
         },
         "required": [
@@ -248,11 +252,32 @@
       "by": [
         "user"
       ]
+    },
+    {
+      "name": "voiced_video_start",
+      "description": "After the user reviews a native character voice recording, request a video using that exact recording for lip sync.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
     }
   ],
   "grants": [
     "kin:read",
-    "kin:picture"
+    "kin:picture",
+    "kin:voice"
   ],
   "triggers": [
     {

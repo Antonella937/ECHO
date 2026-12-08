@@ -74,3 +74,5 @@ Native video selfie generation: manual 8/15-second requests with separate credit
 Motion interpretation: original MP4 visual attachment, timed ordered GIF frame samples from local decoding, no invented audio or continuous GIF motion. One native ask per interaction, explicit omitted mixed-media context, latest chat media prioritization, no extra services. Verify live using movement, cuts and animation examples.
 
 Audio interpretation: attach real standalone recordings to chat, optional local MP4 soundtrack extraction plus separate native ask to the same selected Kin, with explicit opt-in for extra calls. No unsupported music/speaker identification, no external provider. Native audio format and iOS extraction require testing.
+
+Native character voice in video: one selected Kin, explicit dialogue, generated audio review, duration check, separate confirmation for video credits. New native voice grant requires approval. Preserve the user's configured voice; no external voice provider. No-dialogue prompt does not guarantee silence; live lip sync and actual playback require testing.

@@ -86,26 +86,37 @@ function visualDraft(p){
 }
 function attachedIds(){const r=JSON.parse(cli(["kins","--json"]));const arr=Array.isArray(r)?r:r.kins;if(!Array.isArray(arr))throw Error("Cannot verify attached Kins");return new Set(arr.filter(x=>x&&typeof x.id==="string").map(x=>x.id));}
 function pictureStart(p,automatic=false){
- const s=readState();if(!p||p.seconds!==undefined&&(![8,15].includes(p.seconds)||automatic||!Array.isArray(p.with)||p.with.length)||!core.pictureJobId(p.id)||!core.pictureJobId(p.kinId)||typeof p.prompt!=="string"||!p.prompt.trim()||p.prompt.length>600||!Array.isArray(p.with)||!["square","portrait","landscape"].includes(p.aspect))throw Error("Invalid picture request");
+ const s=readState();if(!p||p.dialogue!==undefined&&(automatic||![8,15].includes(p.seconds)||typeof p.dialogue!=="string"||!p.dialogue.trim()||p.dialogue.length>180)||p.seconds!==undefined&&(![8,15].includes(p.seconds)||automatic||!Array.isArray(p.with)||p.with.length)||!core.pictureJobId(p.id)||!core.pictureJobId(p.kinId)||typeof p.prompt!=="string"||!p.prompt.trim()||p.prompt.length>600||!Array.isArray(p.with)||!["square","portrait","landscape"].includes(p.aspect))throw Error("Invalid picture request");
  const prior=s.pictureJobs.find(j=>j.id===p.id);if(prior){if(prior.author!==p.kinId)throw Error("Invalid picture request");return "Request already recorded; open the gallery.";}
  if(s.pictureJobs.length>=30||s.phone.length>=core.MAX)throw Error("Picture queue or gallery full");
  if(s.pictureJobs.some(j=>j.author===p.kinId&&["submitting","pending","uncertain"].includes(j.status)))throw Error("Resolve the existing picture request first");
- const j={id:p.id,author:p.kinId,prompt:p.prompt.trim(),aspect:p.aspect,with:p.with,...(p.seconds!==undefined?{seconds:p.seconds}:{}),at:Date.now(),status:"submitting"};
+ const j={id:p.id,author:p.kinId,prompt:p.prompt.trim(),aspect:p.aspect,with:p.with,...(p.seconds!==undefined?{seconds:p.seconds}:{}),...(p.dialogue!==undefined?{dialogue:p.dialogue.trim(),phase:"voice"}:{}),at:Date.now(),status:"submitting"};
  if(!core.validPictureJob(j,s))throw Error("Invalid picture participants");
  const attached=attachedIds();if(!attached.has(j.author)||j.with.some(id=>id!=="me"&&!attached.has(id)))throw Error("Select attached Kins only");
  let receipt;if(automatic){const cfg=core.nativePhotoChoice(s,attached,j.at);if(!cfg||cfg.id!==j.author||JSON.stringify(j.with)!==JSON.stringify(cfg.companions||[])||j.prompt!==core.nativePhotoPrompt(s,cfg)||j.aspect!==cfg.aspect)throw Error("Native photo budget or authorization changed");j.auto=true;j.autoPolicy=structuredClone(s.nativePhotos.characters.find(x=>x.id===cfg.id));receipt={id:randomUUID(),author:j.author,kind:"native_picture",anchor:j.id,at:j.at,auto:true,status:"pending",...(j.with.length?{group:true}:{})};s.receipts.push(receipt);}
  s.pictureJobs.push(j);s.revision++;save(s);
- const r=command(j.seconds!==undefined?["video",j.prompt,"--kin",j.author,"--seconds",String(j.seconds),"--no-wait"]:["picture",j.prompt,"--kin",j.author,"--aspect",j.aspect,...j.with.flatMap(id=>["--with",id]),"--no-wait"]);const token=(r.stdout||"").trim();
+ const r=command(j.phase==="voice"?["say",j.dialogue,"--kin",j.author,"--no-wait"]:j.seconds!==undefined?["video",j.prompt,"--kin",j.author,"--seconds",String(j.seconds),"--no-wait"]:["picture",j.prompt,"--kin",j.author,"--aspect",j.aspect,...j.with.flatMap(id=>["--with",id]),"--no-wait"]);const token=(r.stdout||"").trim();
  if(!r.error&&r.status===0&&core.pictureJobId(token)){j.job=token;j.status="pending";}else j.status="uncertain";if(receipt)receipt.status=j.status==="pending"?"done":"failed";
  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1200);s.revision++;save(s);
- return j.status==="pending"?"Picture requested. Check its status in the gallery.":"Request outcome unknown. Do not generate again automatically.";
+ return j.status==="pending"?(j.phase==="voice"?"Character voice requested. Check and review it before generating the video.":"Picture requested. Check its status in the gallery."):"Request outcome unknown. Do not generate again automatically.";
 }
 function pictureCheck(p){
  if(!p||!core.pictureJobId(p.id))throw Error("Invalid picture request");const s=readState(),j=s.pictureJobs.find(x=>x.id===p.id);
  if(!j)throw Error("Picture request missing");if(j.status==="ready")return "Picture ready";if(j.status!=="pending")return "Request outcome unknown. No automatic retry.";
  const r=command(["media",j.job,"--no-wait"]);if(!r.error&&r.status===3)return "Picture still generating";
- const path=(r.stdout||"").trim();if(r.error||r.status!==0||!core.picturePath(path,j.seconds!==undefined))throw Error("Could not check picture. No new generation was requested.");
- j.path=path;j.status="ready";s.revision++;save(s);return "Picture ready";
+ const path=(r.stdout||"").trim();if(r.error||r.status!==0||!(j.phase==="voice"?core.voicePath(path):core.picturePath(path,j.seconds!==undefined)))throw Error("Could not check picture. No new generation was requested.");
+ j.path=path;j.status="ready";s.revision++;save(s);return j.phase==="voice"?"Character voice ready for review":"Picture ready";
+}
+// Conservative duration validation for native MPEG Layer III voice files, including VBR.
+function mp3Seconds(b){if(!Buffer.isBuffer(b)||b.length<4||b.length>5000000)throw Error("Voice file unavailable");let i=0,t=0,frames=0;if(b.toString("ascii",0,3)==="ID3"){if(b.length<10||[...b.subarray(6,10)].some(x=>x&128))throw Error("Invalid MP3 tag");i=10+((b[6]<<21)|(b[7]<<14)|(b[8]<<7)|b[9])+((b[5]&16)?10:0);}
+ while(i+4<=b.length){if(b.length-i===128&&b.toString("ascii",i,i+3)==="TAG"){i=b.length;break;}const h=b.readUInt32BE(i),version=(h>>>19)&3,layer=(h>>>17)&3,bi=(h>>>12)&15,si=(h>>>10)&3,pad=(h>>>9)&1;if((h>>>21)!==2047||version===1||layer!==1||bi===0||bi===15||si===3)throw Error("Unsupported MP3 frame");const rate=[44100,48000,32000][si]/(version===3?1:version===2?2:4),kbps=(version===3?[0,32,40,48,56,64,80,96,112,128,160,192,224,256,320]:[0,8,16,24,32,40,48,56,64,80,96,112,128,144,160])[bi],size=Math.floor((version===3?144000:72000)*kbps/rate)+pad;if(size<4||i+size>b.length)throw Error("Truncated voice file");t+=(version===3?1152:576)/rate;frames++;i+=size;if(t>15.1)throw Error("Voice exceeds 15 seconds");}if(i!==b.length||!frames)throw Error("Invalid voice file");return t;}
+function voicedVideoStart(p){
+ if(!p||!core.pictureJobId(p.id))throw Error("Invalid request");const s=readState(),j=s.pictureJobs.find(x=>x.id===p.id);
+ if(!j||j.phase!=="voice"||j.status!=="ready"||!core.voicePath(j.path)||!attachedIds().has(j.author))throw Error("Voice not ready or already used");
+ const r=spawnSync("kin",["files","get",j.path],{timeout:25000,maxBuffer:5000000});if(r.error||r.status!==0)throw Error("Cannot read voice file");const duration=mp3Seconds(r.stdout);if(duration>j.seconds||duration>15)throw Error("Voice longer than selected video duration; create a shorter recording");
+ j.voicePath=j.path;j.phase="video";delete j.path;delete j.job;j.status="submitting";s.revision++;save(s);
+ const v=command(["video",j.prompt+"; lip-sync to the supplied character voice; do not introduce additional dialogue.","--kin",j.author,"--seconds",String(j.seconds),"--audio",j.voicePath,"--no-wait"]),token=(v.stdout||"").trim();
+ if(!v.error&&v.status===0&&core.pictureJobId(token)){j.job=token;j.status="pending";}else j.status="uncertain";Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1200);s.revision++;save(s);return j.status==="pending"?"Voiced video requested":"Video request outcome unknown. No automatic retry.";
 }
 function collectNativePhoto(s,j){
  if(j.status!=="ready"||!j.auto||s.phone.length>=core.MAX)return false;
@@ -157,6 +168,7 @@ if(require.main===module){try{const event=JSON.parse(fs.readFileSync(0,"utf8"));
  else if(event.trigger==="action"&&event.action==="conversation_draft"){finish(true,conversationDraft(event.input));}
  else if(event.trigger==="action"&&event.action==="picture_start"){finish(true,pictureStart(event.input));}
  else if(event.trigger==="action"&&event.action==="picture_check"){finish(true,pictureCheck(event.input));}
+ else if(event.trigger==="action"&&event.action==="voiced_video_start"){finish(true,voicedVideoStart(event.input));}
  else throw Error("Unknown action");
 }catch{finish(false,"Operation failed. Refresh before retrying; no automatic retry.");}}
-module.exports={choose,apply,nativePictureTick,collectNativePhoto,decodeGifFrames,encodeFramePng,withVisualFiles};
+module.exports={choose,apply,mp3Seconds,nativePictureTick,collectNativePhoto,decodeGifFrames,encodeFramePng,withVisualFiles};
