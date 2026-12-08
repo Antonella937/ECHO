@@ -391,3 +391,22 @@ test("official Kindroid bridge grant is exact, scoped, private and uses host sec
   const publicDir=path.join(root,"public");buildPublic(publicDir);assert.ok(!fs.readFileSync(path.join(publicDir,"kin.json"),"utf8").includes("echobridge"));
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
+
+test("legacy story audience normalization and highlights preserve viewer permissions",()=>{
+ const fs=require("node:fs"),path=require("node:path"),core=require("./echo-edition/core.js");
+ const route=fs.readFileSync(path.join(__dirname,"../../artifacts/api-server/src/routes/private-migration-export.ts"),"utf8");
+ const start=route.indexOf("  function storyAudience(st:Row){"),end=route.indexOf("\n  const posts=",start);
+ assert.ok(start>=0&&end>start);
+ const normalize=new Function("closeLists","inScope",route.slice(start,end).replace("st:Row","st")+"\nreturn storyAudience;")({me:["friend","newfriend"]},id=>["me","friend","newfriend","outsider"].includes(id));
+ const base={authorId:"me",caption:"Example",createdAt:"2026-01-01T00:00:00Z"};
+ const normal={...base,id:"normal",image:"normalPhoto"},close={...base,id:"close",image:"closePhoto",closeFriendsOnly:true,allowedViewerIds:["friend","outsider"]},unknown={...base,id:"unknown",image:"closePhoto",closeFriendsOnly:true,allowedViewerIds:"bad"};
+ const source={version:1,primaryCharacterId:"me",characters:["me","friend","newfriend","outsider"].map(id=>({id,name:id,handle:id,bio:"",location:""})),closeFriends:{me:["friend","newfriend"]},stories:[normal,close,unknown].map(st=>({...st,...normalize(st)})),highlights:[{id:"h",authorId:"me",title:"Archive",storyIds:["normal","close"],coverStoryId:"close"},{id:"bad",authorId:"me",title:"Unresolved",storyIds:["unknown"]}]};
+ assert.deepEqual(normalize(normal),{audience:"all"});assert.deepEqual(normalize(close),{audience:"close",audienceIds:["friend"]});assert.equal(normalize(unknown).audience,"unresolved");
+ const result=convertLegacy({source,selection:source.characters.map(c=>({sourceId:c.id,type:c.id==="me"?"user":"npc"})),media:{normalPhoto:"data:image/jpeg;base64,/9j/2Q==",closePhoto:"data:image/jpeg;base64,/9j/4AA="}},core);
+ assert.equal(result.report.validationError,null);assert.equal(result.state.stories.length,2);assert.equal(result.state.profiles[0].highlights.length,1);
+ const [open,restricted]=result.state.stories;assert.equal(core.canSeeStory(result.state,open,"outsider"),true);assert.equal(core.canSeeStory(result.state,restricted,"friend"),true);assert.equal(core.canSeeStory(result.state,restricted,"newfriend"),false);assert.equal(core.canSeeStory(result.state,restricted,"outsider"),false);
+ const screen=fs.readFileSync(path.join(__dirname,"echo-edition/screen/app.js"),"utf8"),i=screen.indexOf("function highlightCover("),j=screen.indexOf("function highlightEdit(",i);
+ const cover=new Function("canSeeStory","sharedStoryPost",screen.slice(i,j)+"return highlightCover;")(core.canSeeStory,core.sharedStoryPost);
+ const p=result.state.profiles[0],h=p.highlights[0];assert.equal(cover(result.state,p,h,"outsider"),open.images[0]);assert.equal(cover(result.state,p,h,"friend"),restricted.images[0]);
+ assert.ok(result.report.issues.some(x=>x.id==="unknown"));assert.ok(result.report.issues.some(x=>x.id==="bad"));
+});
