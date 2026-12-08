@@ -1139,6 +1139,7 @@ components:
         depictedCharacterIds: { type: array, maxItems: 50, uniqueItems: true, items: { type: string }, description: "Creator-declared fictional characters actually pictured; distinct from tags and credits." }
         taggedAccountIds: { type: array, maxItems: 50, uniqueItems: true, items: { type: string } }
         commentsEnabled: { type: boolean }
+        music: { $ref: "#/components/schemas/StoryMusic" }
         musicClip: { $ref: "#/components/schemas/MusicClip" }
         pinned: { type: boolean }
         pinOrder: { type: integer, minimum: 0, maximum: 2, description: "Manual order of pinned posts within their author identity. Absent for legacy or unpinned posts." }
