@@ -933,3 +933,17 @@ dialog.clean-sheet.highlight-editor-shell{height:min(88dvh,900px);max-height:cal
 .identity-account-check>.glyph{width:15px;height:15px}
 .identity-account-card>.identity-account-options{min-width:32px;width:32px;padding:4px;color:var(--muted);background:transparent;flex:none}
 .identity-account-card>.identity-account-options>.glyph{width:20px;height:20px}
+
+/* Native media pickers are triggered only by the plus menu, never rendered. */
+.chat-shell .chat-composer input.chat-native-file[type=file]{display:none!important;visibility:hidden!important;position:absolute!important;width:0!important;height:0!important;margin:0!important;padding:0!important;border:0!important}
+.chat-draft-box .chat-attachment-preview{padding:8px 8px 2px;gap:7px}
+.chat-draft-box .chat-attachment-preview[hidden]{display:none!important}
+.chat-attachment-tile{width:76px;height:84px;background:var(--chat-glass,var(--surface-raised));border:1px solid var(--chat-line,var(--line));border-radius:12px;isolation:isolate}
+.chat-attachment-tile>img,.chat-attachment-tile>video{display:block;width:100%;height:100%;object-fit:cover}
+.chat-attachment-tile.loading>img,.chat-attachment-tile.loading>video{opacity:.55}
+.chat-attachment-tile>.glyph{position:absolute;inset:18px auto auto 25px;width:24px;height:24px}
+.chat-attachment-tile .chat-attachment-status{position:absolute;inset:auto 0 0;padding:4px 2px;background:#000a;color:#fff;text-align:center;font-size:9px;line-height:1.2;overflow-wrap:anywhere;pointer-events:none}
+.chat-attachment-tile.loading .chat-attachment-status::before{content:"";display:inline-block;width:8px;height:8px;margin-right:3px;border:1px solid #fff6;border-top-color:#fff;border-radius:50%;animation:chatAttachmentSpin .8s linear infinite}
+@keyframes chatAttachmentSpin{to{transform:rotate(360deg)}}
+.chat-shell .chat-input-row>.has-content.attachment-loading:disabled{background:var(--accent);opacity:.42;cursor:default}
+@media(prefers-reduced-motion:reduce){.chat-attachment-tile.loading .chat-attachment-status::before{animation:none}}
