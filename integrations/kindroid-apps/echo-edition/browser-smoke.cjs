@@ -133,7 +133,7 @@ async function checkIdentitySettings(frame,page,out,width){
  assert.equal(await frame.evaluate(()=>dialog.open),false,"Identity selection should be a settings page, not a modal");
  assert.equal(await panel.evaluate(n=>n.open),true);
  assert.equal(await panel.locator('[aria-pressed=true]').getAttribute("data-identity-id"),"demo-mira");
- await panel.locator('input[type=search]').fill("jules");
+ assert.ok(await panel.locator(".identity-drag-handle").count()>0);await panel.locator(".identity-account-card").filter({has:panel.locator('[data-identity-id="demo-mira"]')}).locator(".identity-account-options").click();assert.equal(await frame.locator("dialog.account-options-shell .menu-row").count(),2);await frame.locator("dialog.account-options-shell .menu-row").first().click();assert.equal(await frame.locator(".iphone-photo-library").count(),1);await frame.locator(".iphone-photo-library .gallery-header button").first().click();await panel.locator('input[type=search]').fill("jules");
  assert.equal(await panel.locator(".identity-account-select").count(),1);
  await panel.locator(".identity-account-select").click();
  assert.equal(await frame.evaluate(()=>currentViewer()),"demo-jules");
