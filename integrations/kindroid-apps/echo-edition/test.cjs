@@ -807,3 +807,22 @@ test("music recommendations only include other tracks by the same artist and man
  assert.doesNotMatch(src,/function musicAnalysisPanel\(|function musicAnalysisScreen\(|name:"music_analyze"/);
  assert.match(src,/function fullMusicContext\(/);
 });
+
+test("fictional mail is scoped to each character and supports optional autonomous drafts",()=>{
+ const core=require("./core.js"),s=core.validate(core.empty()),ctx=screenModel();
+ s.profiles.push({id:"a",name:"A",bio:"",type:"kin"},{id:"b",name:"B",bio:"",type:"npc"});
+ assert.equal(core.applyFictionalMail(s,"a","inbox|schedule|Manager|Rehearsal proposal\nCan you confirm your availability?",1000,()=>"mail-a"),true);
+ assert.equal(core.applyFictionalMail(s,"a","inbox|schedule|Manager|Rehearsal proposal\nDuplicate",2000,()=>"mail-duplicate"),true);
+ assert.equal(core.applyFictionalMail(s,"b","drafts|personal|Friend|Weekend\nAre you free?",1000,()=>"mail-b"),true);
+ assert.equal(core.applyFictionalMail(s,"a","sent|travel|Airline|Booking\nConfirmed",2000,()=>"bad"),false);
+ assert.equal(core.applyFictionalMail(s,"a","SKIP",2000,()=>"skip"),true);
+ assert.equal(s.phone.length,2);core.validate(s);ctx.saved=structuredClone(s);vm.runInContext("validate(saved)",ctx);
+ assert.equal(vm.runInContext('phoneMailEntries(saved,"a","inbox").length',ctx),1);
+ assert.equal(vm.runInContext('phoneMailEntries(saved,"b","inbox").length',ctx),0);
+ assert.equal(vm.runInContext('phoneMailEntries(saved,"b","drafts").length',ctx),1);
+ assert.equal(vm.runInContext('nativePhoneRows(saved,"a",2000).filter(e=>e.app==="mail").length',ctx),1);
+ assert.equal(vm.runInContext('nativePhoneRows(saved,"b",2000).filter(e=>e.app==="mail").length',ctx),0);
+ assert.equal(core.textTaskEligible(s,"a","phone_mail",null,2000),false);
+ Object.assign(s.autonomy,{enabled:true,characters:["a"],phone_mail:true});assert.equal(core.textTaskEligible(s,"a","phone_mail",null,2000),true);
+ s.phone.find(e=>e.id==="mail-a").mail.folder="unknown";assert.throws(()=>core.validate(s),/Invalid fictional mail/);
+});
