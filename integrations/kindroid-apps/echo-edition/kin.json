@@ -808,6 +808,31 @@
       "by": [
         "user"
       ]
+    },
+    {
+      "name": "phone_text_start",
+      "description": "Let an authorized attached Kin naturally initiate a fictional text to one mutually approved contact, or SKIP.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "peer": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "kinId",
+          "peer"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
     }
   ],
   "grants": [
