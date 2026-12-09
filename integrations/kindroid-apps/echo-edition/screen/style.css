@@ -2442,3 +2442,14 @@ dialog.secret-shell .secret-page input[type=date]::-webkit-datetime-edit{padding
 .sms-voice-clock{font-size:12px;font-variant-numeric:tabular-nums;color:var(--ink)}
 .sms-voice-middle .chat-voice-wave{flex:1;min-width:0}
 .sms-voice-middle .sms-voice-import{font-size:11px;padding:3px 7px!important;border-radius:12px!important}
+
+/* Live Texts presence: only an actual generation attempt can show this bubble. */
+.sms-message-list,.sms-presence{display:flex;flex-direction:column;gap:9px;min-width:0}
+.sms-presence:empty{display:none}
+.sms-typing{display:flex;align-items:flex-end;gap:7px;align-self:flex-start;max-width:88%;margin:3px 0 5px}
+.sms-typing>.avatar{width:26px;height:26px;flex:none}
+.sms-typing .sms-typing-bubble{min-height:32px;padding:10px 13px;border-radius:19px 19px 19px 5px;border:1px solid var(--line);background:color-mix(in srgb,var(--ink) 11%,transparent);backdrop-filter:blur(14px);box-sizing:border-box}
+.sms-typing .sms-typing-bubble i{background:var(--muted)}
+.sms-typing .sms-typing-voice{color:var(--muted);font-size:11px;gap:6px}
+.sms-typing-voice .glyph{width:15px;height:15px}
+@media(prefers-reduced-motion:reduce){.sms-typing .chat-typing-dots i{animation:none}}

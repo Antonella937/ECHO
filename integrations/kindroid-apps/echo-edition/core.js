@@ -84,6 +84,22 @@ function applyPhoneTextStart(s,id,peer,raw,at,receipt,makeId){
  const pair=phoneTextPair(s,id,peer);
  return !!deliverPhoneText(s,id,[id,peer],pair?.id||null,text,at,makeId,"auto",null,null,true);
 }
+// Presence is derived only from actual reserved generation work in this private thread.
+function phoneTextPresence(s,viewer,thread,now=Date.now()){
+ if(!thread)return [];const last=phoneTextRows(s,viewer,thread).at(-1);if(!last||!textMembersAllowed(s,last.sms.members))return [];
+ const by=new Map();for(const r of s.receipts){
+  if(r.status!=="pending"||r.author===viewer||!last.sms.members.includes(r.author)||!s.profiles.some(p=>p.id===r.author&&p.type==="kin")||r.at>now||r.at<last.at)continue;
+  let phase="typing";
+  if(r.kind==="phone_text"&&r.anchor===thread&&r.smsVoice?.message===last.sms.message){
+   if(r.auto&&(!autoAllowed(s,r.author,null,"phone_text")||!phoneTextEligible({...s,receipts:s.receipts.filter(x=>x.id!==r.id)},r.author,thread,now)))continue;
+   if(r.smsVoice.job||Number.isFinite(r.voiceAt)){if(r.auto&&!phoneTextVoiceAllowed(s,r.author,thread))continue;phase="voice";}
+  }else if(r.kind==="phone_text_start"&&last.sms.members.length===2&&r.anchor===viewer&&r.auto&&autoAllowed(s,r.author,null,"phone_text_start")){
+   if(!phoneTextStartEligible({...s,receipts:s.receipts.filter(x=>x.id!==r.id)},r.author,viewer,now))continue;
+  }else continue;
+  if(now-r.at>(phase==="voice"?6*3600000:150000))continue;
+  by.set(r.author,{id:r.author,phase});
+ }return [...by.values()].sort((a,b)=>a.id.localeCompare(b.id));
+}
 function phoneTextEligible(s,id,thread,now=Date.now()){
  if(!autoAllowed(s,id,null,"phone_text")||!s.profiles.some(p=>p.id===id&&p.type==="kin"))return false;
  const rows=phoneTextRows(s,id,thread),last=rows.at(-1);if(!last||last.sms.sender===id||last.at>now||now-last.at>2*DAY||!textMembersAllowed(s,last.sms.members)||s.phone.length+last.sms.members.length>MAX_CONTENT)return false;
@@ -956,4 +972,4 @@ Object.assign(module.exports,{worldMemoryPlan,applyWorldMemory,worldMemoryContex
 
 Object.assign(module.exports,{worldContinuity,worldContinuityContext,worldOutfitPlan,applyWorldOutfit});
 
-Object.assign(module.exports,{textMembersAllowed,textEntryOk,phoneTextRows,phoneTextThreads,deliverPhoneText,phoneTextEligible,phoneTextPrompt,applyPhoneText,reactPhoneText,phoneTextPair,phoneTextStartEligible,phoneTextStartTargets,phoneTextStartPrompt,applyPhoneTextStart,phoneTextVoiceAllowed,phoneTextVoiceChoice,phoneTextVoiceRoute,smsVoiceReceiptOk});
+Object.assign(module.exports,{textMembersAllowed,textEntryOk,phoneTextRows,phoneTextThreads,deliverPhoneText,phoneTextEligible,phoneTextPrompt,applyPhoneText,reactPhoneText,phoneTextPair,phoneTextStartEligible,phoneTextStartTargets,phoneTextStartPrompt,applyPhoneTextStart,phoneTextPresence,phoneTextVoiceAllowed,phoneTextVoiceChoice,phoneTextVoiceRoute,smsVoiceReceiptOk});
