@@ -384,6 +384,15 @@ async function checkPublicationCarousel(frame,page,out,label){
  assert.equal(await media.locator(".photo-next").isVisible(),false);
  await media.locator(".carousel-dot").first().click();await measure(.8,"cover");assert.equal(await resize.isVisible(),false);
  await tag.click();const inlineTag=media.locator(".photo-inline-tag").first();await inlineTag.waitFor({state:"visible"});assert.equal(await inlineTag.textContent(),"@julesrowan");assert.equal(await tag.getAttribute("aria-expanded"),"true");assert.equal(await frame.evaluate(()=>dialog.open),false,"Photo tags stay on the image");await tag.click();assert.equal(await inlineTag.isVisible(),false);await frame.evaluate(()=>{close();const fixture=state.posts.find(p=>p.id==="demo-p1");fixture.images=window.__carouselFixture.images;if(window.__carouselFixture.tags===undefined)delete fixture.tags;else fixture.tags=window.__carouselFixture.tags;delete window.__carouselFixture;go("feed");});
+ await frame.evaluate(()=>{const fixture=state.posts.find(p=>p.id==="demo-p1");window.__savedHeaderFixture=fixture.savedBy;fixture.savedBy=[currentViewer()];go("saved");});
+ try{
+  await frame.locator("#view .saved-post-grid .profile-grid-tile").first().click();
+  const header=frame.locator("#view .publication-page-header");
+  await header.waitFor({state:"visible"});
+  assert.match(await header.locator("strong").textContent(),/^(Saved posts|Publicaciones guardadas)$/i);
+  const positions=await header.evaluate(h=>{const b=h.querySelector("button").getBoundingClientRect(),title=h.querySelector("strong").getBoundingClientRect(),sub=h.querySelector("small").getBoundingClientRect();return {gap:title.left-b.right,aligned:Math.abs(title.left-sub.left),justify:getComputedStyle(h).justifyContent};});
+  assert.ok(positions.gap>=-1&&positions.gap<=12&&positions.aligned<=1&&positions.justify==="flex-start","Saved publication heading must sit beside the back button: "+JSON.stringify(positions));
+ }finally{await frame.evaluate(()=>{const fixture=state.posts.find(p=>p.id==="demo-p1");if(window.__savedHeaderFixture===undefined)delete fixture.savedBy;else fixture.savedBy=window.__savedHeaderFixture;delete window.__savedHeaderFixture;go("feed");});}
  console.log("PASS publication aspect ratios "+label);
 }
 
