@@ -32,6 +32,19 @@ async function checkHighlightEditor(frame,page,out,width){
  assert.deepEqual(await footer.boundingBox(),before,"Save stays fixed while scrolling stories");
  if(width===390)await page.screenshot({path:path.join(out,"390-highlight-editor.png")});
  await sheet.locator(".clean-sheet-header .icon-button").click();
+ await frame.evaluate(()=>highlightEdit(profile("demo-mira")));
+ const create=frame.locator("dialog.highlight-create-shell"),createTiles=create.locator(".highlight-story-tile"),save=create.locator(".highlight-editor-footer .clean-primary");
+ await create.waitFor({state:"visible"});
+ assert.equal(await create.locator(".highlight-cover-row,.highlight-position,.highlight-delete").count(),0,"New highlights have no cover or ordering controls");
+ assert.equal(await createTiles.count(),2);
+ assert.equal(await create.locator('.highlight-story-tile[aria-pressed=true]').count(),0);
+ assert.equal(await save.isEnabled(),false);
+ await create.locator(".highlight-editor-body > input").fill("New highlight test");
+ assert.equal(await save.isEnabled(),false,"Title alone cannot create an empty highlight");
+ await createTiles.first().click();
+ assert.equal(await save.isEnabled(),true);
+ if(width===390)await page.screenshot({path:path.join(out,"390-highlight-create.png")});
+ await create.locator(".clean-sheet-header .icon-button").click();
  await frame.evaluate(()=>go("feed"));
 }
 
