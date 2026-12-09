@@ -797,3 +797,13 @@ test("native phone notifications are private to the owner and independent of soc
  assert.equal(vm.runInContext('nativePhoneRows(state,"a",2000).length',ctx),1);
  assert.equal(vm.runInContext('nativePhoneRows(state,"b",2000).length',ctx),1);
 });
+
+test("music recommendations only include other tracks by the same artist and manual analysis is not exposed",()=>{
+ const ctx=screenModel();ctx.library=[{id:"a",artist:"Pretty Violence",kind:"song",at:1},{id:"b",artist:" pretty violence ",kind:"song",at:2},{id:"c",artist:"Another artist",kind:"song",at:3},{id:"d",artist:"Pretty Violence",kind:"podcast",at:4},{id:"e",artist:"Pretty Violence",kind:"song",at:5}];
+ assert.equal(vm.runInContext('relatedMusicTracks(library,library[0]).map(x=>x.id).join(",")',ctx),"e,b");
+ assert.equal(vm.runInContext('relatedMusicTracks(library,library[2]).length',ctx),0);
+ assert.equal(vm.runInContext('relatedMusicTracks(library,{id:"a",artist:"",kind:"song"}).length',ctx),0);
+ const src=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8");
+ assert.doesNotMatch(src,/function musicAnalysisPanel\(|function musicAnalysisScreen\(|name:"music_analyze"/);
+ assert.match(src,/function fullMusicContext\(/);
+});
