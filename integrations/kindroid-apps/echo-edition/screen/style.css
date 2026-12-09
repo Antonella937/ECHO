@@ -1343,3 +1343,11 @@ dialog.music-hub-shell #music-mini-dialog{position:relative;bottom:auto;margin:5
 .music-credit-lines{display:grid;gap:13px}
 .music-credit-lines strong{font-weight:700;color:inherit}
 @media(min-width:768px) and (hover:hover) and (pointer:fine){dialog.music-hub-shell[open]{width:min(100%,920px)}.music-hub-page .music-hub-feature{grid-template-columns:180px minmax(0,1fr)}.music-hub-page .music-hub-quick{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+/* Related songs at the end of Now Playing. */
+.music-related-card .music-related-row{display:flex;align-items:center;gap:9px;min-width:0}
+.music-related-card .music-related-row>.music-library-row{flex:1;min-width:0;padding:0!important;background:transparent!important;color:inherit!important}
+.music-related-card .music-library-row>.music-cover{width:54px;height:54px;min-width:54px;flex:0 0 54px;border-radius:7px}
+.music-related-card .music-library-row small{color:#c5bbd0}
+.music-related-card .music-library-row .music-related-label{font-size:10px;color:#d2b8fa}
+.music-related-card .music-related-row>.icon-button{width:40px;height:40px;flex:none;border-radius:50%;color:#f5f2f7;background:#ffffff12}
