@@ -240,6 +240,10 @@
           "receipt": {
             "type": "string",
             "maxLength": 160
+          },
+          "replaceId": {
+            "type": "string",
+            "maxLength": 160
           }
         },
         "required": [
@@ -292,6 +296,10 @@
             "maxLength": 160
           },
           "callId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "sourceMessage": {
             "type": "string",
             "maxLength": 160
           }
