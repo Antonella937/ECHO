@@ -1382,3 +1382,22 @@ dialog.music-hub-shell #music-mini-dialog{position:relative;bottom:auto;margin:5
 .mail-detail-actions{display:flex;flex-wrap:wrap;gap:7px}
 .mail-detail-actions button{border-radius:14px;font-size:12px}
 .phone-mail-page textarea{resize:none;min-height:140px}
+
+/* Listening widget uses the same translucent material as the phone. */
+.phone-home button.phone-widget.phone-listening-widget{display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;text-align:left;gap:12px;padding:clamp(10px,3.2vw,17px)}
+.phone-music-widget-top{display:flex;align-items:center;justify-content:space-between;width:100%;color:var(--accent)}
+.phone-music-widget-top>.glyph{width:22px;height:22px}
+.phone-music-widget-info{display:grid;gap:6px;min-width:0;text-align:left}
+.phone-listening-widget .widget-title{font-size:clamp(13px,3.9vw,18px);font-weight:550;line-height:1.2;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+.phone-listening-widget small{font-size:clamp(10px,2.8vw,13px);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;opacity:.8}
+.phone-music-bars{display:flex;align-items:center;gap:3px;height:22px}
+.phone-music-bars i{width:3px;height:5px;background:currentColor;border-radius:3px;opacity:.45}
+.phone-music-bars.playing i{opacity:.95;height:var(--bar-height,12px);animation:phoneMusicBars .85s ease-in-out infinite alternate}
+.phone-music-bars i:nth-child(1){--bar-height:18px;animation-delay:-.2s}
+.phone-music-bars i:nth-child(2){--bar-height:13px;animation-delay:-.6s}
+.phone-music-bars i:nth-child(3){--bar-height:20px;animation-delay:-.4s}
+.phone-music-bars i:nth-child(4){--bar-height:9px;animation-delay:-.1s}
+@keyframes phoneMusicBars{from{transform:scaleY(.45)}to{transform:scaleY(1)}}
+@media(prefers-reduced-motion:reduce){.phone-music-bars i{animation:none!important}}
+.phone-music-widget-editor [hidden]{display:none!important}
+.phone-music-widget-editor label{margin:0 0 10px}
