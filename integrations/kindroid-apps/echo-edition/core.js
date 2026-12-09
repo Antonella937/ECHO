@@ -402,7 +402,7 @@ function worldActivity(s,id,now=Date.now(),viewer=id){
  if(manual&&manual.until>now&&manual.at<=now&&manual.at>=pos.end){
   return {place:place.name,room:roomOf(manual.room),label:manual.label,source:"manual",until:manual.until};
  }
- if(p.type!=="kin"||!autoAllowed(s,id,null,"world_activity"))return null;
+ if(p.type!=="kin"||!s.autonomy?.enabled||!autoAllowed(s,id,null,"world_activity"))return null;
  // Private calendar titles and interior details are only available to their character.
  const zone=place.world==="seoul"?"Asia/Seoul":"America/Argentina/Buenos_Aires",hour=Number(calendarClock(now,zone).slice(0,2));
  if(own){
@@ -430,7 +430,7 @@ function worldActivity(s,id,now=Date.now(),viewer=id){
   options=resident&&own?(hour<7||hour>=23?["Resting at home","Bedroom"]:hour<10?["Morning at home","Kitchen"]:["Time at home","Living room"]):["At a residence"];
  }
  // A suggested room is not a recorded observation, nor a claim about another character.
- const room=own?(options.slice(1).map(roomOf).find(Boolean)||""):"";
+ const room=own||place.kind!=="home"?(options.slice(1).map(roomOf).find(Boolean)||""):"";
  return {place:place.name,room,label:options[0],source:"simulation"};
 }
 function worldActivityMetaOk(a){
