@@ -18,10 +18,11 @@ test("asks only selected Kin and returns reviewable draft",()=>{const calls=run(
 test("failure and invalid input fail closed",()=>{assert.equal(run(request,true)[1][1],"--failed");const bad=run({...request,input:{...request.input,kinId:"--other"}});assert.equal(bad.length,1);assert.equal(bad[0][1],"--failed");});
 
 const vm=require("node:vm");
-function screenModel(){
+function screenModel(template=null){
  const node={addEventListener(){},querySelectorAll(){return[];}};
  const ctx=vm.createContext({document:{getElementById(){return node;}},window:{addEventListener(){}},setInterval(){},Date,structuredClone,crypto:require('node:crypto').webcrypto,TextEncoder,Uint8Array});
- const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8").replace(/\nload\(\);\s*$/,"");
+ let source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8").replace(/\nload\(\);\s*$/,"");
+ if(template)source=source.replace('const worldTemplate={name:"",places:[],aliases:{},seoulNames:[]};',()=>"const worldTemplate="+JSON.stringify(template)+";");
  vm.runInContext(source,ctx);return ctx;
 }
 test("old saves acquire empty world and phone collections",()=>{
@@ -1039,8 +1040,8 @@ test("automatic affectionate journal capture requires new reciprocal evidence, a
 });
 
 test("Pretty Violence canon is optional, named, idempotent, and preserves existing place IDs",()=>{
- const ctx=screenModel();
- vm.runInContext('state=empty();state.places.push({id:"old-void",name:"VOID Studio",x:11,y:22});importPrettyViolencePlaces(state);validate(state)',ctx);
+ const ctx=screenModel(require("../private-extension/world-canon.json"));
+ vm.runInContext('state=empty();state.places.push({id:"old-void",name:"VOID Studio",x:11,y:22});importWorldTemplate(state);validate(state)',ctx);
  assert.equal(vm.runInContext("state.places.length",ctx),39);
  assert.equal(vm.runInContext('state.places.find(p=>p.id==="old-void").x',ctx),11);
  assert.equal(vm.runInContext('state.places.find(p=>p.name==="Surco Negro").lore.includes("Noah Hayes")',ctx),true);
@@ -1050,12 +1051,12 @@ test("Pretty Violence canon is optional, named, idempotent, and preserves existi
  assert.equal(vm.runInContext('worldNarrativeContext(state,"unknown","Gael Navarro").includes("currently renting")',ctx),true);
  assert.equal(vm.runInContext('state.places.find(p=>p.name==="The Hollow").kind',ctx),"arena");
  assert.equal(vm.runInContext('state.places.find(p=>p.name==="Centro Cultural La Fábrica").kind',ctx),"club");
- assert.equal(vm.runInContext('importPrettyViolencePlaces(state);state.places.length',ctx),39);
+ assert.equal(vm.runInContext('importWorldTemplate(state);state.places.length',ctx),39);
  ctx.sample=JSON.parse(vm.runInContext("JSON.stringify(state)",ctx));
  const core=require("./core.js");assert.doesNotThrow(()=>core.validate(ctx.sample));
 });
 test("street travel separates worlds and retains direct legacy travel",()=>{
- const ctx=screenModel();
+ const ctx=screenModel(require("../private-extension/world-canon.json"));
  vm.runInContext('state=empty();state.profiles.push({id:"a",name:"Felix Lee",bio:"",type:"npc"});state.places.push({id:"x",name:"Home",x:20,y:20},{id:"y",name:"Studio",x:80,y:70},{id:"z",name:"Seoul Studio",world:"seoul",x:40,y:50});validate(state)',ctx);
  assert.equal(vm.runInContext('worldForProfile(state,"a")',ctx),"seoul");
  assert.equal(vm.runInContext('worldRoute(state.places[0],state.places[1]).length>2',ctx),true);
@@ -1065,3 +1066,5 @@ test("street travel separates worlds and retains direct legacy travel",()=>{
  assert.equal(vm.runInContext('positionOf("a",10000).world',ctx),"seoul");
  assert.equal(vm.runInContext('worldNarrativeContext(state,"a","",5000).includes("Travelling from Home")',ctx),true);
 });
+
+test("public world has no owner preset and imports no private places",()=>{const ctx=screenModel();assert.equal(vm.runInContext("worldTemplate.places.length",ctx),0);assert.equal(vm.runInContext('state=empty();importWorldTemplate(state);state.places.length',ctx),0);});
