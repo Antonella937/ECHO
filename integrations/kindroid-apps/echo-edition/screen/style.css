@@ -1615,3 +1615,29 @@ dialog.secret-shell .secret-page{--secret-ink:#eee8f4;--secret-muted:#b0a6bf;--s
 .mail-compose-fields textarea{width:100%;margin-top:8px;border:0;background:transparent;min-height:240px;line-height:1.6;padding:8px 0;font-size:16px}
 .mail-compose-page>.muted{font-size:12px;line-height:1.4;margin:0}
 .mail-compose-footer>button{flex:1 1 125px}
+
+/* Fictional lock screen — independent wallpaper, glass clock and notices. */
+dialog.native-phone-notices.gallery-shell{background:#17121b;color:#fff;isolation:isolate}
+.native-phone-notices .phone-lockscreen{position:relative;isolation:isolate;min-height:100dvh;padding:0 16px max(18px,env(safe-area-inset-bottom));gap:0;background:radial-gradient(ellipse at 16% 8%,color-mix(in srgb,var(--accent) 38%,#29202f),transparent 64%),linear-gradient(160deg,#312637,#14101d 64%,#0e1017);color:#fff}
+.phone-lockscreen-wallpaper{position:fixed;inset:0;width:min(100%,640px);height:100%;margin:auto;object-fit:cover;object-position:center;z-index:-2;pointer-events:none}
+.phone-lockscreen.has-lock-wallpaper::before{content:"";position:fixed;inset:0;width:min(100%,640px);margin:auto;background:linear-gradient(180deg,#0003,transparent 48%,#0004);z-index:-1;pointer-events:none}
+.native-phone-notices .phone-lockscreen-top{position:relative;top:auto;background:transparent;color:#fff;border:0;display:grid;grid-template-columns:44px 1fr 44px;align-items:center;justify-items:center;min-height:56px;padding:8px 4px;margin:0}
+.phone-lockscreen-top>.icon-button{grid-column:1;grid-row:1;color:#fff;border-radius:50%;background:#ffffff14;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.phone-lockscreen-top>.glyph{grid-column:2;grid-row:1;width:19px;height:19px;color:#ffffffc9;filter:drop-shadow(0 1px 3px #0005)}
+.phone-lockscreen-sr{position:absolute!important;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.phone-lockscreen-clock{display:grid;justify-items:center;gap:4px;padding:14px 0 32px;text-align:center}
+.phone-lockscreen-date{font-size:clamp(15px,4vw,21px);font-weight:600;letter-spacing:.1px;color:#fff;text-shadow:0 1px 5px #0009}
+.phone-lockscreen-time{font-size:clamp(78px,25vw,168px);line-height:1.04;letter-spacing:-.055em;font-weight:650;font-variant-numeric:tabular-nums;color:#f3f2fa;text-shadow:0 3px 18px #ffffff24;white-space:nowrap}
+@supports ((-webkit-background-clip:text) or (background-clip:text)){.phone-lockscreen-time{background:linear-gradient(150deg,#fff 4%,#d8e3f4c2 33%,#ffffff6b 57%,#edf1ffcc 90%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-stroke:1px #ffffff95;filter:drop-shadow(0 3px 9px #0005);text-shadow:none}}
+.phone-lockscreen-list{display:grid;align-content:start;gap:9px;margin-top:clamp(20px,13vh,130px);min-width:0}
+.phone-lockscreen-list-heading{padding:0 8px 4px;font-size:17px;color:#fff;text-shadow:0 1px 5px #0009}
+.phone-lockscreen-list.phone-native-notification-center button.native-phone-notice{display:grid;gap:6px;text-align:left;min-width:0;padding:12px 14px;background:#22212b66!important;color:#fff!important;border:1px solid #ffffff38;border-radius:22px;box-shadow:inset 0 1px 0 #ffffff20,0 5px 18px #0002;backdrop-filter:blur(22px) saturate(145%);-webkit-backdrop-filter:blur(22px) saturate(145%)}
+.phone-lockscreen-list.phone-native-notification-center button.native-phone-notice.unread{border-color:#ffffff60}
+.phone-lockscreen-list .native-phone-notice-top{color:#ffffffde;min-width:0}
+.phone-lockscreen-list .native-phone-notice-top small{color:#ffffffc2;white-space:nowrap}
+.phone-lockscreen-list .native-phone-app-icon{flex:none;background:#ffffff23;color:#fff;border:1px solid #ffffff24}
+.phone-lockscreen-list .native-phone-notice>strong{font-size:14px;overflow-wrap:anywhere}
+.phone-lockscreen-list .native-phone-notice p{color:#ffffffdd;line-height:1.4;white-space:pre-wrap}
+.phone-lockscreen-handle{display:block;width:108px;height:4px;border-radius:99px;background:#ffffffd9;margin:auto auto 0;flex:none;box-shadow:0 1px 4px #0005}
+.phone-lockscreen-list:not(:empty)+.phone-lockscreen-handle{margin-top:28px}
+@media(max-height:560px){.phone-lockscreen-clock{padding:4px 0 14px}.phone-lockscreen-time{font-size:clamp(64px,20vw,100px)}.phone-lockscreen-list{margin-top:10px}}
