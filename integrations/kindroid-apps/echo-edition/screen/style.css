@@ -1641,3 +1641,14 @@ dialog.native-phone-notices.gallery-shell{background:#17121b;color:#fff;isolatio
 .phone-lockscreen-handle{display:block;width:108px;height:4px;border-radius:99px;background:#ffffffd9;margin:auto auto 0;flex:none;box-shadow:0 1px 4px #0005}
 .phone-lockscreen-list:not(:empty)+.phone-lockscreen-handle{margin-top:28px}
 @media(max-height:560px){.phone-lockscreen-clock{padding:4px 0 14px}.phone-lockscreen-time{font-size:clamp(64px,20vw,100px)}.phone-lockscreen-list{margin-top:10px}}
+
+/* Phone navigation is independent of the social profile behind the modal. */
+.phone-session-backdrop{position:fixed;inset:0;z-index:1000;display:flex;justify-content:center;align-items:stretch;background:#100d16;overflow:hidden;pointer-events:none}
+.phone-session-backdrop>.phone-home{width:min(100%,640px);max-width:640px;height:100%;flex:0 1 640px;min-height:0;box-sizing:border-box}
+.phone-session-backdrop .phone-page{overflow:hidden}
+dialog.phone-session:not(.clean-sheet){width:min(100%,640px);max-width:100%;height:100dvh;max-height:100dvh;margin:auto;box-sizing:border-box;border:0;border-radius:0;overscroll-behavior:contain}
+dialog.phone-session:not(.clean-sheet):not(.phone-shell):not(.gallery-shell):not(.settings-shell):not(.settings-nested-shell):not(.call-shell){padding:16px;background:var(--surface);color:var(--ink);overflow:auto}
+dialog.phone-session:not(.clean-sheet):not(.phone-shell):not(.gallery-shell):not(.settings-shell):not(.settings-nested-shell):not(.call-shell)>#compose-content{min-height:0}
+dialog.phone-session.clean-sheet::backdrop{background:#0005;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+dialog.phone-session.clean-sheet{max-width:640px}
+dialog.phone-session:not(.clean-sheet)::backdrop{background:transparent}
