@@ -1353,3 +1353,32 @@ dialog.music-hub-shell #music-mini-dialog{position:relative;bottom:auto;margin:5
 .music-related-card .music-library-row small{color:#c5bbd0}
 .music-related-card .music-library-row .music-related-label{font-size:10px;color:#d2b8fa}
 .music-related-card .music-related-row>.icon-button{width:40px;height:40px;flex:none;border-radius:50%;color:#f5f2f7;background:#ffffff12}
+
+/* Mail belongs to the fictional phone, not the ECHO inbox. */
+.phone-mail-page{gap:14px;padding-bottom:24px}
+.phone-mail-page .gallery-header{position:sticky;top:0;z-index:3}
+.mail-account-heading{padding:8px 0 4px;display:grid;gap:4px}
+.mail-account-heading h1,.mail-detail-heading h1{font-size:clamp(24px,6vw,32px);line-height:1.2;margin:0;overflow-wrap:anywhere}
+.mail-account-heading p{margin:0;font-size:15px;color:var(--ink)}
+.mail-account-heading small,.mail-detail-heading small{color:var(--muted);letter-spacing:0}
+.mail-folder-list{display:grid;gap:0;background:var(--surface-raised);border-radius:15px;overflow:hidden}
+.mail-folder-list button{border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent!important;min-height:50px}
+.mail-folder-list button:last-child{border-bottom:0}
+.phone-mail-page input[type=search]{border-radius:11px;min-height:42px;font-size:16px}
+.mail-message-list{display:grid;gap:0}
+.mail-message-row{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line);padding:10px 0}
+.mail-message-row.unread .mail-subject,.mail-message-row.unread .mail-message-top strong{font-weight:700}
+.mail-message-row.unread .mail-message-open:before{content:"";position:absolute;left:0;top:17px;width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.phone-mail-page button.mail-message-open{position:relative;display:grid;gap:4px;text-align:left;min-width:0;flex:1;background:transparent!important;color:var(--ink);padding:4px 4px 4px 14px;border-radius:0}
+.mail-message-top{display:flex;align-items:baseline;gap:6px;justify-content:space-between;min-width:0}
+.mail-message-top strong,.mail-subject,.mail-preview{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.mail-message-top small{white-space:nowrap;flex:none;color:var(--muted);font-size:11px;letter-spacing:0}
+.mail-preview{color:var(--muted);font-size:12px;letter-spacing:0}
+.mail-message-row>.icon-button{flex:none;color:var(--muted)}
+.mail-message-row>.icon-button[aria-pressed=true]{color:var(--accent)}
+.mail-message-row>.icon-button[aria-pressed=true] .glyph{fill:currentColor}
+.mail-detail-heading{display:grid;gap:7px;padding:8px 0 15px;border-bottom:1px solid var(--line)}
+.mail-detail-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;margin:4px 0 18px}
+.mail-detail-actions{display:flex;flex-wrap:wrap;gap:7px}
+.mail-detail-actions button{border-radius:14px;font-size:12px}
+.phone-mail-page textarea{resize:none;min-height:140px}
