@@ -35,7 +35,7 @@ function createPrivateGeneration({readState,save,core,authorized,generate,store,
   try{
    const ref=store(data,latest);
    waitWrite();
-   if(t.kind==="photo"){const actor=latest.profiles.find(x=>x.id===t.id);latest.phone.unshift({id:randomUUID(),author:t.id,kind:"gallery",privateGenerated:true,image:ref,text:actor.privatePhotoPrompt.slice(0,600),share:photoShare(latest,actor),storyAudience:actor.privatePhotoStoryAudience==="close"?"close":"all",at:Date.now()});}
+   if(t.kind==="photo"){const actor=latest.profiles.find(x=>x.id===t.id);latest.phone.unshift({id:randomUUID(),author:t.id,kind:"gallery",privateGenerated:true,mediaOrigin:"external",image:ref,text:actor.privatePhotoPrompt.slice(0,600),share:photoShare(latest,actor),storyAudience:actor.privatePhotoStoryAudience==="close"?"close":"all",at:Date.now()});}
    else{const m=latest.chats.find(c=>c.id===t.channel).messages.at(-1);m.images=[ref];}
    receipt.status="done";
   }catch{receipt.status="failed";}
