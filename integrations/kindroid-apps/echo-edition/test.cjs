@@ -898,3 +898,14 @@ test("Secret Space private folders preserve legacy entries and validate metadata
 test("calendar timezone, recurrence, shared visibility and evidence-bound drafts",()=>{
  const c=require("./core.js"),s=JSON.parse(fs.readFileSync(path.join(dir,"sample/universe.json")));c.validate(s);const a=s.profiles[0].id;s.profiles[0].phonePrefs={...s.profiles[0].phonePrefs,calendarZone:"Asia/Seoul"};const date=c.calendarInstant("2026-12-10","09:00","Asia/Seoul");assert.equal(date,"2026-12-10T00:00:00.000Z");const e={id:"calendar-test",kind:"calendar",author:a,title:"Birthday",text:"",at:1,date,calendar:{category:"birthday",status:"confirmed",repeat:"yearly",allDay:true,day:"2026-12-10",zone:"Asia/Seoul",participants:[]}};s.phone.push(e);c.validate(s);assert.equal(c.calendarOccurrence(e,"2027-12-10","Asia/Seoul"),true);assert.equal(c.calendarOccurrence(e,"2027-12-11","Asia/Seoul"),false);assert.equal(c.calendarDrafts(s,a,JSON.stringify([{title:"Invented flight",day:"2026-12-10",messageId:"missing",evidence:"fake evidence"}])).length,0);assert.equal(c.calendarRows(s,a).some(x=>x.id===e.id),true);
 });
+
+test("simulated call records are shared and require separate opt-in",()=>{
+ const ctx=screenModel();vm.runInContext('state=empty();state.profiles.push({id:"a",name:"A",bio:"",type:"kin"},{id:"b",name:"B",bio:"",type:"kin"},{id:"c",name:"C",bio:"",type:"user"});state.chats.push({id:"ab",title:"AB",kind:"dm",members:["a","b"],context:"",ended:false,messages:[]});validate(state);state.autonomy.enabled=true;state.autonomy.characters=["a","b"];state.autonomy.channels=["ab"];state.autonomy.call_simulate=true;state.autonomy.call_answer=true;for(const p of state.profiles.slice(0,2))p.callPrefs={enabled:true,quiet:false,start:0,end:0,offset:0,simulate:true};',ctx);
+ assert.equal(vm.runInContext('simulatedCallPeer(state,"a","ab",1000)',ctx),"b");
+ assert.equal(vm.runInContext('applySimulatedCall(state,"a","call_simulate","ab","VOICE|Hello",1000,()=>"sim-call")',ctx),true);
+ assert.equal(vm.runInContext('callHistory(state,"a").length',ctx),0);
+ assert.equal(vm.runInContext('simulatedCallEligible(state,"b","call_answer","sim-call",2000)',ctx),true);
+ assert.equal(vm.runInContext('applySimulatedCall(state,"b","call_answer","sim-call","ACCEPT|Hi there",2000,()=>"unused")',ctx),true);
+ assert.equal(vm.runInContext('callHistory(state,"a")[0].id===callHistory(state,"b")[0].id&&callHistory(state,"c").length===0',ctx),true);
+ vm.runInContext('validate(state)',ctx);
+});
