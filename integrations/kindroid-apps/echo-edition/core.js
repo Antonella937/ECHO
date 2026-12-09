@@ -6,7 +6,7 @@ const string=(v,n)=>typeof v==="string"&&v.length<=n;
 const idOk=v=>string(v,200)&&v.length>0;
 const soundOptions=["off","soft","chime","pop"];
 const uiLanguages=["en","es"];
-const autoTextKinds=["countdown","inspo","keepsake","voice_memo","screen_time","call_voicemail","call_simulate","call_answer","calendar_sync","phone_mail_shared","phone_mail","gallery_post","gallery_story","gallery_chat","pulse","comment","like","story_view","story_like","story_reply","story_comment","story_reaction","journal","thought","dream","phone_note","mood","collab","memory","idea","unsent","search","music_share","music_story","music_post","music_favorite","music_playlist","podcast_plan","podcast_voice","podcast_publish","call_invite"];const defaultsAuto=()=>({enabled:false,background:false,limit:5,interval:15,characters:[],channels:[],posts:false,stories:false,pulse:false,comment:false,like:false,story_view:false,story_like:false,story_reply:false,journal:false,thought:false,dream:false,phone_note:false,mood:false});
+const autoTextKinds=["world_travel","countdown","inspo","keepsake","voice_memo","screen_time","call_voicemail","call_simulate","call_answer","calendar_sync","phone_mail_shared","phone_mail","gallery_post","gallery_story","gallery_chat","pulse","comment","like","story_view","story_like","story_reply","story_comment","story_reaction","journal","thought","dream","phone_note","mood","collab","memory","idea","unsent","search","music_share","music_story","music_post","music_favorite","music_playlist","podcast_plan","podcast_voice","podcast_publish","call_invite"];const defaultsAuto=()=>({enabled:false,background:false,limit:5,interval:15,characters:[],channels:[],posts:false,stories:false,pulse:false,comment:false,like:false,story_view:false,story_like:false,story_reply:false,journal:false,thought:false,dream:false,phone_note:false,mood:false});
 const defaultAppearance={theme:"dark",accent:"#e4a0b4"};
 const accentOk=v=>typeof v==="string"&&/^#[0-9a-fA-F]{6}$/.test(v);
 const extraWidgets=["location","mood","event","countdown"];
@@ -312,6 +312,45 @@ function intimacyAffection(text){const v=String(text).normalize("NFD").replace(/
 function intimacyAutoCapture(s,now=Date.now(),makeId){if(!s.autonomy?.enabled||typeof makeId!=="function")return 0;let count=0;for(const p of s.profiles){const q=p.intimacy,a=q?.auto;if(!q?.enabled||!a?.enabled||!a.peers.length||q.entries.length>=500||a.seen.length>=1998||p.type==="kin"&&!s.autonomy.characters.includes(p.id))continue;for(const c of s.chats){if(!["dm","scene"].includes(c.kind)||c.members.length!==2||!c.members.includes(p.id)||!s.autonomy.channels.includes(c.id)||!dmRequestOpen(s,c))continue;const peer=c.members.find(x=>x!==p.id),other=s.profiles.find(x=>x.id===peer);if(!other||!a.peers.includes(peer)||!calendarPeer(s,p.id,peer))continue;const messages=c.messages.slice(-10);for(let i=1;i<messages.length;i++){const x=messages[i-1],y=messages[i];if(q.entries.length>=500||a.seen.length>=1998)break;if(x.author===y.author||!c.members.includes(x.author)||!c.members.includes(y.author)||x.at<a.since||y.at<a.since||y.at>now||now-y.at>3*86400000||Math.abs(y.at-x.at)>1800000||a.seen.includes(x.id)||a.seen.includes(y.id))continue;const kind=intimacyAffection(x.text);if(!kind||kind!==intimacyAffection(y.text))continue;const day=calendarDay(y.at,calendarZone(s,p.id)),first=kind==="kiss"&&/\b(our first kiss|nuestro primer beso)\b/i.test(x.text+" "+y.text),title=first?"First kiss":kind==="kiss"?"Shared kiss":"Shared hug";a.seen.push(x.id,y.id);if(q.entries.some(e=>e.kind===kind&&e.partner.toLowerCase()===other.name.toLowerCase()&&(e.day===day||first&&e.title==="First kiss")))continue;q.entries.push({id:makeId(),day,kind,partner:other.name.slice(0,100),title,connection:"",note:"",archived:false,adults:true,at:y.at,source:"auto",evidence:[x.id,y.id]});count++;}}}return count;}
 
 function worldPlaceMetaOk(p){return (p.kind===undefined||string(p.kind,32)&&/^[a-z-]+$/.test(p.kind))&&(p.lore===undefined||string(p.lore,500))&&(p.rooms===undefined||Array.isArray(p.rooms)&&p.rooms.length<=20&&p.rooms.every(x=>string(x,80)&&!!x.trim()))&&(p.canon===undefined||string(p.canon,64)&&/^[a-z0-9-]+$/.test(p.canon))&&(p.resident===undefined||string(p.resident,80))&&(p.architecture===undefined||["house","apartment"].includes(p.architecture));}
+ // World travel is deterministic fictional calendar activity, never a generation request.
+function worldTravelPlan(s,attached,now=Date.now()){
+ if(!s.autonomy?.enabled||!s.autonomy.world_travel||!Number.isFinite(now))return null;
+ const normalize=x=>String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase().replace(/\s+/g," "),city=p=>p.world||"buenos-aires",choices=[];
+ for(const id of s.autonomy.characters){
+  if(!attached.has(id)||!s.profiles.some(p=>p.id===id&&p.type==="kin")||!autoAllowed(s,id,null,"world_travel"))continue;
+  const pos=s.positions.find(p=>p.character===id),from=s.places.find(p=>p.id===pos?.to);
+  if(!from||pos.end>now)continue;
+  const events=[];
+  for(const e of calendarRows(s,id)){
+   const q=e.calendar;if(!q||q.status!=="confirmed"||q.allDay||!e.date||!calendarZoneOk(q.zone))continue;
+   const original=Date.parse(e.date),day=calendarDay(now,q.zone),clock=calendarClock(original,q.zone);
+   for(const d of [day,calendarShift(day,1)]){
+    if(!calendarOccurrence(e,d,q.zone))continue;
+    const stamp=calendarInstant(d,clock,q.zone);if(!stamp)continue;
+    const start=Date.parse(stamp),length=q.end?Math.max(0,Date.parse(q.end)-original):0;
+    events.push({e,start,end:start+(length||3600000)});
+   }
+  }
+  // Never interrupt an event already under way or invent an event location.
+  if(events.some(x=>x.start<=now&&now<x.end))continue;
+  const upcoming=events.filter(x=>x.start>now).sort((a,b)=>a.start-b.start);
+  const event=upcoming[0];if(!event||event.start-now>3600000||upcoming.some(x=>x!==event&&x.start===event.start))continue;
+  const location=normalize(event.e.calendar.location);
+  if(!location)continue;
+  const matches=s.places.filter(p=>city(p)===city(from)&&normalize(p.name)===location);
+  if(matches.length!==1||matches[0].id===from.id)continue;
+  const to=matches[0],minutes=Math.max(5,Math.min(55,Math.ceil(Math.hypot(to.x-from.x,to.y-from.y)*.6))),remaining=(event.start-now)/60000;
+  if(remaining>minutes+5||remaining<minutes||pos.start>=event.start-(minutes+5)*60000)continue;
+  choices.push({character:id,from:from.id,to:to.id,start:now,end:now+minutes*60000,route:"streets",eventStart:event.start});
+ }
+ choices.sort((a,b)=>a.eventStart-b.eventStart||a.character.localeCompare(b.character));
+ if(!choices.length)return null;
+ const {eventStart,...position}=choices[0];return position;
+}
+function applyWorldTravel(s,attached,now=Date.now()){
+ const plan=worldTravelPlan(s,attached,now);if(!plan)return false;
+ s.positions=s.positions.filter(p=>p.character!==plan.character);s.positions.push(plan);return true;
+}
 function worldNarrativeContext(s,id,query="",now=Date.now()){const places=s.places||[],pos=(s.positions||[]).find(x=>x.character===id),to=places.find(x=>x.id===pos?.to),from=places.find(x=>x.id===pos?.from),city=p=>p?.world==="seoul"?"Seoul":"Buenos Aires";const own=to?(from&&pos.end>now?"Travelling from "+from.name+" ("+city(from)+") to "+to.name+" ("+city(to)+"), "+Math.ceil((pos.end-now)/60000)+" minutes remaining.":"At "+to.name+" ("+city(to)+")."):"";const norm=x=>String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase(),q=norm(query+" "+(s.profiles.find(p=>p.id===id)?.name||""));const hasWord=w=>(" "+q.replace(/[^a-z0-9]+/g," ")+" ").includes(" "+w+" ");const relevantHome=p=>p.kind==="home"&&(p.id===to?.id||q.includes(norm(p.name))||p.resident&&norm(p.resident).split(/\s+/).filter(w=>w.length>=4).some(hasWord)),all=places.filter(p=>p.canon&&p.kind!=="home"),rank=p=>(q.includes(norm(p.name))||relevantHome(p)?20:0)+norm(p.lore).split(/[^a-z]+/).filter(w=>w.length>4&&q.includes(w)).length+(["recording","club","arena","records"].includes(p.kind)?2:0);const named=all.map(p=>p.name).join("; "),selected=[...all,...places.filter(relevantHome)].sort((a,b)=>rank(b)-rank(a)).slice(0,5).map(p=>p.name+": "+(p.lore||p.kind||"place")+(p.rooms?.length&&p.kind==="home"?" Rooms: "+p.rooms.join(", "):"")).join(" | ");return (own?"\nYour saved fictional location: "+own:"")+(named?"\nEstablished fictional places (names only, not evidence of a visit): "+named.slice(0,900):"")+(selected?"\nRelevant canon details: "+selected.slice(0,750):"");}
 function validate(s){
  if(!s||s.version!==1||!Number.isSafeInteger(s.revision)||s.revision<0||!string(s.world,80))throw Error("Unsupported universe format. Nothing was overwritten.");
@@ -487,7 +526,7 @@ function countdownPrompt(s,id){return "Private fictional countdown for "+s.profi
 function applyCountdown(s,id,raw,at,makeId){if(String(raw).trim()==="SKIP")return true;let x;try{x=JSON.parse(String(raw).trim());}catch{return false;}if(!x||!string(x.title,120)||!x.title.trim()||!string(x.description,500))return false;const event=countdownCandidates(s,id,at).find(e=>e.id===x.eventId);return !!event&&countdownFromEvent(s,id,event,at,makeId,x.title.trim(),x.description.trim(),"ai");}
 function countdownContext(s,id,now=Date.now()){const rows=countdownRows(s,id,now).filter(e=>{const q=countdownTarget(s,id,e,now);return q&&q.status!=="past";}).slice(0,3);return rows.length?"\nYour own private fictional upcoming countdowns (do not disclose private reflections): "+rows.map(e=>e.title+" ("+countdownTarget(s,id,e,now).day+")").join("; ").slice(0,450):"";}
 
-function textTaskEligible(s,id,kind,target,now=Date.now()){
+function textTaskEligible(s,id,kind,target,now=Date.now()){if(kind==="world_travel")return false;
  if(kind==="countdown")return countdownEligible(s,id,now);
  if(kind==="mood")return moodEligible(s,id,now);
  if(kind==="inspo")return inspoEligible(s,id,now);
@@ -617,3 +656,5 @@ Object.assign(module.exports,{cycleDefaults,cycleData,cycleValid,cycleEstimate,c
 Object.assign(module.exports,{intimacyDefaults,intimacyData,intimacyValid,intimacyRows,intimacySummary,intimacyDuplicate});
 
 Object.assign(module.exports,{pregnancyDefaults,pregnancyData,pregnancyValid,pregnancyActive,pregnancyProgress,intimacyAutoDefaults,intimacyAffection,intimacyAutoCapture});
+
+Object.assign(module.exports,{worldTravelPlan,applyWorldTravel});
