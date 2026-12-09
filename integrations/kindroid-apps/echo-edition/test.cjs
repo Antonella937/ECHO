@@ -719,3 +719,15 @@ test("settings migration carries safe style, never relaxes privacy, and scopes o
 });
 
 test("demo archive refuses other content and verifies backup before clearing",()=>{const core=require("./core.js"),r=require("../private-extension/private-restore.cjs");let s=core.validate(core.empty());s.profiles.push({id:"test",name:"Alanis Fairchild",bio:"",type:"kin"});s.revision=1;const original=JSON.stringify(s),files=new Map([["universe.json",original]]),deps={core,readState:()=>structuredClone(s),get:(k,missing)=>{if(!files.has(k)&&!missing)throw Error("missing");return files.get(k)??null;},put:(k,v)=>files.set(k,v),save:x=>{s=structuredClone(x);files.set("universe.json",JSON.stringify(x));}};const status=r.demoStatus(s,core);assert.equal(status.eligible,true);assert.throws(()=>r.archiveDemo({...deps,input:{confirm:"ARCHIVE_ALANIS_DEMO",sha256:"wrong"}}));s.posts.push({id:"p",author:"test",text:"demo",at:1,source:"manual",likes:[],comments:[]});assert.equal(r.demoStatus(s,core).eligible,false);s.posts=[];const result=r.archiveDemo({...deps,input:{confirm:"ARCHIVE_ALANIS_DEMO",sha256:status.sha256}});assert.equal(result.empty,true);assert.equal(files.get(result.backup),original);assert.equal(s.revision,0);assert.equal(s.profiles.length,0);});
+
+test("chat reaction toggles are unique to each participant and read receipts require actual evidence",()=>{
+ const core=require("./core.js"),m={id:"m1",author:"a"},c={id:"chat",kind:"group",members:["a","b","c"],messages:[m,{id:"m2",author:"b"}]},s={chats:[c],receipts:[]};
+ assert.equal(core.chatMessageSeen(s,c,m),false);
+ c.readBy=[{id:"b",messageId:"m1"}];assert.equal(core.chatMessageSeen(s,c,m),false);
+ s.receipts.push({kind:"chat",channel:"chat",author:"c",anchor:"m1",status:"pending"});assert.equal(core.chatMessageSeen(s,c,m),false);
+ s.receipts[0].status="done";assert.equal(core.chatMessageSeen(s,c,m),true);
+ core.toggleChatReaction(s,"chat","m1","b","❤️");core.toggleChatReaction(s,"chat","m1","c","❤️");assert.equal(m.reactions.length,2);
+ core.toggleChatReaction(s,"chat","m1","b","🔥");assert.deepEqual(m.reactions,[{author:"c",emoji:"❤️"},{author:"b",emoji:"🔥"}]);
+ core.toggleChatReaction(s,"chat","m1","b","🔥");assert.deepEqual(m.reactions,[{author:"c",emoji:"❤️"}]);
+ assert.throws(()=>core.toggleChatReaction(s,"chat","m1","outsider","❤️"));assert.throws(()=>core.toggleChatReaction(s,"chat","m1","b","invalid"));
+});
