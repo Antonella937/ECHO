@@ -51,7 +51,8 @@
               "call_answer",
               "screen_time",
               "call_voicemail",
-              "keepsake"
+              "keepsake",
+              "inspo"
             ]
           },
           "context": {
