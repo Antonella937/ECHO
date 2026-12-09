@@ -355,7 +355,7 @@ async function checkVisualPolish(frame,page,out,label){
  await frame.evaluate(()=>{close();go("feed");});
  await frame.evaluate(()=>{close();go("messages");});
  await frame.getByRole("button",{name:"Opciones de bandeja",exact:true}).click();
- const menu=frame.locator("dialog.inbox-options-shell");assert.ok(await menu.isVisible());assert.equal(await menu.locator(".inbox-option-rows button").count(),2);
+ const menu=frame.locator("dialog.inbox-options-shell");assert.ok(await menu.isVisible());assert.equal(await menu.locator(".inbox-option-rows button").count(),3);assert.equal(await menu.getByRole("button",{name:"Personas",exact:true}).count(),1);
  await menu.getByRole("button",{name:"Cambiar identidad",exact:true}).click();assert.ok(await menu.locator(".inbox-identity-row").count()>=3);
  await menu.locator(".inbox-identity-row").first().click();assert.equal(await menu.isVisible(),false);
  await frame.evaluate(()=>go("feed"));
