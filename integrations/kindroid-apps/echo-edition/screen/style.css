@@ -1898,3 +1898,62 @@ dialog.calendar-shell .calendar-page{box-sizing:border-box;min-height:100%;gap:1
 .calendar-page:not(.calendar-home-page)>button{border-radius:999px;min-height:42px}
 .calendar-page:not(.calendar-home-page)>p:empty{display:none}
 @media(max-width:350px){dialog.calendar-shell .calendar-page{gap:8px;padding-inline:10px}.calendar-page>.gallery-header{margin-inline:-10px;padding-inline:10px}.calendar-month-panel{padding:6px}.calendar-page .calendar-day{height:34px}.calendar-day>span:first-child{width:27px;height:27px}}
+
+/* Secret Space: ECHO surfaces with a quiet lavender identity; PIN flow unchanged. */
+dialog.secret-shell[open]{display:flex;flex-direction:column;overflow:hidden}
+dialog.secret-shell #compose-content{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:0!important}
+dialog.secret-shell #compose-content::-webkit-scrollbar{display:none}
+dialog.secret-shell .secret-page{--secret-ink:var(--ink);--secret-muted:var(--muted);--secret-accent:color-mix(in srgb,#b9a0f0 75%,var(--ink));--secret-panel:color-mix(in srgb,var(--surface-raised) 94%,#b9a0f0);--secret-line:color-mix(in srgb,var(--ink) 9%,transparent);box-sizing:border-box;min-height:100%;gap:10px;padding:0 14px max(16px,env(safe-area-inset-bottom));background:linear-gradient(155deg,color-mix(in srgb,var(--surface) 94%,#b9a0f0),var(--surface) 48%)}
+:root[data-theme=light] dialog.secret-shell .secret-page{--secret-accent:#7256a2;--secret-panel:color-mix(in srgb,var(--surface-raised) 94%,#b9a0f0)}
+.secret-page>.gallery-header{flex:none;margin:0 -14px;padding:8px 14px;gap:5px;background:var(--surface);border-bottom:1px solid var(--secret-line)}
+.secret-page>.gallery-header strong{font-size:17px;font-weight:600}
+.secret-page>.gallery-header .icon-button{color:var(--secret-ink);width:36px;height:36px;min-width:36px}
+.secret-page>.gallery-header .icon-button:last-child{color:var(--secret-accent)}
+.secret-hero{padding:6px 2px 3px;gap:8px}
+.secret-hero h1,.secret-page>h1,.secret-folder-intro h1{font-family:var(--app-font-display);font-size:clamp(25px,7vw,32px);letter-spacing:-.04em;line-height:1.15;margin:5px 0 3px}
+.secret-status{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--secret-muted)!important}
+.secret-status>.glyph{width:13px;height:13px;color:var(--secret-accent)}
+.secret-subtitle{font-size:12px;color:var(--secret-muted);margin:4px 0 0;line-height:1.4}
+.secret-hero>.icon-button{width:40px;height:40px;flex:none;background:color-mix(in srgb,var(--secret-accent) 15%,var(--secret-panel));color:var(--secret-accent);border:1px solid color-mix(in srgb,var(--secret-accent) 18%,transparent)}
+.secret-page .secret-latest,.secret-page .secret-entry{border-radius:20px;padding:13px;gap:7px;box-shadow:none;border-color:var(--secret-line)}
+.secret-latest-meta{width:100%;display:flex;align-items:center;justify-content:space-between;gap:6px}
+.secret-latest-label{display:flex;align-items:center;gap:5px}
+.secret-latest-label .glyph{width:14px;height:14px;color:var(--secret-accent)}
+.secret-latest-meta small{font-size:11px;font-weight:400}
+.secret-latest strong{color:var(--secret-ink);font-size:17px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.secret-latest>span{font-size:11px;color:var(--secret-accent);font-weight:500}
+.secret-section-title{font-size:13px;font-weight:600;color:var(--secret-muted);margin:4px 2px 0}
+.secret-folders,.secret-entries{gap:7px}
+.secret-page .secret-folder{padding:9px 11px;gap:10px;border-radius:17px;box-shadow:none}
+.secret-folder-icon,.secret-empty-icon{display:grid;place-items:center;width:36px;height:36px;flex:none;border-radius:12px;background:color-mix(in srgb,var(--secret-accent) 12%,transparent);color:var(--secret-accent)}
+.secret-folder-icon .glyph,.secret-empty-icon .glyph{width:20px;height:20px}
+.secret-folder-info{gap:3px}
+.secret-folder-info strong{font-size:14px;font-weight:600;color:var(--secret-ink)}
+.secret-folder-info small{font-size:11px;line-height:1.3;font-weight:400;overflow-wrap:anywhere}
+.secret-folder-count{flex:none;font-size:11px;font-weight:500;color:var(--secret-muted);min-width:17px;text-align:center}
+.secret-folder>.glyph{width:15px}
+.secret-page .secret-lock-action{display:flex;align-items:center;justify-content:center;gap:7px;font-size:13px;min-height:38px;border-radius:999px;margin:5px auto 0;color:var(--secret-muted);padding:8px 15px}
+.secret-lock-action>.glyph{width:16px;height:16px;color:var(--secret-accent)}
+.secret-folder-intro{padding:5px 2px}
+.secret-folder-intro .secret-kicker{font-size:12px;color:var(--secret-muted)}
+.secret-empty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:24px 16px;border:1px solid var(--secret-line);border-radius:22px;background:var(--secret-panel)}
+.secret-empty strong{font-size:16px;color:var(--secret-ink)}
+.secret-empty p{font-size:13px;line-height:1.45;max-width:260px;margin:0}
+.secret-page .secret-empty-action{border-radius:999px;font-size:13px;min-height:36px;background:color-mix(in srgb,var(--secret-accent) 14%,transparent)}
+.secret-entry strong{font-size:18px;color:var(--secret-ink);line-height:1.35}
+.secret-entry small{font-size:11px}
+.secret-entry p{font-size:13px;line-height:1.5;color:var(--secret-muted)}
+.secret-editor-page>.gallery-header .secret-save{min-height:34px;padding:7px 11px;border-radius:999px;font-size:12px;background:var(--secret-accent);color:var(--surface)}
+.secret-editor-page>h1{font-size:24px;margin:3px 0}
+.secret-paper{display:flex;flex-direction:column;gap:7px;padding:14px;border:1px solid var(--secret-line);border-radius:22px;background:var(--secret-panel)}
+.secret-page input.secret-title{font-size:22px;color:var(--secret-ink);margin:0;box-shadow:none}
+.secret-page input.secret-mood{font-family:inherit;font-size:13px;margin:0}
+.secret-page .secret-body{font-size:17px;line-height:1.65;height:clamp(185px,38dvh,360px);min-height:185px;margin:0;padding:8px 0;box-shadow:none;resize:none}
+.secret-signature{font-size:16px}
+.secret-page label{font-size:13px;margin:0}
+.secret-page label>input,.secret-page label>select,.secret-page label>textarea{width:100%;box-sizing:border-box;border-radius:14px;margin-top:5px;font-size:16px}
+.secret-ai{padding:11px 12px;border-radius:18px}
+.secret-ai summary{font-size:13px}
+.secret-ai button,.secret-editor-actions button,.secret-photo-wrap button{font-size:13px;border-radius:999px;min-height:36px}
+.secret-photo-preview:empty,.secret-feedback:empty,.secret-editor-actions:empty{display:none}
+@media(max-width:350px){dialog.secret-shell .secret-page{padding-inline:10px;gap:8px}.secret-page>.gallery-header{margin-inline:-10px;padding-inline:10px}.secret-folder-info small{font-size:10px}.secret-page .secret-folder{gap:7px;padding:8px}}
