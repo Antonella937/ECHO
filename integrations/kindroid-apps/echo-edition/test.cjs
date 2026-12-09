@@ -1121,3 +1121,11 @@ test("social outings are authorized proposals only, never confirmed events or mo
  assert.equal(c.applySocialInvite(s,"a","chat",JSON.stringify({placeId:"far"}),now,"r",()=>"new"),false);
  assert.equal(c.applySocialInvite(s,"a","chat",JSON.stringify({placeId:"cafe"}),now,"r",()=>"new"),true);assert.match(s.chats[0].messages.at(-1).text,/Cafe/);assert.equal(s.phone.length,0);assert.equal(s.positions[0].to,"home");assert.equal(c.socialInviteEligible(s,"a","chat",now),false);
 });
+
+
+test("calendar social drafts keep evidence-backed venues and same-thread participants in review",()=>{
+ const c=require("./core.js"),s={profiles:[{id:"a",name:"Mar"},{id:"b",name:"Noah"},{id:"z",name:"Evan"}],autonomy:{channels:["chat"],rules:[]},phone:[],places:[{name:"Café Miga"},{name:"VOID Studio"}],chats:[{id:"chat",kind:"group",ended:false,members:["a","b"],messages:[{id:"msg",author:"b",text:"Noah can meet at Café Miga on December 10 at 15:00.",at:1}]}]};
+ const raw={title:"Coffee",day:"2026-12-10",time:"15:00",messageId:"msg",evidence:s.chats[0].messages[0].text,location:"Café Miga",participantIds:["b","z"]};
+ const d=c.calendarDrafts(s,"a",JSON.stringify([raw]))[0];assert.equal(d.calendar.status,"review");assert.equal(d.calendar.location,"Café Miga");assert.deepEqual(d.calendar.participants,["b"]);
+ const bad=c.calendarDrafts(s,"a",JSON.stringify([{...raw,location:"VOID Studio"}]))[0];assert.equal(bad.calendar.location,undefined);
+});
