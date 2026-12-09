@@ -45,7 +45,7 @@ function createPrivateGeneration({readState,save,core,authorized,generate,store,
     if(fresh.revision!==s.revision||!allowed(fresh,t,r.id))throw Error("Memo permission changed");
     data=await generate({id:t.id,requestId:r.id+"-voice",prompt:spoken,output:"voice",voiceId:p.privateVoiceId});
    }else{
-   const prompt=t.kind==="photo"?("Fictional photograph. Use only this owner-approved scene and appearance description: "+p.privatePhotoPrompt).slice(0,2000):s.chats.find(c=>c.id===t.channel).messages.at(-1).text.replace(/\*[^*]*\*/g,"").trim();
+   const prompt=t.kind==="photo"?("Fictional photograph. Use only this owner-approved scene and appearance description: "+p.privatePhotoPrompt+(core.wardrobeWearing?.(s,t.id)?" Confirmed outfit today: "+core.wardrobeWearing(s,t.id)+". Use this outfit unless the approved scene explicitly depicts a different date or clothing.":"")).slice(0,2000):s.chats.find(c=>c.id===t.channel).messages.at(-1).text.replace(/\*[^*]*\*/g,"").trim();
    if(!prompt)throw Error("No spoken text");
    data=await generate({id:t.id,requestId:r.id,prompt,output:t.kind,...(t.kind==="voice"?{voiceId:p.privateVoiceId}:{})});
    }
