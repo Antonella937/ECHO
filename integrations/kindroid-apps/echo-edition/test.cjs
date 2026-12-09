@@ -956,3 +956,25 @@ test("secondary keepsake evidence respects explicit memory and conversation auth
  const prompt=c.keepsakePrompt(s,"npc");assert.match(prompt,/allowed-msg/);assert.match(prompt,/Saved photograph/);assert.doesNotMatch(prompt,/UNAPPROVED|DENIED_CHAT|notmine/);
 });
 test("legacy keepsakes retain original fields and are readable without metadata",()=>{const c=require("./core.js"),s=c.empty();s.profiles.push({id:"a",name:"A",type:"user",bio:""});s.phone.push({id:"old",author:"a",kind:"keepsake",title:"Old letter",text:"Saved",at:1});c.validate(s);assert.equal(c.keepsakeMeta(s.phone[0]).category,"other");assert.equal(s.phone[0].title,"Old letter");});
+
+
+test("wardrobe records distinguish saved, planned and actually worn outfits by local day",()=>{
+ const c=require("./core.js"),s=c.validate(c.empty());s.profiles.push({id:"a",type:"kin",name:"A",bio:"",phonePrefs:{calendarZone:"America/Argentina/Buenos_Aires"}},{id:"b",type:"user",name:"B",bio:""});c.validate(s);
+ const now=Date.parse("2026-12-09T15:00:00Z"),later=now+3600000,next=now+86400000;
+ const shirt={id:"shirt",author:"a",kind:"closet",title:"Black shirt",text:"Cotton",at:now,closet:{category:"tops",color:"Black",favorite:true}};s.phone.push(shirt,{id:"private",author:"b",kind:"closet",title:"OTHER PRIVATE GARMENT",text:"",at:now});
+ const items=c.outfitSnapshot(s,"a",["shirt","private"]);assert.equal(items.length,1);
+ const saved={id:"look",author:"a",kind:"outfit",title:"Studio outfit",text:"Boots",at:now,outfit:{mode:"saved",day:"",items,eventTitle:""}};
+ const plan={...saved,id:"future",title:"Concert look",outfit:{...saved.outfit,mode:"planned",day:"2026-12-10",eventTitle:"Concert"}};s.phone.push(saved,plan);c.validate(s);
+ assert.equal(c.wardrobeCurrent(s,"a",now),null);assert.match(c.wardrobeContext(s,"a",now),/Planned outfits only, not yet worn/);assert.doesNotMatch(c.wardrobeContext(s,"a",now),/OTHER PRIVATE GARMENT/);
+ assert.equal(c.wardrobeWear(s,"a",plan,now,()=>"too-early"),false);assert.equal(c.wardrobeWear(s,"a",saved,now,()=>"worn-one"),true);
+ shirt.title="Edited later";shirt.text="Changed";assert.equal(c.wardrobeCurrent(s,"a",now).outfit.items[0].title,"Black shirt");assert.match(c.wardrobeContext(s,"a",now),/Confirmed outfit today.*Black shirt/);
+ assert.equal(c.wardrobeWear(s,"a",{...saved,title:"Evening outfit"},later,()=>"worn-two"),true);assert.equal(c.wardrobeCurrent(s,"a",later).title,"Evening outfit");assert.match(c.wardrobeContext(s,"a",later),/Past outfits.*Studio outfit/);
+ assert.equal(c.wardrobeCurrent(s,"a",next),null);assert.equal(c.wardrobeWear(s,"a",plan,next,()=>"worn-three"),true);assert.equal(c.wardrobeCurrent(s,"a",next).title,"Concert look");
+ s.phone=s.phone.filter(e=>e.id!=="shirt");c.validate(s);assert.equal(c.wardrobeCurrent(s,"a",next).outfit.items[0].title,"Black shirt");
+});
+test("wardrobe snapshots reject cross-character garments and wear plans with missing events",()=>{
+ const c=require("./core.js"),s=c.validate(c.empty()),now=Date.now();s.profiles.push({id:"a",name:"A",type:"kin",bio:""},{id:"b",name:"B",type:"kin",bio:""});c.validate(s);
+ s.phone.push({id:"private",author:"b",kind:"closet",title:"B garment",text:"",at:now});
+ const plan={id:"p",author:"a",kind:"outfit",title:"Planned",text:"A suit",at:now,outfit:{mode:"planned",day:c.calendarDay(now,c.calendarZone(s,"a")),items:[],eventTitle:"Cancelled concert",eventId:"missing"}};
+ assert.equal(c.wardrobeWear(s,"a",plan,now,()=>"worn"),false);plan.outfit.items=[{id:"private",title:"B garment",text:"",category:"other",color:""}];assert.equal(c.wardrobeValid(plan,s),false);
+});
