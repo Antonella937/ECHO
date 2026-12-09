@@ -1457,3 +1457,26 @@ dialog.pulse-shell .pulse-page{gap:0;padding:0 0 12px;min-height:100%;background
 .pulse-page button.pulse-person-row{display:flex;align-items:center;gap:10px;width:100%;padding:12px 15px;border-radius:0;border-bottom:1px solid var(--line);background:transparent;text-align:left;color:var(--ink)}
 .pulse-person-row>div{flex:1;display:grid;min-width:0;gap:4px}
 .pulse-person-row .avatar{width:44px;height:44px}
+
+/* Notes: small sticky fragments and clean editorial pages, using the active Echo theme. */
+dialog.notes-shell .notes-page{gap:16px;padding-bottom:max(28px,env(safe-area-inset-bottom));background:var(--surface);color:var(--ink)}
+.notes-hero,.notes-editor-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.notes-hero h1{font-size:clamp(30px,8vw,42px);letter-spacing:-.055em;margin:3px 0 0;line-height:1.08}
+.notes-hero small,.notes-editor-toolbar small,.notes-card small,.notes-counter{color:var(--muted);letter-spacing:0}
+.notes-hero>.icon-button{background:var(--accent);color:var(--surface);width:46px;height:46px;border-radius:50%;flex:none}
+.notes-tabs{display:flex;padding:4px;border:1px solid var(--line);border-radius:999px;background:var(--surface-raised);gap:4px}
+.notes-tabs button{flex:1;border-radius:999px;min-width:0;background:transparent!important;color:var(--muted);padding:10px 8px}
+.notes-tabs button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 15%,var(--surface-raised))!important;color:var(--ink)}
+.notes-list{display:grid;gap:10px;min-width:0}.notes-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.notes-editorial{grid-template-columns:minmax(0,1fr)}
+.notes-card,.notes-swatch,.notes-body-field{--note-color:#b4a0ed}.notes-page [data-color=rose]{--note-color:#df92b1}.notes-page [data-color=amber]{--note-color:#e8ba78}.notes-page [data-color=sage]{--note-color:#9fbca7}.notes-page [data-color=blue]{--note-color:#99bdce}
+.notes-page .notes-card{display:flex;flex-direction:column;align-items:stretch;text-align:left;min-width:0;min-height:130px;padding:14px;border-radius:18px;border:1px solid color-mix(in srgb,var(--note-color) 30%,var(--line));color:var(--ink);background:color-mix(in srgb,var(--note-color) 12%,var(--surface-raised))!important;gap:7px}
+.notes-editorial .notes-card{min-height:100px;border-left:3px solid var(--note-color);background:var(--surface-raised)!important}
+.notes-card-top{display:flex;justify-content:space-between;gap:5px;align-items:flex-start;overflow-wrap:anywhere}.notes-pinned{color:var(--note-color)}
+.notes-card p{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;font-size:13px;font-weight:400;margin:0;white-space:pre-wrap}.notes-editorial .notes-card p{-webkit-line-clamp:3}.notes-card small{font-size:11px;margin-top:auto}
+.notes-empty{grid-column:1/-1;display:grid;justify-items:center;text-align:center;gap:8px;padding:36px 16px;border-radius:20px;background:var(--surface-raised);color:var(--muted)}.notes-empty p{margin:0}.notes-empty .glyph{width:30px;height:30px}
+.notes-page .notes-title-field{font-size:clamp(24px,6vw,32px);font-weight:650;letter-spacing:-.04em;background:transparent!important;border:0;padding:8px 0;width:100%;color:var(--ink)}
+.notes-palette{display:flex;gap:12px;flex-wrap:wrap}.notes-page .notes-swatch{background:var(--note-color)!important;color:#202026;width:36px;height:36px;min-width:36px;border-radius:50%;padding:0;font-size:18px;display:grid;place-items:center}
+.notes-page .notes-swatch[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:2px}
+.notes-page .notes-body-field{width:100%;resize:none;min-height:130px;border-radius:16px;padding:15px;line-height:1.6;white-space:pre-wrap;color:var(--ink);border:1px solid color-mix(in srgb,var(--note-color) 32%,var(--line));background:color-mix(in srgb,var(--note-color) 7%,var(--surface-raised))!important}
+.notes-counter{text-align:right;font-size:11px;margin-top:-8px}.notes-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.notes-actions .notes-ai{display:flex;align-items:center;gap:6px;color:var(--accent)}.notes-delete-confirm{flex-basis:100%;padding:10px;background:var(--surface-raised);border-radius:12px}.notes-delete-confirm button{margin-right:6px}
+@media(max-width:350px){.notes-page .notes-card{padding:10px}.notes-palette{gap:9px}}
