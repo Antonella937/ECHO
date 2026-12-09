@@ -1503,3 +1503,42 @@ dialog.secret-shell .secret-page{--secret-ink:#eee8f4;--secret-muted:#b0a6bf;--s
 
 /* World locations in the post composer and edit sheet. */
 .world-location-picker{min-width:0;display:grid;gap:7px}.world-location-picker>small{font-size:12px;letter-spacing:0}.world-location-picker .world-location-input{width:100%;min-width:0}.world-location-results{display:grid;max-height:240px;overflow-y:auto;overscroll-behavior:contain}.world-location-results p{font-size:12px;line-height:1.45;margin:7px 0}.world-location-picker button.world-location-result{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:9px 3px;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent!important;color:var(--ink);font-weight:400}.world-location-result>span{flex:1;min-width:0;overflow-wrap:anywhere}.world-location-result>.world-location-selected{flex:none;margin-left:auto;color:var(--accent)}.world-location-result>.glyph{width:19px;height:19px;flex:none;color:var(--accent)}.world-location-result[aria-pressed=true]{color:var(--accent)!important}.world-location-picker button.world-location-clear{justify-self:start;padding:6px 0;background:transparent!important;color:var(--muted);font-size:12px}.world-location-clear[hidden]{display:none!important}
+
+/* Virtual phone personalization: compact, grouped, full-height settings. */
+.phone-preferences-page{gap:12px;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+.phone-preference-stack{display:grid;gap:10px;min-width:0;padding-top:3px}
+.phone-preference-section{min-width:0;border:1px solid var(--line);border-radius:16px;background:var(--surface-raised);overflow:hidden}
+.phone-preference-section>summary.disclosure-title{min-height:52px;padding:10px 13px;font-size:14px;font-weight:550;gap:10px}
+.phone-preference-section .disclosure-icon{width:20px;height:20px;color:var(--accent);flex:none}
+.phone-preference-body{display:grid;gap:8px;padding:0 13px 13px;min-width:0}
+.phone-preference-body>label:not(.phone-toggle){display:grid;gap:5px;margin:2px 0;font-size:12px;color:var(--muted)}
+.phone-preference-body select{width:100%;min-width:0;min-height:42px;margin:0;padding:8px 11px;font-size:16px;border-radius:11px}
+.phone-preference-body>p{margin:2px 0;font-size:12px;line-height:1.45}
+.phone-preference-stack button.menu-row.quiet{min-height:48px;padding:10px 13px;font-size:13px;border-radius:15px;gap:10px}
+.phone-preference-stack .menu-row .disclosure-icon{width:20px;height:20px;flex:none;color:var(--accent)}
+.phone-preference-stack .menu-row .disclosure-chevron{width:16px;height:16px;flex:none}
+.phone-preference-body .phone-preference-toggle,.phone-notification-preferences .phone-preference-toggle{display:flex;align-items:center;justify-content:space-between;min-height:45px;margin:0;padding:8px 0;gap:12px;color:var(--ink);font-size:14px;font-weight:400;line-height:1.35;border:0;border-radius:0}
+.phone-preference-body .phone-preference-toggle:not(:last-child){border-bottom:1px solid var(--line)}
+.phone-preference-toggle>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.phone-preference-body .phone-preference-toggle input[type=checkbox],.phone-notification-preferences .phone-preference-toggle input[type=checkbox]{appearance:none;-webkit-appearance:none;position:relative;flex:none;display:block;width:40px;height:23px;min-height:0;min-width:40px;padding:0;margin:0;border:1px solid var(--line);border-radius:20px;background:var(--surface-control);cursor:pointer;transition:background .15s ease}
+.phone-preference-body .phone-preference-toggle input[type=checkbox]::before,.phone-notification-preferences .phone-preference-toggle input[type=checkbox]::before{content:"";position:absolute;top:3px;left:3px;width:15px;height:15px;border-radius:50%;background:var(--muted);transition:transform .15s ease}
+.phone-preference-body .phone-preference-toggle input[type=checkbox]:checked,.phone-notification-preferences .phone-preference-toggle input[type=checkbox]:checked{background:var(--accent);border-color:transparent}
+.phone-preference-body .phone-preference-toggle input[type=checkbox]:checked::before,.phone-notification-preferences .phone-preference-toggle input[type=checkbox]:checked::before{transform:translateX(17px);background:var(--accent-ink)}
+.phone-preference-body [hidden]{display:none!important}
+.phone-preference-preview{display:grid;place-items:center;min-height:88px;max-height:190px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--surface)}
+.phone-preference-preview img{display:block;width:100%;max-height:190px;object-fit:contain}
+.phone-preference-body button.phone-preference-attach{display:flex;align-items:center;gap:10px;min-height:44px;width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface)!important;color:var(--ink)!important;text-align:left;font-size:13px}
+.phone-preference-attach>span{flex:1;min-width:0}.phone-preference-attach>.glyph{width:19px;height:19px;flex:none;color:var(--accent)}
+.phone-preference-body>small{font-size:11px;letter-spacing:0;overflow-wrap:anywhere}
+.phone-preference-body button.phone-preference-link{justify-self:start;min-height:32px;padding:4px 0;background:transparent!important;color:var(--muted)!important;font-size:12px}
+.phone-preference-feedback:empty{display:none}
+.phone-preference-footer{display:flex;flex-wrap:wrap;gap:8px;padding:8px 0 4px;justify-content:center;margin-top:auto}
+.phone-preferences-page button.phone-preference-save,.phone-preferences-page button.phone-preference-back,.phone-notification-preferences button.phone-preference-save{min-height:40px;max-width:100%;padding:9px 14px;border-radius:13px;font-size:13px;font-weight:550;white-space:normal;line-height:1.3}
+.phone-preference-footer>button{flex:1 1 120px}
+.phone-notification-preferences{gap:8px}
+.phone-notification-preferences .phone-preference-toggle{min-height:48px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface-raised)}
+.phone-notification-preferences>h3{font-size:14px;margin:4px 0}
+.phone-notification-preferences>p{font-size:12px;line-height:1.5}
+.phone-pin-preferences>.panel{padding:13px;border-radius:16px}
+.phone-pin-preferences>.panel button{font-size:13px;min-height:38px;padding:8px 12px;border-radius:12px;margin:4px 6px 0 0}
+.phone-pin-preferences>p{font-size:12px;line-height:1.5}
