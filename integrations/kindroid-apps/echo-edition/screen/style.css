@@ -1129,7 +1129,7 @@ dialog.clean-sheet.highlight-editor-shell{height:min(88dvh,900px);max-height:cal
 /* Compact post cards and a dedicated Instagram-like threaded comment sheet. */
 .feed-post .post-tag-prefix{color:var(--muted);font-size:13px}
 dialog.clean-sheet.post-comments-sheet{height:min(85dvh,790px);max-height:calc(100dvh - 12px);overflow:hidden}
-.post-comments-sheet #content{display:flex;flex-direction:column;height:100%;min-height:0;gap:0;padding:0}
+.post-comments-sheet #compose-content{display:flex;flex-direction:column;height:100%;min-height:0;gap:0;padding:0}
 .post-comments-sheet .clean-sheet-header{position:relative;flex:none;margin:0;padding:22px 18px 12px}
 .post-comment-list{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 14px 12px}
 .post-thread-row{position:relative;display:flex;align-items:flex-start;gap:9px;padding:11px 0}
@@ -1160,3 +1160,6 @@ dialog.clean-sheet.post-comments-sheet{height:min(85dvh,790px);max-height:calc(1
 .post-comment-form textarea{flex:1;min-width:0;min-height:44px;resize:none;border-radius:20px;padding:10px 12px;line-height:20px;font-size:16px}
 .post-comment-form button{flex:none;color:var(--accent);background:none;border:0;padding:8px 2px;font-size:13px}
 .post-comment-reply-banner{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--muted)}
+
+.post-comment-format{display:flex;gap:6px;margin:0 0 8px}.post-comment-format button{border-radius:12px;min-width:35px;min-height:34px;background:var(--surface-control);padding:4px;color:var(--ink)}.post-comment-format .bold{font-weight:700}.post-comment-format .italic,.post-comment-format .both{font-style:italic}.post-comment-format .both{font-weight:700}.post-comment-format .underline{text-decoration:underline}
+.post-thread-body .profile-verified{margin-inline:4px}
