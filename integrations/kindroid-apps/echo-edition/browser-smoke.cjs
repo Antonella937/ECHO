@@ -103,17 +103,17 @@ async function checkComposerGrowth(field,label){
 }
 
 async function checkManageProfiles(frame){
- await frame.evaluate(()=>{go("settings");manageProfiles();});
- const sheet=frame.locator("dialog.clean-sheet"),toolbar=sheet.locator(".manage-profile-toolbar");
+ await frame.evaluate(()=>{go("settings");identitySettingsExpanded=true;render();});
+ const panel=frame.locator(".identity-settings-panel"),toolbar=panel.locator(".identity-settings-toolbar");
  await toolbar.waitFor({state:"visible"});
- assert.equal(await sheet.locator(".manage-profile-create").count(),0,"No extra creation menu");
- assert.equal(await toolbar.locator("button").count(),1,"One direct create button");assert.equal(await sheet.getByRole("button",{name:"Importar Kindroids",exact:true}).count(),1);
- await toolbar.locator("input").fill("mira");
- assert.ok(await sheet.locator(".manage-profile-row").count()>0);
+ assert.equal(await toolbar.locator("button").count(),1);assert.equal(await panel.getByRole("button",{name:"Importar Kindroids",exact:true}).count(),1);
+ assert.equal(await panel.locator('[data-account-kind="personal"]').count(),1);assert.equal(await panel.locator('[data-account-kind="professional"]').count(),1);
+ const alignment=await panel.locator("summary").evaluate(n=>({size:n.querySelector(".disclosure-icon").getBoundingClientRect().width,rotation:getComputedStyle(n.querySelector(".disclosure-icon")).transform}));assert.equal(alignment.size,34);assert.equal(alignment.rotation,"none");
+ await toolbar.locator("input").fill("mira");assert.equal(await panel.locator(".identity-account-select").count(),1);
  await toolbar.locator("button").click();
- await frame.locator("dialog.profile-edit-shell .profile-edit-body").waitFor({state:"visible"});
- assert.ok(await frame.locator("dialog.profile-edit-shell .profile-edit-body input:not([type=file]):not([type=checkbox])").first().isVisible());const check=await frame.evaluate(()=>{const body=document.querySelector(".profile-edit-body"),type=[...body.querySelectorAll("select")].find(n=>[...n.options].some(o=>o.value==="npc"));type.value="npc";type.dispatchEvent(new Event("change"));const connection=body.querySelector(".profile-edit-connection"),select=connection.querySelector("select");return {visible:!connection.hidden,options:[...select.options].map(o=>o.value)};});assert.equal(check.visible,true);assert.ok(check.options.length>=3);
- await frame.evaluate(()=>{close();go("feed");});
+ const editor=frame.locator("dialog.profile-edit-shell .profile-edit-body");await editor.waitFor({state:"visible"});
+ const check=await frame.evaluate(()=>{const body=document.querySelector(".profile-edit-body"),sels=[...body.querySelectorAll("select")],type=sels.find(n=>[...n.options].some(o=>o.value==="npc")),kind=sels.find(n=>[...n.options].some(o=>o.value==="professional"));type.value="npc";type.dispatchEvent(new Event("change"));const connection=body.querySelector(".profile-edit-connection"),visible=!connection.hidden,options=connection.querySelector("select").options.length;kind.value="professional";kind.dispatchEvent(new Event("change"));return {visible,options,manual:connection.hidden&&type.value==="npc"};});assert.equal(check.visible,true);assert.ok(check.options>=3);assert.equal(check.manual,true);
+ await frame.evaluate(()=>{close();identitySettingsQuery="";go("feed");});
 }
 async function checkGeneralSettingsCleanup(frame){
  await frame.evaluate(()=>{if(dialog.open)close();go("settings");});
@@ -259,7 +259,7 @@ async function checkVisualPolish(frame,page,out,label){
  await page.screenshot({path:path.join(out,label+"-compact-story-composer.png")});
  await frame.evaluate(()=>{close();go("settings");});
  const stack=frame.locator(".settings-stack");
- assert.ok(await stack.getByRole("button",{name:"Administrar perfiles",exact:true}).isVisible());
+ assert.equal(await stack.getByRole("button",{name:"Administrar perfiles",exact:true}).count(),0);assert.equal(await stack.locator(".identity-settings-panel").count(),1);assert.equal(await stack.locator(".profile-settings-identity").count(),0);assert.equal(await stack.getByRole("button",{name:"Editar perfil",exact:true}).count(),0);assert.equal(await stack.getByRole("button",{name:"Relaciones",exact:true}).count(),0);
  assert.equal(await stack.getByRole("button",{name:"Autonomía",exact:true}).count(),0,"Autonomy belongs in More settings");
  assert.equal(await stack.getByRole("button",{name:"Mejores amigos",exact:true}).count(),1);
  assert.equal(await stack.getByRole("button",{name:"Nombre del universo",exact:true}).count(),0);assert.equal(await stack.getByRole("button",{name:"Conexiones con Kindroid",exact:true}).count(),0);
