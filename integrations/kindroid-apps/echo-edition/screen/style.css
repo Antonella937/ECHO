@@ -1116,3 +1116,8 @@ dialog.clean-sheet.highlight-editor-shell{height:min(88dvh,900px);max-height:cal
 .profile-grid-tile{position:relative}
 .grid-pinned-post{position:absolute;z-index:2;top:6px;left:6px;padding:4px;border-radius:50%;background:#0009;color:white;display:grid;place-items:center;pointer-events:none}
 .grid-pinned-post .glyph{width:16px;height:16px}
+
+.story-screen .story-footer{border:0;box-shadow:none;background:linear-gradient(to bottom,transparent,rgba(0,0,0,.44));}
+.story-screen .story-own-metrics{border:0;box-shadow:none;background:transparent}
+.pinned-order-entry{margin:5px 14px;width:calc(100% - 28px)}
+.pinned-order-list{display:grid;gap:8px}.pinned-order-row{display:flex;align-items:center;gap:8px;background:var(--surface-control);padding:8px;border-radius:12px}.pinned-order-row img,.pinned-order-row video{width:48px;height:48px;object-fit:cover;border-radius:6px}.pinned-order-row>span{flex:1;min-width:0;overflow:hidden;font-size:13px}.pinned-order-row .icon-button{flex:none;width:34px;min-width:34px}

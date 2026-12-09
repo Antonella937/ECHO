@@ -44,7 +44,8 @@
               "memory",
               "idea",
               "unsent",
-              "search"
+              "search",
+              "story_choice"
             ]
           },
           "context": {
@@ -208,7 +209,8 @@
               "collab",
               "gallery_post",
               "gallery_story",
-              "gallery_chat"
+              "gallery_chat",
+              "story_choice"
             ]
           }
         },
