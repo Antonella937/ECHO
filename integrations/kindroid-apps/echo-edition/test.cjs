@@ -1149,3 +1149,13 @@ test("fictional flights require explicit confirmed itinerary, airport presence a
  assert.equal(c.applyWorldTravel(s,attached,arrival+60000),true);assert.equal(s.positions[0].to,"home");assert.equal(s.positions[0].flight.phase,"transfer");
  const missed=copy();missed.positions[0]={character:"k",to:"kr",start:depart-7200000,end:depart-3600000};assert.equal(c.worldFlightPlan(missed,attached,arrival+1),null);
 });
+
+
+test("World memory records arrived visits and mutual authorized co-presence, never planned meetings",()=>{
+ const c=require("./core.js"),now=Date.parse("2026-12-09T15:00:00Z"),s={profiles:[{id:"a",name:"Mar",type:"kin"},{id:"b",name:"Noah",type:"kin"},{id:"z",name:"Evan",type:"kin"}],autonomy:{enabled:true,world_memory:true,characters:["a","b"],channels:["chat"],rules:[]},places:[{id:"home",name:"Home",kind:"home"},{id:"studio",name:"Studio",kind:"rehearsal"}],positions:[{character:"a",from:"home",to:"studio",start:now-3600000,end:now-1800000},{character:"b",from:"home",to:"studio",start:now-3600000,end:now-1200000}],chats:[{id:"chat",kind:"group",members:["a","b"],ended:false,messages:[]}],phone:[],preferences:{language:"en"}};const attached=new Set(["a","b"]),copy=()=>structuredClone(s);let i=0;
+ const disabled=copy();disabled.autonomy.world_memory=false;assert.equal(c.worldMemoryPlan(disabled,attached,now),null);
+ const moving=copy();moving.positions[1].end=now+1000;assert.equal(c.worldMemoryPlan(moving,attached,now).kind,"visit");
+ const blocked=copy();blocked.autonomy.rules=[{id:"b",disabled:[],blockedPeers:["a"]}];assert.equal(c.worldMemoryPlan(blocked,attached,now).kind,"visit");
+ assert.equal(c.applyWorldMemory(s,attached,now,()=>"memory-"+(++i)),true);assert.equal(s.phone.length,2);assert.ok(s.phone.every(c.worldMemoryMetaOk));assert.ok(s.phone.every(e=>e.worldMemory.kind==="overlap"));assert.match(c.worldMemoryContext(s,"a",s.chats[0]),/Noah/);assert.equal(c.worldMemoryContext(s,"z",s.chats[0]),"");assert.equal(c.worldMemoryContext(s,"a",{id:"other",members:["a","z"]}),"");
+ assert.equal(c.applyWorldMemory(s,attached,now,()=>"memory-"+(++i)),true);assert.equal(c.applyWorldMemory(s,attached,now,()=>"memory-"+(++i)),true);assert.equal(c.applyWorldMemory(s,attached,now,()=>"memory-"+(++i)),false);s.phone=[];assert.equal(c.worldMemoryPlan(s,attached,now),null);
+});
