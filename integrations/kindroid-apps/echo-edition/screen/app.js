@@ -855,6 +855,7 @@ setInterval(()=>{autoTick().catch(showError);},30000);
 function formatMetric(n){return new Intl.NumberFormat(state.preferences.language==="es"?"es-AR":"en",{notation:n>=10000?"compact":"standard",maximumFractionDigits:1}).format(n);}
 function highlightCover(s,p,h,viewer){const entries=h.storyIds.map(id=>s.stories.find(x=>x.id===id)).filter(st=>st&&canSeeStory(s,st,viewer));if(!entries.length)return !h.storyIds.length&&h.cover&&canSeeProfile(s,p.id,viewer)?h.cover:null;if(h.cover)return h.cover;const coverFor=st=>st?.sharedPostId?sharedStoryPost(s,st,viewer)?.images?.[0]:st?.images?.[0];return coverFor(entries.find(st=>st.id===h.coverStory))||entries.map(coverFor).find(Boolean)||null;}
 Object.assign(translations,{"Selected stories":"historias seleccionadas","Includes expired stories":"incluye historias vencidas","Expired":"Vencida","Active story":"Activa","Highlight position":"Posición","Move earlier":"Mover antes","Move later":"Mover después","Choose cover":"Elegir portada","Remove highlight?":"¿Eliminar destacada?","Keep highlight":"Conservar destacada","No stories to select.":"No hay historias para seleccionar.","Story media unavailable":"Contenido no disponible"});
+iconPaths.chevronUp="M5 15l7-7 7 7";
 function highlightEdit(p,h){
  if(busy||p.id!==currentViewer())return;
  const page=cleanSheet(t(h?"Edit highlight":"New highlight"));dialog.classList.add("highlight-editor-shell");
