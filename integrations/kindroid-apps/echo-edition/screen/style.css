@@ -1169,3 +1169,11 @@ dialog.clean-sheet.post-comments-sheet{height:min(85dvh,790px);max-height:calc(1
 .feed-post .post-caption strong,.story-caption strong,.story-shared-text strong,.chat-bubble strong,.post-thread-body strong{font-weight:700}
 .post-caption em,.story-caption em,.story-shared-text em,.chat-bubble em,.post-thread-body em{font-style:italic}
 .inline-format-controls{margin:4px 0 8px;align-items:center}.inline-format-controls button{font-size:13px;min-width:32px;min-height:30px}.chat-format button:last-child{font-weight:700;font-style:italic}
+
+/* Like feedback is local to the post, uses the selected accent, and never intercepts controls. */
+.echo-post-frame .post-like-burst{position:absolute;top:50%;left:50%;width:clamp(72px,24%,112px);aspect-ratio:1;display:grid;place-items:center;pointer-events:none;z-index:8;color:var(--accent);transform:translate(-50%,-50%);animation:echo-post-like 850ms ease-out both;filter:drop-shadow(0 3px 10px #0006)}
+.post-like-burst .glyph{width:100%;height:100%;fill:var(--accent);stroke:var(--accent);stroke-width:1.2}
+@keyframes echo-post-like{0%{opacity:0;transform:translate(-50%,-50%) scale(.42)}18%{opacity:1;transform:translate(-50%,-50%) scale(1.16)}34%,66%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-60%) scale(.86)}}
+@media(prefers-reduced-motion:reduce){.echo-post-frame .post-like-burst{animation-name:echo-post-like-fade}@keyframes echo-post-like-fade{0%,75%{opacity:1}100%{opacity:0}}}
+/* Keep verification badges visually separate from account names. */
+.post-identity strong .profile-verified,.search-result strong .profile-verified{margin-inline-start:6px;vertical-align:middle}.profile-bio h1 .profile-verified{margin-inline-start:0}.post-thread-body .profile-verified{margin-inline:5px}.story-shared-head{column-gap:9px}.story-shared-head .story-shared-verified{flex:none;color:var(--accent)}
