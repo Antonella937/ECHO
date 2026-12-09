@@ -1998,3 +1998,64 @@ dialog.calls-app-shell .calls-app-page{box-sizing:border-box;min-height:100%;pad
 .calls-app-detail-head h1{font-size:25px}
 .calls-app-page:not(.calls-hub-page)>button{border-radius:999px;min-height:40px}
 @media(max-width:350px){dialog.calls-app-shell .calls-app-page{padding-inline:10px;gap:9px}.calls-app-page>.gallery-header,.calls-app-page .calls-app-nav{margin-inline:-10px}.calls-quick-actions{gap:5px}.calls-app-page .calls-quick-action{font-size:10px}}
+
+/* Screen Time: compact ECHO dashboard, no horizontal overflow. */
+dialog.usage-shell[open]{display:flex;flex-direction:column;overflow:hidden}
+dialog.usage-shell #compose-content{flex:1 1 0;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:0!important;scrollbar-width:none}
+dialog.usage-shell #compose-content::-webkit-scrollbar{display:none}
+dialog.usage-shell .usage-page{box-sizing:border-box;min-height:100%;min-width:0;max-width:100%;gap:10px;padding:0 14px max(16px,env(safe-area-inset-bottom))}
+.usage-page>.gallery-header{flex:none;margin:0 -14px;padding:8px 14px;gap:8px;background:var(--surface);border-bottom:1px solid color-mix(in srgb,var(--ink) 8%,transparent)}
+.usage-page>.gallery-header strong{font-size:17px;font-weight:600}
+.usage-hero{padding:5px 2px 1px}
+.usage-hero h1{font-family:var(--app-font-display);font-size:clamp(25px,7vw,32px);letter-spacing:-.04em;line-height:1.12;margin:0 0 5px}
+.usage-hero small{font-size:12px}
+.usage-date-row{display:flex;justify-content:flex-start;min-width:0}
+.usage-date-row label{display:flex;align-items:center;gap:9px;margin:0;font-size:12px;color:var(--muted)}
+.usage-date-row input{margin:0;min-width:0;width:auto;padding:7px 10px;min-height:36px;border-radius:12px;background:var(--surface-raised);font-size:14px}
+.usage-total{min-width:0;padding:18px 15px;gap:6px;justify-items:start;border-radius:22px;background:color-mix(in srgb,var(--surface-raised) 92%,var(--accent) 8%);border-color:color-mix(in srgb,var(--ink) 9%,transparent)}
+.usage-total-label{display:flex;align-items:center;gap:6px;color:var(--accent)}
+.usage-total-label>.glyph{width:17px;height:17px}
+.usage-total-label small{font-size:12px}
+.usage-total strong{font-size:clamp(30px,9vw,43px);font-weight:650;line-height:1.1;letter-spacing:-.04em}
+.usage-total>small{font-size:12px;letter-spacing:0}
+.usage-total .usage-disclaimer{font-size:10px;line-height:1.4;margin-top:2px}
+.usage-stacked{width:100%;height:8px;gap:2px;margin-top:7px}
+.usage-stats{gap:8px}
+.usage-stats>div{padding:12px;gap:5px;border-radius:18px;border-color:color-mix(in srgb,var(--ink) 8%,transparent)}
+.usage-stat-icon,.usage-app-symbol{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:11px;background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--accent)}
+.usage-stat-icon>.glyph,.usage-app-symbol>.glyph{width:19px;height:19px}
+.usage-stats small{font-size:11px;line-height:1.3}
+.usage-stats strong{font-size:16px;line-height:1.3;font-weight:600;overflow-wrap:anywhere}
+.usage-panel{min-width:0;box-sizing:border-box;padding:12px;border-radius:20px;border:1px solid color-mix(in srgb,var(--ink) 8%,transparent);background:var(--surface-raised);display:grid;gap:10px}
+.usage-panel h2,.usage-editor-page h2{font-size:15px;font-weight:600;margin:0}
+.usage-app-list,.usage-observed-list{display:grid;gap:9px;min-width:0}
+.usage-app-row{display:flex;align-items:center;gap:9px;min-width:0}
+.usage-app-info,.usage-observed-info{flex:1;min-width:0;display:grid;gap:5px}
+.usage-app-label{display:flex;align-items:baseline;justify-content:space-between;gap:6px;min-width:0}
+.usage-app-label strong,.usage-observed-info strong{font-size:13px;font-weight:550;overflow-wrap:anywhere}
+.usage-app-label small,.usage-observed-row small{font-size:11px;letter-spacing:0;color:var(--muted)}
+.usage-app-label small,.usage-observed-duration{flex:none;white-space:nowrap}
+.usage-bar{height:5px;width:100%;min-width:0;background:color-mix(in srgb,var(--ink) 9%,transparent)}
+.usage-app-symbol[data-usage-app=call],.usage-app-symbol[data-usage-app=mail]{color:#9fbea5;background:color-mix(in srgb,#9fbea5 14%,transparent)}
+.usage-app-symbol[data-usage-app=music],.usage-app-symbol[data-usage-app=photo]{color:#96b6d0;background:color-mix(in srgb,#96b6d0 14%,transparent)}
+.usage-app-symbol[data-usage-app=note],.usage-app-symbol[data-usage-app=lock]{color:#df92b1;background:color-mix(in srgb,#df92b1 14%,transparent)}
+.usage-app-symbol[data-usage-app=calendar]{color:#e3ba83;background:color-mix(in srgb,#e3ba83 14%,transparent)}
+.usage-empty{display:grid;justify-items:center;gap:7px;padding:12px 8px;text-align:center}
+.usage-empty>.glyph{color:var(--accent);width:25px;height:25px}
+.usage-empty strong{font-size:13px;font-weight:550}
+.usage-empty p,.usage-panel-subtitle,.usage-report p{color:var(--muted);font-size:12px;line-height:1.45;margin:0;overflow-wrap:anywhere}
+.usage-observed-row{display:flex;align-items:center;gap:8px;min-width:0}
+.usage-observed-info{gap:2px}
+.usage-observed-row .usage-app-symbol{width:30px;height:30px}
+.usage-observed-row .usage-app-symbol>.glyph{width:17px;height:17px}
+.usage-actions{display:grid;grid-template-columns:1fr;gap:7px;margin-top:2px}
+.usage-actions button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:42px;border-radius:999px;font-size:13px}
+.usage-actions button>.glyph{width:18px;height:18px}
+.usage-editor-page>label,.usage-editor-grid label{margin:0;font-size:12px;color:var(--muted);min-width:0}
+.usage-editor-page>label input,.usage-editor-page>label textarea,.usage-editor-grid input{width:100%;box-sizing:border-box;border-radius:13px;margin-top:5px;font-size:16px;background:var(--surface-raised)}
+.usage-editor-page textarea{resize:none}
+.usage-editor-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;padding:12px;border:1px solid var(--line);border-radius:18px;background:var(--surface-raised)}
+.usage-editor-grid input{min-width:0}
+.usage-editor-page>button{border-radius:999px;min-height:42px}
+.usage-editor-page>p:empty{display:none}
+@media(max-width:350px){dialog.usage-shell .usage-page{padding-inline:10px;gap:8px}.usage-page>.gallery-header{margin-inline:-10px;padding-inline:10px}.usage-panel{padding:10px}.usage-stats>div{padding:10px}}
