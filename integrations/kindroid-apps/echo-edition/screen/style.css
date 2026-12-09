@@ -2392,3 +2392,32 @@ dialog.secret-shell .secret-page input[type=date]::-webkit-datetime-edit{padding
 .world-city-person[hidden]{display:none!important}
 .district-canon-building{filter:drop-shadow(0 1px 1px #1e262b55)}
 .district-balcony{stroke:#555c5d;stroke-width:.65}
+
+
+/* Raster World: keep navigation independent from the painted scenery. */
+.world-city-stage{margin-top:7px;border-radius:24px;background:#355b47;box-shadow:0 12px 30px #0002}
+.world-city-stage .world-city-viewport{height:clamp(430px,94vw,670px);touch-action:pan-x pan-y}
+.world-city-stage.world-city-expanded .world-city-viewport{height:clamp(430px,78dvh,920px)}
+.world-city-stage canvas.world-city-art{display:block;filter:none!important;image-rendering:auto}
+.world-city-stage .world-city-controls{position:absolute;top:10px;left:10px;right:10px;z-index:7;margin:0;gap:5px;pointer-events:none}
+.world-city-stage .world-city-controls :is(input,select){pointer-events:auto;color:#fff;background:#172529ba!important;border:1px solid #ffffff40!important;box-shadow:0 3px 9px #0002;backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);color-scheme:dark;min-height:32px!important;border-radius:13px!important}
+.world-city-stage .world-city-controls input{width:100%;height:36px;padding:5px 12px;font-size:16px;line-height:1.15}
+.world-city-stage .world-city-controls input::placeholder{color:#f3f6f3bb}
+.world-city-stage .world-city-selects{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.4fr);gap:5px}
+.world-city-stage .world-city-selects select{font-size:11px;padding:5px 6px;min-height:30px!important}
+.world-city-stage .world-city-selects select:last-child{grid-column:auto}
+.world-city-stage .world-city-expand{top:auto;right:auto;bottom:11px;left:11px;background:#172529ba!important}
+.world-city-stage .world-city-zoom{bottom:11px;right:10px;background:#172529ba;border:1px solid #ffffff38}
+.world-city-stage .world-glass-follow{position:absolute;z-index:6;bottom:15px;left:56px;max-width:calc(100% - 178px);width:auto!important;min-height:30px!important;padding:6px 9px!important;font-size:11px;border-radius:999px!important;background:#172529ba!important;color:#fff!important;border:1px solid #ffffff40!important;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.world-city-stage .world-glass-follow:disabled{display:none!important}
+.world-city-stage .world-glass-follow[aria-pressed=true]{background:#d8d9c6!important;color:#233831!important}
+.world-city-stage .world-city-place{max-width:none;min-width:24px;min-height:24px!important;padding:5px!important;justify-content:center;background:#172c34ce!important;border-color:#ffffff9c!important;box-shadow:0 2px 7px #0006;backdrop-filter:blur(10px)}
+.world-city-stage .world-city-place:not(.is-labelled):not(:hover):not(:focus-visible) span{display:none}
+.world-city-stage .world-city-place:is(.is-labelled,:hover,:focus-visible){z-index:5;max-width:190px;padding:5px 8px!important}
+.world-city-stage .world-city-place svg{height:14px;width:14px}
+.world-city-stage .world-city-person{transition:left .14s linear,top .14s linear}
+.world-city-stage .world-city-routes path{stroke:#f2e7be;stroke-width:2.6;stroke-dasharray:4 6;filter:drop-shadow(0 0 2px #4b251a)}
+.world-city-stage .world-city-rain{z-index:1;pointer-events:none}
+.world-city-detail[hidden]{display:none!important}
+@media(max-width:350px){.world-city-stage .world-city-viewport{height:420px}.world-city-stage.world-city-expanded .world-city-viewport{height:clamp(420px,75dvh,720px)}.world-city-stage .world-glass-follow{font-size:10px;padding-inline:6px!important}}
+@media(prefers-reduced-motion:reduce){.world-city-stage .world-city-person{transition:none}}
