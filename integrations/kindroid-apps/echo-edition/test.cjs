@@ -1007,3 +1007,14 @@ test("mood rejects other owners, invalid emotion sets and nonnumeric ratings, re
  const c=require("./core.js"),s=c.empty();s.profiles.push({id:"a",name:"A",type:"kin",bio:""});const legacy={id:"old",author:"a",kind:"mood",title:"Inspired",text:"A memory",at:1};s.phone.push(legacy);c.validate(s);assert.equal(c.moodMeta(legacy).custom,"Inspired");assert.equal(c.moodMeta(legacy).metrics.energy,null);
  const e={...legacy,id:"new",mood:{primary:"happy",custom:"",secondary:["happy"],metrics:{energy:50,social:null,creativity:null,stress:null},trigger:"",people:[],source:"manual"}};assert.equal(c.moodValid(e,s),false);e.mood.secondary=["calm"];e.mood.metrics.energy="50";assert.equal(c.moodValid(e,s),false);e.mood.metrics.energy=50;assert.equal(c.moodValid(e,s),true);
 });
+
+
+test("manual Personas use one profile, keep separate histories and do not become autonomous Kins",()=>{
+ const c=require("./core.js"),s=c.validate(c.empty()),meta={label:"Family",nickname:"Dad",gender:"male",backstory:"FAMILY CONTEXT",appearance:"",personality:"",speech:"",chatOnly:true};
+ s.profiles.push({id:"n",name:"Nela",type:"user",bio:""},{id:"p",name:"Dad",type:"npc",bio:"",persona:meta},{id:"k",name:"Kin",type:"kin",bio:""});
+ s.chats.push({id:"private",title:"Private",kind:"dm",context:"",members:["n","k"],messages:[{id:"m1",author:"n",text:"SECRET NELA",at:1,source:"manual"}],ended:false},{id:"family",title:"Family",kind:"dm",context:"",members:["p","k"],messages:[{id:"m2",author:"p",text:"Hello",at:2,source:"manual"}],ended:false,personaSpeaker:"p"});
+ s.activePersonaId="p";c.validate(s);assert.equal(c.primaryAccount(s).id,"n");assert.equal(c.personaOnly(s.profiles[1]),true);assert.equal(c.primaryAccountEligible(s.profiles[1]),false);assert.equal(c.manualPersona(s.profiles[2]),false);
+ assert.match(c.conversationContext(s,s.chats[1],"k"),/FAMILY CONTEXT/);assert.doesNotMatch(c.conversationContext(s,s.chats[1],"k"),/SECRET NELA/);assert.doesNotMatch(c.conversationContext(s,s.chats[0],"k"),/FAMILY CONTEXT/);
+ const ctx=screenModel();ctx.candidate=structuredClone(s);assert.equal(vm.runInContext('state=validate(candidate);inboxViewer()',ctx),"p");assert.equal(vm.runInContext('chatIdentity(state.chats[1])',ctx),"p");assert.equal(vm.runInContext('currentViewer()',ctx),"n");
+ s.activePersonaId="k";assert.throws(()=>c.validate(s),/Invalid active persona/);s.activePersonaId="p";s.chats[1].personaSpeaker="n";assert.throws(()=>c.validate(s),/Invalid preferred persona/);
+});
