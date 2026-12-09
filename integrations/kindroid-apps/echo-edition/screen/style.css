@@ -1099,3 +1099,20 @@ dialog.clean-sheet.highlight-editor-shell{height:min(88dvh,900px);max-height:cal
 /* Scenes use a time/name footer and a single row of contextual actions. */
 .scene-message-actions .message-context-action{min-height:72px}
 .scene-message-bubble:focus-visible{outline:2px solid var(--chosen-accent);outline-offset:2px}
+
+.post-option-rows{display:grid;gap:8px}
+.post-options-sheet .post-option-rows .menu-row{background:var(--surface-control);border:0;border-radius:16px;min-height:50px;padding:12px 14px;font-size:15px}
+.post-options-sheet .post-option-rows .disclosure-chevron{display:none}
+.post-options-sheet .post-option-rows .disclosure-icon{color:inherit}
+.post-options-sheet .post-option-rows .post-delete-option{color:#e16e79}
+.feed-post .post-totals .post-figures-button{margin-inline-start:auto;width:34px;min-height:30px;padding:5px;color:var(--muted);background:transparent;border:0}
+.post-figures-button .glyph{width:18px;height:18px}
+.post-figures-explanation{margin:0;padding:13px;border-radius:16px;background:var(--surface-control);font-size:13px;color:var(--muted)}
+.post-figure-field{display:grid;gap:6px;padding:5px 0}
+.post-figure-field label{letter-spacing:1px;text-transform:uppercase}
+.post-figure-field input{letter-spacing:0;text-transform:none}
+.post-figures-footer{display:grid;grid-template-columns:1fr 1fr;gap:8px;position:sticky;bottom:0;background:var(--surface-raised);padding:12px 0 0;border-top:1px solid var(--line)}
+.post-figures-footer button{min-height:48px;border-radius:15px}
+.profile-grid-tile{position:relative}
+.grid-pinned-post{position:absolute;z-index:2;top:6px;left:6px;padding:4px;border-radius:50%;background:#0009;color:white;display:grid;place-items:center;pointer-events:none}
+.grid-pinned-post .glyph{width:16px;height:16px}
