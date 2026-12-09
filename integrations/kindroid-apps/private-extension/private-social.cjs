@@ -1,7 +1,7 @@
 "use strict";
 const {randomUUID}=require("node:crypto");
 const {prepareMedia}=require("./private-media.cjs");
-const KINDS=["inspo","keepsake","pulse","like","comment","story_view","story_like","story_reply","gallery_post","gallery_story"];
+const KINDS=["mood","inspo","keepsake","pulse","like","comment","story_view","story_like","story_reply","gallery_post","gallery_story"];
 const peerOk=(s,a,b)=>!(s.autonomy.rules||[]).some(r=>(r.id===a&&r.blockedPeers.includes(b))||(r.id===b&&r.blockedPeers.includes(a)));
 const visible=(s,p,id)=>!!p&&(p.privacy!=="private"||p.id===id||p.followersIds?.includes(id));
 function createPrivateSocial({readState,save,core,apply,authorized,generate,waitWrite=()=>{},get,mediaEnabled=false}){
@@ -10,8 +10,8 @@ function createPrivateSocial({readState,save,core,apply,authorized,generate,wait
   const p=s.profiles.find(p=>p.id===t.id);
   if(!p||!authorized(s,t.id)||!s.autonomy.enabled||!s.autonomy.background||!KINDS.includes(t.kind)||!Array.isArray(p.privateSocialKinds)||!p.privateSocialKinds.includes(t.kind)||!s.autonomy[t.kind])return false;
   const check=project(s,t.id,receipt);
-  if(check.receipts.length>=(core.MAX_RECEIPTS??5000)||!core.autoBudget(check,now)||check.receipts.some(r=>r.status==="pending"&&now-r.at<300000||r.auto&&now-r.at<s.autonomy.interval*60000||r.author===t.id&&r.kind===t.kind&&((!["pulse","keepsake","inspo"].includes(t.kind)&&r.anchor===t.target)||now-r.at<86400000)))return false;
-  if(["inspo","keepsake"].includes(t.kind)&&!s.autonomy.characters.includes(t.id))return false;
+  if(check.receipts.length>=(core.MAX_RECEIPTS??5000)||!core.autoBudget(check,now)||check.receipts.some(r=>r.status==="pending"&&now-r.at<300000||r.auto&&now-r.at<s.autonomy.interval*60000||r.author===t.id&&r.kind===t.kind&&t.kind!=="mood"&&((!["pulse","keepsake","inspo"].includes(t.kind)&&r.anchor===t.target)||now-r.at<86400000)))return false;
+  if(["mood","inspo","keepsake"].includes(t.kind)&&!s.autonomy.characters.includes(t.id))return false;
   if(!core.textTaskEligible(check,t.id,t.kind,t.target,now))return false;
   if(["like","comment","story_view","story_like","story_reply"].includes(t.kind)){
    const e=(t.kind.startsWith("story")?s.stories:s.posts).find(x=>x.id===t.target);
@@ -33,7 +33,7 @@ function createPrivateSocial({readState,save,core,apply,authorized,generate,wait
   const tasks=[];
   for(const p of s.profiles.filter(p=>authorized(s,p.id))){
    for(const kind of KINDS){
-    const targets=["pulse","keepsake","inspo"].includes(kind)?[""]:kind.startsWith("gallery_")?s.phone.filter(e=>e.kind==="gallery"&&e.author===p.id).map(e=>e.id):kind.startsWith("story_")?s.stories.map(e=>e.id):s.posts.map(e=>e.id);
+    const targets=["pulse","keepsake","inspo","mood"].includes(kind)?[""]:kind.startsWith("gallery_")?s.phone.filter(e=>e.kind==="gallery"&&e.author===p.id).map(e=>e.id):kind.startsWith("story_")?s.stories.map(e=>e.id):s.posts.map(e=>e.id);
     for(const target of targets){const t={id:p.id,kind,target};if(allowed(s,t,null))tasks.push(t);}
    }
   }
@@ -41,6 +41,7 @@ function createPrivateSocial({readState,save,core,apply,authorized,generate,wait
   return tasks.sort((a,b)=>last(a)-last(b)||Math.max(0,...s.receipts.filter(r=>r.author===a.id&&r.auto).map(r=>r.at))-Math.max(0,...s.receipts.filter(r=>r.author===b.id&&r.auto).map(r=>r.at)))[0];
  }
  function prompt(s,t){
+  if(t.kind==="mood")return core.moodPrompt(s,t.id);
   if(t.kind==="inspo")return core.inspoPrompt(s,t.id);
   if(t.kind==="keepsake")return core.keepsakePrompt(s,t.id);
   const p=s.profiles.find(p=>p.id===t.id),e=(t.kind.startsWith("gallery_")?s.phone:t.kind.startsWith("story_")?s.stories:s.posts).find(e=>e.id===t.target);
