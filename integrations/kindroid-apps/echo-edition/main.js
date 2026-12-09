@@ -15,7 +15,7 @@ function readStateBody(raw){
  const parts=m.blocks.map(name=>{const part=get(name);if(name!==core.stateBlockName(part,stateHash(part)))throw Error("Private state block damaged");verifiedStateBlocks.add(name);return part;});
  const body=parts.join("");if(core.stateBytes(body)!==m.bytes||stateHash(body)!==m.sha)throw Error("Private state snapshot damaged");return body;
 }
-function save(s){core.validate(s);const body=JSON.stringify(s),bytes=core.stateBytes(body);if(bytes>core.MAX_STATE_BYTES)throw Error("Universe storage limit reached");if(bytes<=core.STATE_INLINE_BYTES){putStateFile(PATH,body);return;}
+function save(s){core.validate(s);core.intimacyAutoCapture(s,Date.now(),randomUUID);core.validate(s);const body=JSON.stringify(s),bytes=core.stateBytes(body);if(bytes>core.MAX_STATE_BYTES)throw Error("Universe storage limit reached");if(bytes<=core.STATE_INLINE_BYTES){putStateFile(PATH,body);return;}
  const names=[];for(const part of core.stateBlockParts(body)){const name=core.stateBlockName(part,stateHash(part));if(!verifiedStateBlocks.has(name)){putStateFile(name,part);if(get(name)!==part)throw Error("Private state block verification failed");verifiedStateBlocks.add(name);}names.push(name);}
  // The canonical index is the only commit point; never replace it until all blocks exist.
  putStateFile(PATH,core.stateBlockManifest(body,names,stateHash(body)));
