@@ -978,3 +978,14 @@ test("wardrobe snapshots reject cross-character garments and wear plans with mis
  const plan={id:"p",author:"a",kind:"outfit",title:"Planned",text:"A suit",at:now,outfit:{mode:"planned",day:c.calendarDay(now,c.calendarZone(s,"a")),items:[],eventTitle:"Cancelled concert",eventId:"missing"}};
  assert.equal(c.wardrobeWear(s,"a",plan,now,()=>"worn"),false);plan.outfit.items=[{id:"private",title:"B garment",text:"",category:"other",color:""}];assert.equal(c.wardrobeValid(plan,s),false);
 });
+
+
+test("inspiration stays separate from ownership and worn outfit history",()=>{
+ const c=require("./core.js"),s=c.validate(c.empty()),now=Date.now();s.profiles.push({id:"a",name:"A",type:"kin",bio:""},{id:"b",name:"B",type:"user",bio:""});c.validate(s);
+ s.phone.push({id:"idea",author:"a",kind:"memories",text:"I want to recreate a black jacket look.",at:now-1},{id:"other-idea",author:"b",kind:"memories",text:"PRIVATE OTHER",at:now});
+ assert.equal(c.inspoEligible(s,"a",now),false);Object.assign(s.autonomy,{enabled:true,characters:["a"],inspo:true});assert.equal(c.inspoEligible(s,"a",now),true);
+ assert.match(c.inspoPrompt(s,"a"),/idea/);assert.doesNotMatch(c.inspoPrompt(s,"a"),/PRIVATE OTHER/);
+ const x={evidence:"other-idea",title:"Black jacket",note:"For a future look",type:"item",goal:"buy",project:"VANTA"};assert.equal(c.applyInspo(s,"a",JSON.stringify(x),now,()=>"inspo1"),false);x.evidence="idea";assert.equal(c.applyInspo(s,"a",JSON.stringify(x),now,()=>"inspo1"),true);
+ assert.equal(c.inspoRows(s,"a")[0].inspo.status,"saved");assert.equal(c.wardrobeItems(s,"a").length,0);assert.equal(c.wardrobeLooks(s,"a").length,0);assert.equal(c.wardrobeCurrent(s,"a",now),null);assert.equal(c.applyInspo(s,"a",JSON.stringify(x),now,()=>"duplicate"),false);c.validate(s);
+ s.phone[0].inspo.status="invalid";assert.throws(()=>c.validate(s),/Invalid inspiration metadata/);
+});
