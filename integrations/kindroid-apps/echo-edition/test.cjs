@@ -769,3 +769,19 @@ test("profile account classification is optional for existing saves and independ
 test("account order is scoped to its group and main character stays stable",()=>{const c=require("./core.js"),s=c.validate(c.empty());s.profiles.push({id:"a",name:"A",bio:"",type:"user"},{id:"b",name:"B",bio:"",type:"user"},{id:"band",name:"Band",bio:"",type:"npc",accountKind:"professional"});c.reorderAccounts(s,"personal",["b","a"]);assert.deepEqual(s.profiles.map(p=>p.id),["b","a","band"]);assert.equal(c.primaryAccount(s).id,"a");assert.throws(()=>c.reorderAccounts(s,"personal",["band","a"]),/Accounts changed/);s.primaryProfileId="b";c.validate(s);assert.equal(c.primaryAccount(s).id,"b");s.primaryProfileId="band";assert.throws(()=>c.validate(s),/Invalid main character/);});
 
 test("gallery publication permission can pause either destination without losing the saved photo",()=>{const c=require("./core.js"),s=c.validate(c.empty());s.profiles.push({id:"a",name:"A",bio:"",type:"kin"});const e={id:"g",author:"a",kind:"gallery",text:"Coffee",image:"data:image/jpeg;base64,/9j/2Q==",share:"either",storyAudience:"all",autonomousPublish:false,mediaOrigin:"external",at:1};s.phone.push(e);Object.assign(s.autonomy,{enabled:true,characters:["a"],gallery_post:true,gallery_story:true});c.validate(s);for(const k of ["gallery_post","gallery_story"]){assert.equal(c.textTaskEligible(s,"a",k,"g",2000),false);assert.throws(()=>c.visualTaskImages(s,"a",k,"g",2000),/not authorized/);}e.autonomousPublish=true;for(const k of ["gallery_post","gallery_story"])assert.equal(c.textTaskEligible(s,"a",k,"g",2000),true);delete e.autonomousPublish;assert.equal(c.textTaskEligible(s,"a","gallery_post","g",2000),true);e.mediaOrigin="invalid";assert.throws(()=>c.validate(s),/Invalid gallery permission metadata/);});
+
+test("phone layout preserves old preferences and rejects invalid widget and dock orders",()=>{
+ const ctx=screenModel(),core=require("./core.js");
+ assert.equal(vm.runInContext('phoneWidgetOrder({widgetOrder:["music","photo"],extraWidgets:["countdown","mood"]}).join(",")',ctx),"music,photo,countdown,mood,location,event");
+ assert.equal(vm.runInContext('phoneDockKeys({}).join(",")',ctx),"mail,echo,photo,music");
+ assert.equal(vm.runInContext('mergeVisibleWidgetOrder(["photo","music","location","mood","event","countdown"],["mood","photo","music"]).join(",")',ctx),"mood,photo,location,music,event,countdown");
+ const q={widgetLayout:["countdown","music","photo","location","mood","event"],dockApps:["note","echo","photo","music"]};
+ const s=core.empty();s.profiles.push({id:"a",name:"A",bio:"",type:"user",phonePrefs:q},{id:"b",name:"B",bio:"",type:"npc"});
+ core.validate(s);ctx.saved=structuredClone(s);vm.runInContext("validate(saved)",ctx);
+ assert.equal(vm.runInContext('phoneDockKeys(saved.profiles[0].phonePrefs).join(",")',ctx),"note,echo,photo,music");
+ assert.equal(vm.runInContext('phoneDockKeys(saved.profiles[1].phonePrefs).join(",")',ctx),"mail,echo,photo,music");
+ for(const bad of [{dockApps:["note","note","photo","music"]},{dockApps:["note","echo","photo","unknown"]},{widgetLayout:["music","photo"]}]){
+  s.profiles[0].phonePrefs={...q,...bad};assert.throws(()=>core.validate(s),/Invalid phone layout/);
+  ctx.saved=structuredClone(s);assert.throws(()=>vm.runInContext("validate(saved)",ctx),/Invalid phone layout/);
+ }
+});
