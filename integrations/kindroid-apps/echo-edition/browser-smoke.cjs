@@ -114,6 +114,18 @@ try{await frame.waitForFunction(()=>!busy&&state.chats.some(c=>c.messages.some(m
 assert.equal(await frame.locator(".story-public-bubble").count(),0);
 await frame.locator(".story-footer button[aria-label='Comentarios de la historia']").click();
 assert.equal(await frame.locator(".story-public-panel .story-emoji").count(),8);
+const commentSheet=await frame.locator(".story-public-panel").evaluate(n=>{
+ const c=getComputedStyle(n),r=n.getBoundingClientRect(),story=n.parentElement.getBoundingClientRect(),list=n.querySelector(".story-comment-list");
+ return {ratio:r.height/story.height,bottomGap:Math.abs(r.bottom-story.bottom),alpha:Number(c.backgroundColor.match(/rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)/)?.[1]??1),shadow:c.boxShadow,blur:c.backdropFilter||c.webkitBackdropFilter,scroll:getComputedStyle(list).overflowY,inputFocused:document.activeElement===n.querySelector("input")};
+});
+assert.ok(commentSheet.ratio>=.35&&commentSheet.ratio<=.65,"Comments must leave story visible: "+JSON.stringify(commentSheet));
+assert.ok(commentSheet.bottomGap<=1,"Comments must open from the bottom");
+assert.ok(commentSheet.alpha>0&&commentSheet.alpha<.75,"Comments sheet must be translucent");
+assert.ok(!/\b[1-9]\d{2,}px\b/.test(commentSheet.shadow),"No viewport-wide dimming shadow");
+assert.ok(commentSheet.blur.includes("blur"),"Comments need a glass effect");
+assert.equal(commentSheet.scroll,"auto");
+assert.equal(commentSheet.inputFocused,false,"Reading comments must not open the keyboard");
+
 await frame.locator(".story-public-panel input").fill("Love this studio!");
 await frame.locator(".story-public-panel .story-send-button").click();
 await frame.waitForFunction(()=>!busy&&state.stories.find(x=>x.id==="demo-story2").storyComments?.some(c=>c.text==="Love this studio!"));
