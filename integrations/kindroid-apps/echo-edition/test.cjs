@@ -1082,3 +1082,20 @@ test("private Seoul preset is independent, idempotent and uses local city time",
  assert.equal(vm.runInContext('worldLocalLight("seoul",Date.UTC(2026,11,9,12))',ctx),"night");
  assert.equal(vm.runInContext('worldLocalLight("buenos-aires",Date.UTC(2026,11,9,12))',ctx),"day");
 });
+
+
+test("world calendar travel is opt-in, same-city, timed and never moves a user persona",()=>{
+ const core=require("./core.js"),now=Date.parse("2026-12-09T15:42:00Z"),event={id:"event",author:"kin",kind:"calendar",date:"2026-12-09T16:00:00Z",calendar:{status:"confirmed",allDay:false,repeat:"none",zone:"UTC",participants:[],location:"Studio"}};
+ const s={profiles:[{id:"kin",type:"kin"},{id:"user",type:"persona"}],autonomy:{enabled:true,world_travel:true,characters:["kin","user"],rules:[]},places:[{id:"home",name:"Home",world:"buenos-aires",x:0,y:0},{id:"studio",name:"Studio",world:"buenos-aires",x:25,y:0}],positions:[{character:"kin",from:null,to:"home",start:now-7200000,end:now-7200000},{character:"user",from:null,to:"home",start:now-7200000,end:now-7200000}],phone:[event,{...event,id:"user-event",author:"user"}]};
+ const attached=new Set(["kin","user"]),copy=()=>structuredClone(s);
+ assert.equal(core.worldTravelPlan({...s,autonomy:{...s.autonomy,world_travel:false}},attached,now),null);
+ assert.equal(core.worldTravelPlan(s,new Set(),now),null);
+ const blocked=copy();blocked.autonomy.rules=[{id:"kin",disabled:["world_travel"],blockedPeers:[]}];assert.equal(core.worldTravelPlan(blocked,attached,now),null);
+ const cross=copy();cross.places[1].world="seoul";assert.equal(core.worldTravelPlan(cross,attached,now),null);
+ const cancelled=copy();cancelled.phone[0].calendar.status="cancelled";assert.equal(core.worldTravelPlan(cancelled,attached,now),null);
+ const unknown=copy();unknown.phone[0].calendar.location="Somewhere";assert.equal(core.worldTravelPlan(unknown,attached,now),null);
+ assert.equal(core.worldTravelPlan(s,attached,now-3600000),null);
+ assert.equal(core.applyWorldTravel(s,attached,now),true);
+ const p=s.positions.find(p=>p.character==="kin");assert.equal(p.to,"studio");assert.equal(p.from,"home");assert.equal(p.route,"streets");assert.ok(p.end>p.start);assert.ok(p.end<=Date.parse(event.date));
+ assert.equal(s.positions.find(p=>p.character==="user").to,"home");assert.equal(core.applyWorldTravel(s,attached,now+1000),false);
+});
