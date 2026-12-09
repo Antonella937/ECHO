@@ -1041,7 +1041,7 @@ test("automatic affectionate journal capture requires new reciprocal evidence, a
 
 test("Pretty Violence canon is optional, named, idempotent, and preserves existing place IDs",()=>{
  const ctx=screenModel(require("../private-extension/world-canon.json"));
- vm.runInContext('state=empty();state.places.push({id:"old-void",name:"VOID Studio",x:11,y:22});importWorldTemplate(state);validate(state)',ctx);
+ vm.runInContext('state=empty();state.places.push({id:"old-void",name:"VOID Studio",x:11,y:22});importWorldTemplate(state,"buenos-aires");validate(state)',ctx);
  assert.equal(vm.runInContext("state.places.length",ctx),39);
  assert.equal(vm.runInContext('state.places.find(p=>p.id==="old-void").x',ctx),11);
  assert.equal(vm.runInContext('state.places.find(p=>p.name==="Surco Negro").lore.includes("Noah Hayes")',ctx),true);
@@ -1051,7 +1051,7 @@ test("Pretty Violence canon is optional, named, idempotent, and preserves existi
  assert.equal(vm.runInContext('worldNarrativeContext(state,"unknown","Gael Navarro").includes("currently renting")',ctx),true);
  assert.equal(vm.runInContext('state.places.find(p=>p.name==="The Hollow").kind',ctx),"arena");
  assert.equal(vm.runInContext('state.places.find(p=>p.name==="Centro Cultural La Fábrica").kind',ctx),"club");
- assert.equal(vm.runInContext('importWorldTemplate(state);state.places.length',ctx),39);
+ assert.equal(vm.runInContext('importWorldTemplate(state,"buenos-aires");state.places.length',ctx),39);
  ctx.sample=JSON.parse(vm.runInContext("JSON.stringify(state)",ctx));
  const core=require("./core.js");assert.doesNotThrow(()=>core.validate(ctx.sample));
 });
@@ -1068,3 +1068,17 @@ test("street travel separates worlds and retains direct legacy travel",()=>{
 });
 
 test("public world has no owner preset and imports no private places",()=>{const ctx=screenModel();assert.equal(vm.runInContext("worldTemplate.places.length",ctx),0);assert.equal(vm.runInContext('state=empty();importWorldTemplate(state);state.places.length',ctx),0);});
+
+test("private Seoul preset is independent, idempotent and uses local city time",()=>{
+ const ctx=screenModel(require("../private-extension/world-canon.json"));
+ vm.runInContext('state=empty();importWorldTemplate(state,"seoul");validate(state)',ctx);
+ assert.equal(vm.runInContext("state.places.length",ctx),18);
+ assert.equal(vm.runInContext('state.places.every(p=>p.world==="seoul")',ctx),true);
+ assert.equal(vm.runInContext('importWorldTemplate(state,"seoul");state.places.length',ctx),18);
+ assert.equal(vm.runInContext('importWorldTemplate(state,"buenos-aires");state.places.length',ctx),57);
+ ctx.sample=JSON.parse(vm.runInContext("JSON.stringify(state)",ctx));assert.doesNotThrow(()=>require("./core.js").validate(ctx.sample));
+ assert.equal(vm.runInContext('worldLocalClock("seoul",Date.UTC(2026,11,9,12))',ctx),"21:00");
+ assert.equal(vm.runInContext('worldLocalClock("buenos-aires",Date.UTC(2026,11,9,12))',ctx),"09:00");
+ assert.equal(vm.runInContext('worldLocalLight("seoul",Date.UTC(2026,11,9,12))',ctx),"night");
+ assert.equal(vm.runInContext('worldLocalLight("buenos-aires",Date.UTC(2026,11,9,12))',ctx),"day");
+});
