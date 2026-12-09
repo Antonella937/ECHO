@@ -1076,3 +1076,10 @@ dialog.clean-sheet.highlight-editor-shell{height:min(88dvh,900px);max-height:cal
 .group-photo-settings input[hidden],.group-photo-settings button[hidden]{display:none!important}
 .group-chat-settings .chat-settings-rows>.clean-field-group:first-child{margin-top:0;border-top:0;padding-top:0}
 .group-chat-settings .chat-settings-rows .disclosure-icon{color:var(--chosen-accent,var(--accent))}
+
+.scene-chat-settings .chat-settings-rows>.clean-field-group:first-child{margin-top:0;border-top:0;padding-top:0}
+.scene-chat-settings .chat-settings-rows .disclosure-icon{color:var(--chosen-accent,var(--accent))}
+.scene-lifecycle-label{margin:4px 0 10px;color:var(--muted);font-size:13px}
+.scene-chat-settings .scene-lifecycle-toggle{width:100%;min-height:44px;border:1px solid var(--line);border-radius:14px;background:var(--surface-control);color:var(--ink)}
+.scene-chat-settings .scene-finish-section{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
+.clean-sheet button.scene-finish-button,.clean-sheet button.quiet.clean-destructive{background:transparent;color:#e16e79;border:1px solid var(--line)}

@@ -731,3 +731,12 @@ test("chat reaction toggles are unique to each participant and read receipts req
  core.toggleChatReaction(s,"chat","m1","b","🔥");assert.deepEqual(m.reactions,[{author:"c",emoji:"❤️"}]);
  assert.throws(()=>core.toggleChatReaction(s,"chat","m1","outsider","❤️"));assert.throws(()=>core.toggleChatReaction(s,"chat","m1","b","invalid"));
 });
+
+test("scene pause, resume and finish preserve history and block autonomous turns",()=>{
+ const core=require("./core.js"),s=core.validate(core.empty());s.profiles.push({id:"a",name:"A",bio:"",type:"user"},{id:"b",name:"B",bio:"",type:"kin"});
+ const c={id:"scene",kind:"scene",title:"Scene",context:"Context",members:["a","b"],ended:false,messages:[{id:"m",author:"a",text:"Hello",at:1,source:"manual"}],importedScene:{status:"active",canon:"",createdAt:1,updatedAt:1}};s.chats.push(c);Object.assign(s.autonomy,{enabled:true,characters:["b"],channels:["scene"]});core.validate(s);const before=JSON.stringify(c.messages);assert.equal(core.sceneLifecycleStatus(c),"active");assert.equal(core.autoAllowed(s,"b",c),true);
+ core.setSceneLifecycle(c,"paused",2);core.validate(s);assert.equal(c.ended,true);assert.equal(c.importedScene.status,"paused");assert.equal(core.autoAllowed(s,"b",c),false);assert.equal(core.sceneLifecycleStatus(c),"paused");
+ core.setSceneLifecycle(c,"active",3);core.validate(s);assert.equal(c.ended,false);assert.equal(core.autoAllowed(s,"b",c),true);core.setSceneLifecycle(c,"finished",4);core.validate(s);assert.equal(c.ended,true);assert.equal(core.autoAllowed(s,"b",c),false);assert.equal(JSON.stringify(c.messages),before);assert.throws(()=>core.setSceneLifecycle(c,"active",5));
+ const ctx=screenModel();ctx.input=structuredClone(s);assert.equal(vm.runInContext("sceneLifecycleStatus(validate(input).chats[0])",ctx),"finished");assert.equal(core.sceneLifecycleStatus({kind:"scene",ended:true,importedScene:{status:"paused"}}),"paused");assert.equal(core.sceneLifecycleStatus({kind:"scene",ended:true}),"finished");
+ const invalid=structuredClone(s);invalid.chats[0].ended=false;assert.throws(()=>core.validate(invalid),/Invalid scene lifecycle/);
+});
