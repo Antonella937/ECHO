@@ -208,7 +208,7 @@ function validate(s){
   if(key==="posts"&&p.tags!==undefined&&(!Array.isArray(p.tags)||new Set(p.tags).size!==p.tags.length||p.tags.some(id=>!ids.has(id)||id===p.author)))throw Error("Invalid post tags.");
   if(key==="stories"&&["views","storyLikes"].some(k=>p[k]!==undefined&&(!Array.isArray(p[k])||new Set(p[k]).size!==p[k].length||p[k].some(id=>!ids.has(id)||id===p.author))))throw Error("Invalid story interactions.");
   if(key==="stories"&&p.storyComments!==undefined&&(!Array.isArray(p.storyComments)||p.storyComments.length>MAX_COMMENTS||new Set(p.storyComments.map(c=>c?.id)).size!==p.storyComments.length||p.storyComments.some(c=>!c||!idOk(c.id)||!ids.has(c.author)||!string(c.text,500)||!c.text.trim()||!Number.isFinite(c.at))))throw Error("Invalid story comments.");
-  if(key==="posts"&&(!Array.isArray(p.likes)||p.likes.some(id=>!ids.has(id))||!Array.isArray(p.comments)||p.comments.length>MAX_COMMENTS||p.comments.some(c=>!c||!idOk(c.id)||!(c.guestHandle===undefined?ids.has(c.author):c.author===undefined&&string(c.guestHandle,100)&&!!c.guestHandle.trim())||!string(c.text,500)||!Number.isFinite(c.at))))throw Error("Invalid reactions.");
+  if(key==="posts"&&((p.fictionalLikes!==undefined&&(!Number.isSafeInteger(p.fictionalLikes)||p.fictionalLikes<0||p.fictionalLikes>1000000000))||!Array.isArray(p.likes)||p.likes.some(id=>!ids.has(id))||!Array.isArray(p.comments)||p.comments.length>MAX_COMMENTS||p.comments.some(c=>!c||!idOk(c.id)||!(c.guestHandle===undefined?ids.has(c.author):c.author===undefined&&string(c.guestHandle,100)&&!!c.guestHandle.trim())||!string(c.text,500)||!Number.isFinite(c.at))))throw Error("Invalid reactions.");
  }
  return s;
 }
