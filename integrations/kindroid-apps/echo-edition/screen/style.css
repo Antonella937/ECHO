@@ -1755,3 +1755,18 @@ dialog.phone-session:not(.clean-sheet)::backdrop{background:transparent}
 .phone-shell .phone-home:not(.pin-home) .phone-dock .phone-icon{width:clamp(42px,12vw,52px);border-radius:15px}
 :root[data-theme="light"] .phone-shell .phone-home:not(.pin-home) .phone-time{color:inherit}
 @media(max-height:640px){.phone-shell .phone-home:not(.pin-home) .phone-page{padding-top:5px}.phone-shell .phone-home:not(.pin-home) .phone-clock{padding-bottom:12px}.phone-shell .phone-home:not(.pin-home) .phone-widgets{max-width:280px}.phone-shell .phone-home:not(.pin-home) .phone-time{font-size:clamp(42px,9vh,60px)}.phone-shell .phone-home:not(.pin-home) .phone-app-grid{padding-top:6px;gap:10px 4px}}
+
+/* Music widget uses the same bottom sheet as the photo widget. */
+.clean-sheet .phone-music-widget-editor{display:grid;gap:10px;min-width:0}
+.clean-sheet .phone-music-widget-editor>div{min-width:0}
+.clean-sheet .phone-music-widget-editor label{margin:0 0 4px;font-size:13px}
+.clean-sheet .phone-music-widget-editor select,.clean-sheet .phone-music-widget-editor input{width:100%;min-width:0;margin-top:5px;border-radius:13px}
+.clean-sheet .phone-music-widget-editor>p{font-size:13px;line-height:1.4;margin:2px 0}
+.clean-sheet .phone-music-widget-editor .music-widget-cancel{min-height:44px;border-radius:14px;width:100%}
+/* Mail keeps its folder menu and adds a direct return to the phone. */
+.mail-inbox-page>.gallery-header{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:4px;padding:6px 8px}
+.mail-header-controls{display:flex;align-items:center;gap:2px;min-width:0}
+.mail-inbox-page .mail-header-controls .icon-button{flex:none;width:36px;height:36px;min-width:36px;min-height:36px;padding:5px;background:transparent;border:0}
+.mail-inbox-page .mail-header-controls .glyph{width:21px;height:21px}
+.mail-inbox-page .mail-account-avatar{justify-self:end}
+@media(max-width:350px){.mail-inbox-page .mail-header-controls .icon-button{width:32px;min-width:32px;padding:4px}}
