@@ -465,6 +465,7 @@ function visualContext(s,id,e,kind){
  const hashtags=gallery?(e.storyHashtags||[]):[...new Set(e.text.match(/#[\p{L}\p{N}_]+/gu)||[])].slice(0,20);
  const known=[...new Set([id,...depicted])].filter(peer=>peer===id||canSeeProfile(s,peer,id)).map(peer=>{const p=s.profiles.find(x=>x.id===peer);return p&&p.visualDescription?label(peer)+": "+p.visualDescription:"";}).filter(Boolean).slice(0,8);
  const parts=["Respond as "+visualAccount(viewer)+".","Publishing account: "+visualAccount(owner)+" (not necessarily pictured).",depicted.length?"Owner-confirmed fictional cast for this photo or carousel (not a face match; exact positions unspecified): "+depicted.map(label).join(", "):"No confirmed fictional cast. Do not guess identities from faces, resemblance, author or tags.","Social tags/mentions (not proof of appearance): "+(tagged.map(label).join(", ")||"None"),"Hashtags: "+(hashtags.join(" ")||"None")];
+ if(gallery&&moodContext(s,id))parts.push(moodContext(s,id).trim());
  if(e.location)parts.push("Post location label (not verified by image): "+e.location);
  if(e.music)parts.push(musicContext(s,e.music));
  if(!gallery)parts.push("Exact caption, separate from visual evidence: "+JSON.stringify(e.text.slice(0,1900)));
