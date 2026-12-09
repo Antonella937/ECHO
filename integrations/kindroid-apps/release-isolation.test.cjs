@@ -517,3 +517,15 @@ test("batched private restore checks media, checkpoints and only saves after fin
 });
 
 test("batched restore reports precise phase and does not advance on a damaged file",()=>{const {restoreBatch}=require("./private-extension/private-restore.cjs"),core=require("./echo-edition/core.js");let phase;assert.throws(()=>restoreBatch({core,input:{stage:"restore-"+"a".repeat(64)+".json",confirm:"RESTORE_EMPTY_PRIVATE_INSTANCE"},readState:()=>core.validate(core.empty()),get:()=>{throw Error("Unable to read private state");},onPhase:p=>phase=p}),/Unable to read/);assert.equal(phase,"snapshot index");});
+
+test("fictional community uses public caption and tags with optional authorized visual evidence",async()=>{
+ const {draftCommunity}=require("./private-extension/private-community.cjs"),core=require("./echo-edition/core.js");
+ const photo="data:image/jpeg;base64,/9j/2Q==",s={revision:1,profiles:[{id:"me",name:"Artist",bio:"PRIVATE BIO"},{id:"tag",name:"Bandmate",handle:"bandmate"},{id:"npc",name:"Secondary",type:"npc",privateTextEnabled:true}],posts:[{id:"post",author:"me",text:"New song #rock",tags:["tag"],images:[photo],comments:[]}]};
+ const env={ECHO_PRIVATE_APP_ENABLED:"true",ECHO_PRIVATE_APP_OWNER_ID:"owner",ECHO_PRIVATE_APP_UNIVERSE_ID:"world",ECHO_PRIVATE_APP_PROFILE_IDS:"npc",ECHO_PRIVATE_APP_ENDPOINT:"https://bridge.example.invalid/text",ECHO_PRIVATE_APP_TOKEN:"x".repeat(32)},calls=[];
+ const generate=()=>async req=>{calls.push(req);return JSON.stringify({comments:[{handle:"rockfan23",text:"Love the new song!"}]});};
+ const run=(override={})=>draftCommunity({postId:"post",actor:"me",count:1},{readState:()=>s,core,get:()=>{throw Error("unexpected read");},env,generate,...override});
+ assert.equal((await run())[0].handle,"rockfan23");assert.equal(calls[0].media,undefined);assert.match(calls[0].prompt,/bandmate/);assert.match(calls[0].prompt,/#rock/);assert.match(calls[0].prompt,/No visual evidence/);assert.doesNotMatch(calls[0].prompt,/PRIVATE BIO/);
+ await run({env:{...env,ECHO_PRIVATE_APP_MEDIA_ENABLED:"true"}});assert.equal(calls[1].media.mimeType,"image/jpeg");assert.match(calls[1].prompt,/not proof of appearance/);
+ s.profiles[0].privacy="private";await assert.rejects(run(),/unavailable/);assert.equal(calls.length,2);s.profiles[0].privacy="public";
+ s.posts[0].commentsEnabled=false;await assert.rejects(run(),/unavailable/);assert.equal(calls.length,2);
+});
