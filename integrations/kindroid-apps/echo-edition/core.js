@@ -6,7 +6,7 @@ const string=(v,n)=>typeof v==="string"&&v.length<=n;
 const idOk=v=>string(v,200)&&v.length>0;
 const soundOptions=["off","soft","chime","pop"];
 const uiLanguages=["en","es"];
-const autoTextKinds=["social_invite","world_routine","world_travel","countdown","inspo","keepsake","voice_memo","screen_time","call_voicemail","call_simulate","call_answer","calendar_sync","phone_mail_shared","phone_mail","gallery_post","gallery_story","gallery_chat","pulse","comment","like","story_view","story_like","story_reply","story_comment","story_reaction","journal","thought","dream","phone_note","mood","collab","memory","idea","unsent","search","music_share","music_story","music_post","music_favorite","music_playlist","podcast_plan","podcast_voice","podcast_publish","call_invite"];const defaultsAuto=()=>({enabled:false,background:false,limit:5,interval:15,characters:[],channels:[],posts:false,stories:false,pulse:false,comment:false,like:false,story_view:false,story_like:false,story_reply:false,journal:false,thought:false,dream:false,phone_note:false,mood:false});
+const autoTextKinds=["world_activity","social_invite","world_routine","world_travel","countdown","inspo","keepsake","voice_memo","screen_time","call_voicemail","call_simulate","call_answer","calendar_sync","phone_mail_shared","phone_mail","gallery_post","gallery_story","gallery_chat","pulse","comment","like","story_view","story_like","story_reply","story_comment","story_reaction","journal","thought","dream","phone_note","mood","collab","memory","idea","unsent","search","music_share","music_story","music_post","music_favorite","music_playlist","podcast_plan","podcast_voice","podcast_publish","call_invite"];const defaultsAuto=()=>({enabled:false,background:false,limit:5,interval:15,characters:[],channels:[],posts:false,stories:false,pulse:false,comment:false,like:false,story_view:false,story_like:false,story_reply:false,journal:false,thought:false,dream:false,phone_note:false,mood:false});
 const defaultAppearance={theme:"dark",accent:"#e4a0b4"};
 const accentOk=v=>typeof v==="string"&&/^#[0-9a-fA-F]{6}$/.test(v);
 const extraWidgets=["location","mood","event","countdown"];
@@ -162,7 +162,7 @@ function nativePhotoChoice(s,attached,now=Date.now()){
  const rows=cfg.characters.filter(x=>attached.has(x.id)&&s.autonomy.characters.includes(x.id)&&nativePolicyChat(s,x)&&!s.pictureJobs.some(j=>j.author===x.id)&&!nativePhotoAttempts(s,now).some(r=>r.author===x.id));
  rows.sort((a,b)=>Math.max(0,...s.receipts.filter(r=>r.kind==="native_picture"&&r.author===a.id).map(r=>r.at))-Math.max(0,...s.receipts.filter(r=>r.kind==="native_picture"&&r.author===b.id).map(r=>r.at)));for(const x of rows){const group=groupPhotoCandidate(s,x,attached,now);if(group)return group;if(cfg.enabled&&x.solo!==false)return x;}return null;
 }
-function nativePhotoPrompt(s,cfg){const p=s.profiles.find(p=>p.id===cfg.id),pos=s.positions.find(x=>x.character===cfg.id),outfit=wardrobeWearing(s,cfg.id);return ((cfg.companions?.length?"Natural candid group photo of "+p.name+" with "+cfg.companions.map(id=>s.profiles.find(p=>p.id===id).name).join(", ")+". "+cfg.groupContext+". ":"Natural candid everyday photograph of the selected fictional character. ")+cfg.theme+(pos?.label?" Fictional setting: "+pos.label+".":"")+(outfit?" Current fictional outfit: "+outfit+".":"")+(p?.visualDescription?" Appearance notes: "+p.visualDescription+".":"")).slice(0,600);}
+function nativePhotoPrompt(s,cfg){const p=s.profiles.find(p=>p.id===cfg.id),pos=s.positions.find(x=>x.character===cfg.id),place=pos&&pos.end<=Date.now()?s.places.find(x=>x.id===pos.to):null,activity=worldActivity(s,cfg.id),outfit=wardrobeWearing(s,cfg.id);return ((cfg.companions?.length?"Natural candid group photo of "+p.name+" with "+cfg.companions.map(id=>s.profiles.find(p=>p.id===id).name).join(", ")+". "+cfg.groupContext+". ":"Natural candid everyday photograph of the selected fictional character. ")+cfg.theme+(place?" Fictional setting: "+place.name+(activity?.room?"; "+activity.room:"")+".":"")+(outfit?" Current fictional outfit: "+outfit+".":"")+(p?.visualDescription?" Appearance notes: "+p.visualDescription+".":"")).slice(0,600);}
 function noticePrefs(p){return {messages:true,social:true,badges:true,banners:true,previews:true,...p?.phonePrefs?.notifications};}
 function noticePrefsOk(v){return v===undefined||!!v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).every(k=>["messages","social","badges","banners","previews"].includes(k)&&typeof v[k]==="boolean");}
 function podcastSegmentOk(x,hosts){return !!x&&hosts.includes(x.author)&&string(x.text,500)&&["drafting","draft","submitting","pending","ready","uncertain","failed"].includes(x.status)&&(x.status==="pending"?pictureJobId(x.job):x.job===undefined)&&(x.status==="ready"?audioMedia(x.audio)&&visualFormat(x.audio)==="mp3":x.audio===undefined);}
@@ -392,7 +392,55 @@ function applyWorldTravel(s,attached,now=Date.now()){
  const plan=worldMovementPlan(s,attached,now);if(!plan)return false;
  s.positions=s.positions.filter(p=>p.character!==plan.character);s.positions.push(plan);return true;
 }
-function worldNarrativeContext(s,id,query="",now=Date.now()){const places=s.places||[],pos=(s.positions||[]).find(x=>x.character===id),to=places.find(x=>x.id===pos?.to),from=places.find(x=>x.id===pos?.from),city=p=>p?.world==="seoul"?"Seoul":"Buenos Aires";const own=to?(from&&pos.end>now?"Travelling from "+from.name+" ("+city(from)+") to "+to.name+" ("+city(to)+"), "+Math.ceil((pos.end-now)/60000)+" minutes remaining.":"At "+to.name+" ("+city(to)+")."):"";const norm=x=>String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase(),q=norm(query+" "+(s.profiles.find(p=>p.id===id)?.name||""));const hasWord=w=>(" "+q.replace(/[^a-z0-9]+/g," ")+" ").includes(" "+w+" ");const relevantHome=p=>p.kind==="home"&&(p.id===to?.id||q.includes(norm(p.name))||p.resident&&norm(p.resident).split(/\s+/).filter(w=>w.length>=4).some(hasWord)),all=places.filter(p=>p.canon&&p.kind!=="home"),rank=p=>(q.includes(norm(p.name))||relevantHome(p)?20:0)+norm(p.lore).split(/[^a-z]+/).filter(w=>w.length>4&&q.includes(w)).length+(["recording","club","arena","records"].includes(p.kind)?2:0);const named=all.map(p=>p.name).join("; "),selected=[...all,...places.filter(relevantHome)].sort((a,b)=>rank(b)-rank(a)).slice(0,5).map(p=>p.name+": "+(p.lore||p.kind||"place")+(p.rooms?.length&&p.kind==="home"?" Rooms: "+p.rooms.join(", "):"")).join(" | ");return (own?"\nYour saved fictional location: "+own:"")+(named?"\nEstablished fictional places (names only, not evidence of a visit): "+named.slice(0,900):"")+(selected?"\nRelevant canon details: "+selected.slice(0,750):"");}
+ // Activities derive from the saved fictional location and clock, never from real device tracking.
+function worldActivity(s,id,now=Date.now(),viewer=id){
+ const p=s.profiles.find(p=>p.id===id),pos=s.positions.find(p=>p.character===id),place=s.places.find(p=>p.id===pos?.to);
+ if(!p||!place||!Number.isFinite(now)||pos.end>now)return null;
+ const rooms=place.rooms||[],norm=x=>String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+ const own=viewer===id,roomOf=x=>rooms.find(r=>norm(r)===norm(x))||"";
+ const manual=pos.activity;
+ if(manual&&manual.until>now&&manual.at<=now&&manual.at>=pos.end){
+  return {place:place.name,room:roomOf(manual.room),label:manual.label,source:"manual",until:manual.until};
+ }
+ if(p.type!=="kin"||!autoAllowed(s,id,null,"world_activity"))return null;
+ // Private calendar titles and interior details are only available to their character.
+ const zone=place.world==="seoul"?"Asia/Seoul":"America/Argentina/Buenos_Aires",hour=Number(calendarClock(now,zone).slice(0,2));
+ if(own){
+  const active=[];
+  for(const e of calendarRows(s,id)){
+   const q=e.calendar;if(q?.status!=="confirmed"||q.allDay||!e.date||!calendarZoneOk(q.zone)||norm(q.location)!==norm(place.name))continue;
+   const original=Date.parse(e.date),day=calendarDay(now,q.zone),clock=calendarClock(original,q.zone);
+   for(const d of [calendarShift(day,-1),day]){
+    if(!calendarOccurrence(e,d,q.zone))continue;
+    const iso=calendarInstant(d,clock,q.zone);if(!iso)continue;
+    const start=Date.parse(iso),duration=q.end?Date.parse(q.end)-original:0,end=start+(duration>0?duration:3600000);
+    if(start<=now&&end>now)active.push({e,end});
+   }
+  }
+  const primary=active.filter(x=>x.e.calendar.category!=="routine"),selected=primary.length===1?primary[0]:primary.length===0&&active.length===1?active[0]:null;
+  if(selected){
+   const words=norm((selected.e.title||"")+" "+(selected.e.text||"")),matches=rooms.filter(r=>words.includes(norm(r)));
+   return {place:place.name,room:matches.length===1?matches[0]:"",label:selected.e.title||"Scheduled activity",source:"calendar",until:selected.end};
+  }
+ }
+ const common={tattoo:["Studio time","Tattoo stations"],fashion:["At the atelier","Design workshop"],rehearsal:["Rehearsal space","Live room","Dance studio"],recording:["Studio time","Control room"],records:["At the record shop","Record shop"],gallery:["Gallery time","Main gallery","Gallery"],cafe:["Café break","Tables"],restaurant:["At the restaurant","Dining room"],park:["Time outdoors"],waterfront:["Time outdoors"],gym:["At the gym","Gym"],office:["At the office","Meeting room"],books:["At the bookshop"],market:["Running errands"],shopping:["Browsing shops"],cinema:["At the cinema"],arena:["At the venue"],club:["At the venue"]};
+ let options=common[place.kind]||["Free time"];
+ if(place.kind==="home"){
+  const resident=place.resident&&norm(place.resident)===norm(p.name);
+  options=resident&&own?(hour<7||hour>=23?["Resting at home","Bedroom"]:hour<10?["Morning at home","Kitchen"]:["Time at home","Living room"]):["At a residence"];
+ }
+ // A suggested room is not a recorded observation, nor a claim about another character.
+ const room=own?(options.slice(1).map(roomOf).find(Boolean)||""):"";
+ return {place:place.name,room,label:options[0],source:"simulation"};
+}
+function worldActivityMetaOk(a){
+ return a===undefined||!!a&&typeof a==="object"&&!Array.isArray(a)&&Object.keys(a).every(k=>["label","room","at","until"].includes(k))&&string(a.label,120)&&!!a.label.trim()&&string(a.room,80)&&Number.isFinite(a.at)&&Number.isFinite(a.until)&&a.until>a.at&&a.until-a.at<=24*3600000;
+}
+function worldActivityContext(s,id,now=Date.now()){
+ const a=worldActivity(s,id,now);if(!a)return "";
+ return "\nOwn fictional activity ("+(a.source==="manual"?"owner-set status":a.source==="calendar"?"scheduled, not proof of completion":"simulated suggestion, not a confirmed event")+"): "+JSON.stringify({activity:a.label,room:a.room||null})+". Do not infer other people are present or disclose private calendar details.";
+}
+function worldNarrativeContext(s,id,query="",now=Date.now()){const places=s.places||[],pos=(s.positions||[]).find(x=>x.character===id),to=places.find(x=>x.id===pos?.to),from=places.find(x=>x.id===pos?.from),city=p=>p?.world==="seoul"?"Seoul":"Buenos Aires";const own=to?(from&&pos.end>now?"Travelling from "+from.name+" ("+city(from)+") to "+to.name+" ("+city(to)+"), "+Math.ceil((pos.end-now)/60000)+" minutes remaining.":"At "+to.name+" ("+city(to)+")."):"";const norm=x=>String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase(),q=norm(query+" "+(s.profiles.find(p=>p.id===id)?.name||""));const hasWord=w=>(" "+q.replace(/[^a-z0-9]+/g," ")+" ").includes(" "+w+" ");const relevantHome=p=>p.kind==="home"&&(p.id===to?.id||q.includes(norm(p.name))||p.resident&&norm(p.resident).split(/\s+/).filter(w=>w.length>=4).some(hasWord)),all=places.filter(p=>p.canon&&p.kind!=="home"),rank=p=>(q.includes(norm(p.name))||relevantHome(p)?20:0)+norm(p.lore).split(/[^a-z]+/).filter(w=>w.length>4&&q.includes(w)).length+(["recording","club","arena","records"].includes(p.kind)?2:0);const named=all.map(p=>p.name).join("; "),selected=[...all,...places.filter(relevantHome)].sort((a,b)=>rank(b)-rank(a)).slice(0,5).map(p=>p.name+": "+(p.lore||p.kind||"place")+(p.rooms?.length&&p.kind==="home"?" Rooms: "+p.rooms.join(", "):"")).join(" | ");return (own?"\nYour saved fictional location: "+own:"")+worldActivityContext(s,id,now)+(named?"\nEstablished fictional places (names only, not evidence of a visit): "+named.slice(0,900):"")+(selected?"\nRelevant canon details: "+selected.slice(0,750):"");}
 function validate(s){
  if(!s||s.version!==1||!Number.isSafeInteger(s.revision)||s.revision<0||!string(s.world,80))throw Error("Unsupported universe format. Nothing was overwritten.");
  for(const key of ["profiles","posts","stories","journal"])if(!Array.isArray(s[key])||s[key].length>(key==="profiles"?MAX:MAX_CONTENT))throw Error("Invalid saved universe.");
@@ -435,7 +483,7 @@ function validate(s){
  const coord=v=>Number.isFinite(v)&&v>=0&&v<=100;
  if(s.places.length>120||s.places.some(p=>!p||!idOk(p.id)||!string(p.name,80)||!coord(p.x)||!coord(p.y)||!worldPlaceMetaOk(p)||(p.world!==undefined&&!["buenos-aires","seoul"].includes(p.world))))throw Error("Invalid places.");
  const places=new Set(s.places.map(p=>p.id));if(places.size!==s.places.length)throw Error("Duplicate places.");
- if(s.positions.some(p=>!p||!ids.has(p.character)||!places.has(p.to)||!(p.from===null||places.has(p.from))||!Number.isFinite(p.start)||!Number.isFinite(p.end)||p.end<p.start||(p.route!==undefined&&p.route!=="streets"))||new Set(s.positions.map(p=>p.character)).size!==s.positions.length)throw Error("Invalid positions.");
+ if(s.positions.some(p=>!p||!ids.has(p.character)||!places.has(p.to)||!(p.from===null||places.has(p.from))||!Number.isFinite(p.start)||!Number.isFinite(p.end)||p.end<p.start||!worldActivityMetaOk(p.activity)||(p.route!==undefined&&p.route!=="streets"))||new Set(s.positions.map(p=>p.character)).size!==s.positions.length)throw Error("Invalid positions.");
  if(s.relationships.some(r=>!r||!ids.has(r.from)||!ids.has(r.to)||r.from===r.to||!string(r.label,80)||!string(r.note,3000))||new Set(s.relationships.map(r=>JSON.stringify([r.from,r.to]))).size!==s.relationships.length)throw Error("Invalid relationships.");
  normalizePhoneContacts(s);
  if(s.phone.some(p=>!p||!idOk(p.id)||!ids.has(p.author)||!["notes","thoughts","searches","unsent","dreams","memories","ideas","calendar","pulse","keepsake","closet","outfit","inspo","mood","countdown","gallery","voice_memo","mail","screen_time"].includes(p.kind)||!string(p.text,1900)||!Number.isFinite(p.at)))throw Error("Invalid phone entries.");
@@ -594,7 +642,7 @@ function applySocialInvite(s,id,target,raw,at,receipt,makeId){
  const text=variants[Math.floor(at/60000)%variants.length];
  c.messages.push({id:makeId(),author:id,text,at,source:"auto",receipt});return true;
 }
-function textTaskEligible(s,id,kind,target,now=Date.now()){if(kind==="social_invite")return socialInviteEligible(s,id,target,now);if(kind==="world_travel"||kind==="world_routine")return false;
+function textTaskEligible(s,id,kind,target,now=Date.now()){if(kind==="social_invite")return socialInviteEligible(s,id,target,now);if(kind==="world_activity"||kind==="world_travel"||kind==="world_routine")return false;
  if(kind==="countdown")return countdownEligible(s,id,now);
  if(kind==="mood")return moodEligible(s,id,now);
  if(kind==="inspo")return inspoEligible(s,id,now);
@@ -728,3 +776,5 @@ Object.assign(module.exports,{pregnancyDefaults,pregnancyData,pregnancyValid,pre
 Object.assign(module.exports,{worldTravelPlan,worldRoutinePlan,worldMovementPlan,applyWorldTravel});
 
 Object.assign(module.exports,{socialInvitePlaces,socialInviteEligible,socialInvitePrompt,applySocialInvite});
+
+Object.assign(module.exports,{worldActivity,worldActivityContext,worldActivityMetaOk});
