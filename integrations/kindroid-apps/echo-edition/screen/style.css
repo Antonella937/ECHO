@@ -2372,3 +2372,23 @@ dialog.secret-shell .secret-page input[type=date]::-webkit-datetime-edit{padding
 .world-city-stage[data-light=night] .district-road.avenue{stroke:#6d777f}
 .world-city-stage[data-light=night] .district-lane{stroke:#f7d99d;opacity:1}
 @media(max-width:350px){.world-city-viewport{height:320px}.world-city-expanded .world-city-viewport{height:clamp(330px,70dvh,630px)}}
+
+
+/* World canon directory and place cards */
+.world-region-tabs{display:flex;gap:5px;padding:4px;border:1px solid var(--line);border-radius:16px;background:color-mix(in srgb,var(--ink) 5%,transparent);margin:12px 0}
+.world-region-tabs button{flex:1;border-radius:12px!important;border:0!important;background:transparent!important}
+.world-region-tabs button[aria-pressed=true]{background:color-mix(in srgb,var(--ink) 13%,var(--surface))!important}
+.world-canon-import{width:100%;margin-top:9px;border-radius:14px!important;font-size:13px}
+.world-canon-import[hidden]{display:none!important}
+.world-canon-preview{max-height:45vh;overflow:auto;display:grid;gap:3px}
+.world-canon-row{display:flex;align-items:center;gap:10px;padding:9px;border-bottom:1px solid var(--line);font-size:13px}
+.world-canon-row svg{width:18px;height:18px;flex:none;color:var(--accent)}
+.world-place-rooms{display:flex;gap:5px;flex-wrap:wrap}
+.world-place-rooms span{padding:5px 9px;border-radius:999px;border:1px solid var(--line);font-size:11px;background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.world-place-lore{line-height:1.45}
+.world-city-place[data-kind=home] svg{color:#b8dfb5}.world-city-place[data-kind=arena] svg,.world-city-place[data-kind=club] svg,.world-city-place[data-kind=recording] svg{color:#e0a9ff}
+.world-city-follow[aria-pressed=true]{background:var(--accent)!important;color:var(--accent-ink)!important}
+.world-trip-progress{width:100%;height:7px;accent-color:var(--accent)}
+.world-city-person[hidden]{display:none!important}
+.district-canon-building{filter:drop-shadow(0 1px 1px #1e262b55)}
+.district-balcony{stroke:#555c5d;stroke-width:.65}
