@@ -718,6 +718,47 @@
       "by": [
         "user"
       ]
+    },
+    {
+      "name": "voice_memo_start",
+      "description": "Create one private voice memo for an attached Kin, optionally under enabled autonomy and budget.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "automatic": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kinId",
+          "automatic"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "voice_memo_tick",
+      "description": "Collect an existing private voice memo without requesting a new generation.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
     }
   ],
   "grants": [
