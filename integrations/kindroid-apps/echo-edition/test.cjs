@@ -1099,3 +1099,15 @@ test("world calendar travel is opt-in, same-city, timed and never moves a user p
  const p=s.positions.find(p=>p.character==="kin");assert.equal(p.to,"studio");assert.equal(p.from,"home");assert.equal(p.route,"streets");assert.ok(p.end>p.start);assert.ok(p.end<=Date.parse(event.date));
  assert.equal(s.positions.find(p=>p.character==="user").to,"home");assert.equal(core.applyWorldTravel(s,attached,now+1000),false);
 });
+
+
+test("world routines use confirmed manual recurring calendar blocks, yield to appointments and protect manual moves",()=>{
+ const c=require("./core.js"),now=Date.parse("2026-12-09T15:00:00Z"),e={id:"r",author:"kin",kind:"calendar",date:"2026-12-07T13:00:00Z",calendar:{category:"routine",source:"manual",status:"confirmed",allDay:false,repeat:"weekdays",zone:"UTC",participants:[],location:"Studio",end:"2026-12-07T20:00:00Z"}};
+ const s={profiles:[{id:"kin",name:"Mar",type:"kin"}],autonomy:{enabled:true,world_routine:true,world_travel:false,characters:["kin"],rules:[]},places:[{id:"home",name:"Home",kind:"home",resident:"Mar",x:0,y:0},{id:"studio",name:"Studio",x:25,y:0}],positions:[{character:"kin",from:null,to:"home",start:now-86400000,end:now-86400000}],phone:[e]};const attached=new Set(["kin"]),copy=()=>structuredClone(s);
+ assert.equal(c.worldRoutinePlan(s,attached,now).to,"studio");assert.equal(c.worldRoutinePlan(s,attached,Date.parse("2026-12-12T15:00:00Z")),null);
+ const blocked=copy();blocked.autonomy.rules=[{id:"kin",disabled:["world_routine"],blockedPeers:[]}];assert.equal(c.worldRoutinePlan(blocked,attached,now),null);
+ const appointment=copy();appointment.phone.push({...e,id:"appt",date:"2026-12-09T16:00:00Z",calendar:{...e.calendar,category:"personal",repeat:"none",end:"2026-12-09T17:00:00Z",location:"Unknown"}});assert.equal(c.worldRoutinePlan(appointment,attached,now),null);
+ const manual=copy();manual.positions[0].start=now-3600000;manual.positions[0].end=now-3600000;assert.equal(c.worldRoutinePlan(manual,attached,now),null);
+ const draft=copy();draft.phone[0].calendar.source="plan";assert.equal(c.worldRoutinePlan(draft,attached,now),null);
+ assert.equal(c.applyWorldTravel(s,attached,now),true);assert.equal(c.applyWorldTravel(s,attached,now+1000),false);
+});
