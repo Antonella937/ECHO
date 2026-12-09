@@ -892,7 +892,7 @@ test("Secret Space private folders preserve legacy entries and validate metadata
  assert.equal(vm.runInContext('secretRows(state,"a","diary").map(e=>e.id).join(",")',ctx),"j");
  assert.equal(vm.runInContext('secretRows(state,"a","unsent").map(e=>e.id).join(",")',ctx),"u");
  assert.throws(()=>vm.runInContext('state.phone[0].kind="thoughts";validate(state)',ctx),/Invalid private page metadata/);
- const c=require("./core.js"),s=JSON.parse(fs.readFileSync(path.join(dir,"sample/universe.json")));s.journal=[{id:"j",author:s.profiles[0].id,text:"page",at:1,source:"manual",secretTitle:"Title",secretMood:"Calm",secretDate:"2026-12-09"}];c.validate(s);s.journal[0].secretRecipient="not a letter";assert.throws(()=>c.validate(s),/Invalid private page metadata/);
+ const c=require("./core.js"),s=JSON.parse(fs.readFileSync(path.join(dir,"sample/universe.json")));s.journal=[{id:"j",author:s.profiles[0].id,text:"page",at:1,source:"manual",secretTitle:"Title",secretMood:"Calm",secretDate:"2026-12-09"}];c.validate(s);s.journal[0].secretDetail={weather:"Rain",energy:"Low",signature:"A"};c.validate(s);s.journal[0].secretDetail={pinned:true};assert.throws(()=>c.validate(s),/Invalid private page metadata/);delete s.journal[0].secretDetail;s.journal[0].secretRecipient="not a letter";assert.throws(()=>c.validate(s),/Invalid private page metadata/);delete s.journal[0].secretRecipient;s.phone=[{id:"dream-test",author:s.profiles[0].id,kind:"dreams",text:"A dream",at:1,secretDate:"2026-12-09",secretDetail:{reflection:"Calm",symbols:"Moon",sleep:"good"}}];c.validate(s);s.phone[0].secretDetail.sleep="invalid";assert.throws(()=>c.validate(s),/Invalid private page metadata/);
 });
 
 test("calendar timezone, recurrence, shared visibility and evidence-bound drafts",()=>{
