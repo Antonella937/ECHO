@@ -872,9 +872,9 @@ async function autoTick(){if(echoCall||busy||autoRunning||!state||document.hidde
 setInterval(()=>{autoTick().catch(showError);},30000);
 
 function formatMetric(n){return new Intl.NumberFormat(state.preferences.language==="es"?"es-AR":"en",{notation:n>=10000?"compact":"standard",maximumFractionDigits:1}).format(n);}
-function highlightCover(s,p,h,viewer){const entries=h.storyIds.map(id=>s.stories.find(x=>x.id===id)).filter(st=>st&&canSeeStory(s,st,viewer));if(!entries.length)return !h.storyIds.length&&h.cover&&canSeeProfile(s,p.id,viewer)?h.cover:null;if(h.cover)return h.cover;const coverFor=st=>st?.sharedPostId?sharedStoryPost(s,st,viewer)?.images?.[0]:st?.images?.[0];return coverFor(entries.find(st=>st.id===h.coverStory))||entries.map(coverFor).find(Boolean)||null;}
 Object.assign(translations,{"Selected stories":"historias seleccionadas","Includes expired stories":"incluye historias vencidas","Expired":"Vencida","Active story":"Activa","Highlight position":"Posición","Move earlier":"Mover antes","Move later":"Mover después","Choose cover":"Elegir portada","Remove highlight?":"¿Eliminar destacada?","Keep highlight":"Conservar destacada","No stories to select.":"No hay historias para seleccionar.","Story media unavailable":"Contenido no disponible"});
 iconPaths.chevronUp="M5 15l7-7 7 7";
+function highlightCover(s,p,h,viewer){const entries=h.storyIds.map(id=>s.stories.find(x=>x.id===id)).filter(st=>st&&canSeeStory(s,st,viewer));if(!entries.length)return !h.storyIds.length&&h.cover&&canSeeProfile(s,p.id,viewer)?h.cover:null;if(h.cover)return h.cover;const coverFor=st=>st?.sharedPostId?sharedStoryPost(s,st,viewer)?.images?.[0]:st?.images?.[0];return coverFor(entries.find(st=>st.id===h.coverStory))||entries.map(coverFor).find(Boolean)||null;}
 function highlightEdit(p,h){
  if(busy||p.id!==currentViewer())return;
  const page=cleanSheet(t(h?"Edit highlight":"New highlight"));dialog.classList.add("highlight-editor-shell");dialog.classList.toggle("highlight-create-shell",!h);
@@ -915,8 +915,8 @@ Object.assign(translations,{"Accounts and active identity":"Cuentas e identidad 
 let identitySettingsFromProfile=false,identitySettingsExpanded=false,identitySettingsQuery="",settingsProfileId=null;
 function switchIdentity(){if(busy)return;settingsProfileId=null;identitySettingsFromProfile=true;identitySettingsExpanded=true;identitySettingsQuery="";if(dialog.open)close();go("settings");}
 function identitySettingsPanel(){
- const panel=el("details",undefined,"identity-settings-panel"),summary=el("summary",undefined,"identity-settings-heading"),body=el("div",undefined,"identity-settings-body"),search=el("input"),list=el("div",undefined,"identity-settings-list");
- panel.open=identitySettingsExpanded;summary.append(el("strong",t("Accounts and active identity")+" · "+state.profiles.length),glyph("chevronDown"));panel.append(summary,body);
+ const panel=el("details",undefined,"identity-settings-panel"),summary=disclosureTitle(t("Accounts and active identity")+" · "+state.profiles.length,"users"),body=el("div",undefined,"identity-settings-body"),search=el("input"),list=el("div",undefined,"identity-settings-list");
+ panel.open=identitySettingsExpanded;summary.classList.add("identity-settings-heading");panel.append(summary,body);
  panel.addEventListener("toggle",()=>{identitySettingsExpanded=panel.open;});
  body.append(el("p",t("Choose the account you want to write as."),"muted"));search.type="search";search.placeholder=t("Search account…");search.setAttribute("aria-label",t("Search account…"));search.value=identitySettingsQuery;body.append(search,list);
  function draw(){
