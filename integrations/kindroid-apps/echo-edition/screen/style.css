@@ -1048,3 +1048,22 @@ dialog.clean-sheet.highlight-editor-shell{height:min(88dvh,900px);max-height:cal
 .message-context-reactions{display:flex;justify-content:space-evenly;gap:2px;flex:none;padding:5px;border-radius:22px;background:color-mix(in srgb,var(--surface-raised) 82%,transparent);border:1px solid var(--line);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
 .message-context-reactions button{flex:1;min-width:0;padding:6px 0;border-radius:14px;background:transparent;font-size:clamp(16px,5vw,24px);line-height:1.2}
 .message-context-reactions button[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 26%,var(--surface-control))}
+
+/* A single glass message palette for DMs, groups and scenes. Keep UI chrome independent. */
+.chat-shell{
+ --received-bubble:rgba(10,9,12,.58);
+ --sent-bubble:color-mix(in srgb,color-mix(in srgb,var(--chosen-accent,var(--accent)) 46%,#100d12) 74%,transparent);
+ --bubble-ink:#f7f4f7;
+ --bubble-muted:#d2cbd4;
+}
+.chat-shell .chat-bubble,.chat-shell .message-context-preview .chat-bubble{
+ background:var(--received-bubble);color:var(--bubble-ink);border-color:#ffffff24;
+ -webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px);
+}
+.chat-shell .chat-row.mine .chat-bubble,.chat-shell .message-context-preview.mine .chat-bubble{
+ background:#6a465bba;background:var(--sent-bubble);border-color:color-mix(in srgb,var(--chosen-accent,var(--accent)) 30%,transparent);
+}
+.chat-shell .chat-bubble em,.chat-shell .chat-bubble small{color:var(--bubble-muted)}
+.chat-shell .message-context-preview .chat-bubble{border-color:var(--chosen-accent,var(--accent))}
+.own-message-actions:not(.has-voice-reply) [data-message-action="branch"]{grid-column:span 2}
+.own-message-actions [data-message-action="copy"]{grid-column:3}
