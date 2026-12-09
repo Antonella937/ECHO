@@ -45,7 +45,8 @@
               "idea",
               "unsent",
               "search",
-              "story_choice"
+              "story_choice",
+              "calendar_sync"
             ]
           },
           "context": {
