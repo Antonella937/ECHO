@@ -947,3 +947,22 @@ dialog.clean-sheet.highlight-editor-shell{height:min(88dvh,900px);max-height:cal
 @keyframes chatAttachmentSpin{to{transform:rotate(360deg)}}
 .chat-shell .chat-input-row>.has-content.attachment-loading:disabled{background:var(--accent);opacity:.42;cursor:default}
 @media(prefers-reduced-motion:reduce){.chat-attachment-tile.loading .chat-attachment-status::before{animation:none}}
+
+/* The plus menu is a compact attachment picker, not a settings menu. */
+.chat-shell .chat-plus-menu{background:color-mix(in srgb,var(--surface-raised) 65%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);padding:6px;gap:2px}
+.chat-shell .chat-plus-menu .menu-row{background:transparent!important;border:0!important;min-height:43px;border-radius:10px;padding:8px 10px}
+.chat-shell .chat-plus-menu .disclosure-icon{background:transparent;color:var(--chosen-accent);width:24px;height:24px;padding:2px}
+.chat-shell .chat-plus-menu .disclosure-chevron{display:none}
+.chat-share-picker-list{display:grid;gap:5px}
+.chat-share-picker-list button.chat-share-choice{display:flex;align-items:center;gap:8px;background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:6px 0;color:var(--ink);text-align:left}
+.chat-share-choice>.glyph{width:18px;height:18px;flex:none;color:var(--muted)}
+.chat-shared-profile,.chat-bubble button.chat-shared-profile{display:flex;align-items:center;gap:9px;min-width:0;width:100%;text-align:left;padding:9px;border:1px solid var(--chat-line,var(--line));border-radius:12px;background:var(--chat-glass,var(--surface));color:var(--chat-ink,var(--ink))}
+.chat-shared-profile>.avatar,.chat-shared-profile>.music-cover{width:38px;height:38px;flex:none}
+.chat-shared-profile>div{flex:1;min-width:0;display:grid;gap:3px}
+.chat-shared-profile strong,.chat-shared-profile small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:0}
+.chat-shared-profile small{font-size:11px;color:var(--chat-muted,var(--muted))}
+.chat-shared-profile>.glyph{width:18px;height:18px;flex:none}
+.chat-share-choice .chat-shared-profile{flex:1;border:0;background:transparent;padding:4px}
+.chat-share-draft{display:flex;align-items:center;gap:4px;min-width:150px;max-width:100%;flex:none}
+.chat-share-draft>.chat-shared-profile{min-width:0;flex:1;padding:6px}
+.chat-share-draft>.icon-button{width:25px!important;min-width:25px!important;height:25px!important;min-height:25px!important;padding:4px!important}
