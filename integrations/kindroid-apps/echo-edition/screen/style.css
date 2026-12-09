@@ -1085,6 +1085,13 @@ dialog.clean-sheet.highlight-editor-shell{height:min(88dvh,900px);max-height:cal
 .clean-sheet button.scene-finish-button,.clean-sheet button.quiet.clean-destructive{background:transparent;color:#e16e79;border:1px solid var(--line)}
 
 /* Author signatures use the same location in direct chats, groups and scenes. */
-.chat-shell .chat-row>.chat-message-author{display:block;max-width:86%;margin:0;padding:0 5px;color:var(--chat-muted);font-size:11px;line-height:1.35;letter-spacing:0;overflow-wrap:anywhere;font-weight:400;text-align:left}
-.chat-shell .chat-row.mine>.chat-message-author{text-align:right}
-.chat-shell:has(.chat-wallpaper) .chat-row>.chat-message-author{text-shadow:0 1px 4px #000b}
+.chat-shell .chat-log>.chat-row{width:fit-content;max-width:86%;min-width:0;align-self:flex-start}
+.chat-shell .chat-log>.chat-row.mine{align-self:flex-end}
+.chat-shell .chat-log>.chat-row>.chat-bubble{max-width:100%}
+.chat-shell .chat-row>.chat-message-foot{width:100%;min-width:0;gap:5px;align-items:center;padding-inline:3px;flex-wrap:nowrap}
+.chat-shell .chat-message-foot>*:not(.chat-message-author){flex:none;white-space:nowrap}
+.chat-shell .chat-message-foot>.chat-message-author{display:block;flex:1 1 auto;min-width:0;margin:0;padding:0;color:var(--chat-muted);font-size:10px;line-height:1.35;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:400;text-align:right}
+.chat-shell .chat-row.mine .chat-message-foot>.chat-message-author{text-align:left}
+.chat-shell:has(.chat-wallpaper) .chat-message-foot>.chat-message-author{text-shadow:0 1px 4px #000b}
+@media(max-width:360px){.chat-shell .chat-row>.chat-message-foot{gap:3px;padding-inline:1px}.chat-shell .chat-message-foot .icon-button{min-width:20px;width:20px;padding:2px}}
+
