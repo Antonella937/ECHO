@@ -262,7 +262,7 @@ async function checkVisualPolish(frame,page,out,label){
  assert.ok(await stack.getByRole("button",{name:"Administrar perfiles",exact:true}).isVisible());
  assert.equal(await stack.getByRole("button",{name:"Autonomía",exact:true}).count(),0,"Autonomy belongs in More settings");
  assert.equal(await stack.getByRole("button",{name:"Mejores amigos",exact:true}).count(),1);
- assert.equal(await stack.getByRole("button",{name:"Nombre del universo",exact:true}).count(),1);
+ assert.equal(await stack.getByRole("button",{name:"Nombre del universo",exact:true}).count(),0);assert.equal(await stack.getByRole("button",{name:"Conexiones con Kindroid",exact:true}).count(),0);
  await stack.getByRole("button",{name:"Más ajustes",exact:true}).click();
  const advanced=frame.locator("dialog .advanced-settings-menu");
  assert.ok(await advanced.isVisible());
