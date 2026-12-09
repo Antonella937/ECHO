@@ -856,3 +856,25 @@ test("connected phone mail delivers one event to authorized contacts and never l
  s.autonomy.rules=[{id:"c",disabled:[],blockedPeers:["a"]}];assert.equal(core.phoneMailRoute(s,"a","band",true),null);assert.equal(core.deliverPhoneMail(s,"a","band","work","Blocked","No",3000,makeId),false);assert.equal(s.phone.length,6);
  core.validate(s);ctx.saved=structuredClone(s);vm.runInContext("validate(saved)",ctx);assert.equal(vm.runInContext('phoneMailEntries(saved,"d","inbox").length',ctx),0);assert.equal(vm.runInContext('nativePhoneRows(saved,"b",3000).filter(e=>e.app==="mail").length',ctx),2);
 });
+
+test("Pulse keeps its own follow graph, timeline and interactions",()=>{
+ const core=require("./core.js"),s=core.validate(core.empty()),ctx=screenModel();
+ for(const id of ["a","b","c"])s.profiles.push({id,name:id.toUpperCase(),bio:"",type:"kin"});
+ s.phone.push({id:"old",author:"b",kind:"pulse",text:"Old pulse",at:1});
+ let n=0;const make=()=>"pulse-"+(++n);
+ assert.equal(core.pulseAdd(s,"c","Other",2,make),true);
+ assert.equal(core.pulseToggleFollow(s,"a","b"),true);
+ assert.equal(core.pulseAdd(s,"a","Mine",3,make),true);
+ assert.deepEqual(core.pulseTimeline(s,"a").map(e=>e.text),["Mine","Old pulse"]);
+ assert.equal(s.profiles[0].followersIds,undefined);
+ assert.equal(core.pulseAdd(s,"a","Reply",4,make,{replyTo:"old"}),true);
+ assert.equal(core.pulseToggleLike(s,"a","old"),true);
+ assert.equal(core.pulseAdd(s,"a","",5,make,{repostOf:"old"}),true);
+ assert.equal(core.pulseAdd(s,"a","",6,make,{repostOf:"old"}),false);
+ assert.equal(core.pulseTimeline(s,"a").length,3);
+ assert.equal(core.pulseTimeline(s,"c").length,1);
+ core.validate(s);ctx.saved=structuredClone(s);vm.runInContext("validate(saved)",ctx);
+ assert.equal(vm.runInContext('pulseTimeline(saved,"a").length',ctx),3);
+ s.autonomy.rules=[{id:"b",disabled:[],blockedPeers:["a"]}];assert.deepEqual(core.pulseFollowing(s,"a"),[]);
+ assert.equal(core.pulseToggleLike(s,"a","old"),false);assert.equal(core.pulseAdd(s,"a","Blocked",7,make,{replyTo:"old"}),false);
+});
