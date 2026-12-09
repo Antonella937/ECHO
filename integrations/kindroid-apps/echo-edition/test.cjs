@@ -1111,3 +1111,13 @@ test("world routines use confirmed manual recurring calendar blocks, yield to ap
  const draft=copy();draft.phone[0].calendar.source="plan";assert.equal(c.worldRoutinePlan(draft,attached,now),null);
  assert.equal(c.applyWorldTravel(s,attached,now),true);assert.equal(c.applyWorldTravel(s,attached,now+1000),false);
 });
+
+
+test("social outings are authorized proposals only, never confirmed events or movements",()=>{
+ const c=require("./core.js"),now=Date.parse("2026-12-09T15:00:00Z"),s={profiles:[{id:"a",name:"Mar",type:"kin"},{id:"b",name:"Noah",type:"kin"}],autonomy:{enabled:true,social_invite:true,characters:["a","b"],channels:["chat"],rules:[],channelRules:[]},preferences:{language:"en"},places:[{id:"home",name:"Home",kind:"home"},{id:"cafe",name:"Cafe",kind:"cafe"},{id:"far",name:"Far",kind:"cafe",world:"seoul"}],positions:[{character:"a",to:"home",end:now-1},{character:"b",to:"home",end:now-1}],chats:[{id:"chat",kind:"group",members:["a","b"],ended:false,messages:[{id:"msg",author:"b",source:"manual",at:now-1,text:"Hey"}]}],phone:[],receipts:[]};const copy=()=>structuredClone(s);
+ assert.equal(c.socialInviteEligible(s,"a","chat",now),true);assert.deepEqual(c.socialInvitePlaces(s,"a","chat").map(p=>p.id),["cafe"]);
+ const blocked=copy();blocked.autonomy.rules=[{id:"b",disabled:[],blockedPeers:["a"]}];assert.equal(c.socialInviteEligible(blocked,"a","chat",now),false);
+ const away=copy();away.positions[1].to="far";assert.equal(c.socialInviteEligible(away,"a","chat",now),false);
+ assert.equal(c.applySocialInvite(s,"a","chat",JSON.stringify({placeId:"far"}),now,"r",()=>"new"),false);
+ assert.equal(c.applySocialInvite(s,"a","chat",JSON.stringify({placeId:"cafe"}),now,"r",()=>"new"),true);assert.match(s.chats[0].messages.at(-1).text,/Cafe/);assert.equal(s.phone.length,0);assert.equal(s.positions[0].to,"home");assert.equal(c.socialInviteEligible(s,"a","chat",now),false);
+});
