@@ -1041,14 +1041,16 @@ test("automatic affectionate journal capture requires new reciprocal evidence, a
 test("Pretty Violence canon is optional, named, idempotent, and preserves existing place IDs",()=>{
  const ctx=screenModel();
  vm.runInContext('state=empty();state.places.push({id:"old-void",name:"VOID Studio",x:11,y:22});importPrettyViolencePlaces(state);validate(state)',ctx);
- assert.equal(vm.runInContext("state.places.length",ctx),38);
+ assert.equal(vm.runInContext("state.places.length",ctx),39);
  assert.equal(vm.runInContext('state.places.find(p=>p.id==="old-void").x',ctx),11);
  assert.equal(vm.runInContext('state.places.find(p=>p.name==="Surco Negro").lore.includes("Noah Hayes")',ctx),true);
  assert.equal(vm.runInContext('state.places.find(p=>p.name==="Estudio Feral").lore.includes("False Halo")',ctx),true);
  assert.equal(vm.runInContext('state.places.find(p=>p.name==="Casa de Nela").rooms.includes("Upstairs balcony")',ctx),true);
+ assert.equal(vm.runInContext('state.places.find(p=>p.id==="pv-ba-gael").lore.includes("currently renting")',ctx),true);
+ assert.equal(vm.runInContext('worldNarrativeContext(state,"unknown","Gael Navarro").includes("currently renting")',ctx),true);
  assert.equal(vm.runInContext('state.places.find(p=>p.name==="The Hollow").kind',ctx),"arena");
  assert.equal(vm.runInContext('state.places.find(p=>p.name==="Centro Cultural La Fábrica").kind',ctx),"club");
- assert.equal(vm.runInContext('importPrettyViolencePlaces(state);state.places.length',ctx),38);
+ assert.equal(vm.runInContext('importPrettyViolencePlaces(state);state.places.length',ctx),39);
  ctx.sample=JSON.parse(vm.runInContext("JSON.stringify(state)",ctx));
  const core=require("./core.js");assert.doesNotThrow(()=>core.validate(ctx.sample));
 });
