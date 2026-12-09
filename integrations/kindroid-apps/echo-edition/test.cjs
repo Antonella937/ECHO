@@ -878,3 +878,11 @@ test("Pulse keeps its own follow graph, timeline and interactions",()=>{
  s.autonomy.rules=[{id:"b",disabled:[],blockedPeers:["a"]}];assert.deepEqual(core.pulseFollowing(s,"a"),[]);
  assert.equal(core.pulseToggleLike(s,"a","old"),false);assert.equal(core.pulseAdd(s,"a","Blocked",7,make,{replyTo:"old"}),false);
 });
+
+test("phone notes retain legacy entries and enforce private note metadata",()=>{
+ const ctx=screenModel();vm.runInContext('state=empty();state.profiles.push({id:"a",name:"A",bio:"",type:"user"},{id:"b",name:"B",bio:"",type:"kin"});state.phone.push({id:"legacy",author:"a",kind:"notes",text:"old note",at:1},{id:"long",author:"a",kind:"notes",text:"long note",at:2,noteType:"long",noteColor:"sage",noteEdited:3},{id:"other",author:"b",kind:"notes",text:"other",at:2},{id:"pin",author:"a",kind:"notes",text:"pinned",at:0,noteType:"quick",notePinned:true});validate(state)',ctx);
+ assert.equal(vm.runInContext('phoneNoteRows(state,"a","quick").map(e=>e.id).join(",")',ctx),"pin,legacy");
+ assert.equal(vm.runInContext('phoneNoteRows(state,"a","long").map(e=>e.id).join(",")',ctx),"long");
+ assert.throws(()=>vm.runInContext('state.phone[0].noteType="quick";state.phone[0].text="x".repeat(281);validate(state)',ctx),/Invalid phone note metadata/);
+ const c=require("./core.js"),sample=JSON.parse(fs.readFileSync(path.join(dir,"sample/universe.json")));sample.phone=[{id:"note-test",author:sample.profiles[0].id,kind:"notes",text:"A note",at:1,noteType:"quick",noteColor:"blue",notePinned:true,noteEdited:2}];c.validate(sample);sample.phone[0].noteColor="invalid";assert.throws(()=>c.validate(sample),/Invalid phone note metadata/);
+});
