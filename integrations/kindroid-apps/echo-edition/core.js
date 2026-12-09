@@ -6,7 +6,7 @@ const string=(v,n)=>typeof v==="string"&&v.length<=n;
 const idOk=v=>string(v,200)&&v.length>0;
 const soundOptions=["off","soft","chime","pop"];
 const uiLanguages=["en","es"];
-const autoTextKinds=["world_activity","social_invite","world_routine","world_travel","countdown","inspo","keepsake","voice_memo","screen_time","call_voicemail","call_simulate","call_answer","calendar_sync","phone_mail_shared","phone_mail","gallery_post","gallery_story","gallery_chat","pulse","comment","like","story_view","story_like","story_reply","story_comment","story_reaction","journal","thought","dream","phone_note","mood","collab","memory","idea","unsent","search","music_share","music_story","music_post","music_favorite","music_playlist","podcast_plan","podcast_voice","podcast_publish","call_invite"];const defaultsAuto=()=>({enabled:false,background:false,limit:5,interval:15,characters:[],channels:[],posts:false,stories:false,pulse:false,comment:false,like:false,story_view:false,story_like:false,story_reply:false,journal:false,thought:false,dream:false,phone_note:false,mood:false});
+const autoTextKinds=["world_flight","world_activity","social_invite","world_routine","world_travel","countdown","inspo","keepsake","voice_memo","screen_time","call_voicemail","call_simulate","call_answer","calendar_sync","phone_mail_shared","phone_mail","gallery_post","gallery_story","gallery_chat","pulse","comment","like","story_view","story_like","story_reply","story_comment","story_reaction","journal","thought","dream","phone_note","mood","collab","memory","idea","unsent","search","music_share","music_story","music_post","music_favorite","music_playlist","podcast_plan","podcast_voice","podcast_publish","call_invite"];const defaultsAuto=()=>({enabled:false,background:false,limit:5,interval:15,characters:[],channels:[],posts:false,stories:false,pulse:false,comment:false,like:false,story_view:false,story_like:false,story_reply:false,journal:false,thought:false,dream:false,phone_note:false,mood:false});
 const defaultAppearance={theme:"dark",accent:"#e4a0b4"};
 const accentOk=v=>typeof v==="string"&&/^#[0-9a-fA-F]{6}$/.test(v);
 const extraWidgets=["location","mood","event","countdown"];
@@ -251,7 +251,7 @@ function calendarDateOk(d){return typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.tes
 function calendarInstant(day,clock,zone){if(!calendarDateOk(day)||!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(clock)||!calendarZoneOk(zone))return null;const wall=Date.parse(day+"T"+clock+":00Z");let guess=wall;for(let i=0;i<4;i++){const actual=Date.parse(calendarDay(guess,zone)+"T"+calendarClock(guess,zone)+":00Z");if(actual===wall)return new Date(guess).toISOString();guess+=wall-actual;}return null;}
 function calendarPeer(s,a,b){return a!==b&&s.profiles.some(p=>p.id===b)&&peerAllowed(s,a,b)&&peerAllowed(s,b,a);}
 function calendarVisible(s,e,id){return e.kind==="calendar"&&(e.author===id||e.calendar?.status==="confirmed"&&e.calendar.participants.includes(id)&&calendarPeer(s,e.author,id)&&e.calendar.participants.every(p=>p===id||calendarPeer(s,id,p)));}
-function calendarMetaOk(e,s){const q=e.calendar;if(q===undefined)return true;return !!q&&typeof q==="object"&&!Array.isArray(q)&&calendarCategories.includes(q.category)&&["confirmed","tentative","cancelled","review"].includes(q.status)&&["none","daily","weekdays","weekly","monthly","yearly"].includes(q.repeat)&&typeof q.allDay==="boolean"&&calendarZoneOk(q.zone)&&Array.isArray(q.participants)&&q.participants.length<=12&&new Set(q.participants).size===q.participants.length&&q.participants.every(p=>p!==e.author&&s.profiles.some(x=>x.id===p))&&(!q.allDay||calendarDateOk(q.day))&&(!q.day||calendarDateOk(q.day))&&(q.end===undefined||typeof q.end==="string"&&Number.isFinite(Date.parse(q.end))&&!!e.date&&Date.parse(q.end)>=Date.parse(e.date))&&(q.location===undefined||string(q.location,160))&&(q.reminder===undefined||[0,15,30,60,1440].includes(q.reminder))&&(q.source===undefined||["manual","chat","plan"].includes(q.source))&&(q.evidence===undefined||string(q.evidence,350))&&(q.messageId===undefined||idOk(q.messageId))&&(q.change===undefined||["new","update","cancel"].includes(q.change))&&(!["confirmed"].includes(q.status)||!!e.date);}
+function calendarMetaOk(e,s){const q=e.calendar;if(q===undefined)return true;return !!q&&typeof q==="object"&&!Array.isArray(q)&&calendarCategories.includes(q.category)&&["confirmed","tentative","cancelled","review"].includes(q.status)&&["none","daily","weekdays","weekly","monthly","yearly"].includes(q.repeat)&&typeof q.allDay==="boolean"&&calendarZoneOk(q.zone)&&Array.isArray(q.participants)&&q.participants.length<=12&&new Set(q.participants).size===q.participants.length&&q.participants.every(p=>p!==e.author&&s.profiles.some(x=>x.id===p))&&(!q.allDay||calendarDateOk(q.day))&&(!q.day||calendarDateOk(q.day))&&(q.end===undefined||typeof q.end==="string"&&Number.isFinite(Date.parse(q.end))&&!!e.date&&Date.parse(q.end)>=Date.parse(e.date))&&(q.location===undefined||string(q.location,160))&&(q.reminder===undefined||[0,15,30,60,1440].includes(q.reminder))&&(q.source===undefined||["manual","chat","plan"].includes(q.source))&&(q.evidence===undefined||string(q.evidence,350))&&(q.messageId===undefined||idOk(q.messageId))&&(q.change===undefined||["new","update","cancel"].includes(q.change))&&(!["confirmed"].includes(q.status)||!!e.date)&&worldFlightMetaOk(e,s);}
 function calendarShift(day,n){const d=new Date(day+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}
 function calendarOccurrence(e,day,zone){if(!e.date||e.calendar?.status==="cancelled"||e.calendar?.status==="review")return false;const q=e.calendar||{},start=q.allDay?q.day:calendarDay(Date.parse(e.date),zone);if(day<start)return false;if(q.repeat==="weekdays")return ![0,6].includes(new Date(day+"T12:00:00Z").getUTCDay());if(day===start)return true;if(q.repeat==="daily")return true;if(q.repeat==="yearly")return day.slice(5)===start.slice(5);if(q.repeat==="monthly")return day.slice(8)===start.slice(8);if(q.repeat==="weekly")return (Date.parse(day)-Date.parse(start))%604800000===0;return false;}
 function calendarRows(s,id){return s.phone.filter(e=>calendarVisible(s,e,id)).sort((a,b)=>(Date.parse(a.date)||Infinity)-(Date.parse(b.date)||Infinity));}
@@ -313,13 +313,51 @@ function intimacyAutoCapture(s,now=Date.now(),makeId){if(!s.autonomy?.enabled||t
 
 function worldPlaceMetaOk(p){return (p.kind===undefined||string(p.kind,32)&&/^[a-z-]+$/.test(p.kind))&&(p.lore===undefined||string(p.lore,500))&&(p.rooms===undefined||Array.isArray(p.rooms)&&p.rooms.length<=20&&p.rooms.every(x=>string(x,80)&&!!x.trim()))&&(p.canon===undefined||string(p.canon,64)&&/^[a-z0-9-]+$/.test(p.canon))&&(p.resident===undefined||string(p.resident,80))&&(p.architecture===undefined||["house","apartment"].includes(p.architecture));}
  // World travel is deterministic fictional calendar activity, never a generation request.
+// Fictional flight itineraries are explicitly entered calendar events, never real tracking.
+function worldFlightMetaOk(e,s){
+ const q=e.calendar,f=q?.flight;if(f===undefined)return true;
+ if(!f||typeof f!=="object"||Array.isArray(f)||Object.keys(f).some(k=>!["from","to","destination"].includes(k)))return false;
+ const a=s.places.find(p=>p.id===f.from),b=s.places.find(p=>p.id===f.to),d=s.places.find(p=>p.id===f.destination),city=p=>p.world||"buenos-aires";
+ const depart=Date.parse(e.date),arrive=Date.parse(q.end);
+ return q.category==="travel"&&q.repeat==="none"&&!q.allDay&&q.source==="manual"&&q.participants.length===0&&a?.kind==="airport"&&b?.kind==="airport"&&city(a)!==city(b)&&Number.isFinite(depart)&&Number.isFinite(arrive)&&arrive-depart>=3600000&&arrive-depart<=48*3600000&&(f.destination===undefined||!!d&&city(d)===city(b)&&d.id!==b.id);
+}
+function worldFlightEvents(s,id){return s.phone.filter(e=>e.author===id&&e.kind==="calendar"&&e.calendar?.flight&&e.calendar.status==="confirmed"&&worldFlightMetaOk(e,s));}
+function worldFlightReserved(s,id,now){return !!s.autonomy?.world_flight&&autoAllowed(s,id,null,"world_flight")&&worldFlightEvents(s,id).some(e=>Date.parse(e.date)-4*3600000<=now&&now<Date.parse(e.calendar.end)+2*3600000);}
+function worldFlightPlan(s,attached,now=Date.now()){
+ if(!s.autonomy?.enabled||!s.autonomy.world_flight||!Number.isFinite(now))return null;
+ const city=p=>p.world||"buenos-aires",choices=[];
+ for(const id of s.autonomy.characters){
+  if(!attached.has(id)||!s.profiles.some(p=>p.id===id&&p.type==="kin")||!autoAllowed(s,id,null,"world_flight"))continue;
+  const pos=s.positions.find(p=>p.character===id),from=s.places.find(p=>p.id===pos?.to);if(!from||pos.end>now)continue;
+  const events=worldFlightEvents(s,id).filter(e=>Date.parse(e.date)-4*3600000<=now&&now<Date.parse(e.calendar.end)+2*3600000);if(events.length!==1)continue;
+  const e=events[0],q=e.calendar,f=q.flight,origin=s.places.find(p=>p.id===f.from),arrival=s.places.find(p=>p.id===f.to),depart=Date.parse(e.date),end=Date.parse(q.end);
+  const landMinutes=to=>Math.max(5,Math.min(55,Math.ceil(Math.hypot(to.x-from.x,to.y-from.y)*.6)));
+  let plan=null;
+  if(now<depart&&from.id!==origin.id&&city(from)===city(origin)&&pos.flight?.eventId!==e.id){
+   const minutes=landMinutes(origin);if(now+minutes*60000<=depart-15*60000)plan={from:from.id,to:origin.id,start:now,end:now+minutes*60000,route:"streets",flight:{eventId:e.id,phase:"airport"}};
+  }else if(now>=depart&&now<end&&from.id===origin.id&&pos.end<=depart){
+   plan={from:origin.id,to:arrival.id,start:depart,end,route:"flight",flight:{eventId:e.id,phase:"air"}};
+  }else if(now>=end&&from.id===arrival.id&&pos.flight?.eventId===e.id&&pos.flight.phase==="air"&&f.destination){
+   const to=s.places.find(p=>p.id===f.destination);if(to&&city(to)===city(arrival))plan={from:from.id,to:to.id,start:now,end:now+landMinutes(to)*60000,route:"streets",flight:{eventId:e.id,phase:"transfer"}};
+  }
+  if(plan)choices.push({character:id,...plan});
+ }
+ return choices.sort((a,b)=>a.start-b.start||a.character.localeCompare(b.character))[0]||null;
+}
+function worldFlightPositionOk(p,s){
+ const f=p.flight;if(f===undefined)return p.route!=="flight";
+ if(!f||!idOk(f.eventId)||!["airport","air","transfer"].includes(f.phase)||Object.keys(f).some(k=>!["eventId","phase"].includes(k)))return false;
+ if(f.phase!=="air")return p.route==="streets";
+ const a=s.places.find(x=>x.id===p.from),b=s.places.find(x=>x.id===p.to);
+ return p.route==="flight"&&a?.kind==="airport"&&b?.kind==="airport"&&(a.world||"buenos-aires")!==(b.world||"buenos-aires")&&p.end>p.start;
+}
 function worldTravelPlan(s,attached,now=Date.now()){
  if(!s.autonomy?.enabled||!s.autonomy.world_travel||!Number.isFinite(now))return null;
  const normalize=x=>String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase().replace(/\s+/g," "),city=p=>p.world||"buenos-aires",choices=[];
  for(const id of s.autonomy.characters){
   if(!attached.has(id)||!s.profiles.some(p=>p.id===id&&p.type==="kin")||!autoAllowed(s,id,null,"world_travel"))continue;
   const pos=s.positions.find(p=>p.character===id),from=s.places.find(p=>p.id===pos?.to);
-  if(!from||pos.end>now)continue;
+  if(!from||pos.end>now||worldFlightReserved(s,id,now))continue;
   const events=[];
   for(const e of calendarRows(s,id)){
    const q=e.calendar;if(!q||q.status!=="confirmed"||q.category==="routine"||q.allDay||!e.date||!calendarZoneOk(q.zone))continue;
@@ -354,7 +392,7 @@ function worldRoutinePlan(s,attached,now=Date.now()){
  for(const id of s.autonomy.characters){
   if(!attached.has(id)||!s.profiles.some(p=>p.id===id&&p.type==="kin")||!autoAllowed(s,id,null,"world_routine"))continue;
   const pos=s.positions.find(p=>p.character===id),from=s.places.find(p=>p.id===pos?.to);
-  if(!from||pos.end>now||now-pos.end<30*60000)continue;
+  if(!from||pos.end>now||now-pos.end<30*60000||worldFlightReserved(s,id,now))continue;
   const windows=[];
   for(const e of calendarRows(s,id)){
    const q=e.calendar;if(!q||q.status!=="confirmed"||q.allDay||!e.date||!calendarZoneOk(q.zone))continue;
@@ -387,7 +425,7 @@ function worldRoutinePlan(s,attached,now=Date.now()){
  if(!choices.length)return null;
  const {due,...plan}=choices[0];return plan;
 }
-function worldMovementPlan(s,attached,now=Date.now()){return worldTravelPlan(s,attached,now)||worldRoutinePlan(s,attached,now);}
+function worldMovementPlan(s,attached,now=Date.now()){return worldFlightPlan(s,attached,now)||worldTravelPlan(s,attached,now)||worldRoutinePlan(s,attached,now);}
 function applyWorldTravel(s,attached,now=Date.now()){
  const plan=worldMovementPlan(s,attached,now);if(!plan)return false;
  s.positions=s.positions.filter(p=>p.character!==plan.character);s.positions.push(plan);return true;
@@ -440,7 +478,7 @@ function worldActivityContext(s,id,now=Date.now()){
  const a=worldActivity(s,id,now);if(!a)return "";
  return "\nOwn fictional activity ("+(a.source==="manual"?"owner-set status":a.source==="calendar"?"scheduled, not proof of completion":"simulated suggestion, not a confirmed event")+"): "+JSON.stringify({activity:a.label,room:a.room||null})+". Do not infer other people are present or disclose private calendar details.";
 }
-function worldNarrativeContext(s,id,query="",now=Date.now()){const places=s.places||[],pos=(s.positions||[]).find(x=>x.character===id),to=places.find(x=>x.id===pos?.to),from=places.find(x=>x.id===pos?.from),city=p=>p?.world==="seoul"?"Seoul":"Buenos Aires";const own=to?(from&&pos.end>now?"Travelling from "+from.name+" ("+city(from)+") to "+to.name+" ("+city(to)+"), "+Math.ceil((pos.end-now)/60000)+" minutes remaining.":"At "+to.name+" ("+city(to)+")."):"";const norm=x=>String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase(),q=norm(query+" "+(s.profiles.find(p=>p.id===id)?.name||""));const hasWord=w=>(" "+q.replace(/[^a-z0-9]+/g," ")+" ").includes(" "+w+" ");const relevantHome=p=>p.kind==="home"&&(p.id===to?.id||q.includes(norm(p.name))||p.resident&&norm(p.resident).split(/\s+/).filter(w=>w.length>=4).some(hasWord)),all=places.filter(p=>p.canon&&p.kind!=="home"),rank=p=>(q.includes(norm(p.name))||relevantHome(p)?20:0)+norm(p.lore).split(/[^a-z]+/).filter(w=>w.length>4&&q.includes(w)).length+(["recording","club","arena","records"].includes(p.kind)?2:0);const named=all.map(p=>p.name).join("; "),selected=[...all,...places.filter(relevantHome)].sort((a,b)=>rank(b)-rank(a)).slice(0,5).map(p=>p.name+": "+(p.lore||p.kind||"place")+(p.rooms?.length&&p.kind==="home"?" Rooms: "+p.rooms.join(", "):"")).join(" | ");return (own?"\nYour saved fictional location: "+own:"")+worldActivityContext(s,id,now)+(named?"\nEstablished fictional places (names only, not evidence of a visit): "+named.slice(0,900):"")+(selected?"\nRelevant canon details: "+selected.slice(0,750):"");}
+function worldNarrativeContext(s,id,query="",now=Date.now()){const places=s.places||[],pos=(s.positions||[]).find(x=>x.character===id),to=places.find(x=>x.id===pos?.to),from=places.find(x=>x.id===pos?.from),city=p=>p?.world==="seoul"?"Seoul":"Buenos Aires";const own=to?(from&&pos.end>now?(pos.route==="flight"?"In a fictional flight from ":"Travelling from ")+from.name+" ("+city(from)+") to "+to.name+" ("+city(to)+"), "+Math.ceil((pos.end-now)/60000)+" minutes remaining.":"At "+to.name+" ("+city(to)+")."):"";const norm=x=>String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase(),q=norm(query+" "+(s.profiles.find(p=>p.id===id)?.name||""));const hasWord=w=>(" "+q.replace(/[^a-z0-9]+/g," ")+" ").includes(" "+w+" ");const relevantHome=p=>p.kind==="home"&&(p.id===to?.id||q.includes(norm(p.name))||p.resident&&norm(p.resident).split(/\s+/).filter(w=>w.length>=4).some(hasWord)),all=places.filter(p=>p.canon&&p.kind!=="home"),rank=p=>(q.includes(norm(p.name))||relevantHome(p)?20:0)+norm(p.lore).split(/[^a-z]+/).filter(w=>w.length>4&&q.includes(w)).length+(["recording","club","arena","records"].includes(p.kind)?2:0);const named=all.map(p=>p.name).join("; "),selected=[...all,...places.filter(relevantHome)].sort((a,b)=>rank(b)-rank(a)).slice(0,5).map(p=>p.name+": "+(p.lore||p.kind||"place")+(p.rooms?.length&&p.kind==="home"?" Rooms: "+p.rooms.join(", "):"")).join(" | ");return (own?"\nYour saved fictional location: "+own:"")+worldActivityContext(s,id,now)+(named?"\nEstablished fictional places (names only, not evidence of a visit): "+named.slice(0,900):"")+(selected?"\nRelevant canon details: "+selected.slice(0,750):"");}
 function validate(s){
  if(!s||s.version!==1||!Number.isSafeInteger(s.revision)||s.revision<0||!string(s.world,80))throw Error("Unsupported universe format. Nothing was overwritten.");
  for(const key of ["profiles","posts","stories","journal"])if(!Array.isArray(s[key])||s[key].length>(key==="profiles"?MAX:MAX_CONTENT))throw Error("Invalid saved universe.");
@@ -483,7 +521,7 @@ function validate(s){
  const coord=v=>Number.isFinite(v)&&v>=0&&v<=100;
  if(s.places.length>120||s.places.some(p=>!p||!idOk(p.id)||!string(p.name,80)||!coord(p.x)||!coord(p.y)||!worldPlaceMetaOk(p)||(p.world!==undefined&&!["buenos-aires","seoul"].includes(p.world))))throw Error("Invalid places.");
  const places=new Set(s.places.map(p=>p.id));if(places.size!==s.places.length)throw Error("Duplicate places.");
- if(s.positions.some(p=>!p||!ids.has(p.character)||!places.has(p.to)||!(p.from===null||places.has(p.from))||!Number.isFinite(p.start)||!Number.isFinite(p.end)||p.end<p.start||!worldActivityMetaOk(p.activity)||(p.route!==undefined&&p.route!=="streets"))||new Set(s.positions.map(p=>p.character)).size!==s.positions.length)throw Error("Invalid positions.");
+ if(s.positions.some(p=>!p||!ids.has(p.character)||!places.has(p.to)||!(p.from===null||places.has(p.from))||!Number.isFinite(p.start)||!Number.isFinite(p.end)||p.end<p.start||!worldActivityMetaOk(p.activity)||(p.route!==undefined&&!["streets","flight"].includes(p.route))||!worldFlightPositionOk(p,s))||new Set(s.positions.map(p=>p.character)).size!==s.positions.length)throw Error("Invalid positions.");
  if(s.relationships.some(r=>!r||!ids.has(r.from)||!ids.has(r.to)||r.from===r.to||!string(r.label,80)||!string(r.note,3000))||new Set(s.relationships.map(r=>JSON.stringify([r.from,r.to]))).size!==s.relationships.length)throw Error("Invalid relationships.");
  normalizePhoneContacts(s);
  if(s.phone.some(p=>!p||!idOk(p.id)||!ids.has(p.author)||!["notes","thoughts","searches","unsent","dreams","memories","ideas","calendar","pulse","keepsake","closet","outfit","inspo","mood","countdown","gallery","voice_memo","mail","screen_time"].includes(p.kind)||!string(p.text,1900)||!Number.isFinite(p.at)))throw Error("Invalid phone entries.");
@@ -642,7 +680,7 @@ function applySocialInvite(s,id,target,raw,at,receipt,makeId){
  const text=variants[Math.floor(at/60000)%variants.length];
  c.messages.push({id:makeId(),author:id,text,at,source:"auto",receipt});return true;
 }
-function textTaskEligible(s,id,kind,target,now=Date.now()){if(kind==="social_invite")return socialInviteEligible(s,id,target,now);if(kind==="world_activity"||kind==="world_travel"||kind==="world_routine")return false;
+function textTaskEligible(s,id,kind,target,now=Date.now()){if(kind==="social_invite")return socialInviteEligible(s,id,target,now);if(kind==="world_flight"||kind==="world_activity"||kind==="world_travel"||kind==="world_routine")return false;
  if(kind==="countdown")return countdownEligible(s,id,now);
  if(kind==="mood")return moodEligible(s,id,now);
  if(kind==="inspo")return inspoEligible(s,id,now);
@@ -778,3 +816,5 @@ Object.assign(module.exports,{worldTravelPlan,worldRoutinePlan,worldMovementPlan
 Object.assign(module.exports,{socialInvitePlaces,socialInviteEligible,socialInvitePrompt,applySocialInvite});
 
 Object.assign(module.exports,{worldActivity,worldActivityContext,worldActivityMetaOk});
+
+Object.assign(module.exports,{worldFlightMetaOk,worldFlightPlan,worldFlightReserved,worldFlightPositionOk});
