@@ -1125,3 +1125,38 @@ dialog.clean-sheet.highlight-editor-shell{height:min(88dvh,900px);max-height:cal
 /* One continuous scrim, not separate dark bands for caption and metrics. */
 .story-screen .story-stage::after{content:"";position:absolute;inset:auto 0 0;height:42%;z-index:2;pointer-events:none;background:linear-gradient(to bottom,transparent,rgba(0,0,0,.52));}
 .story-screen .story-overlay:not(.story-reshare-content),.story-screen .story-footer{background:transparent;border:0;box-shadow:none}
+
+/* Compact post cards and a dedicated Instagram-like threaded comment sheet. */
+.feed-post .post-tag-prefix{color:var(--muted);font-size:13px}
+dialog.clean-sheet.post-comments-sheet{height:min(85dvh,790px);max-height:calc(100dvh - 12px);overflow:hidden}
+.post-comments-sheet #content{display:flex;flex-direction:column;height:100%;min-height:0;gap:0;padding:0}
+.post-comments-sheet .clean-sheet-header{position:relative;flex:none;margin:0;padding:22px 18px 12px}
+.post-comment-list{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 14px 12px}
+.post-thread-row{position:relative;display:flex;align-items:flex-start;gap:9px;padding:11px 0}
+.post-thread-row.is-reply{margin-left:20px;padding-left:9px;border-left:1px solid var(--line)}
+.post-thread-row>.avatar,.community-comment-avatar{width:32px;height:32px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--surface-control)}
+.community-comment-avatar .glyph{width:15px;height:15px}
+.post-thread-body{flex:1;min-width:0;overflow-wrap:anywhere}
+.post-thread-body p{margin:0;font-size:14px;line-height:1.45;white-space:pre-wrap}
+.post-thread-body .post-comment-author{display:inline;padding:0;border:0;background:none;font-weight:650;font-size:inherit;color:var(--ink);opacity:1;min-height:0}
+.comment-mention{color:var(--accent)}
+.post-thread-meta{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:4px;color:var(--muted)}
+.post-thread-meta small,.post-thread-meta button{font-size:11px;color:var(--muted);letter-spacing:0}
+.post-thread-meta button{background:none;border:0;padding:2px 0;min-height:0}
+.post-thread-tools{display:flex;align-items:center;gap:2px;flex:none}
+.post-thread-tools .icon-button{width:25px;min-width:25px;padding:4px;min-height:28px;color:var(--muted);background:none;border:0}
+.post-thread-tools .glyph{width:16px;height:16px}
+.post-thread-tools [aria-pressed=true] .glyph{fill:var(--accent);stroke:var(--accent)}
+.comment-action-popover{position:absolute;right:12px;top:36px;z-index:3;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 5px 16px #0004;padding:4px}
+.comment-action-popover button{display:block;width:100%;text-align:left;background:none}
+.comment-action-popover .comment-delete{color:#e16e79}
+.post-comment-compose{flex:none;padding:10px 14px max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--surface-raised);max-height:55%;overflow:auto}
+.post-community-panel{border:1px solid var(--line);padding:10px;border-radius:16px;margin-bottom:10px}
+.post-community-panel summary{font-size:13px;cursor:pointer}
+.post-community-panel button{color:var(--accent);width:100%;margin-top:6px}
+.post-community-panel p{font-size:11px;margin:6px 0}
+.post-comment-form{display:flex;align-items:flex-end;gap:8px}
+.post-comment-form .avatar{width:32px;height:32px;flex:none;margin-bottom:5px}
+.post-comment-form textarea{flex:1;min-width:0;min-height:44px;resize:none;border-radius:20px;padding:10px 12px;line-height:20px;font-size:16px}
+.post-comment-form button{flex:none;color:var(--accent);background:none;border:0;padding:8px 2px;font-size:13px}
+.post-comment-reply-banner{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--muted)}
