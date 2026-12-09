@@ -208,7 +208,7 @@ function collectNativePhoto(s,j){
  const data="data:image/jpeg;base64,"+b.toString("base64");if(!core.inlineImageOk(data))return false;
  const ref="media-"+createHash("sha256").update(data).digest("hex")+"-"+data.length+".txt";
  if(!core.mediaRefs(s).has(ref)){const written=command(["files","put",ref],data);if(written.error||written.status!==0||get(ref)!==data)throw Error("Native photo save failed");Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1200);}
- if(!s.phone.some(e=>e.kind==="gallery"&&e.author===j.author&&e.image===ref))s.phone.unshift({id:randomUUID(),author:j.author,kind:"gallery",text:j.prompt,image:ref,share:policy.share,...(policy.share==="chat"?{chatChannel:policy.chatChannel,chatAudience:[...policy.chatAudience]}:{}),storyAudience:"all",favorite:false,albumIds:[],at:Date.now()});
+ if(!s.phone.some(e=>e.kind==="gallery"&&e.author===j.author&&e.image===ref))s.phone.unshift({id:randomUUID(),author:j.author,kind:"gallery",text:j.prompt,image:ref,mediaOrigin:"kindroid",autonomousPublish:policy.share!=="private",share:policy.share,...(policy.share==="chat"?{chatChannel:policy.chatChannel,chatAudience:[...policy.chatAudience]}:{}),storyAudience:"all",favorite:false,albumIds:[],at:Date.now()});
  s.pictureJobs=s.pictureJobs.filter(x=>x.id!==j.id);s.revision++;save(s);return true;
 }
 function nativePictureTick(s,attached,now){
