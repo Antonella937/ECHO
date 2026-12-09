@@ -837,3 +837,22 @@ test("music widget selects real library metadata or independent fictional listen
  const core=require("./core.js"),s=core.validate(core.empty());s.profiles.push({id:"a",name:"A",bio:"",type:"user",phonePrefs:{musicWidget:{mode:"manual",title:"Pink + White",artist:"Frank Ocean"}}});core.validate(s);
  s.profiles[0].phonePrefs.musicWidget.artist="";assert.throws(()=>core.validate(s),/Invalid music widget preferences/);
 });
+
+test("connected phone mail delivers one event to authorized contacts and never leaks to unrelated phones",()=>{
+ const core=require("./core.js"),s=core.validate(core.empty()),ctx=screenModel();
+ for(const id of ["a","b","c","d"])s.profiles.push({id,name:id.toUpperCase(),bio:"",type:"kin"});
+ for(const from of ["a","b","c"])for(const to of ["a","b","c"])if(from!==to)s.relationships.push({from,to,label:"Bandmate",note:"Professional and friendly"});
+ s.chats.push({id:"band",title:"Band",kind:"group",members:["a","b","c"],context:"",ended:false,messages:[{id:"m1",author:"b",text:"Rehearsal tomorrow at 3",at:1,source:"manual"}]},{id:"private",title:"Private",kind:"group",members:["a","d"],context:"",ended:false,messages:[{id:"m2",author:"d",text:"PRIVATE SECRET",at:1,source:"manual"}]});
+ Object.assign(s.autonomy,{enabled:true,characters:["a","b"],channels:["band","private"],phone_mail_shared:true});core.validate(s);
+ assert.equal(core.phoneContactAllowed(s,"a","d"),false);assert.equal(core.phoneMailRoute(s,"a","private",true),null);
+ assert.equal(core.textTaskEligible(s,"a","phone_mail_shared","band",1000),true);
+ const prompt=core.textTaskContext(s,"a","phone_mail_shared","band");assert.match(prompt,/Bandmate/);assert.match(prompt,/Rehearsal tomorrow/);assert.doesNotMatch(prompt,/PRIVATE SECRET/);
+ let seq=0;const makeId=()=>"mail-"+(++seq);
+ assert.equal(core.applySharedPhoneMail(s,"a","band","GROUP_NOTICE|schedule|Rehearsal reminder\nTomorrow at 3.",1000,makeId),true);
+ assert.equal(s.phone.length,3);assert.equal(new Set(s.phone.map(e=>e.mail.thread)).size,1);assert.deepEqual(s.phone.map(e=>e.author).sort(),["a","b","c"]);assert.ok(s.phone.every(e=>e.mail.folder==="inbox"&&!e.mail.read));
+ assert.equal(core.applySharedPhoneMail(s,"b","band","GROUP_NOTICE|schedule|Rehearsal reminder\nDuplicate.",1001,makeId),true);assert.equal(s.phone.length,3);
+ assert.equal(core.deliverPhoneMail(s,"a","band","work","Question","Can we review the schedule?",2000,makeId),true);assert.equal(s.phone.length,6);assert.equal(s.phone.filter(e=>e.mail.folder==="sent").length,1);
+ assert.equal(core.applyFictionalMail(s,"a","inbox|personal|D|Hey\nHello",3000,makeId),false);
+ s.autonomy.rules=[{id:"c",disabled:[],blockedPeers:["a"]}];assert.equal(core.phoneMailRoute(s,"a","band",true),null);assert.equal(core.deliverPhoneMail(s,"a","band","work","Blocked","No",3000,makeId),false);assert.equal(s.phone.length,6);
+ core.validate(s);ctx.saved=structuredClone(s);vm.runInContext("validate(saved)",ctx);assert.equal(vm.runInContext('phoneMailEntries(saved,"d","inbox").length',ctx),0);assert.equal(vm.runInContext('nativePhoneRows(saved,"b",3000).filter(e=>e.app==="mail").length',ctx),2);
+});
