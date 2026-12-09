@@ -1025,3 +1025,22 @@ dialog.clean-sheet.highlight-editor-shell{height:min(88dvh,900px);max-height:cal
 .chat-reaction-picker button{font-size:23px;border-radius:50%;width:39px;min-width:39px;height:39px;min-height:39px;padding:0;background:var(--surface-control);border:1px solid transparent}
 .chat-reaction-picker button[aria-pressed=true]{border-color:var(--chosen-accent)}
 @media(prefers-reduced-motion:reduce){.chat-typing-dots i{animation:none}}
+
+/* Native-style contextual chat actions: stable three-column positions. */
+.chat-bubble{-webkit-touch-callout:none}
+.message-context-overlay{position:absolute;inset:0;z-index:45;display:flex;align-items:center;justify-content:center;padding:max(12px,env(safe-area-inset-top)) 14px max(12px,env(safe-area-inset-bottom));background:color-mix(in srgb,var(--surface) 28%,transparent);-webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px);overscroll-behavior:contain;animation:message-context-in .16s ease-out}
+.message-context-surface{width:min(100%,370px);max-height:100%;display:flex;flex-direction:column;gap:10px;overflow:auto;overscroll-behavior:contain;scrollbar-width:none}
+.message-context-preview{display:flex;justify-content:flex-start;flex:0 1 auto;min-height:0;max-height:36dvh;overflow:hidden;padding:3px;pointer-events:none}
+.message-context-preview.mine{justify-content:flex-end}
+.chat-shell .message-context-preview .chat-bubble{background:var(--surface-control);color:var(--ink);max-width:100%;overflow:hidden;box-shadow:0 4px 20px #0003;border-color:var(--chosen-accent,var(--accent))}
+.chat-shell .message-context-preview.mine .chat-bubble{background:var(--chat-own)}
+.message-context-preview .chat-bubble img,.message-context-preview .chat-bubble video{max-height:20dvh;object-fit:contain}
+.message-context-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:9px;border-radius:23px;border:1px solid var(--line);background:color-mix(in srgb,var(--surface-raised) 78%,transparent);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);box-shadow:0 10px 35px #0004;flex:none}
+.message-context-grid .message-context-action{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:82px;padding:9px 3px;border-radius:15px;background:color-mix(in srgb,var(--surface-control) 72%,transparent);color:var(--ink);font-size:12px;line-height:1.25;font-weight:500;text-align:center;overflow-wrap:anywhere}
+.message-context-action .glyph{width:25px;height:25px}
+.message-context-action[aria-pressed="true"] .glyph,.message-favorite-mark{color:var(--chosen-accent,var(--accent));fill:currentColor}
+.message-context-action:disabled{opacity:.32}
+.message-context-action:focus:not(:focus-visible){outline:none}
+@keyframes message-context-in{from{opacity:0}to{opacity:1}}
+@media(max-height:430px){.message-context-preview{max-height:22dvh}.message-context-grid .message-context-action{min-height:58px;gap:3px}.message-context-action .glyph{width:20px;height:20px}}
+@media(prefers-reduced-motion:reduce){.message-context-overlay{animation:none}}
