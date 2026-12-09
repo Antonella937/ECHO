@@ -515,3 +515,5 @@ test("batched private restore checks media, checkpoints and only saves after fin
  assert.equal(restoreBatch(opts).restored,true);assert.equal(writes,1);
  dest.revision++;assert.throws(()=>restoreBatch(opts),/empty destination/);
 });
+
+test("batched restore reports precise phase and does not advance on a damaged file",()=>{const {restoreBatch}=require("./private-extension/private-restore.cjs"),core=require("./echo-edition/core.js");let phase;assert.throws(()=>restoreBatch({core,input:{stage:"restore-"+"a".repeat(64)+".json",confirm:"RESTORE_EMPTY_PRIVATE_INSTANCE"},readState:()=>core.validate(core.empty()),get:()=>{throw Error("Unable to read private state");},onPhase:p=>phase=p}),/Unable to read/);assert.equal(phase,"snapshot index");});

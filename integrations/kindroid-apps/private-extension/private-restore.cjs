@@ -80,22 +80,22 @@ function archiveDemo({core,readState,get,put,save,input}){
  return {backup,empty:true,autonomyEnabled:false};
 }
 
-function restoreBatch({core,readState,get,put,save,attachedIds,input,now=Date.now}){
+function restoreBatch({core,readState,get,put,save,attachedIds,input,now=Date.now,onPhase=()=>{}}){
  if(!input||!/^restore-[a-f0-9]{64}\.json$/.test(input.stage)||input.confirm!=="RESTORE_EMPTY_PRIVATE_INSTANCE")throw Error("Explicit restore confirmation required");
  const started=now(),empty=s=>s.revision===0&&!collections.some(k=>s[k]?.length)&&!jobs.some(k=>s[k]?.length)&&!s.autonomy.enabled&&!s.autonomy.background;
- const before=readState();
+ onPhase("destination");const before=readState();
  // A lost final response is recoverable without another write.
  if(!empty(before)){
   if(input.stage==="restore-"+digest(JSON.stringify(before))+".json"&&before.revision===1&&!before.autonomy.enabled)return {restored:true,sha256:digest(JSON.stringify(before)),counts:inventory(before,core),autonomyEnabled:false};
   throw Error("Restore requires empty destination");
  }
- const raw=readSnapshot(core,get,get(input.stage));
+ onPhase("snapshot index");const index=get(input.stage);onPhase("snapshot blocks");const raw=readSnapshot(core,get,index);
  if(input.stage!=="restore-"+digest(raw)+".json")throw Error("Restore snapshot checksum mismatch");
- const candidate=prepareState(JSON.parse(raw),core);
+ onPhase("snapshot normalization");const candidate=prepareState(JSON.parse(raw),core);
  if(candidate.json!==raw)throw Error("Restore snapshot not normalized");
  const refs=[...core.mediaRefs(candidate.s)],videos=(candidate.s.musicLibrary||[]).flatMap(m=>m.privateFullVideos||[]);
  const total=refs.length+videos.length,checkpoint="restore-progress-"+candidate.sha256+".json";
- const old=get(checkpoint,true);
+ onPhase("checkpoint read");const old=get(checkpoint,true);
  let done=0;
  if(old!==null){
   const p=JSON.parse(old);
@@ -103,15 +103,17 @@ function restoreBatch({core,readState,get,put,save,attachedIds,input,now=Date.no
   done=p.done;
  }
  if(done===total){
+  onPhase("native mapping");
   const native=candidate.s.profiles.filter(p=>p.type==="kin");
   if(native.length){const mapped=core.attachedProfileIds(candidate.s,attachedIds());if(!native.every(p=>mapped.has(p.id)))throw Error("Unattached native character mapping");}
   if(!empty(readState()))throw Error("Destination changed");
-  save(candidate.s);
+  onPhase("final save");save(candidate.s);onPhase("final readback");
   if(digest(JSON.stringify(readState()))!==candidate.sha256)throw Error("Restore read-back mismatch; preserve source, inspect destination");
   return {restored:true,done,total,sha256:candidate.sha256,counts:candidate.counts,autonomyEnabled:false};
  }
  const initial=done;
- while(done<total&&done-initial<30&&(done===initial||now()-started<35000)){
+ while(done<total&&done-initial<8&&(done===initial||now()-started<18000)){
+  onPhase("media check "+(done+1)+"/"+total);
   if(done<refs.length){
    const ref=refs[done];
    if(core.longVideoRefOk(ref))checkedLongVideo(core,get,ref);
@@ -126,7 +128,7 @@ function restoreBatch({core,readState,get,put,save,attachedIds,input,now=Date.no
   done++;
  }
  if(!empty(readState()))throw Error("Destination changed");
- const next=JSON.stringify({version:1,stage:input.stage,total,done});
+ onPhase("checkpoint write");const next=JSON.stringify({version:1,stage:input.stage,total,done});
  put(checkpoint,next);if(get(checkpoint)!==next)throw Error("Restore checkpoint readback failed");
  return {restored:false,done,total,sha256:candidate.sha256,autonomyEnabled:false};
 }
