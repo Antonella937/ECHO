@@ -1163,3 +1163,9 @@ dialog.clean-sheet.post-comments-sheet{height:min(85dvh,790px);max-height:calc(1
 
 .post-comment-format{display:flex;gap:6px;margin:0 0 8px}.post-comment-format button{border-radius:12px;min-width:35px;min-height:34px;background:var(--surface-control);padding:4px;color:var(--ink)}.post-comment-format .bold{font-weight:700}.post-comment-format .italic,.post-comment-format .both{font-style:italic}.post-comment-format .both{font-weight:700}.post-comment-format .underline{text-decoration:underline}
 .post-thread-body .profile-verified{margin-inline:4px}
+
+/* Consistent inline emphasis, without exposing formatting markers. */
+.post-caption,.story-caption,.story-shared-text{white-space:pre-wrap;overflow-wrap:anywhere}
+.feed-post .post-caption strong,.story-caption strong,.story-shared-text strong,.chat-bubble strong,.post-thread-body strong{font-weight:700}
+.post-caption em,.story-caption em,.story-shared-text em,.chat-bubble em,.post-thread-body em{font-style:italic}
+.inline-format-controls{margin:4px 0 8px;align-items:center}.inline-format-controls button{font-size:13px;min-width:32px;min-height:30px}.chat-format button:last-child{font-weight:700;font-style:italic}
