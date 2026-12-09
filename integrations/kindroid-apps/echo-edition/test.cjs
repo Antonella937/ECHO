@@ -936,3 +936,23 @@ test("legacy address book migrates existing directional relationships only once"
  core.validate(s);assert.equal(s.profiles[0].phoneContacts.length,1);assert.equal(s.profiles[1].phoneContacts.length,0);assert.equal(core.phoneContactAllowed(s,"a","b"),false);
  s.profiles[0].phoneContacts=[];core.validate(s);assert.equal(s.profiles[0].phoneContacts.length,0);assert.equal(s.relationships.length,1);
 });
+
+
+test("keepsakes use owner-only evidence, opt-in and a three-day attempt limit",()=>{
+ const c=require("./core.js"),s=c.validate(c.empty()),now=Date.now();s.profiles.push({id:"a",type:"kin",name:"A",bio:""},{id:"b",type:"user",name:"B",bio:""});
+ s.phone.push({id:"own-memory",author:"a",kind:"memories",text:"I kept a ticket from rehearsal.",at:now-1},{id:"private-other",author:"b",kind:"memories",text:"Other person's private memory",at:now-1});
+ assert.equal(c.keepsakeEligible(s,"a",now),false);Object.assign(s.autonomy,{enabled:true,keepsake:true,characters:["a"]});
+ assert.equal(c.keepsakeEligible(s,"a",now),true);assert.match(c.keepsakePrompt(s,"a"),/own-memory/);assert.doesNotMatch(c.keepsakePrompt(s,"a"),/private-other/);
+ const draft={evidence:"private-other",title:"Ticket",category:"ticket",description:"A paper ticket",meaning:"It matters."};
+ assert.equal(c.applyKeepsake(s,"a",JSON.stringify(draft),now,()=>"saved"),false);
+ draft.evidence="own-memory";assert.equal(c.applyKeepsake(s,"a",JSON.stringify(draft),now,()=>"saved"),true);assert.equal(s.phone[0].author,"a");assert.deepEqual(s.phone[0].keepsake.links,["own-memory"]);assert.equal(c.applyKeepsake(s,"a",JSON.stringify(draft),now,()=>"duplicate"),false);assert.equal(c.applyKeepsake(s,"a","SKIP",now,()=>"skip"),true);c.validate(s);
+ s.phone[0].keepsake.links=["private-other"];assert.throws(()=>c.validate(s),/Invalid keepsake metadata/);s.phone[0].keepsake.links=["own-memory"];
+ s.phone.push({id:"own-second",author:"a",kind:"memories",text:"Another memory",at:now});s.receipts.push({id:"attempt",author:"a",kind:"keepsake",anchor:"",at:now-1000,auto:true,status:"done"});assert.equal(c.keepsakeEligible(s,"a",now),false);assert.equal(c.keepsakeEligible(s,"a",now+4*c.DAY),true);
+});
+test("secondary keepsake evidence respects explicit memory and conversation authorizations",()=>{
+ const c=require("./core.js"),s=c.validate(c.empty()),now=Date.now();s.profiles.push({id:"npc",type:"npc",name:"NPC",bio:"",privateRecallIds:["yes"],privateAutoChannels:["allowed"]},{id:"other",type:"user",name:"Other",bio:""});
+ s.phone.push({id:"yes",author:"npc",kind:"memories",text:"Saved photograph",at:now},{id:"no",author:"npc",kind:"memories",text:"UNAPPROVED",at:now},{id:"notmine",author:"other",kind:"memories",text:"OTHER",at:now});
+ s.autonomy.channels=["allowed","denied"];s.chats.push({id:"allowed",kind:"group",members:["npc","other"],messages:[{id:"allowed-msg",author:"other",text:"A keepsake",at:now}]},{id:"denied",kind:"group",members:["npc","other"],messages:[{id:"denied-msg",author:"other",text:"DENIED_CHAT",at:now}]});
+ const prompt=c.keepsakePrompt(s,"npc");assert.match(prompt,/allowed-msg/);assert.match(prompt,/Saved photograph/);assert.doesNotMatch(prompt,/UNAPPROVED|DENIED_CHAT|notmine/);
+});
+test("legacy keepsakes retain original fields and are readable without metadata",()=>{const c=require("./core.js"),s=c.empty();s.profiles.push({id:"a",name:"A",type:"user",bio:""});s.phone.push({id:"old",author:"a",kind:"keepsake",title:"Old letter",text:"Saved",at:1});c.validate(s);assert.equal(c.keepsakeMeta(s.phone[0]).category,"other");assert.equal(s.phone[0].title,"Old letter");});
