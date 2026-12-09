@@ -353,7 +353,7 @@ function validate(s){
 
  for(const key of ["places","positions","relationships","phone"]){if(s[key]===undefined)s[key]=[];if(!Array.isArray(s[key])||s[key].length>(key==="phone"?MAX_CONTENT:MAX))throw Error("Invalid world data.");}
  const coord=v=>Number.isFinite(v)&&v>=0&&v<=100;
- if(s.places.length>60||s.places.some(p=>!p||!idOk(p.id)||!string(p.name,80)||!coord(p.x)||!coord(p.y)||!worldPlaceMetaOk(p)||(p.world!==undefined&&!["buenos-aires","seoul"].includes(p.world))))throw Error("Invalid places.");
+ if(s.places.length>120||s.places.some(p=>!p||!idOk(p.id)||!string(p.name,80)||!coord(p.x)||!coord(p.y)||!worldPlaceMetaOk(p)||(p.world!==undefined&&!["buenos-aires","seoul"].includes(p.world))))throw Error("Invalid places.");
  const places=new Set(s.places.map(p=>p.id));if(places.size!==s.places.length)throw Error("Duplicate places.");
  if(s.positions.some(p=>!p||!ids.has(p.character)||!places.has(p.to)||!(p.from===null||places.has(p.from))||!Number.isFinite(p.start)||!Number.isFinite(p.end)||p.end<p.start||(p.route!==undefined&&p.route!=="streets"))||new Set(s.positions.map(p=>p.character)).size!==s.positions.length)throw Error("Invalid positions.");
  if(s.relationships.some(r=>!r||!ids.has(r.from)||!ids.has(r.to)||r.from===r.to||!string(r.label,80)||!string(r.note,3000))||new Set(s.relationships.map(r=>JSON.stringify([r.from,r.to]))).size!==s.relationships.length)throw Error("Invalid relationships.");
