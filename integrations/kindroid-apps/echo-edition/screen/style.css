@@ -1083,3 +1083,8 @@ dialog.clean-sheet.highlight-editor-shell{height:min(88dvh,900px);max-height:cal
 .scene-chat-settings .scene-lifecycle-toggle{width:100%;min-height:44px;border:1px solid var(--line);border-radius:14px;background:var(--surface-control);color:var(--ink)}
 .scene-chat-settings .scene-finish-section{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
 .clean-sheet button.scene-finish-button,.clean-sheet button.quiet.clean-destructive{background:transparent;color:#e16e79;border:1px solid var(--line)}
+
+/* Author signatures use the same location in direct chats, groups and scenes. */
+.chat-shell .chat-row>.chat-message-author{display:block;max-width:86%;margin:0;padding:0 5px;color:var(--chat-muted);font-size:11px;line-height:1.35;letter-spacing:0;overflow-wrap:anywhere;font-weight:400;text-align:left}
+.chat-shell .chat-row.mine>.chat-message-author{text-align:right}
+.chat-shell:has(.chat-wallpaper) .chat-row>.chat-message-author{text-shadow:0 1px 4px #000b}
