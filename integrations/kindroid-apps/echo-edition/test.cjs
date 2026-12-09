@@ -759,3 +759,5 @@ test("native community drafts attach visible post media once and do not save cha
  for(const patch of [{actor:"b"},{kinId:"unattached"},{count:7}])assert.match(call(patch).stdout,/--failed/);s.profiles[0].privacy="private";fs.writeFileSync(file,JSON.stringify(s));assert.match(call().stdout,/--failed/);assert.equal(fs.readFileSync(path.join(temp,"ask"),"utf8").trim().split("\n").length,1);
  }finally{fs.rmSync(temp,{recursive:true,force:true});}
 });
+
+test("general settings hide universe naming and move portable export under storage",()=>{const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8"),start=source.indexOf("function renderSettings(){"),end=source.indexOf("\nfunction ",start+1),settings=source.slice(start,end),storage=source.slice(source.indexOf("function storagePanel(){"),source.indexOf("function nativePhotoPanel(){"));assert.doesNotMatch(settings,/settingsDisclosure\("(?:Private backup|Universe name)"/);assert.match(storage,/box\.append\(backupExportPanel\(\)\)/);assert.match(source,/function backupExportPanel\(\)/);});
