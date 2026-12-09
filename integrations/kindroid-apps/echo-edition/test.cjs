@@ -457,7 +457,7 @@ test("profile editing uses a scrollable bottom sheet with retained fields and fi
 
 test("optional composer metadata is folded in consistent disclosure rows",()=>{const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8"),css=fs.readFileSync(path.join(dir,"screen/style.css"),"utf8");const composer=source.slice(source.indexOf("function socialComposer("),source.indexOf("function compose("));assert.match(composer,/publishDisclosure\("ECHO Music","musicNote"\)/);assert.match(composer,/publishDisclosure\(t\("Add location"\),"pin"\)/);assert.match(composer,/publishDisclosure\(t\("Hashtags \(optional\)"\),"hash"\)/);assert.match(composer,/publish-card phone-toggle publish-toggle/);assert.equal((source.match(/el\("summary",/g)||[]).length,1,"all summary construction uses the shared title helper");assert.match(css,/\.disclosure-value/);});
 
-test("profile menu avoids duplicate world and diary shortcuts without losing access",()=>{const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8");const menu=source.slice(source.indexOf("function profileMenu(p){"),source.indexOf("function renderMe()"));assert.match(menu,/go\("settings"\)/);assert.doesNotMatch(menu,/go\("world"\)|go\("journal"\)/);const settings=source.slice(source.indexOf("function renderSettings(){"));assert.doesNotMatch(settings.split("\n").slice(0,3).join("\n"),/menuRow\(t\("(?:Relationships|Edit profile|Manage profiles)"\)/);assert.match(settings,/menuRow\(t\("More settings"\)/);assert.match(source,/menuRow\(t\("World"\),"globe",\(\)=>go\("world"\)/);assert.match(source,/\["Places","pin",\(\)=>phoneWorld\(id,page\)\]/);const phoneWorld=source.slice(source.indexOf("function phoneWorld("),source.indexOf("\n",source.indexOf("function phoneWorld(")));assert.match(phoneWorld,/galleryHeader\(id,t\("World"\),\(\)=>phone\(id,page\)\)/);assert.match(phoneWorld,/renderWorld\(screen,\(\)=>phoneWorld\(id,page\)\)/);assert.match(source,/secretFolder\(id,"diary"\)/);assert.match(source,/function secretRows\(s,id,kind\)/);});
+test("profile menu avoids duplicate world and diary shortcuts without losing access",()=>{const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8");const menu=source.slice(source.indexOf("function profileMenu(p){"),source.indexOf("function renderMe()"));assert.match(menu,/go\("settings"\)/);assert.doesNotMatch(menu,/go\("world"\)|go\("journal"\)/);const settings=source.slice(source.indexOf("function renderSettings(){"));assert.doesNotMatch(settings.split("\n").slice(0,3).join("\n"),/menuRow\(t\("(?:Relationships|Edit profile|Manage profiles)"\)/);assert.match(settings,/menuRow\(t\("More settings"\)/);assert.match(source,/menuRow\(t\("World"\),"globe",\(\)=>go\("world"\)/);assert.match(source,/\["Places","pin",\(\)=>phoneWorld\(id,page\)\]/);const phoneWorld=source.slice(source.indexOf("function phoneWorld("),source.indexOf("\n",source.indexOf("function phoneWorld(")));assert.match(phoneWorld,/galleryHeader\(id,t\("World"\),\(\)=>phone\(id,page\)\)/);assert.match(phoneWorld,/renderWorld\(screen,\(\)=>phoneWorld\(id,page\),id\)/);assert.match(source,/secretFolder\(id,"diary"\)/);assert.match(source,/function secretRows\(s,id,kind\)/);});
 
 test("motion media has distinct bounded storage references and no GIF-as-still fallback",()=>{const core=require("./core.js");const gif="data:image/gif;base64,R0lGODlhAQABAIAAAA==",mp4="data:video/mp4;base64,AAAAIGZ0eXBpc29t";for(const data of [gif,mp4]){assert.equal(core.visualOk(data),true);const ref=core.mediaKey(data,"a".repeat(64));assert.equal(core.clipRefOk(ref),true);assert.equal(core.mediaRefOk(ref),false);}assert.equal(core.supportedAttachments([mp4]),true);assert.equal(core.supportedAttachments([gif]),true);assert.equal(core.supportedAttachments([mp4,mp4]),false);});
 
@@ -1036,4 +1036,30 @@ test("pregnancy journal requires manual activation and a story due date; separat
 });
 test("automatic affectionate journal capture requires new reciprocal evidence, adult peer opt-in and authorized channels",()=>{
  const c=require("./core.js"),s=c.validate(c.empty()),now=Date.parse("2026-12-09T12:00:00Z");s.profiles.push({id:"a",name:"A",type:"user",bio:"",phonePrefs:{calendarZone:"UTC"}},{id:"b",name:"B",type:"kin",bio:""});s.chats.push({id:"dm1",title:"DM",kind:"dm",context:"",members:["a","b"],messages:[{id:"m1",author:"a",text:"*I kiss you.*",at:now-2000,source:"manual"},{id:"m2",author:"b",text:"*I kiss you back.*",at:now-1000,source:"kin"}],ended:false});const q=c.intimacyDefaults();q.auto={enabled:true,since:now-3000,peers:["b"],seen:[]};s.profiles[0].intimacy=q;let n=0,make=()=> "i"+(++n);assert.equal(c.intimacyAutoCapture(s,now,make),0);s.autonomy.enabled=true;s.autonomy.channels=["dm1"];assert.equal(c.intimacyAutoCapture(s,now,make),1);assert.equal(q.entries[0].kind,"kiss");assert.equal(c.intimacyRows(s,"b").length,0);assert.equal(c.intimacyAutoCapture(s,now,make),0);q.entries=[];assert.equal(c.intimacyAutoCapture(s,now,make),0);assert.equal(c.intimacyAffection("I want to kiss you"),null);assert.equal(c.intimacyAffection("I almost kissed you"),null);assert.equal(c.intimacyAffection("Nos besamos"),"kiss");c.validate(s);
+});
+
+test("Pretty Violence canon is optional, named, idempotent, and preserves existing place IDs",()=>{
+ const ctx=screenModel();
+ vm.runInContext('state=empty();state.places.push({id:"old-void",name:"VOID Studio",x:11,y:22});importPrettyViolencePlaces(state);validate(state)',ctx);
+ assert.equal(vm.runInContext("state.places.length",ctx),38);
+ assert.equal(vm.runInContext('state.places.find(p=>p.id==="old-void").x',ctx),11);
+ assert.equal(vm.runInContext('state.places.find(p=>p.name==="Surco Negro").lore.includes("Noah Hayes")',ctx),true);
+ assert.equal(vm.runInContext('state.places.find(p=>p.name==="Estudio Feral").lore.includes("False Halo")',ctx),true);
+ assert.equal(vm.runInContext('state.places.find(p=>p.name==="Casa de Nela").rooms.includes("Upstairs balcony")',ctx),true);
+ assert.equal(vm.runInContext('state.places.find(p=>p.name==="The Hollow").kind',ctx),"arena");
+ assert.equal(vm.runInContext('state.places.find(p=>p.name==="Centro Cultural La Fábrica").kind',ctx),"club");
+ assert.equal(vm.runInContext('importPrettyViolencePlaces(state);state.places.length',ctx),38);
+ ctx.sample=JSON.parse(vm.runInContext("JSON.stringify(state)",ctx));
+ const core=require("./core.js");assert.doesNotThrow(()=>core.validate(ctx.sample));
+});
+test("street travel separates worlds and retains direct legacy travel",()=>{
+ const ctx=screenModel();
+ vm.runInContext('state=empty();state.profiles.push({id:"a",name:"Felix Lee",bio:"",type:"npc"});state.places.push({id:"x",name:"Home",x:20,y:20},{id:"y",name:"Studio",x:80,y:70},{id:"z",name:"Seoul Studio",world:"seoul",x:40,y:50});validate(state)',ctx);
+ assert.equal(vm.runInContext('worldForProfile(state,"a")',ctx),"seoul");
+ assert.equal(vm.runInContext('worldRoute(state.places[0],state.places[1]).length>2',ctx),true);
+ assert.equal(vm.runInContext('worldRoute(state.places[0],state.places[2]).length',ctx),0);
+ vm.runInContext('state.positions.push({character:"a",from:"x",to:"z",start:1000,end:10000,route:"streets"});validate(state)',ctx);
+ assert.equal(vm.runInContext('positionOf("a",5000).world',ctx),"buenos-aires");
+ assert.equal(vm.runInContext('positionOf("a",10000).world',ctx),"seoul");
+ assert.equal(vm.runInContext('worldNarrativeContext(state,"a","",5000).includes("Travelling from Home")',ctx),true);
 });
