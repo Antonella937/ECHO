@@ -1139,3 +1139,13 @@ test("world activities respect location, opt-in, confirmed schedules and privacy
  s.positions[0].activity={label:"Sketching",room:"Showroom",at:now-1000,until:now+60000};assert.equal(c.worldActivity(s,"a",now).source,"manual");assert.equal(c.worldActivity(s,"a",now+60001).source,"calendar");assert.equal(c.worldActivityMetaOk(s.positions[0].activity),true);
  s.positions[0].end=now+1000;assert.equal(c.worldActivity(s,"a",now),null);
 });
+
+
+test("fictional flights require explicit confirmed itinerary, airport presence and independent permission",()=>{
+ const c=require("./core.js"),depart=Date.parse("2026-12-16T19:00:00Z"),arrival=Date.parse("2026-12-17T21:45:00Z"),e={id:"f",kind:"calendar",author:"k",date:new Date(depart).toISOString(),calendar:{category:"travel",status:"confirmed",repeat:"none",allDay:false,zone:"Asia/Seoul",source:"manual",participants:[],end:new Date(arrival).toISOString(),flight:{from:"kr",to:"ba",destination:"home"}}};const s={profiles:[{id:"k",type:"kin"}],autonomy:{enabled:true,world_flight:true,characters:["k"],rules:[]},phone:[e],places:[{id:"kr",kind:"airport",world:"seoul",x:0,y:0},{id:"ba",kind:"airport",world:"buenos-aires",x:0,y:0},{id:"home",kind:"home",world:"buenos-aires",x:25,y:0},{id:"studio",world:"seoul",x:25,y:0}],positions:[{character:"k",from:null,to:"studio",start:depart-86400000,end:depart-86400000}]};const attached=new Set(["k"]),copy=()=>structuredClone(s);
+ assert.equal(c.worldFlightMetaOk(e,s),true);assert.equal(c.worldFlightPlan(s,attached,depart-5*3600000),null);assert.equal(c.worldFlightPlan(s,attached,depart+1000),null);
+ const off=copy();off.autonomy.world_flight=false;assert.equal(c.worldFlightPlan(off,attached,depart-7200000),null);const draft=copy();draft.phone[0].calendar.status="tentative";assert.equal(c.worldFlightPlan(draft,attached,depart-7200000),null);
+ assert.equal(c.applyWorldTravel(s,attached,depart-7200000),true);assert.equal(s.positions[0].to,"kr");assert.equal(c.applyWorldTravel(s,attached,depart+60000),true);assert.equal(s.positions[0].route,"flight");assert.equal(s.positions[0].start,depart);assert.equal(s.positions[0].end,arrival);assert.equal(c.worldFlightPositionOk(s.positions[0],s),true);assert.equal(c.worldFlightPlan(s,attached,arrival-1000),null);
+ assert.equal(c.applyWorldTravel(s,attached,arrival+60000),true);assert.equal(s.positions[0].to,"home");assert.equal(s.positions[0].flight.phase,"transfer");
+ const missed=copy();missed.positions[0]={character:"k",to:"kr",start:depart-7200000,end:depart-3600000};assert.equal(c.worldFlightPlan(missed,attached,arrival+1),null);
+});
