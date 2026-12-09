@@ -1005,3 +1005,23 @@ dialog.clean-sheet.highlight-editor-shell{height:min(88dvh,900px);max-height:cal
 @keyframes chatVoiceWave{from{transform:scaleY(.35)}to{transform:scaleY(1)}}
 @keyframes chatVoicePulse{50%{opacity:.4}}
 @media(prefers-reduced-motion:reduce){.chat-voice-wave i,.chat-voice-dot{animation:none}}
+
+/* DM and group chat presence, delivery metadata and emoji reactions. */
+.chat-typing{display:flex;align-items:flex-end;gap:7px;align-self:flex-start;margin:3px 0 6px}
+.chat-typing>.avatar{width:25px;height:25px;flex:none}
+.chat-typing-dots{display:flex;align-items:center;justify-content:center;gap:5px;padding:11px 13px;border:1px solid var(--chat-line);border-radius:18px 18px 18px 5px;background:var(--chat-glass);min-height:34px}
+.chat-typing-dots i{display:block;width:6px;height:6px;border-radius:50%;background:var(--chat-muted);animation:echoTyping 1.15s ease-in-out infinite}
+.chat-typing-dots i:nth-child(2){animation-delay:.16s}.chat-typing-dots i:nth-child(3){animation-delay:.32s}
+@keyframes echoTyping{0%,60%,100%{transform:translateY(0);opacity:.55}30%{transform:translateY(-4px);opacity:1}}
+.chat-delivery{display:inline-flex;align-items:center;gap:4px;color:var(--chat-muted);white-space:nowrap}
+.chat-delivery>span{font-size:11px;letter-spacing:-3px;padding-right:3px}
+.chat-delivery.seen{color:var(--chosen-accent)}
+.chat-message-foot .icon-button{min-height:24px;min-width:24px;padding:3px}
+.chat-message-foot .glyph{width:14px;height:14px}
+.chat-reactions{display:flex;flex-wrap:wrap;gap:4px;padding-inline:5px;margin-top:-9px;z-index:1;max-width:90%}
+.chat-reactions button.chat-reaction-chip{font-size:12px;padding:3px 7px;min-height:23px;min-width:28px;border:1px solid var(--chat-line);background:var(--surface-raised);border-radius:999px;color:var(--chat-ink);line-height:1.2}
+.chat-reactions button[aria-pressed=true]{border-color:var(--chosen-accent);background:color-mix(in srgb,var(--chosen-accent) 16%,var(--surface-raised))}
+.chat-reaction-picker{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:5px 0 12px}
+.chat-reaction-picker button{font-size:23px;border-radius:50%;width:39px;min-width:39px;height:39px;min-height:39px;padding:0;background:var(--surface-control);border:1px solid transparent}
+.chat-reaction-picker button[aria-pressed=true]{border-color:var(--chosen-accent)}
+@media(prefers-reduced-motion:reduce){.chat-typing-dots i{animation:none}}
