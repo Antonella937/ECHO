@@ -1172,7 +1172,7 @@ test("fictional phone texts use separate mutually approved inbox copies and reje
 });
 
 test("Texts voice notes are mirrored privately, validated and use the shared audio store",()=>{
- const c=require("./core.js"),now=100000000,s={profiles:[{id:"a",type:"kin",name:"A",phoneContacts:[{peer:"b",texts:true}]},{id:"b",type:"kin",name:"B",phoneContacts:[{peer:"a",texts:true}]},{id:"z",name:"Z"}],phone:[],chats:[],receipts:[]};let i=0;const uid=()=>"sms-audio-"+(++i),audio="data:audio/wav;base64,UklGRg==",image="data:image/jpeg;base64,AAAA";
+ const c=require("./core.js"),now=100000000,s={profiles:[{id:"a",type:"kin",name:"A",phoneContacts:[{peer:"b",texts:true}]},{id:"b",type:"kin",name:"B",phoneContacts:[{peer:"a",texts:true}]},{id:"z",name:"Z"}],autonomy:{rules:[]},phone:[],chats:[],receipts:[]};let i=0;const uid=()=>"sms-audio-"+(++i),audio="data:audio/wav;base64,UklGRg==",image="data:image/jpeg;base64,AAAA";
  const thread=c.deliverPhoneText(s,"a",["a","b"],null,"",now,uid,"manual",null,audio);assert.ok(thread);
  const a=c.phoneTextRows(s,"a",thread)[0],b=c.phoneTextRows(s,"b",thread)[0];assert.equal(a.audio,audio);assert.equal(b.audio,audio);assert.equal(a.text,"[Voice note]");assert.equal(b.sms.message,a.sms.message);assert.equal(a.sms.read,true);assert.equal(b.sms.read,false);assert.equal(c.phoneTextRows(s,"z",thread).length,0);assert.ok(s.phone.every(c.textEntryOk));assert.equal(c.mediaSlots(s).filter(([o,k])=>k==="audio").length,2);assert.equal(c.mediaStats(s).legacy,1);assert.equal(s.chats.length,0);
  assert.equal(c.deliverPhoneText(s,"a",["a","b"],thread,"",now+1,uid,"manual",image,audio),false);assert.equal(c.deliverPhoneText(s,"a",["a","b"],thread,"",now+1,uid,"manual",null,image),false);assert.equal(c.textEntryOk({...a,audio:image}),false);assert.equal(c.textEntryOk({...a,image}),false);
@@ -1184,4 +1184,16 @@ test("Texts voice recorder supports review, cancellation and shared playback wit
  const recorder=source.slice(source.indexOf("function phoneTextRecord("),source.indexOf("function phoneContactCard("));
  for(const token of ["getUserMedia({audio:true})","new MediaRecorder(stream)","extractSoundtrack(url)","stopMemoRecording()","player.controls=true","deliverPhoneText(s,id,members,thread,","59000","getTracks()"])assert.ok(recorder.includes(token),token);
  assert.ok(source.includes('visualElement(e.audio,false,"sms-voice-player")'));assert.ok(css.includes(".sms-voice-recorder"));assert.equal((source.match(/el\("summary",/g)||[]).length,1);
+});
+
+test("Texts autonomous voice requires the explicit thread and character opt-in, counts shared voice budget, and rechecks the original message",()=>{
+ const c=require("./core.js"),now=Date.now(),s={profiles:[{id:"a",type:"user",name:"A",phoneContacts:[{peer:"b",texts:true}]},{id:"b",type:"kin",name:"B",phoneContacts:[{peer:"a",texts:true}]}],autonomy:{enabled:true,phone_text:true,characters:["b"],rules:[]},voiceAutonomy:{enabled:true,limit:1,characters:["b"],channels:[]},voiceJobs:[],phone:[],chats:[],receipts:[]};let i=0;const uid=()=>"sms-"+(++i),thread=c.deliverPhoneText(s,"a",["a","b"],null,"Hello",now,uid);
+ assert.equal(c.phoneTextVoiceChoice(s,"b",thread,now+1),false);s.voiceAutonomy.smsThreads=[thread];assert.equal(c.phoneTextVoiceChoice(s,"b",thread,now+1),true);
+ const message=c.phoneTextRows(s,"b",thread).at(-1).sms.message,r={id:"r",author:"b",kind:"phone_text",anchor:thread,at:now+1,voiceAt:now+2,auto:true,status:"pending",smsVoice:{message,job:"job",text:"Hello!"}};s.receipts.push(r);
+ assert.ok(c.smsVoiceReceiptOk(r));assert.equal(c.voiceAttempts(s,now+3).length,1);assert.equal(c.phoneTextVoiceChoice(s,"b",thread,now+3),false);assert.deepEqual(c.phoneTextVoiceRoute(s,r,now+3),["a","b"]);s.voiceAutonomy.smsThreads=[];assert.equal(c.phoneTextVoiceRoute(s,r,now+3),null);s.voiceAutonomy.smsThreads=[thread];s.profiles[0].phoneContacts[0].texts=false;assert.equal(c.phoneTextVoiceRoute(s,r,now+3),null);s.profiles[0].phoneContacts[0].texts=true;c.deliverPhoneText(s,"a",["a","b"],thread,"Changed",now+4,uid);assert.equal(c.phoneTextVoiceRoute(s,r,now+5),null);
+});
+test("Texts voice action manifest and frontend use dedicated phone routes",()=>{
+ const m=JSON.parse(fs.readFileSync(path.join(dir,"kin.json"))),backend=fs.readFileSync(path.join(dir,"main.js"),"utf8"),screen=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8");
+ for(const name of ["phone_text_turn","phone_text_voice_tick"]){assert.ok(m.actions.some(a=>a.name===name));assert.ok(backend.includes(name));assert.ok(screen.includes(name));}
+ assert.ok(backend.includes('command(["say",spoken,"--kin",id,"--no-wait"])'));assert.ok(backend.includes("core.phoneTextVoiceRoute(s,r)"));assert.ok(screen.includes("Allowed Texts voice threads"));
 });

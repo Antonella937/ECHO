@@ -762,6 +762,52 @@
       "by": [
         "user"
       ]
+    },
+    {
+      "name": "phone_text_turn",
+      "description": "Generate an authorized fictional Texts turn or requested Kin voice note; voice uses Kindroid audio credits.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "thread": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "automatic": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kinId",
+          "thread",
+          "automatic"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "phone_text_voice_tick",
+      "description": "Collect an existing Texts voice request, verify its original participants, and deliver without a second generation.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "thread": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
     }
   ],
   "grants": [
