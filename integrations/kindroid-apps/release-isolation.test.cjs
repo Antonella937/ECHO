@@ -538,3 +538,29 @@ test("private transport explicitly scopes fan drafts and rejects audio or genera
  await assert.rejects(transport({...req,media:{mimeType:"audio/wav",base64:"QUJDRA=="}}));await assert.rejects(transport({...req,output:"photo"}));await assert.rejects(transport({...req,purpose:"unknown"}));assert.equal(calls.length,1);
  const {purpose,...ordinary}=req;await transport(ordinary);assert.equal(calls[1].purpose,undefined);
 });
+
+
+test("Kyrune private memo requires both opt-ins and saves a playable private recording without sending a chat",async()=>{
+ const core={...require("./echo-edition/core.js"),inlineVisualOk:()=>true,audioMedia:()=>true};
+ let s=core.validate(core.empty());
+ const p={id:"npc-memo",type:"npc",name:"Memo NPC",bio:"",privateTextEnabled:true,privateGenerateVoice:true,privateVoiceId:"echo-m-02",privateRecallIds:["yes","linked"],privateAutoChannels:["allowed"]};
+ s.profiles.push(p,{id:"other",type:"user",name:"Other",bio:""});
+ Object.assign(s.autonomy,{enabled:true,background:true,voice_memo:true,characters:[p.id],channels:["allowed","denied"],interval:5});
+ Object.assign(s.voiceAutonomy,{enabled:true,characters:[],limit:1});
+ s.phone.push({id:"yes",author:p.id,kind:"memories",text:"APPROVED_MEMORY",at:1},{id:"no",author:p.id,kind:"memories",text:"DENIED_MEMORY",at:2},{id:"linked",author:p.id,kind:"memories",text:"LINKED_MEMORY",privateRecallPeer:"other",at:3},{id:"other-memory",author:"other",kind:"memories",text:"OTHER_MEMORY",at:4});
+ s.chats.push({id:"allowed",kind:"group",members:[p.id,"other"],messages:[{author:"other",text:"APPROVED_CHAT",at:5}]},{id:"denied",kind:"group",members:[p.id,"other"],messages:[{author:"other",text:"DENIED_CHAT",at:6}]});
+ const calls=[];
+ const gen=createPrivateGeneration({readState:()=>structuredClone(s),save:n=>{s=structuredClone(n);},core,authorized:(_,id)=>id===p.id,voiceEnabled:true,generate:async q=>{calls.push(q);if(!q.output){assert.match(q.prompt,/APPROVED_MEMORY/);assert.match(q.prompt,/APPROVED_CHAT/);assert.doesNotMatch(q.prompt,/DENIED_MEMORY|LINKED_MEMORY|OTHER_MEMORY|DENIED_CHAT/);return "I want to remember this."; }assert.equal(q.output,"voice");assert.equal(q.voiceId,"echo-m-02");assert.equal(q.prompt,"I want to remember this.");return "data:audio/wav;base64,UklGRg==";},store:()=>"clip-ref"});
+ assert.equal(gen.choose(s),undefined);
+ s.voiceAutonomy.characters=[p.id];s.autonomy.background=false;assert.equal(gen.choose(s),undefined);s.autonomy.background=true;
+ s.autonomy.voice_memo=false;assert.equal(gen.choose(s),undefined);s.autonomy.voice_memo=true;
+ s.autonomy.rules=[{id:p.id,disabled:["voice_memo"],blockedPeers:[]}];assert.equal(gen.choose(s),undefined);s.autonomy.rules=[];
+ assert.equal(gen.choose(s)?.kind,"memo");assert.equal(await gen.tick(),"Secondary media saved");
+ assert.equal(calls.length,2);assert.notEqual(calls[0].requestId,calls[1].requestId);assert.equal(s.phone[0].kind,"voice_memo");assert.equal(s.phone[0].author,p.id);assert.equal(s.phone[0].audio,"clip-ref");assert.equal(s.phone[0].text,"I want to remember this.");assert.equal(s.chats[0].messages.length,1);assert.equal(s.receipts[0].kind,"voice_memo");assert.equal(s.receipts[0].status,"done");assert.equal(core.voiceAttempts(s).length,1);assert.equal(await gen.tick(),"No due secondary generation");
+});
+test("Kyrune memo SKIP never calls the voice provider",async()=>{
+ const core=require("./echo-edition/core.js");let s=core.validate(core.empty());s.profiles.push({id:"npc",type:"npc",name:"NPC",bio:"",privateTextEnabled:true,privateGenerateVoice:true,privateVoiceId:"echo-f-01",privateRecallIds:["m"]});
+ Object.assign(s.autonomy,{enabled:true,background:true,voice_memo:true,characters:["npc"]});Object.assign(s.voiceAutonomy,{enabled:true,characters:["npc"]});s.phone.push({id:"m",kind:"memories",author:"npc",text:"Memory",at:1});
+ let calls=0;const gen=createPrivateGeneration({readState:()=>structuredClone(s),save:n=>{s=structuredClone(n);},core,authorized:()=>true,voiceEnabled:true,generate:async q=>{calls++;assert.equal(q.output,undefined);return "SKIP";},store:()=>{throw Error("Must not store");}});
+ assert.equal(await gen.tick(),"Secondary generation failed or canceled; no retry");assert.equal(calls,1);assert.equal(s.phone.length,1);assert.equal(s.receipts[0].status,"failed");
+});
