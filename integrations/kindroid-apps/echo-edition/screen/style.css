@@ -909,3 +909,27 @@ dialog.clean-sheet.highlight-editor-shell{height:min(88dvh,900px);max-height:cal
 .highlight-editor-footer .clean-primary{flex:1;margin:0!important}
 .highlight-editor-footer .highlight-delete{flex:none;background:var(--surface-control);color:#e16e79;border-radius:14px;min-height:46px;width:46px}
 .highlight-editor-feedback:empty{display:none}
+
+/* Account switching lives in Settings; never a modal full of name pills. */
+.identity-settings-panel{border:1px solid var(--line);border-radius:18px;background:var(--surface);overflow:hidden}
+.identity-settings-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:16px;cursor:pointer;list-style:none;font-size:15px;color:var(--ink)}
+.identity-settings-heading::-webkit-details-marker{display:none}
+.identity-settings-heading>.glyph{width:18px;height:18px;color:var(--muted)}
+.identity-settings-panel[open] .identity-settings-heading>.glyph{transform:rotate(180deg)}
+.identity-settings-body{display:flex;flex-direction:column;gap:10px;padding:12px;border-top:1px solid var(--line)}
+.identity-settings-body>.muted{margin:0;font-size:13px;line-height:1.5}
+.identity-settings-body>input{width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--surface-raised);color:var(--ink);font-size:16px;padding:10px 12px;margin:0}
+.identity-settings-list{display:grid;gap:8px}
+.identity-account-card{display:flex;align-items:center;min-width:0;border:1px solid var(--line);border-radius:16px;background:var(--surface-raised);overflow:hidden;padding:3px}
+.identity-account-card.active{border-color:var(--chosen-accent);background:color-mix(in srgb,var(--chosen-accent) 7%,var(--surface-raised))}
+.identity-account-card button.identity-account-select{flex:1;min-width:0;display:flex;align-items:center;gap:10px;text-align:left;background:transparent;border:0;padding:9px;color:var(--ink);min-height:60px;font-weight:400}
+.identity-account-select>.avatar{width:42px;height:42px;flex:none}
+.identity-account-text{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px}
+.identity-account-text strong,.identity-account-text small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.identity-account-text strong{font-size:14px;font-weight:600}
+.identity-account-text small{color:var(--muted);font-size:12px;letter-spacing:0}
+.identity-account-check{display:grid;place-items:center;width:24px;height:24px;flex:none;border:1px solid var(--line);border-radius:50%;color:var(--accent-ink)}
+.identity-account-card.active .identity-account-check{background:var(--chosen-accent);border-color:var(--chosen-accent)}
+.identity-account-check>.glyph{width:15px;height:15px}
+.identity-account-card>.identity-account-options{min-width:32px;width:32px;padding:4px;color:var(--muted);background:transparent;flex:none}
+.identity-account-card>.identity-account-options>.glyph{width:20px;height:20px}
