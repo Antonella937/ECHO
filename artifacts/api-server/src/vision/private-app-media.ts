@@ -17,11 +17,12 @@ const provider=new CloudflareFallbackVisionProvider(new OpenRouterVisionProvider
 const cache=new Map<string,{at:number,analysis:VisionAnalysis}>();
 const inFlight=new Map<string,Promise<VisionAnalysis>>();
 const ttl=30*60_000;
-export async function interpretPrivateMedia(owner:string,universe:string,media:PrivateMedia){
+export async function interpretPrivateMedia(owner:string,universe:string,media:PrivateMedia,options:{visualOnly?:boolean}={}){
  const bytes=Buffer.from(media.base64,"base64");
  if(!bytes.length||bytes.length>3000000||bytes.toString("base64")!==media.base64||!validMediaHeader(bytes,media.mimeType))throw Error("Invalid private media");
+ if(options.visualOnly&&media.mimeType.startsWith("audio/"))throw Error("Visual-only request");
  if(media.mimeType.startsWith("audio/"))return {kind:"audio",evidence:"audio only",audio:await interpretPrivateAudio(owner,universe,bytes,media.mimeType)};
- const audioTask=media.mimeType==="video/mp4"?interpretPrivateAudio(owner,universe,bytes,media.mimeType):null;
+ const audioTask=!options.visualOnly&&media.mimeType==="video/mp4"?interpretPrivateAudio(owner,universe,bytes,media.mimeType):null;
  const key=createHash("sha256").update(JSON.stringify([owner,universe,media.mimeType,"private-vision-v1"])).update(bytes).digest("hex");
  const clip=media.mimeType!=="image/jpeg";
  const label=media.mimeType==="image/gif"?"GIF":clip?"video":"photo";
@@ -51,5 +52,5 @@ export async function interpretPrivateMedia(owner:string,universe:string,media:P
    try{analysis=await task;}finally{inFlight.delete(key);}
   }
  }
- return {kind:label,evidence:clip?"sampled frames; sound evidence reported separately":"actual image",...(audioTask?{audio:await audioTask}:{}),sceneDescription:analysis.sceneDescription,setting:analysis.setting,activities:analysis.activities.slice(0,12),details:analysis.notableDetails.slice(0,12),people:analysis.people,visibleText:analysis.visibleText.slice(0,8),uncertainty:analysis.uncertainty};
+ return {kind:label,evidence:clip?(options.visualOnly?"sampled frames only; no audio analyzed":"sampled frames; sound evidence reported separately"):"actual image",...(audioTask?{audio:await audioTask}:{}),sceneDescription:analysis.sceneDescription,setting:analysis.setting,activities:analysis.activities.slice(0,12),details:analysis.notableDetails.slice(0,12),...(options.visualOnly?{colors:analysis.dominantColors,objects:analysis.objects.filter(x=>x.confidence>=0.6).slice(0,12).map(x=>({label:x.label,attributes:x.attributes,position:x.position}))}:{}),people:analysis.people,visibleText:analysis.visibleText.slice(0,8),uncertainty:analysis.uncertainty};
 }

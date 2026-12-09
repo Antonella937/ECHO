@@ -524,8 +524,17 @@ test("fictional community uses public caption and tags with optional authorized 
  const env={ECHO_PRIVATE_APP_ENABLED:"true",ECHO_PRIVATE_APP_OWNER_ID:"owner",ECHO_PRIVATE_APP_UNIVERSE_ID:"world",ECHO_PRIVATE_APP_PROFILE_IDS:"npc",ECHO_PRIVATE_APP_ENDPOINT:"https://bridge.example.invalid/text",ECHO_PRIVATE_APP_TOKEN:"x".repeat(32)},calls=[];
  const generate=()=>async req=>{calls.push(req);return JSON.stringify({comments:[{handle:"rockfan23",text:"Love the new song!"}]});};
  const run=(override={})=>draftCommunity({postId:"post",actor:"me",count:1},{readState:()=>s,core,get:()=>{throw Error("unexpected read");},env,generate,...override});
- assert.equal((await run())[0].handle,"rockfan23");assert.equal(calls[0].media,undefined);assert.match(calls[0].prompt,/bandmate/);assert.match(calls[0].prompt,/#rock/);assert.match(calls[0].prompt,/No visual evidence/);assert.doesNotMatch(calls[0].prompt,/PRIVATE BIO/);
+ assert.equal((await run())[0].handle,"rockfan23");assert.equal(calls[0].media,undefined);assert.equal(calls[0].purpose,"community_comments");assert.match(calls[0].prompt,/bandmate/);assert.match(calls[0].prompt,/#rock/);assert.match(calls[0].prompt,/No visual evidence/);assert.doesNotMatch(calls[0].prompt,/PRIVATE BIO/);
  await run({env:{...env,ECHO_PRIVATE_APP_MEDIA_ENABLED:"true"}});assert.equal(calls[1].media.mimeType,"image/jpeg");assert.match(calls[1].prompt,/not proof of appearance/);
  s.profiles[0].privacy="private";await assert.rejects(run(),/unavailable/);assert.equal(calls.length,2);s.profiles[0].privacy="public";
  s.posts[0].commentsEnabled=false;await assert.rejects(run(),/unavailable/);assert.equal(calls.length,2);
+});
+
+test("private transport explicitly scopes fan drafts and rejects audio or generation output",async()=>{
+ const {createSecondaryTransport}=require("./private-extension/secondary-transport.cjs"),calls=[];
+ const transport=createSecondaryTransport({endpoint:"https://example.invalid/text",token:"x".repeat(40),fetchImpl:async(_,o)=>{calls.push(JSON.parse(o.body));return new Response(JSON.stringify({requestId:"r",profileId:"npc",text:"draft"}),{headers:{"content-type":"application/json"}});}});
+ const req={ownerId:"owner",universeId:"world",profileId:"npc",requestId:"r",prompt:"fan draft",purpose:"community_comments"};
+ await transport({...req,media:{mimeType:"image/jpeg",base64:"/9j/2Q=="}});assert.equal(calls[0].purpose,"community_comments");assert.equal(calls[0].media.mimeType,"image/jpeg");
+ await assert.rejects(transport({...req,media:{mimeType:"audio/wav",base64:"QUJDRA=="}}));await assert.rejects(transport({...req,output:"photo"}));await assert.rejects(transport({...req,purpose:"unknown"}));assert.equal(calls.length,1);
+ const {purpose,...ordinary}=req;await transport(ordinary);assert.equal(calls[1].purpose,undefined);
 });
