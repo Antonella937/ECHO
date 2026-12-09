@@ -107,12 +107,12 @@ async function checkManageProfiles(frame){
  const sheet=frame.locator("dialog.clean-sheet"),toolbar=sheet.locator(".manage-profile-toolbar");
  await toolbar.waitFor({state:"visible"});
  assert.equal(await sheet.locator(".manage-profile-create").count(),0,"No extra creation menu");
- assert.equal(await toolbar.locator("button").count(),1,"One direct create button");
+ assert.equal(await toolbar.locator("button").count(),1,"One direct create button");assert.equal(await sheet.getByRole("button",{name:"Importar Kindroids",exact:true}).count(),1);
  await toolbar.locator("input").fill("mira");
  assert.ok(await sheet.locator(".manage-profile-row").count()>0);
  await toolbar.locator("button").click();
  await frame.locator("dialog.profile-edit-shell .profile-edit-body").waitFor({state:"visible"});
- assert.ok(await frame.locator("dialog.profile-edit-shell .profile-edit-body input:not([type=file]):not([type=checkbox])").first().isVisible());
+ assert.ok(await frame.locator("dialog.profile-edit-shell .profile-edit-body input:not([type=file]):not([type=checkbox])").first().isVisible());const check=await frame.evaluate(()=>{const body=document.querySelector(".profile-edit-body"),type=[...body.querySelectorAll("select")].find(n=>[...n.options].some(o=>o.value==="npc"));type.value="npc";type.dispatchEvent(new Event("change"));const connection=body.querySelector(".profile-edit-connection"),select=connection.querySelector("select");return {visible:!connection.hidden,options:[...select.options].map(o=>o.value)};});assert.equal(check.visible,true);assert.ok(check.options.length>=3);
  await frame.evaluate(()=>{close();go("feed");});
 }
 async function checkGeneralSettingsCleanup(frame){
