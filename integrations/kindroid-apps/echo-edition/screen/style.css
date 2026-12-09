@@ -1655,3 +1655,8 @@ dialog.phone-session:not(.clean-sheet)::backdrop{background:transparent}
 
 /* Pulse follows the same foreground as the other phone app icons. */
 .phone-home .phone-tile[data-app="pulse"] .phone-letter{display:block;justify-self:center;align-self:center;color:inherit;line-height:1;margin:0;transform:translateY(-3px);text-align:center}
+
+/* Rounded numerals only: home clock and notification lock screen. */
+.phone-home .phone-time,.phone-lockscreen .phone-lockscreen-time{font-family:ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold","Nunito",system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.045em}
+.phone-home .phone-time{font-weight:600}
+.phone-lockscreen .phone-lockscreen-time{font-weight:700}
