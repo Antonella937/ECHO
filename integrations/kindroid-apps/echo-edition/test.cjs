@@ -1229,3 +1229,21 @@ test("Texts live presence is derived from scoped pending work and expires or cle
 test("Texts live polling preserves composer and uses the real authorized reply action",()=>{
  const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8"),css=fs.readFileSync(path.join(dir,"screen/style.css"),"utf8");assert.ok(source.includes("function paintPhoneTextPresence("));assert.ok(source.includes('name:"phone_text_turn",input:{kinId:kin,thread:live.thread,automatic:true}'));assert.ok(source.includes('setInterval(()=>{phoneTextLiveTick().catch(showError);},4000)'));assert.ok(source.includes("messages.replaceChildren()"));assert.ok(source.includes("live.editing?.()"));assert.ok(css.includes(".sms-typing"));
 });
+
+test("phone sync projects only the current character and authorized shared app records",()=>{
+ const c=require("./core.js"),s=c.validate(c.empty()),ctx=screenModel(),now=Date.now();for(const id of ["a","b","z"])s.profiles.push({id,name:id.toUpperCase(),bio:"",type:"kin"});c.validate(s);s.profiles[0].phoneContacts=[c.contactDefault(s.profiles[1])];s.profiles[1].phoneContacts=[c.contactDefault(s.profiles[0])];
+ let i=0;const uid=()=>"sync-"+(++i);const t=c.deliverPhoneText(s,"a",["a","b"],null,"Rehearsal",now,uid);assert.ok(t);assert.equal(c.deliverPhoneMail(s,"a","contact:b","work","Rehearsal","At seven",now,uid),true);
+ assert.equal(c.pulseToggleFollow(s,"b","a"),true);assert.equal(c.pulseAdd(s,"a","New music soon",now,uid),true);
+ const e={id:"shared-event",kind:"calendar",author:"a",title:"Rehearsal",text:"",at:now,date:new Date(now+3600000).toISOString(),calendar:{category:"work",status:"confirmed",repeat:"none",allDay:false,zone:"UTC",participants:["b"]}};s.phone.push(e);
+ for(const [kind,text] of [["notes","PRIVATE_A_NOTE"],["thoughts","PRIVATE_A_DIARY"],["searches","PRIVATE_A_BROWSER"]])s.phone.push({id:uid(),author:"a",kind,text,at:now});
+ ctx.snapshot=structuredClone(s);const get=(id,kind)=>{ctx.id=id;ctx.kind=kind;return vm.runInContext("JSON.stringify(phoneSyncData(snapshot,id,kind))",ctx);};
+ assert.match(get("b","mail"),/At seven/);assert.doesNotMatch(get("z","mail"),/At seven/);assert.match(get("b","pulse"),/New music soon/);assert.match(get("b","calendar"),/Rehearsal/);assert.doesNotMatch(get("z","calendar"),/Rehearsal/);
+ assert.match(get("a","notes"),/PRIVATE_A_NOTE/);for(const kind of ["notes","secret","browser","home","notices","mail","calendar"])assert.doesNotMatch(get("b",kind),/PRIVATE_A_/);
+ assert.match(get("b","home"),/New text/);assert.doesNotMatch(get("z","home"),/New text/);
+ s.phone.find(x=>x.id==="shared-event").calendar.status="cancelled";ctx.snapshot=structuredClone(s);assert.doesNotMatch(get("b","calendar"),/shared-event/);
+});
+test("phone live refresh registers read-only app routes and does not require autonomy for read receipts",()=>{
+ const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8");
+ for(const kind of ["home","notices","mail","calendar","calls","contacts","pulse","gallery","music","notes","secret","usage","browser","memos","keepsakes","closet","mood","countdown"])assert.ok(source.includes(',id,"'+kind+'",'),kind);
+ assert.ok(source.includes("state.revision!==revision"));assert.ok(source.includes("phoneLive=null;preservePhoneHome()"));assert.ok(source.includes("if(!state.autonomy.enabled)return;"));assert.doesNotMatch(source.match(/function smsLiveCanAct[^\n]*/)[0],/autonomy/);
+});
