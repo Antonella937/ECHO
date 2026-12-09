@@ -156,6 +156,12 @@ async function checkManageProfiles(frame){
 async function checkGeneralSettingsCleanup(frame){
  await frame.evaluate(()=>{if(dialog.open)close();go("settings");});
  const root=frame.locator("#view .settings-stack");
+ await root.getByRole("button",{name:/^(Mundo|World)$/}).click();
+ assert.equal(await frame.evaluate(()=>tab),"world");
+ assert.equal(await frame.locator(".app-header").isVisible(),false,"World must not display the feed Create button");
+ assert.equal(await frame.locator("#view .world-map").isVisible(),true);
+ await frame.locator("#view>.section-header button").first().click();
+ assert.equal(await frame.evaluate(()=>tab),"settings","World back must return to Settings");
  assert.equal(await root.getByRole("button",{name:/Copia privada|Private backup|Nombre del universo|Universe name/}).count(),0);
  await root.getByRole("button",{name:/^(Almacenamiento|Storage management)$/}).click();
  assert.equal(await frame.locator("dialog .storage-export-panel").count(),1);
