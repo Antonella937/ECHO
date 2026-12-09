@@ -989,3 +989,21 @@ test("inspiration stays separate from ownership and worn outfit history",()=>{
  assert.equal(c.inspoRows(s,"a")[0].inspo.status,"saved");assert.equal(c.wardrobeItems(s,"a").length,0);assert.equal(c.wardrobeLooks(s,"a").length,0);assert.equal(c.wardrobeCurrent(s,"a",now),null);assert.equal(c.applyInspo(s,"a",JSON.stringify(x),now,()=>"duplicate"),false);c.validate(s);
  s.phone[0].inspo.status="invalid";assert.throws(()=>c.validate(s),/Invalid inspiration metadata/);
 });
+
+
+test("fictional mood records support mixed emotions, optional ratings, privacy and two daily attempts",()=>{
+ const c=require("./core.js"),s=c.validate(c.empty()),now=Date.parse("2026-12-09T10:00:00Z");s.profiles.push({id:"a",name:"A",type:"kin",bio:"",phonePrefs:{calendarZone:"UTC"}},{id:"b",name:"B",type:"kin",bio:""});c.validate(s);
+ s.phone.push({id:"evidence",author:"a",kind:"memories",text:"Rehearsal went well",at:now-1000},{id:"other",author:"b",kind:"memories",text:"PRIVATE OTHER",at:now-1000});
+ assert.equal(c.moodEligible(s,"a",now),false);Object.assign(s.autonomy,{enabled:true,background:true,mood:true,characters:["a"]});
+ assert.equal(c.moodEligible(s,"a",now),true);assert.doesNotMatch(c.moodContext(s,"a",now),/PRIVATE OTHER/);
+ const x={evidence:"other",primary:"proud",secondary:["relieved"],metrics:{energy:60,social:null,creativity:90,stress:20},trigger:"Rehearsal",reflection:"PRIVATE REFLECTION"};
+ assert.equal(c.applyMood(s,"a",JSON.stringify(x),now,()=>"m1"),false);x.evidence="evidence";x.metrics.energy=101;assert.equal(c.applyMood(s,"a",JSON.stringify(x),now,()=>"m1"),false);x.metrics.energy=60;
+ assert.equal(c.applyMood(s,"a",JSON.stringify(x),now,()=>"m1"),true);c.validate(s);assert.equal(c.moodRows(s,"a")[0].mood.metrics.social,null);assert.equal(c.moodRows(s,"b").length,0);assert.match(c.moodContext(s,"a",now),/proud, relieved/);assert.doesNotMatch(c.moodContext(s,"a",now),/PRIVATE REFLECTION/);assert.equal(c.moodContext(s,"b",now),"");assert.equal(c.moodContext(s,"a",now+2*86400000),"");
+ s.phone.push({id:"evidence2",author:"a",kind:"memories",text:"Another event",at:now});s.receipts.push({id:"r1",author:"a",kind:"mood",anchor:"",at:now,auto:true,status:"done"});assert.equal(c.moodEligible(s,"a",now+3600000),false);assert.equal(c.moodEligible(s,"a",now+4*3600000),true);
+ s.receipts.push({id:"r2",author:"a",kind:"mood",anchor:"",at:now+4*3600000,auto:true,status:"failed"});assert.equal(c.moodEligible(s,"a",now+8*3600000),false);assert.equal(c.moodEligible(s,"a",now+24*3600000),true);
+ assert.equal(c.applyMood(s,"a","SKIP",now,()=>"none"),true);assert.equal(c.moodRows(s,"a").length,1);
+});
+test("mood rejects other owners, invalid emotion sets and nonnumeric ratings, retaining legacy entries",()=>{
+ const c=require("./core.js"),s=c.empty();s.profiles.push({id:"a",name:"A",type:"kin",bio:""});const legacy={id:"old",author:"a",kind:"mood",title:"Inspired",text:"A memory",at:1};s.phone.push(legacy);c.validate(s);assert.equal(c.moodMeta(legacy).custom,"Inspired");assert.equal(c.moodMeta(legacy).metrics.energy,null);
+ const e={...legacy,id:"new",mood:{primary:"happy",custom:"",secondary:["happy"],metrics:{energy:50,social:null,creativity:null,stress:null},trigger:"",people:[],source:"manual"}};assert.equal(c.moodValid(e,s),false);e.mood.secondary=["calm"];e.mood.metrics.energy="50";assert.equal(c.moodValid(e,s),false);e.mood.metrics.energy=50;assert.equal(c.moodValid(e,s),true);
+});
