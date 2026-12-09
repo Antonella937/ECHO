@@ -279,11 +279,11 @@ async function checkStoryPhotoFullscreen(frame){
  await frame.evaluate(()=>go("feed"));
  await frame.locator(".story-bubble").nth(1).click();
  await check("Normal story photo");
- await frame.locator(".story-top button[aria-label='Cerrar']").click();
+ await frame.evaluate(()=>{if(tab==="story")document.querySelector(".story-top button[aria-label='Cerrar']")?.click();});await frame.waitForFunction(()=>tab!=="story");
  await frame.evaluate(()=>openProfile("demo-mira"));
  await frame.locator(".highlight-button").first().click();
  await check("Highlighted story photo");
- await frame.locator(".story-top button[aria-label='Cerrar']").click();
+ await frame.evaluate(()=>{if(tab==="story")document.querySelector(".story-top button[aria-label='Cerrar']")?.click();});await frame.waitForFunction(()=>tab!=="story");
  await frame.evaluate(()=>go("feed"));
 }
 
