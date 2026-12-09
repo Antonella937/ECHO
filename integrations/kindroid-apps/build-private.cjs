@@ -38,6 +38,7 @@ function overlayReceipts(s){
  return s;
 }
 function overlayScreen(s){
+ s=replaceOnce(s,"const worldTemplate={name:\"\",places:[],aliases:{},seoulNames:[]};","const worldTemplate="+JSON.stringify(require("./private-extension/world-canon.json"))+";");
  s=replaceOnce(s,"function communityDraftChoices(){return attachedReady?kins:[];}","function communityDraftChoices(){return [];}");
  s=replaceOnce(s,"function communityDraftAvailable(){return communityDraftChoices().length>0;}","function communityDraftAvailable(){return true;}");
  s=replaceOnce(s,"async function requestCommunityDraft(postId,count,kinId){const r=await host(\"action\",{name:\"community_draft\",input:{postId,count,actor:currentViewer(),kinId}},120000);const data=JSON.parse(r.summary);if(!Array.isArray(data))throw Error(t(\"Community draft unavailable.\"));return data;}","async function requestCommunityDraft(postId,count,kinId){const r=await host(\"action\",{name:\"private_community_draft\",input:{postId,count,actor:currentViewer()}},120000);const data=JSON.parse(r.summary);if(!Array.isArray(data))throw Error(t(\"Community draft unavailable.\"));return data;}");
