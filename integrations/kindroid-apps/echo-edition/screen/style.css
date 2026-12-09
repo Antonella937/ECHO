@@ -966,3 +966,25 @@ dialog.clean-sheet.highlight-editor-shell{height:min(88dvh,900px);max-height:cal
 .chat-share-draft{display:flex;align-items:center;gap:4px;min-width:150px;max-width:100%;flex:none}
 .chat-share-draft>.chat-shared-profile{min-width:0;flex:1;padding:6px}
 .chat-share-draft>.icon-button{width:25px!important;min-width:25px!important;height:25px!important;min-height:25px!important;padding:4px!important}
+
+/* Chat gear: short aligned rows, no full-size wallpaper preview. */
+.compact-chat-settings .chat-settings-rows{display:grid;gap:8px;min-width:0}
+.compact-chat-settings .chat-settings-rows .menu-row{margin:0;min-height:46px;padding:9px 12px;align-items:center;box-sizing:border-box}
+.compact-chat-settings .chat-settings-native-file{display:none!important}
+.compact-chat-settings .chat-remove-background{display:flex;gap:10px;color:var(--ink);background:var(--surface-raised);border:1px solid var(--line);border-radius:14px;cursor:pointer}
+.compact-chat-settings .chat-remove-background .menu-row-label{flex:1;min-width:0;align-self:center;font-size:14px;line-height:1.3}
+.compact-chat-settings .chat-remove-background input[type=checkbox]{appearance:none;-webkit-appearance:none;position:relative;display:block;width:36px;height:21px;min-width:36px;flex:none;margin:0;padding:0;border:1px solid var(--line);border-radius:999px;background:var(--surface-control);cursor:pointer}
+.compact-chat-settings .chat-remove-background input[type=checkbox]::before{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:var(--muted);transition:transform .15s}
+.compact-chat-settings .chat-remove-background input[type=checkbox]:checked{background:var(--chosen-accent);border-color:var(--chosen-accent)}
+.compact-chat-settings .chat-remove-background input[type=checkbox]:checked::before{transform:translateX(15px);background:var(--accent-ink)}
+.compact-chat-settings .chat-settings-background-status{font-size:11px;padding:0 12px;overflow-wrap:anywhere}
+.compact-chat-settings .chat-settings-background-status[hidden],.compact-chat-settings .chat-sound-options[hidden]{display:none!important}
+.compact-chat-settings .chat-sound-box{display:grid;gap:5px}
+.compact-chat-settings .chat-sound-trigger>.disclosure-chevron{transform:rotate(90deg)}
+.compact-chat-settings .chat-sound-trigger[aria-expanded=true]>.disclosure-chevron{transform:rotate(-90deg)}
+.compact-chat-settings .chat-sound-options{display:grid;gap:2px;border:1px solid var(--line);border-radius:13px;padding:4px 8px;background:var(--surface)}
+.compact-chat-settings button.chat-sound-option{display:flex;align-items:center;gap:9px;min-height:38px;padding:7px 8px;background:transparent;border:0;color:var(--ink);text-align:left}
+.compact-chat-settings .chat-sound-option>span{flex:1}
+.compact-chat-settings .chat-sound-option>.glyph{width:17px;height:17px;flex:none;color:var(--muted)}
+.compact-chat-settings .chat-sound-option[aria-pressed=true]>.glyph:last-child{color:var(--chosen-accent)}
+.compact-chat-settings .chat-settings-identity,.compact-chat-settings .chat-settings-extra{display:grid;gap:8px}
