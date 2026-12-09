@@ -1259,3 +1259,13 @@ dialog.clean-sheet.post-comments-sheet{height:min(85dvh,790px);max-height:calc(1
     margin-inline: auto;
   }
 }
+
+/* Virtual phone widget editing */
+.phone-home .phone-layout-toolbar{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.phone-home .phone-layout-toolbar button{min-height:32px;padding:5px 10px;border:1px solid #ffffff24;border-radius:16px;background:#ffffff0d;color:inherit;font-size:12px}
+.phone-home .phone-layout-toolbar small{flex-basis:100%;text-align:center;color:inherit;opacity:.8;letter-spacing:0;font-size:11px}
+.phone-home .phone-layout-toolbar [hidden]{display:none}
+.phone-home .phone-layout-editing .phone-widget{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;outline:1px dashed currentColor;outline-offset:2px}
+.phone-home .phone-layout-editing .phone-widget img{pointer-events:none;-webkit-user-drag:none}
+.phone-home .phone-layout-editing .phone-widget.phone-widget-dragging{opacity:.65;cursor:grabbing}
+.phone-home .phone-layout-editing .phone-widget.phone-widget-target{outline:2px solid var(--accent);outline-offset:3px}
