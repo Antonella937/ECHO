@@ -78,7 +78,9 @@ test("private overlay builds separately, has valid JS, and leaves public package
  assert.equal(manifest(priv).actions.some(a=>a.name==="private_chat_turn"),true);
  assert.deepEqual(manifest(pub).grants,manifest(priv).grants);
  assert.equal(fs.existsSync(path.join(pub,"private-chat.cjs")),false);
- assert.match(fs.readFileSync(path.join(priv,"screen/app.js"),"utf8"),/Private secondary reply/);assert.match(fs.readFileSync(path.join(priv,"screen/app.js"),"utf8"),/Kyrune Mini/);assert.doesNotMatch(fs.readFileSync(path.join(pub,"screen/app.js"),"utf8"),/Kyrune Mini|private_profile_options/);
+ assert.match(fs.readFileSync(path.join(priv,"screen/app.js"),"utf8"),/Private secondary reply/);
+ const publicScreen=fs.readFileSync(path.join(pub,"screen/app.js"),"utf8"),publicCore=fs.readFileSync(path.join(pub,"core.js"),"utf8"),privateScreen=fs.readFileSync(path.join(priv,"screen/app.js"),"utf8");
+ const preset=require("./private-extension/world-canon.json");assert.equal(preset.places.length,39);assert.doesNotMatch(publicScreen+"\n"+publicCore,/Pretty Violence|pv-ba-|Gael Navarro|Hyunjin|Estudio Feral|VOID Studio/);assert.match(privateScreen,/const worldTemplate=\{/);assert.ok(privateScreen.includes(JSON.stringify(preset)));assert.match(privateScreen,/function worldCityPanel\(/);assert.match(publicScreen,/function worldCityPanel\(/);assert.equal(fs.existsSync(path.join(pub,"world-canon.json")),false);assert.match(fs.readFileSync(path.join(priv,"screen/app.js"),"utf8"),/Kyrune Mini/);assert.doesNotMatch(fs.readFileSync(path.join(pub,"screen/app.js"),"utf8"),/Kyrune Mini|private_profile_options/);
  for(const name of ["main.js","screen/app.js","private-chat.cjs"])assert.equal(spawnSync(process.execPath,["--check",path.join(priv,name)],{encoding:"utf8"}).status,0);
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
