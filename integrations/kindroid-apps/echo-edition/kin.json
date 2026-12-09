@@ -677,6 +677,42 @@
       "by": [
         "user"
       ]
+    },
+    {
+      "name": "community_draft",
+      "description": "Generate one batch of fictional fan comments using an explicitly selected attached Kin and the owner's visible publication attachments.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "postId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "actor": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 6
+          }
+        },
+        "required": [
+          "postId",
+          "actor",
+          "kinId",
+          "count"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
     }
   ],
   "grants": [

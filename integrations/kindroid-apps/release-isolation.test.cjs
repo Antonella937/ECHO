@@ -74,7 +74,7 @@ test("private overlay builds separately, has valid JS, and leaves public package
  const pub=path.join(root,"public"),priv=path.join(root,"private");
  buildPublic(pub);buildPrivate(priv);
  const manifest=dir=>JSON.parse(fs.readFileSync(path.join(dir,"kin.json"),"utf8"));
- assert.equal(manifest(pub).actions.some(a=>a.name==="private_chat_turn"),false);
+ assert.equal(manifest(pub).actions.some(a=>a.name==="private_chat_turn"),false);assert.equal(manifest(pub).actions.some(a=>a.name==="community_draft"),true);assert.equal(manifest(pub).actions.some(a=>a.name==="private_community_draft"),false);assert.equal(manifest(priv).actions.some(a=>a.name==="private_community_draft"),true);
  assert.equal(manifest(priv).actions.some(a=>a.name==="private_chat_turn"),true);
  assert.deepEqual(manifest(pub).grants,manifest(priv).grants);
  assert.equal(fs.existsSync(path.join(pub,"private-chat.cjs")),false);
