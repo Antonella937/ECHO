@@ -826,3 +826,14 @@ test("fictional mail is scoped to each character and supports optional autonomou
  Object.assign(s.autonomy,{enabled:true,characters:["a"],phone_mail:true});assert.equal(core.textTaskEligible(s,"a","phone_mail",null,2000),true);
  s.phone.find(e=>e.id==="mail-a").mail.folder="unknown";assert.throws(()=>core.validate(s),/Invalid fictional mail/);
 });
+
+test("music widget selects real library metadata or independent fictional listening status",()=>{
+ const ctx=screenModel();ctx.widgetState={profiles:[{id:"a",phonePrefs:{}},{id:"b",phonePrefs:{musicWidget:{mode:"manual",title:"Pink + White",artist:"Frank Ocean"}}}],musicLibrary:[{id:"track",kind:"song",title:"Mouthful of Glass",artist:"Pretty Violence",at:10}]};
+ assert.equal(vm.runInContext('phoneMusicWidgetData(widgetState,"a").title',ctx),"Mouthful of Glass");
+ assert.equal(vm.runInContext('phoneMusicWidgetData(widgetState,"b").artist',ctx),"Frank Ocean");
+ assert.equal(vm.runInContext('phoneMusicWidgetData(widgetState,"a",{trackId:"track",playing:false}).playing',ctx),false);
+ assert.equal(vm.runInContext('widgetState.profiles[0].phonePrefs.musicWidget={mode:"idle"};phoneMusicWidgetData(widgetState,"a")',ctx),null);
+ assert.equal(vm.runInContext('musicWidgetPrefsOk({mode:"manual",title:"",artist:"A"})',ctx),false);
+ const core=require("./core.js"),s=core.validate(core.empty());s.profiles.push({id:"a",name:"A",bio:"",type:"user",phonePrefs:{musicWidget:{mode:"manual",title:"Pink + White",artist:"Frank Ocean"}}});core.validate(s);
+ s.profiles[0].phonePrefs.musicWidget.artist="";assert.throws(()=>core.validate(s),/Invalid music widget preferences/);
+});
