@@ -2421,3 +2421,5 @@ dialog.secret-shell .secret-page input[type=date]::-webkit-datetime-edit{padding
 .world-city-detail[hidden]{display:none!important}
 @media(max-width:350px){.world-city-stage .world-city-viewport{height:420px}.world-city-stage.world-city-expanded .world-city-viewport{height:clamp(420px,75dvh,720px)}.world-city-stage .world-glass-follow{font-size:10px;padding-inline:6px!important}}
 @media(prefers-reduced-motion:reduce){.world-city-stage .world-city-person{transition:none}}
+
+.world-local-clock{justify-self:start;max-width:100%;padding:4px 9px;background:#172529ba;border:1px solid #ffffff38;border-radius:999px;color:#fff;font-size:11px;letter-spacing:.015em;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);pointer-events:none;font-variant-numeric:tabular-nums}
