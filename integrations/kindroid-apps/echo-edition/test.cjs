@@ -1129,3 +1129,13 @@ test("calendar social drafts keep evidence-backed venues and same-thread partici
  const d=c.calendarDrafts(s,"a",JSON.stringify([raw]))[0];assert.equal(d.calendar.status,"review");assert.equal(d.calendar.location,"Café Miga");assert.deepEqual(d.calendar.participants,["b"]);
  const bad=c.calendarDrafts(s,"a",JSON.stringify([{...raw,location:"VOID Studio"}]))[0];assert.equal(bad.calendar.location,undefined);
 });
+
+
+test("world activities respect location, opt-in, confirmed schedules and privacy",()=>{
+ const c=require("./core.js"),now=Date.parse("2026-12-09T15:00:00Z"),s={profiles:[{id:"a",name:"Mar",type:"kin"},{id:"b",name:"Noah",type:"kin"}],autonomy:{enabled:true,world_activity:true,characters:["a"],rules:[]},places:[{id:"studio",name:"VANTA Studio",kind:"fashion",rooms:["Design workshop","Showroom"]}],positions:[{character:"a",to:"studio",start:now-3600000,end:now-3600000}],phone:[{id:"e",kind:"calendar",author:"a",title:"Private fitting",text:"Design workshop",date:"2026-12-09T14:30:00Z",calendar:{status:"confirmed",allDay:false,category:"work",repeat:"none",zone:"UTC",participants:[],location:"VANTA Studio",end:"2026-12-09T16:00:00Z"}}]};
+ const a=c.worldActivity(s,"a",now);assert.equal(a.label,"Private fitting");assert.equal(a.room,"Design workshop");assert.equal(a.source,"calendar");
+ const other=c.worldActivity(s,"a",now,"b");assert.equal(other.source,"simulation");assert.equal(other.room,"");assert.notEqual(other.label,a.label);
+ const off=structuredClone(s);off.autonomy.world_activity=false;assert.equal(c.worldActivity(off,"a",now),null);
+ s.positions[0].activity={label:"Sketching",room:"Showroom",at:now-1000,until:now+60000};assert.equal(c.worldActivity(s,"a",now).source,"manual");assert.equal(c.worldActivity(s,"a",now+60001).source,"calendar");assert.equal(c.worldActivityMetaOk(s.positions[0].activity),true);
+ s.positions[0].end=now+1000;assert.equal(c.worldActivity(s,"a",now),null);
+});
