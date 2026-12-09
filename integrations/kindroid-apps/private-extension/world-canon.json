@@ -505,6 +505,256 @@
       "lore": "Bus terminal and regional connections.",
       "rooms": [],
       "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-agency",
+      "world": "seoul",
+      "name": "Mirae Entertainment Center",
+      "kind": "office",
+      "x": 26,
+      "y": 35,
+      "lore": "Fictional management and creative headquarters used by the group; not a real agency address.",
+      "rooms": [
+        "Reception",
+        "Management offices",
+        "Meeting room"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-practice",
+      "world": "seoul",
+      "name": "Studio Namu",
+      "kind": "rehearsal",
+      "x": 41,
+      "y": 46,
+      "lore": "Fictional group dance rehearsal and choreography studio.",
+      "rooms": [
+        "Dance studio",
+        "Warm-up room",
+        "Lounge"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-recording",
+      "world": "seoul",
+      "name": "Orbit Sound Lab",
+      "kind": "recording",
+      "x": 24,
+      "y": 54,
+      "lore": "Fictional recording and production studio for the group.",
+      "rooms": [
+        "Control room",
+        "Vocal booth",
+        "Recording room"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-dorm",
+      "world": "seoul",
+      "name": "Residencia Haneul",
+      "kind": "home",
+      "x": 63,
+      "y": 84,
+      "lore": "Fictional residential building with private apartments and shared accommodation options; no specific member's actual home or current whereabouts.",
+      "rooms": [
+        "Lobby",
+        "Apartments",
+        "Shared lounge"
+      ],
+      "canon": "pretty-violence",
+      "architecture": "apartment"
+    },
+    {
+      "id": "pv-kr-art",
+      "world": "seoul",
+      "name": "Atelier Dal",
+      "kind": "gallery",
+      "x": 63,
+      "y": 45,
+      "lore": "Fictional painting atelier and creative exhibition space.",
+      "rooms": [
+        "Art studio",
+        "Gallery",
+        "Courtyard"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-cafe",
+      "world": "seoul",
+      "name": "Café Onyu",
+      "kind": "cafe",
+      "x": 42,
+      "y": 25,
+      "lore": "Quiet fictional neighborhood cafe for coffee and casual meetings.",
+      "rooms": [
+        "Counter",
+        "Tables",
+        "Terrace"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-bakery",
+      "world": "seoul",
+      "name": "Bori Bakehouse",
+      "kind": "cafe",
+      "x": 22,
+      "y": 65,
+      "lore": "Fictional bakery for pastries and coffee.",
+      "rooms": [
+        "Counter",
+        "Bakery"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-restaurant",
+      "world": "seoul",
+      "name": "Soban Kitchen",
+      "kind": "restaurant",
+      "x": 64,
+      "y": 28,
+      "lore": "Fictional Korean restaurant for dinners and group meals.",
+      "rooms": [
+        "Dining room",
+        "Private dining room"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-market",
+      "world": "seoul",
+      "name": "Mercado Daldong",
+      "kind": "market",
+      "x": 84,
+      "y": 48,
+      "lore": "Fictional everyday grocery and convenience store.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-shopping",
+      "world": "seoul",
+      "name": "Mosaic Seoul",
+      "kind": "shopping",
+      "x": 42,
+      "y": 65,
+      "lore": "Fictional fashion and shopping complex.",
+      "rooms": [
+        "Stores",
+        "Food hall"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-gym",
+      "world": "seoul",
+      "name": "Core District",
+      "kind": "gym",
+      "x": 63,
+      "y": 65,
+      "lore": "Fictional fitness and training center.",
+      "rooms": [
+        "Gym",
+        "Changing rooms"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-venue",
+      "world": "seoul",
+      "name": "Lumen Arena",
+      "kind": "arena",
+      "x": 84,
+      "y": 65,
+      "lore": "Fictional large concert venue for rehearsals and major performances.",
+      "rooms": [
+        "Main stage",
+        "Backstage",
+        "Dressing rooms"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-club",
+      "world": "seoul",
+      "name": "Basement 27",
+      "kind": "club",
+      "x": 83,
+      "y": 85,
+      "lore": "Fictional independent live music and nightlife venue.",
+      "rooms": [
+        "Stage",
+        "Bar",
+        "Dance floor"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-river",
+      "world": "seoul",
+      "name": "Paseo Haneul",
+      "kind": "waterfront",
+      "x": 64,
+      "y": 18,
+      "lore": "Public fictional riverside promenade inspired by the Han River.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-park",
+      "world": "seoul",
+      "name": "Parque Namu",
+      "kind": "park",
+      "x": 83,
+      "y": 28,
+      "lore": "Fictional riverside green space for walks and picnics.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-bridge",
+      "world": "seoul",
+      "name": "Puente Mirae",
+      "kind": "bridge",
+      "x": 51,
+      "y": 18,
+      "lore": "Fictional bridge connecting the city districts.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-airport",
+      "world": "seoul",
+      "name": "Aeropuerto Internacional Haneul",
+      "kind": "airport",
+      "x": 7,
+      "y": 95,
+      "lore": "Fictional international airport linking Seoul and Buenos Aires; not a real terminal.",
+      "rooms": [
+        "Departures",
+        "Arrivals",
+        "Terminal"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-station",
+      "world": "seoul",
+      "name": "Estación central Orbit",
+      "kind": "train",
+      "x": 24,
+      "y": 85,
+      "lore": "Fictional rail and subway interchange.",
+      "rooms": [
+        "Platforms",
+        "Concourse"
+      ],
+      "canon": "pretty-violence"
     }
   ],
   "aliases": {
@@ -548,5 +798,9 @@
     "i n",
     "han",
     "in"
-  ]
+  ],
+  "cityNames": {
+    "buenos-aires": "Pretty Violence · Buenos Aires",
+    "seoul": "Seoul · Artist life"
+  }
 }
