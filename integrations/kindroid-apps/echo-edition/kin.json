@@ -46,7 +46,9 @@
               "unsent",
               "search",
               "story_choice",
-              "calendar_sync"
+              "calendar_sync",
+              "call_simulate",
+              "call_answer"
             ]
           },
           "context": {
