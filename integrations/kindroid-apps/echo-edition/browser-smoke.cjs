@@ -293,6 +293,22 @@ async function checkVisualPolish(frame,page,out,label){
  const switches=frame.locator(".publish-toggle input[type=checkbox]");assert.equal(await switches.count(),3);
  assert.equal(await switches.nth(1).isChecked(),true);assert.equal(await switches.nth(1).evaluate(n=>getComputedStyle(n).appearance),"none");
  await switches.nth(1).click();assert.equal(await switches.nth(1).isChecked(),false);
+ await frame.evaluate(()=>{window.__worldPlacesFixture=state.places;state.places=[{id:"test-world-location-1",name:"Estudio Écho",x:40,y:40},{id:"test-world-location-2",name:"The Hollow",x:60,y:60}];close();socialComposer("post","demo-mira");});
+ try{
+  const loc=frame.locator("details.publish-card").filter({has:frame.locator(".world-location-picker")});
+  await loc.locator("summary").click();
+  const input=loc.locator(".world-location-input");
+  assert.equal(await loc.locator(".world-location-result").count(),2);
+  await input.fill("echo");assert.equal(await loc.locator(".world-location-result").count(),1);
+  await loc.locator(".world-location-result").click();
+  assert.equal(await input.inputValue(),"Estudio Écho");
+  assert.equal(await loc.locator(".disclosure-value").textContent(),"Estudio Écho");
+  assert.equal(await loc.locator(".world-location-result").getAttribute("aria-pressed"),"true");
+  await input.fill("Manual location");assert.equal(await loc.locator(".world-location-result").count(),0);
+  assert.equal(await loc.locator(".disclosure-value").textContent(),"Manual location");
+  await loc.locator(".world-location-clear").click();assert.equal(await input.inputValue(),"");
+ }finally{await frame.evaluate(()=>{state.places=window.__worldPlacesFixture;delete window.__worldPlacesFixture;close();socialComposer("post","demo-mira");});}
+
  await frame.locator(".publish-ai summary").click();assert.equal(await frame.locator(".publish-ai textarea").isVisible(),true);assert.equal(await frame.locator(".publish-ai textarea").evaluate(n=>getComputedStyle(n).resize),"none");assert.equal(await frame.locator(".publish-caption").evaluate(n=>getComputedStyle(n).resize),"none");assert.equal(await frame.locator('[data-account-picker="People pictured (optional)"]').count(),0);
  await frame.evaluate(()=>{close();socialComposer("story","demo-mira");});
  await frame.locator(".publish-ai summary").click();assert.equal(await frame.locator(".publish-ai textarea").evaluate(n=>getComputedStyle(n).resize),"none");assert.equal(await frame.locator(".publish-caption").evaluate(n=>getComputedStyle(n).resize),"none");assert.equal(await frame.locator('[data-account-picker="People pictured (optional)"]').count(),0);assert.equal(await frame.locator('[data-account-picker="Mention accounts"]').count(),1);
