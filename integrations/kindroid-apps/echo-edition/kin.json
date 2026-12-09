@@ -48,7 +48,9 @@
               "story_choice",
               "calendar_sync",
               "call_simulate",
-              "call_answer"
+              "call_answer",
+              "screen_time",
+              "call_voicemail"
             ]
           },
           "context": {
