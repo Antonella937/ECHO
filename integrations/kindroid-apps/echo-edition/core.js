@@ -973,3 +973,5 @@ Object.assign(module.exports,{worldMemoryPlan,applyWorldMemory,worldMemoryContex
 Object.assign(module.exports,{worldContinuity,worldContinuityContext,worldOutfitPlan,applyWorldOutfit});
 
 Object.assign(module.exports,{textMembersAllowed,textEntryOk,phoneTextRows,phoneTextThreads,deliverPhoneText,phoneTextEligible,phoneTextPrompt,applyPhoneText,reactPhoneText,phoneTextPair,phoneTextStartEligible,phoneTextStartTargets,phoneTextStartPrompt,applyPhoneTextStart,phoneTextPresence,phoneTextVoiceAllowed,phoneTextVoiceChoice,phoneTextVoiceRoute,smsVoiceReceiptOk});
+
+Object.assign(module.exports,{peerAllowed,nativePhoneContext});
