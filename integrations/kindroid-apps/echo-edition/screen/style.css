@@ -2109,3 +2109,68 @@ dialog.browser-shell .browser-home-page{padding-bottom:0}
 .browser-review-row{border-radius:18px;border:1px solid color-mix(in srgb,var(--ink) 8%,transparent);margin:0}
 .browser-review-row input{flex:none}
 @media(max-width:350px){dialog.browser-shell .browser-page{padding-inline:10px;gap:9px}.browser-page>.gallery-header,.browser-page .browser-nav{margin-inline:-10px}.browser-nav small{font-size:9px}.browser-card-head{flex-wrap:wrap}}
+
+/* Six private spaces, each with its own editorial language. */
+.secret-kind-diary{--secret-local:#d8b49d}
+.secret-kind-thoughts{--secret-local:#b7b1e8}
+.secret-kind-memories{--secret-local:#aebfdc}
+.secret-kind-ideas{--secret-local:#d5c28e}
+.secret-kind-unsent{--secret-local:#d8a7b6}
+.secret-kind-dreams{--secret-local:#b4a7e8}
+.secret-folder-page .secret-folder-intro h1{margin-bottom:6px}
+.secret-folder-page .secret-empty-icon{color:var(--secret-local);background:color-mix(in srgb,var(--secret-local) 14%,transparent)}
+.secret-folder-page .secret-empty-action{color:var(--secret-ink);background:color-mix(in srgb,var(--secret-local) 15%,transparent)}
+.secret-entry-meta{display:flex;align-items:center;gap:6px;justify-content:space-between;min-width:0;width:100%}
+.secret-entry-meta .glyph{width:13px;height:13px;color:var(--secret-local)}
+.secret-entry-chip{font-size:10px;font-family:inherit;font-weight:500;line-height:1.35;border-radius:999px;padding:3px 7px;color:var(--secret-ink);background:color-mix(in srgb,var(--secret-local) 15%,transparent);overflow-wrap:anywhere}
+.secret-entry-tags{display:flex;flex-wrap:wrap;gap:5px}
+.secret-page .secret-entry{min-width:0;overflow-wrap:anywhere;align-items:stretch}
+.secret-page .secret-entry p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;white-space:pre-line;margin:0}
+.secret-page .secret-entry strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.secret-page .secret-entry-diary{border-radius:5px 19px 19px 5px;border-left:3px solid color-mix(in srgb,var(--secret-local) 55%,transparent);padding:16px 15px;background:color-mix(in srgb,var(--secret-panel) 94%,var(--secret-local))!important}
+.secret-entry-diary strong,.secret-entry-diary p,.secret-kind-diary .secret-body{font-family:Georgia,serif}
+.secret-kind-diary .secret-paper{border-left:3px solid color-mix(in srgb,var(--secret-local) 55%,transparent);border-radius:5px 20px 20px 5px}
+.secret-kind-diary .secret-body{background:repeating-linear-gradient(transparent 0,transparent 27px,var(--secret-line) 28px);line-height:28px}
+.secret-list-thoughts,.secret-list-ideas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:8px}
+.secret-list-thoughts .secret-empty,.secret-list-ideas .secret-empty{grid-column:1/-1}
+.secret-page .secret-entry-thoughts{border-radius:16px 16px 16px 5px;background:color-mix(in srgb,var(--secret-panel) 91%,var(--secret-local))!important}
+.secret-entry-thoughts strong,.secret-entry-ideas strong{font-family:inherit;font-size:14px;font-weight:600}
+.secret-entry-thoughts p,.secret-entry-ideas p{font-size:13px}
+.secret-entry-thoughts .secret-entry-meta,.secret-entry-ideas .secret-entry-meta{flex-wrap:wrap;justify-content:flex-start}
+.secret-kind-thoughts .secret-paper,.secret-kind-ideas .secret-paper{border-radius:17px}
+.secret-kind-thoughts input.secret-title,.secret-kind-ideas input.secret-title,.secret-kind-memories input.secret-title,.secret-kind-thoughts .secret-body,.secret-kind-ideas .secret-body,.secret-kind-memories .secret-body{font-family:inherit}
+.secret-kind-thoughts .secret-body{font-size:16px;min-height:140px;height:clamp(140px,30dvh,260px)}
+.secret-page .secret-entry-memories{border-radius:27px 27px 27px 12px;background:radial-gradient(ellipse at 12% 0%,color-mix(in srgb,var(--secret-local) 15%,var(--secret-panel)),var(--secret-panel) 75%)!important;padding:14px 16px}
+.secret-memory-mark{display:flex;align-items:center;gap:7px;color:var(--secret-local)}
+.secret-memory-mark .glyph{width:23px;height:23px}
+.secret-entry-memories strong{font-family:inherit;font-size:16px}
+.secret-entry-memories p{font-size:14px;line-height:1.55}
+.secret-memory-meaning,.secret-dream-reflection{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.secret-kind-memories .secret-paper{border-radius:27px 27px 27px 12px}
+.secret-page .secret-entry-ideas{border-top:2px solid color-mix(in srgb,var(--secret-local) 55%,transparent);border-radius:15px;background:var(--secret-panel)!important}
+.secret-page .secret-entry-unsent,.secret-kind-unsent .secret-paper{border-radius:8px;background:color-mix(in srgb,var(--secret-panel) 94%,var(--secret-local))!important;border-top:3px solid color-mix(in srgb,var(--secret-local) 55%,transparent)}
+.secret-letter-to{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--secret-local)}
+.secret-letter-to .glyph{width:16px;height:16px}
+.secret-entry-unsent strong,.secret-entry-unsent p,.secret-kind-unsent .secret-body,.secret-letter-signature{font-family:Georgia,serif}
+.secret-entry-unsent p{line-height:1.65}
+.secret-kind-unsent .secret-recipient{padding-bottom:8px;border-bottom:1px solid var(--secret-line)}
+.secret-kind-unsent .secret-signature{color:var(--secret-muted);font-style:italic}
+.secret-dream-calendar{padding:11px;border-radius:20px;background:var(--secret-panel);border:1px solid var(--secret-line)}
+.secret-dream-calendar-head{display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:8px}
+.secret-dream-calendar-head strong{font-size:14px;text-transform:capitalize}
+.secret-dream-calendar-head .icon-button{width:32px;height:32px;color:var(--secret-local)}
+.secret-dream-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.secret-dream-weekday{font-size:10px;text-align:center;color:var(--secret-muted);padding:4px 0}
+.secret-page button.secret-dream-day{position:relative;min-width:0;min-height:35px;padding:5px 0 9px;border:0;border-radius:10px;background:transparent;color:var(--secret-ink);font-size:13px}
+.secret-page button.secret-dream-day[aria-pressed=true]{background:color-mix(in srgb,var(--secret-local) 25%,var(--secret-panel));color:var(--secret-ink);font-weight:650}
+.secret-dream-day.has-entry::after{content:"";position:absolute;bottom:4px;left:calc(50% - 2px);width:4px;height:4px;border-radius:50%;background:var(--secret-local)}
+.secret-dream-selected{display:grid;gap:4px;padding:3px 2px}
+.secret-dream-selected strong{font-size:15px;text-transform:capitalize}
+.secret-dream-selected small{font-size:12px;color:var(--secret-muted)}
+.secret-page .secret-entry-dreams{background:linear-gradient(135deg,color-mix(in srgb,var(--secret-panel) 91%,var(--secret-local)),var(--secret-panel))!important;border-radius:20px}
+.secret-kind-dreams .secret-paper{background:linear-gradient(135deg,color-mix(in srgb,var(--secret-panel) 94%,var(--secret-local)),var(--secret-panel))}
+.secret-detail-fields{display:grid;gap:9px;padding:13px;border:1px solid var(--secret-line);border-radius:18px;background:var(--secret-panel)}
+.secret-detail-fields label{min-width:0}
+.secret-detail-fields textarea{resize:none;min-height:85px}
+.secret-page [hidden]{display:none!important}
+@media(max-width:350px){.secret-list-thoughts,.secret-list-ideas{grid-template-columns:1fr}.secret-dream-grid{gap:2px}.secret-page button.secret-dream-day{min-height:31px}}
