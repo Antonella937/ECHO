@@ -1197,3 +1197,65 @@ dialog.clean-sheet.post-comments-sheet{height:min(85dvh,790px);max-height:calc(1
 
 /* Shared iPhone-inspired photo library and compact editor. */
 .iphone-photo-library .gallery-nav{grid-template-columns:repeat(5,minmax(0,1fr))}.iphone-photo-library .gallery-nav small{font-size:10px;line-height:1.2;overflow-wrap:anywhere}.iphone-photo-detail{gap:14px;padding-inline:14px}.iphone-photo-detail .gallery-header strong{text-align:center;font-size:13px}.iphone-photo-detail .photo-frame{max-height:62vh;background:var(--surface)}.iphone-photo-detail .photo-frame img{max-height:62vh;object-fit:contain}.gallery-detail-info{display:grid;gap:8px;padding:4px 2px}.gallery-detail-title{display:flex;align-items:center;justify-content:space-between;gap:10px}.gallery-detail-title strong{font-size:20px}.gallery-detail-title .selected{color:var(--accent)}.gallery-detail-description{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0}.gallery-detail-actions{display:flex;gap:8px;margin-top:auto;padding-bottom:8px}.gallery-detail-actions button{flex:1}.iphone-photo-editor{gap:12px}.iphone-photo-editor input[hidden],.iphone-photo-editor label[hidden]{display:none!important}.gallery-import-preview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;border-radius:12px;overflow:hidden}.gallery-import-preview:empty{display:none}.gallery-import-preview img{width:100%;aspect-ratio:1;object-fit:cover}.gallery-import-preview img:only-child{grid-column:1/-1;aspect-ratio:auto;max-height:44vh;object-fit:contain;background:var(--surface-raised)}.gallery-import-filename{font-size:11px;overflow-wrap:anywhere;padding:8px}.gallery-import-choose{min-height:48px;display:flex;align-items:center;justify-content:center;gap:8px}.gallery-destination-segments{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.gallery-destination-segments button{min-height:40px;border-radius:12px;font-size:12px;white-space:normal}.gallery-destination-segments button[aria-pressed=true]{color:var(--accent);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--surface-raised))}.gallery-photo-advanced{border:1px solid var(--line);border-radius:14px;padding:0 12px}.gallery-auto-toggle{border-bottom:1px solid var(--line);min-height:48px}.iphone-photo-editor textarea{min-height:70px;resize:none}
+
+/* Desktop virtual phone: fill the ECHO viewport without scaling the mobile home. */
+@media (min-width: 540px) and (hover: hover) and (pointer: fine) {
+  dialog.phone-shell {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+  }
+  .phone-shell .phone-home:not(.pin-home) {
+    padding: clamp(12px, 2.4vh, 26px) clamp(18px, 4vw, 56px) max(12px, env(safe-area-inset-bottom));
+  }
+  .phone-shell .phone-home:not(.pin-home) .phone-page {
+    width: 100%;
+    max-width: 1120px;
+    margin-inline: auto;
+    padding: clamp(8px, 2vh, 22px) 3px 10px;
+    scrollbar-width: thin;
+  }
+  .phone-shell .phone-home:not(.pin-home) .phone-clock {
+    padding: 0 0 clamp(12px, 2vh, 24px);
+  }
+  .phone-shell .phone-home:not(.pin-home) .phone-time {
+    font-size: clamp(48px, 10vh, 82px);
+  }
+  .phone-shell .phone-home:not(.pin-home) .phone-widgets {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+    gap: clamp(10px, 2vw, 18px);
+    align-items: start;
+  }
+  .phone-shell .phone-home:not(.pin-home) button.phone-widget {
+    width: 100%;
+    aspect-ratio: auto;
+    height: clamp(110px, 28vh, 210px);
+    min-width: 0;
+  }
+  .phone-shell .phone-home:not(.pin-home) .phone-app-grid {
+    grid-template-columns: repeat(auto-fit, minmax(82px, 1fr));
+    gap: clamp(12px, 3vh, 28px) 12px;
+    max-width: 920px;
+    margin-inline: auto;
+    padding-block: 12px;
+  }
+  .phone-shell .phone-home:not(.pin-home) .phone-icon {
+    width: clamp(48px, 9vh, 66px);
+  }
+  .phone-shell .phone-home:not(.pin-home) .phone-dock {
+    width: min(100%, 400px);
+    margin-inline: auto;
+    padding: 8px 14px;
+  }
+  .phone-shell .phone-home:not(.pin-home) .phone-dots {
+    padding: 8px 0 10px;
+  }
+  .phone-shell #music-mini-dialog {
+    width: min(calc(100% - 24px), 520px);
+    margin-inline: auto;
+  }
+}
