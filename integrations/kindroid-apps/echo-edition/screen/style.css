@@ -1728,3 +1728,30 @@ dialog.phone-session:not(.clean-sheet)::backdrop{background:transparent}
 .gallery-glass-action.gallery-danger{color:#f06b78!important}
 .gallery-detail-actions:has(.gallery-glass-action){flex-wrap:wrap}
 @media(max-width:360px){.gallery-native-library .gallery-header{padding-inline:8px;gap:5px}.gallery-top-controls{gap:4px}.gallery-native-library .gallery-header .icon-button{width:34px;height:34px;min-width:34px}.gallery-native-library .gallery-glass-pill{padding-inline:9px!important}.gallery-native-library .gallery-cover-title{min-height:150px}}
+
+/* Compact personal phone home: shared widget/app pages, without changing PIN or app shells. */
+.phone-shell .phone-home:not(.pin-home){padding:clamp(12px,2vh,20px) clamp(14px,5vw,26px) max(10px,env(safe-area-inset-bottom))}
+.phone-shell .phone-home:not(.pin-home) .phone-header{width:100%;max-width:480px;margin-inline:auto;grid-template-columns:36px minmax(0,1fr) repeat(3,36px);gap:4px;padding-bottom:5px}
+.phone-home .phone-owner-title{font-size:15px;font-weight:500;letter-spacing:-.02em}
+.phone-shell .phone-home:not(.pin-home) .phone-header button{background:transparent;border:0;box-shadow:none;backdrop-filter:none}
+.phone-shell .phone-home:not(.pin-home) .phone-page{width:100%;max-width:380px;margin-inline:auto;padding:clamp(8px,2.4vh,24px) 2px 8px;scrollbar-width:none;overscroll-behavior:contain}
+.phone-shell .phone-home:not(.pin-home) .phone-page::-webkit-scrollbar{display:none}
+.phone-shell .phone-home:not(.pin-home) .phone-clock{text-align:center;padding:0 0 clamp(14px,2.6vh,24px)}
+.phone-shell .phone-home:not(.pin-home) .phone-time{font-size:clamp(50px,10.5vh,82px);font-weight:700;line-height:1.02;letter-spacing:-.055em;-webkit-text-stroke:0;color:inherit;opacity:.94}
+.phone-shell .phone-home:not(.pin-home) .phone-date{font-size:clamp(12px,3.5vw,15px);margin-top:7px;opacity:.9}
+.phone-shell .phone-home:not(.pin-home) .phone-widgets{width:100%;max-width:340px;margin:0 auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:0 0 10px}
+.phone-shell .phone-home:not(.pin-home) button.phone-widget{width:100%;height:auto;aspect-ratio:1;min-width:0;min-height:0;border:0;border-radius:22px;box-shadow:none;background:color-mix(in srgb,var(--accent) 15%,transparent);backdrop-filter:blur(18px)}
+.phone-shell .phone-home:not(.pin-home) button.phone-listening-widget{padding:12px;gap:6px}
+.phone-home .phone-music-widget-top{min-height:34px;align-items:flex-start}
+.phone-home .phone-music-widget-top img.phone-widget-cover{position:static;width:clamp(35px,11vw,52px);height:clamp(35px,11vw,52px);object-fit:cover;border-radius:8px}
+.phone-home .phone-listening-widget .widget-title{font-size:clamp(12px,3.4vw,15px);line-height:1.15}
+.phone-home .phone-listening-widget small{font-size:11px}
+.phone-shell .phone-home:not(.pin-home) .phone-app-grid{display:grid;width:100%;max-width:360px;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 5px;margin-inline:auto;padding:12px 0 8px}
+.phone-shell .phone-home:not(.pin-home) .phone-icon,.phone-shell .phone-home:not(.pin-home) .phone-icon.echo-brand-tile{width:clamp(44px,13vw,58px);border:0;box-shadow:none;border-radius:17px;background:color-mix(in srgb,var(--accent) 21%,transparent);backdrop-filter:blur(14px)}
+.phone-home .phone-label{font-size:11px;line-height:1.2}
+.phone-shell .phone-home:not(.pin-home) .phone-dots{gap:10px;padding:8px 0 10px}
+.phone-shell .phone-home:not(.pin-home) .phone-dots button{width:6px;height:6px;min-width:6px;min-height:6px}
+.phone-shell .phone-home:not(.pin-home) .phone-dock{width:min(100%,360px);margin-inline:auto;gap:8px;padding:8px 12px;border:0;border-radius:24px;box-shadow:none;background:color-mix(in srgb,var(--accent) 10%,transparent);backdrop-filter:blur(22px)}
+.phone-shell .phone-home:not(.pin-home) .phone-dock .phone-icon{width:clamp(42px,12vw,52px);border-radius:15px}
+:root[data-theme="light"] .phone-shell .phone-home:not(.pin-home) .phone-time{color:inherit}
+@media(max-height:640px){.phone-shell .phone-home:not(.pin-home) .phone-page{padding-top:5px}.phone-shell .phone-home:not(.pin-home) .phone-clock{padding-bottom:12px}.phone-shell .phone-home:not(.pin-home) .phone-widgets{max-width:280px}.phone-shell .phone-home:not(.pin-home) .phone-time{font-size:clamp(42px,9vh,60px)}.phone-shell .phone-home:not(.pin-home) .phone-app-grid{padding-top:6px;gap:10px 4px}}
