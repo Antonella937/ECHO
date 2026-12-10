@@ -1687,3 +1687,20 @@ test("Meme library reuses private gallery storage and isolates owners",()=>{
  const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8");
  for(const fn of ["chatPhotoComposer","socialComposer","phoneTextsThread","pulseCompose"]){const start=source.indexOf("function "+fn+"("),end=source.indexOf("\nfunction ",start+1);assert.ok(source.slice(start,end<0?undefined:end).includes("memePanel(id"),fn);}
 });
+
+
+test("autonomous meme sharing uses gallery authorization and an explicit contextual decision",()=>{
+ const c=require("./core.js"),s=c.validate(c.empty()),now=Date.now();
+ s.profiles.push({id:"a",name:"A",bio:"",type:"kin",galleryAlbums:[{id:"memes",name:"Memes"}]},{id:"b",name:"B",bio:"",type:"kin"});
+ s.autonomy.enabled=true;s.autonomy.characters=["a"];s.autonomy.gallery_post=true;
+ const e={id:"meme",kind:"gallery",author:"a",image:"data:image/jpeg;base64,/9j/2Q==",text:"Band rehearsal joke",at:now,share:"private",autonomousPublish:false,storyAudience:"all",albumIds:["memes"]};s.phone.push(e);c.validate(s);
+ assert.equal(c.isGalleryMeme(s,"a",e),true);assert.equal(c.isGalleryMeme(s,"b",e),false);
+ assert.equal(c.textTaskEligible(s,"a","gallery_post",e.id,now),false);
+ e.share="feed";e.autonomousPublish=true;
+ assert.match(c.textTaskContext(s,"a","gallery_post",e.id),/exactly SKIP/);
+ assert.deepEqual(c.memeShareDecision("SKIP"),{skip:true});
+ assert.deepEqual(c.memeShareDecision("SEND: rehearsal again 💀"),{skip:false,text:"rehearsal again 💀"});
+ assert.equal(c.memeShareDecision("I might send this"),null);
+ const ctx=screenModel();ctx.snapshot=s;assert.equal(vm.runInContext('isGalleryMeme(snapshot,"a",snapshot.phone[0])',ctx),true);
+ const main=fs.readFileSync(path.join(dir,"main.js"),"utf8");assert.match(main,/if\(decision\.skip\)\{r\.status="done";return;\}/);
+});
