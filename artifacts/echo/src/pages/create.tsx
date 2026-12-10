@@ -252,6 +252,7 @@ export default function CreatePage() {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (busy || galleryLoading || galleryIdentityMismatch) return;
+    if (caption.length > (mode === "story" ? 600 : 5000)) { setError(language === "es" ? "Acortá el texto antes de publicar." : "Shorten the caption before publishing."); return; }
     if (mediaSource === 'ai') { setError(t("La generación IA está en modo preparación. Cambiá a Subir foto o video para publicar.")); return; }
     if (!image) {
       setError(t('Elige una foto para continuar.'));
@@ -494,6 +495,7 @@ export default function CreatePage() {
           <span className="sr-only">{t("Pie de foto")}</span>
           <textarea
             ref={captionRef}
+            maxLength={mode === "story" ? 600 : 5000}
             value={caption}
             onChange={(e) => setCaption(e.target.value.slice(0, mode === 'story' ? 600 : 5000))}
             rows={4}
@@ -524,7 +526,7 @@ export default function CreatePage() {
                 value={location}
                 onChange={(e) => setLocation(e.target.value.slice(0, 80))}
                 placeholder={t("Añadir ubicación")}
-                className="h-12 flex-1 bg-transparent text-[15px] placeholder:text-muted-foreground focus:outline-none"
+                className="h-12 min-w-0 flex-1 bg-transparent text-[15px] placeholder:text-muted-foreground focus:outline-none"
                 data-testid="input-location"
               />
             </label></ComposeDisclosure></div>
