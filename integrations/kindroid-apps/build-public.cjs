@@ -9,13 +9,22 @@ const MANIFEST_KEYS=new Set(["kin","name","purpose","run","screens","actions","g
 function assertPublicManifest(m){
  if(!m||typeof m!=="object"||Array.isArray(m)||Object.keys(m).some(k=>!MANIFEST_KEYS.has(k)))throw Error("Unexpected public manifest field");
  if(!Array.isArray(m.grants)||m.grants.some(g=>!GRANTS.has(g)))throw Error("Non-native permission in public build");
+ if(m.actions!==undefined&&(!Array.isArray(m.actions)||m.actions.some(a=>!Array.isArray(a.by)||a.by.length!==1||a.by[0]!=="user")))throw Error("Public actions must be user-scoped");
  if(m.run?.entry!=="node main.js"||m.screens?.length!==1||m.screens[0].entry!=="screen/index.html")throw Error("Unexpected public entry point");
 }
 function assertPublicSource(name,body){
  // Defense in depth, not a replacement for code review and two-install tests.
  if(/\b(?:kyrune|openrouter|pretty violence|private-provider|private-overlay)\b/i.test(body))throw Error("Private integration marker in "+name);
  if(/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|\b(?:sk-or-v1-|kn_|sk_live_)[A-Za-z0-9_-]{16,}/.test(body))throw Error("Possible credential in "+name);
+ // Runtime may use the native host bridge and in-memory data/blob media only.
+ // Strip CSS license comments before inspecting network URLs.
+ const runtime=name.endsWith(".css")?body.replace(/\/\*[\s\S]*?\*\//g,""):body;
+ const urls=runtime.match(/https?:\/\/[a-z0-9.-]+(?::[0-9]+)?/gi)||[];
+ if(urls.some(url=>url!=="http://www.w3.org"))throw Error("External URL in public runtime: "+name);
+ if(/\b(?:localStorage|sessionStorage|indexedDB|sendBeacon|XMLHttpRequest|WebSocket|EventSource)\b/.test(runtime))throw Error("Unexpected browser storage or network transport in "+name);
+ if(/\b(?:nativeKinId|ownerId|universeId)\s*:\s*["'][a-zA-Z0-9_-]{12,}["']/.test(runtime))throw Error("Possible embedded private identity in "+name);
  if(name==="kin.json")assertPublicManifest(JSON.parse(body));
+ if(name==="screen/app.js"&&!body.includes('const worldTemplate={name:"",places:[],aliases:{},seoulNames:[]};'))throw Error("Public world template must be empty");
 }
 function buildPublic(destination,source=ROOT){
  const out=path.resolve(destination),base=fs.realpathSync(source);
