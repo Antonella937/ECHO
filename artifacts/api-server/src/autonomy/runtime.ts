@@ -7,7 +7,7 @@ import { nextBridgeTarget } from "../ai-engine/bridge-order";
 import { scanBridgeReceipts,recoverBridgeDm,cancelObsoleteBridgeReceipt } from "./echo-bridge-recovery";
 import {recoverSavedNativeSceneReplies,recoverUnconfirmedNativeSceneTurn} from "./native-scene-checkpoints";
 import { hasBridgeDmReceipt } from "./kindroid-dm-recovery";
-import { bridgeScopeMatches,bridgeTurnMatches } from "../ai-engine/echo-bridge-dm";
+import { orderedBridgeScopeMatches,orderedBridgeTurnMatches,orderedBridgeCutover,orderedBridgeCharacterIds,orderedBridgeKinId } from "../ai-engine/echo-bridge-dm";
 import { characterEngine, hasSecondaryKyruneParticipant } from '../ai-engine/character-engine';
 import { deliverLongKindroidGroupMessage } from "./kindroid-group-delivery";
 import { atelierLink, atelierSocialEnabled, isAtelierUniverse } from "../ai-engine/atelier-bridge";
@@ -148,9 +148,9 @@ function incomingDmKey(ownerId:string, universeId:string, characterId:string, me
   return `${hash.slice(0,8)}-${hash.slice(8,12)}-5${hash.slice(13,16)}-a${hash.slice(17,20)}-${hash.slice(20,32)}`;
 }
 async function oldestBridgeTarget(ownerId:string,universeId:string,characterId:string,state:NonNullable<ReturnType<typeof SaveUniverseBody.shape.state.parse>>){
- if(!bridgeScopeMatches({ownerId,universeId,characterId})||!state.primaryCharacterId)return undefined;
+ if(!orderedBridgeScopeMatches({ownerId,universeId,characterId})||!state.primaryCharacterId)return undefined;
  const terminal=await db.execute(sql`SELECT target_id,status FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND status IN ('bridge_payload','bridge_delivered','bridge_cancelled') AND target_id IS NOT NULL`);
- const next=nextBridgeTarget(state.messages,state.primaryCharacterId,characterId,Date.parse(process.env.ECHO_BRIDGE_DM_CUTOVER_AT??""),new Set(terminal.rows.filter(r=>r.status!=='bridge_payload').map(r=>String(r.target_id))));
+ const next=nextBridgeTarget(state.messages,state.primaryCharacterId,characterId,orderedBridgeCutover({ownerId,universeId,characterId}),new Set(terminal.rows.filter(r=>r.status!=='bridge_payload').map(r=>String(r.target_id))));
  const pending=terminal.rows.find(r=>r.status==='bridge_payload');
  if(pending&&pending.target_id!==next?.id){
    // Confirm against the latest persisted state before releasing the queue.
@@ -159,14 +159,26 @@ async function oldestBridgeTarget(ownerId:string,universeId:string,characterId:s
  }
  return next;
 }
+let bridgeScanCursor=0;
 async function scanOrderedBridgeDm(){
- const ownerId=process.env.ECHO_BRIDGE_DM_OWNER_ID,characterId=process.env.ECHO_BRIDGE_DM_CHARACTER_ID,universeId="primary";
- if(!ownerId||!characterId||!bridgeScopeMatches({ownerId,universeId,characterId}))return;
+ const ownerId=process.env.ECHO_BRIDGE_DM_OWNER_ID,universeId="primary",ids=orderedBridgeCharacterIds();
+ if(!ownerId||!ids.length)return;
  const snapshot=await readUniverse(ownerId,universeId);
  const parsed=SaveUniverseBody.shape.state.safeParse(snapshot.state);
  if(!parsed.success)return;
- const target=await oldestBridgeTarget(ownerId,universeId,characterId,parsed.data);
- if(target)await triggerImmediateDmReply(ownerId,universeId,characterId,target.id,false,true);
+ // Only process one eligible character per worker pass, rotating fairly.
+ for(let i=0;i<ids.length;i++){
+   const characterId=ids[(bridgeScanCursor+i)%ids.length]!;
+   const kinId=orderedBridgeKinId({ownerId,universeId,characterId});
+   if(!kinId)continue;
+   const link=await db.execute(sql`SELECT 1 FROM echo_kindroid_character_links k JOIN echo_ai_autonomy_characters c ON c.owner_id=k.owner_id AND c.universe_id=k.universe_id AND c.character_id=k.character_id WHERE k.owner_id=${ownerId} AND k.universe_id=${universeId} AND k.character_id=${characterId} AND k.kin_id=${kinId} AND k.enabled=true AND c.direct_reply_enabled=true LIMIT 1`);
+   if(!link.rows.length)continue;
+   const target=await oldestBridgeTarget(ownerId,universeId,characterId,parsed.data);
+   if(!target)continue;
+   bridgeScanCursor=(bridgeScanCursor+i+1)%ids.length;
+   await triggerImmediateDmReply(ownerId,universeId,characterId,target.id,false,characterId===process.env.ECHO_BRIDGE_DM_CHARACTER_ID);
+   return;
+ }
 }
 /** Event-driven fast path for an incoming DM. Never scans unrelated characters. */
 export async function triggerImmediateDmReply(ownerId: string, universeId: string, characterId: string, messageId: string, recovery = false, bypassTiming = false): Promise<void> {
@@ -185,13 +197,13 @@ export async function triggerImmediateDmReply(ownerId: string, universeId: strin
   // Coalesce rapid consecutive saves before contacting the AI provider.
   // Only the latest incoming DM in the same thread is allowed to trigger.
   // This is a best-effort debounce, not a durable delivery queue.
-  if(!bridgeScopeMatches({ownerId,universeId,characterId}))await new Promise<void>(resolve => setTimeout(resolve, 1800));
+  if(!orderedBridgeScopeMatches({ownerId,universeId,characterId}))await new Promise<void>(resolve => setTimeout(resolve, 1800));
   const snapshot = await readUniverse(ownerId, universeId);
   const parsed = SaveUniverseBody.shape.state.safeParse(snapshot.state);
   if (!parsed.success) return;
   let incoming = parsed.data.messages.find(message => message.id === messageId);
   if (!incoming || incoming.historyOnly || incoming.recipientId !== characterId) return;
-  const ordered=kindroidLinked&&incoming.senderId===parsed.data.primaryCharacterId&&incoming.origin==="user"&&!incoming.storyId&&bridgeTurnMatches({ownerId,universeId,characterId},incoming.createdAt);
+  const ordered=kindroidLinked&&incoming.senderId===parsed.data.primaryCharacterId&&incoming.origin==="user"&&!incoming.storyId&&orderedBridgeTurnMatches({ownerId,universeId,characterId},incoming.createdAt);
   if(ordered){const next=await oldestBridgeTarget(ownerId,universeId,characterId,parsed.data);if(!next)return;incoming=next;messageId=next.id;}
   const targetIncoming=incoming;
   if(await hasBridgeDmReceipt(ownerId,universeId,characterId,messageId)){await recoverBridgeDm(ownerId,universeId,characterId,messageId);return;}
@@ -432,7 +444,7 @@ async function scanPendingKindroidDms(): Promise<void> {
           for (const row of pending.rows) {
             const ownerId=String(row.owner_id), universeId=String(row.universe_id), characterId=String(row.character_id), messageId=String(row.message_id);
             if (isApartment4BKyruneUniverse(ownerId,universeId) || isAtelierUniverse(ownerId,universeId,atelierLink())) continue;
-            if(bridgeTurnMatches({ownerId,universeId,characterId},String(row.message_created_at)))continue;
+            if(orderedBridgeTurnMatches({ownerId,universeId,characterId},String(row.message_created_at)))continue;
             const normalKey=incomingDmKey(ownerId,universeId,characterId,messageId,false);
             const recoveryKey=incomingDmKey(ownerId,universeId,characterId,messageId,true);
             // Existing reservations can mean Kindroid has already accepted the
