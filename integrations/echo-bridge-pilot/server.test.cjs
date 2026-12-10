@@ -115,3 +115,36 @@ test("memory endpoints require operator authorization, and submit kicks queue af
  try{assert.equal((await post("memory-put",bridge)).status,401);assert.equal((await post("memory-submit",bridge)).status,401);assert.equal((await post("memory-put",operator)).status,200);assert.equal((await post("memory-submit",operator)).status,202);assert.deepEqual(events,["saved","kick"]);}
  finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
 });
+
+test("automatic memory candidates preserve evidence and never promote model claims",()=>{
+ const {extract,classify}=require("./server/candidates.cjs");
+ assert.deepEqual(extract({raw_message:"Remember that rehearsal starts at seven.",answer:"I'll bring the notebook."}),[{speaker:"user",kind:"explicit_memory",quote:"Remember that rehearsal starts at seven."},{speaker:"character",kind:"possible_commitment",quote:"I'll bring the notebook."}]);
+ assert.equal(classify("No te olvides de que ensayamos a las siete.","user").kind,"explicit_memory");
+ assert.equal(classify("Maybe we booked the trip.","user"),null);
+ assert.equal(classify("Did we book it?","user"),null);
+ assert.equal(classify("We arrived yesterday.","character"),null);
+ assert.equal(classify("We never agreed.","user"),null);
+ assert.equal(classify("Remember that "+"x".repeat(610),"user"),null);
+});
+test("candidate scanner commits exact evidence and scan marker together",async()=>{
+ const {candidateStore}=require("./server/candidates.cjs"),seen=[];
+ const client={query:async(sql,args)=>{seen.push({sql,args});return {rows:sql.startsWith("SELECT id,thread_id")?[{id,thread_id:"bbbb1111-bbbb-bbbb-bbbb-bbbbbbbbbbbb",raw_message:"We finished the song.",answer:"Nice."}]:[]};},release:()=>seen.push({sql:"released"})};
+ const s=candidateStore({connect:async()=>client},"test_kin");
+ assert.equal(await s.scan(),1);assert.equal(seen[0].sql,"BEGIN");assert.match(seen[2].sql,/ON CONFLICT/);assert.equal(seen[2].args[5],"We finished the song.");assert.match(seen[3].sql,/memory_scanned_at/);assert.equal(seen[4].sql,"COMMIT");assert.equal(seen[5].sql,"released");assert.ok(!seen.some(x=>x.sql.includes("INSERT INTO echo_bridge_pilot_memories(")));
+});
+test("candidate approval requires explicit confirmed text and scopes the review",async()=>{
+ const {candidateStore}=require("./server/candidates.cjs");const thread="bbbb1111-bbbb-bbbb-bbbb-bbbbbbbbbbbb",seen=[];
+ const c={query:async(sql,args)=>{seen.push({sql,args});return {rows:sql.startsWith("SELECT status")?[{status:"pending"}]:[]};},release:()=>{}};
+ const s=candidateStore({connect:async()=>c},"test_kin");
+ await assert.rejects(s.review({threadId:thread,id,decision:"approve"}));
+ assert.equal(seen.length,0);
+ assert.equal((await s.review({threadId:thread,id,decision:"approve",fact:"Rehearsal begins at seven."})).status,"approved");
+ assert.deepEqual(seen[1].args,["test_kin",thread,id]);assert.match(seen[2].sql,/INSERT INTO echo_bridge_pilot_memories/);assert.equal(seen[2].args[3],"Rehearsal begins at seven.");assert.equal(seen[4].sql,"COMMIT");
+});
+test("candidate review is operator-only; completed callback acknowledges before memory scan",async()=>{
+ const seen=[];const server=makeServer({store:{handle:async()=>{seen.push("saved");return {status:"done"};}},dispatch:async()=>{},operatorToken:operator,bridgeToken:bridge,candidates:{list:async()=>({candidates:[]}),review:async()=>({status:"approved"})},kickMemory:()=>seen.push("scan")});
+ server.listen(0,"127.0.0.1");await once(server,"listening");const base="http://127.0.0.1:"+server.address().port+"/api/bridge-pilot/";
+ const post=(op,token)=>fetch(base+op,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:"{}"});
+ try{assert.equal((await post("memory-candidates",bridge)).status,401);assert.equal((await post("memory-review",bridge)).status,401);assert.equal((await post("memory-candidates",operator)).status,200);assert.equal((await post("result",bridge)).status,200);assert.deepEqual(seen,["saved","scan"]);}
+ finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
+});
