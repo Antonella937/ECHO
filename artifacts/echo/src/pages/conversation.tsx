@@ -134,6 +134,9 @@ export default function ConversationPage() {
     }catch(e){setError((e as Error).message);}
   };
   const endRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const followLatest = useRef(true);
+  useEffect(()=>{followLatest.current=true;},[id,identityId]);
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const pendingRef = useRef(pending); pendingRef.current = pending;
@@ -147,8 +150,8 @@ export default function ConversationPage() {
   }, [unreadCount, id, me.id, actions]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: 'end' });
-  }, [messages.length]);
+    if(followLatest.current)endRef.current?.scrollIntoView({ block: 'end' });
+  }, [messages.length,id,identityId]);
 
   useEffect(() => {
     if (!id || !user?.id) { setOtherTyping(false);setBridgePending(false);setBridgePhase(undefined); return; }
@@ -192,8 +195,10 @@ export default function ConversationPage() {
   };
   useEffect(() => {
     if (!id || !user?.id) { setKindroidFailure(null); return; }
-    let active = true;
+    let active = true, checking=false;
     const check = async () => {
+      if(!active||checking||document.visibilityState==='hidden')return;
+      checking=true;
       try {
         const params = new URLSearchParams({ universeId: getActiveUniverseId(user.id), characterId: id });
         const result = await customFetch<{ error: { code: string; at: string } | null }>(
@@ -205,7 +210,8 @@ export default function ConversationPage() {
           : code?.startsWith('KINDROID_')
             ? 'Kindroid no pudo responder. Revisá la conexión antes de enviar otro mensaje; ECHO no lo reenvió automáticamente.'
             : null);
-      } catch { if (active) setKindroidFailure(null); }
+      } catch { /* Keep the last confirmed error during a transient network failure. */ }
+      finally {checking=false;}
     };
     void check();
     const timer = window.setInterval(() => void check(), 5000);
@@ -362,6 +368,7 @@ export default function ConversationPage() {
     try {
       const spoken = pending.filter(p => p.transcript).map(p => `[Transcripción de nota de voz]: ${p.transcript}`).join('\n');
       const messageText = [text.trim(), spoken].filter(Boolean).join('\n\n');
+      followLatest.current=true;
       actions.sendMessage(other.id, messageText, { ...(quoted ? { quoteMessageId: quoted.id } : {}), ...(ready.length ? { attachments: ready } : {}) });
       pending.forEach(p => URL.revokeObjectURL(p.preview));
       setText(''); setPending([]); setQuoteId(null); setVoiceRequest(false); setError(null);
@@ -419,7 +426,7 @@ export default function ConversationPage() {
 
       {showAiPreferences && <DmAiPreferencesPanel open={aiPreferencesOpen} onClose={() => setAiPreferencesOpen(false)} characterId={other.id} universeId={user?.id ? getActiveUniverseId(user.id) : 'primary'} peers={state.characters.filter(c => !c.archived).map(c => ({ id: c.id, name: c.name }))} />}
 
-      <div className="relative z-10 min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain bg-transparent px-3 pb-4 pt-6 sm:px-4 [scrollbar-color:theme(colors.muted.foreground)_transparent] [scrollbar-width:thin]" data-testid="list-conversation-messages">
+      <div ref={scrollRef} onScroll={()=>{const el=scrollRef.current;if(el)followLatest.current=el.scrollHeight-el.scrollTop-el.clientHeight<100;}} className="relative z-10 min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain bg-transparent px-3 pb-4 pt-6 sm:px-4 [scrollbar-color:theme(colors.muted.foreground)_transparent] [scrollbar-width:thin]" data-testid="list-conversation-messages">
         <div className="mb-8 flex flex-col items-center text-center">
           <CharacterAvatar character={other} size={72} />
           <div className="mt-3 inline-flex items-center gap-1.5 font-display text-lg">{other.name}<VerifiedBadge account={other} /></div>
