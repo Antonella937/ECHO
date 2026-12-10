@@ -1181,6 +1181,88 @@
       "by": [
         "user"
       ]
+    },
+    {
+      "name": "live_auto_config",
+      "description": "Owner opts in to bounded daily public career reference checks for this character.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kinId",
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "canon_group_create",
+      "description": "Owner distributes an undated fictional professional proposal to explicitly selected linked group members.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "item": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 600
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "work",
+              "art",
+              "special"
+            ]
+          },
+          "mail": {
+            "type": "boolean"
+          },
+          "peers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "minItems": 1,
+            "maxItems": 12
+          }
+        },
+        "required": [
+          "kinId",
+          "item",
+          "title",
+          "description",
+          "category",
+          "mail",
+          "peers"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
     }
   ],
   "grants": [
