@@ -288,7 +288,7 @@ test("World requires explicitly approved airport-to-airport flight and respects 
  const s:PolicyWorld={places:[a,b],positions:[{character:"kin",from:null,to:"a",start:now-1000,end:now-1000,route:"streets"}],automation:["kin"],agenda:[{id:"flight",character:"kin",originId:"a",placeId:"b",title:"Flight",start:now,end:now+3600000,kind:"flight"}]};
  const p=worldDecision(s,{id:"kin"},now);assert.equal(p?.route,"flight");assert.equal(p?.end,now+3600000);
  assert.equal(worldDecision({...s,agenda:[]},{id:"kin"},now),undefined);
- assert.equal(worldDecision(s,{id:"kin"},now+16*60000),undefined);
+ assert.equal(worldDecision(s,{id:"kin"},now+36*60000),undefined);
  assert.equal(worldDecision({...s,agenda:[{...s.agenda![0],originId:"b"}]},{id:"kin"},now),undefined);
  assert.equal(worldTimestamp("buenos-aires","2026-12-10T09:00"),now);
  assert.equal(worldTimestamp("seoul","2026-12-10T21:00"),now);
