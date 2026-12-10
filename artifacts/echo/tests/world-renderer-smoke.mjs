@@ -20,6 +20,10 @@ for(const city of ['buenos-aires','seoul']){
   for(const id of [2,4,7,8,9,10,11,12,13])assert.ok(materials.has(id),'material '+id);
  }
 }
+const ba=world3DScene('buenos-aires','day',canon.places.filter(p=>p.world==='buenos-aires'));
+const seoul=world3DScene('seoul','day',canon.places.filter(p=>p.world==='seoul'));
+assert.ok(seoul.buildings>ba.buildings,'Seoul should be denser');
+assert.ok(seoul.forms.includes('glass-tower')&&!ba.forms.includes('glass-tower'),'distinct skyline');
 assert.deepEqual(cityProject(50,50),[500,317]);
 const browser=process.env.CHROME_BIN||['/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium','/usr/bin/chromium-browser'].find(existsSync);
 assert.ok(browser,'Chrome/Chromium required for WebGL smoke');
@@ -34,13 +38,13 @@ try{
  try{
  const hashes=[];
  for(const [city,light] of [['buenos-aires','evening'],['buenos-aires','night'],['seoul','day']]){
- const canvas=cityIllustration(city,light,places.filter(p=>p.world===city));check(canvas.dataset.renderer==='webgl','WebGL fallback unexpectedly used: '+city+'/'+light);check(canvas.dataset.scenery==='world-3d-v2','wrong renderer revision');hashes.push(sample(canvas));document.body.append(canvas);
+ const canvas=cityIllustration(city,light,places.filter(p=>p.world===city));check(canvas.dataset.renderer==='webgl','WebGL fallback unexpectedly used: '+city+'/'+light);check(canvas.dataset.scenery==='world-3d-v3','wrong renderer revision');hashes.push(sample(canvas));document.body.append(canvas);
  }
  check(new Set(hashes).size===3,'lighting/city unchanged');
  const original=HTMLCanvasElement.prototype.getContext;
  // Use a fresh imported renderer instance so it cannot reuse a previous GL context.
  HTMLCanvasElement.prototype.getContext=function(type,...args){return type==='webgl'?null:original.call(this,type,...args);};
- const fallback=await import('./world-renderer.mjs?fallback=1');const c=fallback.cityIllustration('buenos-aires','day',places.filter(p=>p.world==='buenos-aires'));check(c.dataset.renderer==='raster-fallback','fallback not selected');check(c.dataset.scenery==='diorama-v4','wrong raster revision');sample(c);document.body.append(c);
+ const fallback=await import('./world-renderer.mjs?fallback=1');const c=fallback.cityIllustration('buenos-aires','day',places.filter(p=>p.world==='buenos-aires'));check(c.dataset.renderer==='raster-fallback','fallback not selected');check(c.dataset.scenery==='diorama-v5','wrong raster revision');sample(c);document.body.append(c);
  document.body.dataset.result='pass';document.querySelector('#result').textContent='WebGL three variants and raster fallback OK';
  }catch(e){document.body.dataset.result='fail';document.querySelector('#result').textContent=String(e);}
  </script></body></html>`;
