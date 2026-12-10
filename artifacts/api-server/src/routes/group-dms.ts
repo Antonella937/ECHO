@@ -393,12 +393,23 @@ router.post("/group-dms/:groupId/messages", async (req, res) => {
     res.status(409).json({error:"HYBRID_GROUP_BRIDGE_REQUIRED"});return;
   }
   const messageId = randomUUID();
-  const inserted = await db.execute(sql`INSERT INTO echo_group_messages
+  // Persist the queue marker in the same transaction as the user's message.
+  const queueCutoff=Date.parse(process.env.ECHO_NATIVE_GROUP_QUEUE_CUTOVER_AT??"");
+  const durableGroupQueue=process.env.ECHO_NATIVE_GROUP_QUEUE_ENABLED==="true"&&Number.isFinite(queueCutoff)&&Date.now()>=queueCutoff&&universeId==="primary"&&actorId==="nela"&&!!text.trim()&&attachments.length===0&&!mixed&&!localKyrune&&typeof legacyGroup.rows[0]?.kindroid_group_id==="string"&&!!legacyGroup.rows[0]?.kindroid_group_id;
+  const inserted = await db.transaction(async tx=>{
+    const result=await tx.execute(sql`INSERT INTO echo_group_messages
     (owner_id, universe_id, id, group_id, sender_id, body, attachments, read_by)
     SELECT ${req.userId!}, ${universeId}, ${messageId}, id, ${actorId}, ${text}, ${JSON.stringify(attachments)}::jsonb, ${JSON.stringify([actorId])}::jsonb
     FROM echo_group_conversations
     WHERE owner_id = ${req.userId!} AND universe_id = ${universeId} AND id = ${groupId}
     AND participant_ids ? ${actorId} RETURNING id, created_at`);
+    if(durableGroupQueue&&result.rows.length){
+      const key="kindroid-group-owner-queue:"+createHash("sha256").update(JSON.stringify([groupId,messageId])).digest("hex");
+      await tx.execute(sql`INSERT INTO echo_ai_autonomy_runs(owner_id,universe_id,character_id,idempotency_key,status,situation,target_id,source_revision,context_hash,attempt_count,created_at,updated_at)
+        VALUES(${req.userId!},${universeId},${actorId},${key},'group_owner_queued','group_dm',${messageId},(SELECT revision FROM echo_universes WHERE owner_id=${req.userId!} AND universe_id=${universeId}),${createHash("sha256").update(JSON.stringify([legacyGroup.rows[0]?.kindroid_group_id,text])).digest("hex")},0,now(),now())`);
+    }
+    return result;
+  });
   if (!inserted.rows.length) { res.status(404).json({ error: "GROUP_NOT_FOUND" }); return; }
   await db.execute(sql`UPDATE echo_group_conversations SET updated_at = now()
     WHERE owner_id = ${req.userId!} AND universe_id = ${universeId} AND id = ${groupId}`);
@@ -407,7 +418,7 @@ router.post("/group-dms/:groupId/messages", async (req, res) => {
     const linked = await db.execute(sql`SELECT kindroid_group_id FROM echo_group_conversations
       WHERE owner_id = ${req.userId!} AND universe_id = ${universeId} AND id = ${groupId}`);
     const target = linked.rows[0]?.kindroid_group_id;
-    if (typeof target === "string" && target && (text.length > 1500 || (process.env.ECHO_NATIVE_GROUP_QUEUE_ENABLED==="true" && Number.isFinite(Date.parse(process.env.ECHO_NATIVE_GROUP_QUEUE_CUTOVER_AT??"")) && attachments.length===0 && text.trim() && actorId==="nela"))) {
+    if (durableGroupQueue || (typeof target === "string" && target && text.length > 1500)) {
       // The persistent worker owns long text delivery and reply generation.\n      // Return promptly; do not run the immediate reply path a second time.\n      kindroidDelivery = "queued";
     } else if (typeof target === "string" && target) {
       try {
