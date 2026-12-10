@@ -16,7 +16,7 @@ export function bridgeTargetAnswered(messages:Message[],target:Message){
 }
 export function nextBridgeTarget(messages:Message[],ownerCharacterId:string,characterId:string,cutoff:number,terminal:ReadonlySet<string>){
  if(!Number.isFinite(cutoff))return undefined;
- return messages.filter(m=>m.senderId===ownerCharacterId&&m.recipientId===characterId&&m.origin==="user"&&!m.storyId&&!m.hiddenForIds?.includes(characterId)&&
+ return messages.filter(m=>m.senderId===ownerCharacterId&&m.recipientId===characterId&&m.origin==="user"&&!m.historyOnly&&!m.storyId&&!m.hiddenForIds?.includes(characterId)&&
   Number.isFinite(ms(m))&&ms(m)>=cutoff&&(!!m.text.trim()||!!m.attachments?.length||!!m.musicTrackId||!!m.postId)&&
   !terminal.has(m.id)&&!bridgeTargetAnswered(messages,m)).sort((a,b)=>ms(a)-ms(b)||(a.id<b.id?-1:a.id>b.id?1:0))[0];
 }
