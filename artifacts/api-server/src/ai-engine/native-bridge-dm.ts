@@ -42,7 +42,7 @@ async function reconcile(s:Scope,messageId:string,kinId:string,jobId:string,mess
   url.searchParams.set("start_after_timestamp",String(Math.floor(sentAt/1000)-5));
   const response=await fetch(url,{headers:{Authorization:"Bearer "+key},signal:AbortSignal.timeout(15000)});
   if(!response.ok){await backoffKindroidHistory(response);return pending();}
-  const data=await response.json();
+  const data=await response.json() as {messages?:Parameters<typeof findVerifiedKindroidReply>[0];pagination?:{hasMore?:boolean}};
   if(!Array.isArray(data.messages)||data.pagination?.hasMore)return pending();
   const match=findVerifiedKindroidReply(data.messages,kinId,message,sentAt);
   if(!match)return {status:"uncertain",answer:null};
@@ -98,6 +98,11 @@ async function execute(s:Scope,messageId:string,kinId:string):Promise<Result>{
  }catch{/* persisted state determines recovery, not the transport exception */}
  const saved=await readJob(s,messageId);
  return saved?.native_state==="done"&&typeof saved.native_answer==="string"?{status:"done",answer:saved.native_answer}:pending();
+}
+export async function nativeBridgeJobStatus(s:Scope,messageId:string,kinId:string){
+ const row=await readJob(s,messageId);
+ if(!row||!isNativeBridgePayload(row.prompt)||row.kin_id!==kinId)return null;
+ return {status:row.native_state==="done"?"done":row.native_state==="sending"?"started":"queued"};
 }
 export function runNativeBridgeJob(s:Scope,messageId:string,kinId:string):Promise<Result>{
  const id=bridgeJobId(s,messageId);
