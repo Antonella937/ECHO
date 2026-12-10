@@ -12,3 +12,7 @@ Owner direction: the original standalone ECHO remains the authoritative applicat
 - Test at narrow/wide mobile and desktop, compare against preview screenshots, run frontend/backend checks, then validate on authenticated private staging. No production switch before those checks.
 ## Release boundary
 First pass is committed only to development PR #228. No production deploy, data migration or native Kindroid app change. Existing bridge remains an isolated server pilot, not yet a live ECHO DM provider. Visual verification on real iPhone and browser still required.
+
+
+## Second pass — social surface
+Adapted the final preview's 24-post incremental feed window, full-width media, carousel indicator pills, compact action/caption layout, taller scrollable comment sheet, compact replies, story activity sheet without a separator, contain-fit story images on desktop and linked profile biography. All existing React social handlers, permissions, IDs, native media resolver, comments/fan generation, ordered pins (max 3) and highlights remain in place. Feed window is render-only, resets by universe/account, does not delete or truncate persisted history. Existing story replies remain private; public story-comment bubbles and separate reaction-sheet parity are not ported yet. No image/AI calls, production changes, or content import. Current visual changes require latest CI and real-device comparison.
