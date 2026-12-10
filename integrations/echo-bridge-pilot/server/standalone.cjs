@@ -12,7 +12,7 @@ const {readFileSync}=require("node:fs");
 function makeServer({store,dispatch,operatorToken,bridgeToken,kickQueue=()=>{},memory=null,candidates=null,kickMemory=()=>{},push=null,kickPush=()=>{}}){
  if(!operatorToken||operatorToken.length<32||!bridgeToken||bridgeToken.length<32||operatorToken===bridgeToken)throw Error("separate pilot tokens required");
  const callback=new Set(["claim","result","uncertain"]);
- const operator=new Set(["enqueue","followup","submit","submit-followup","dispatch","status","memory-put","memory-submit","memory-candidates","memory-review","push-test","push-status"]);
+ const operator=new Set(["enqueue","followup","submit","submit-followup","dispatch","status","memory-put","memory-submit","echo-memory-submit","memory-candidates","memory-review","push-test","push-status"]);
  return http.createServer(async(req,res)=>{
   const send=(code,body)=>{res.writeHead(code,{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});res.end(JSON.stringify(body));};
   if(req.method==="GET"&&req.url==="/healthz")return send(200,{status:"ok",mode:"isolated-pilot"});
@@ -41,10 +41,10 @@ function makeServer({store,dispatch,operatorToken,bridgeToken,kickQueue=()=>{},m
     const row=op==="submit"?await store.enqueue(input.prompt,input.jobId,true):await store.enqueueFollowup(input.jobId,input.previousJobId,input.message,true);
     send(202,row);kickQueue();return;
    }
-   if(op==="memory-put"||op==="memory-submit"){
+   if(op==="memory-put"||op==="memory-submit"||op==="echo-memory-submit"){
     if(!memory)return send(503,{error:"memory_disabled"});
     if(op==="memory-put")return send(200,await memory.put(input));
-    const row=await memory.submit(input);send(202,row);kickQueue();return;
+    const row=op==="echo-memory-submit"?await memory.submitEcho(input):await memory.submit(input);send(202,row);kickQueue();return;
    }
    if(op==="memory-candidates"||op==="memory-review"){
     if(!candidates)return send(503,{error:"memory_disabled"});
