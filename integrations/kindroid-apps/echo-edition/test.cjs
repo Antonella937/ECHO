@@ -1627,3 +1627,21 @@ test("Group adaptation distributes only approved group references to selected li
  assert.ok(c.canonGroupCreate(s,"a",input,now,make));assert.equal(s.phone.filter(x=>x.kind==="calendar").length,2);assert.equal(s.phone.filter(x=>x.kind==="mail").length,2);
  assert.ok(s.phone.filter(x=>x.kind==="calendar").every(x=>x.calendar.status==="review"&&!x.date&&x.calendar.participants.length===0));assert.equal(s.profiles[2].canonAdaptations,undefined);assert.equal(c.canonGroupCreate(s,"a",input,now,make),false);c.validate(s);
 });
+
+
+
+test("Group schedule confirmation is atomic, uses one instant and preserves existing commitments",()=>{
+ const c=require("./core.js"),now=Date.parse("2026-12-20T08:00:00Z"),s=c.validate(c.empty());let seq=0;const make=()=> "joint-"+ ++seq;
+ for(const [id,name] of [["a","Artist One"],["b","Artist Two"]]){s.profiles.push({id,name,bio:"",type:"kin",phonePrefs:{realWebSearch:true,calendarZone:"UTC"}});assert.ok(c.liveCanonConfigure(s,id,name,true));assert.ok(c.careerSyncConfigure(s,id,"Public Band"));}
+ const query=c.careerSyncQuery(s,"a",now);assert.ok(c.careerSyncCollect(s,"a",query,[{title:"Public Band releases music",url:"https://example.com/joint",snippet:"Public Band release"}],now,make));
+ const item=s.profiles[0].liveCanon.items[0];assert.ok(c.liveCanonReview(s,"a",item.id,"approved"));
+ assert.ok(c.canonGroupCreate(s,"a",{item:item.id,title:"Fictional group session",description:"Studio",category:"work",mail:false,peers:["b"]},now,make));
+ s.places.push({id:"studio",name:"Studio"});const a=s.profiles[0].canonAdaptations[0],input={calendarId:a.calendarId,day:"2026-12-21",start:"15:00",end:"16:00",zone:"UTC",location:"Studio"};
+ const conflict={id:"existing",author:"b",kind:"calendar",at:now,title:"Existing event",text:"",date:"2026-12-21T15:30:00.000Z",calendar:{status:"confirmed",category:"travel",allDay:false,repeat:"none",zone:"UTC",participants:[]}};
+ s.phone.push(conflict);const before=JSON.stringify(s);assert.equal(c.canonGroupConfirm(s,"a",input,now),false);assert.equal(JSON.stringify(s),before);
+ s.phone=s.phone.filter(e=>e.id!=="existing");assert.equal(c.canonGroupConfirm(s,"a",{...input,location:"Unknown"},now),false);assert.ok(c.canonGroupConfirm(s,"a",input,now));assert.ok(s.phone.filter(e=>e.kind==="calendar").every(e=>e.date==="2026-12-21T15:00:00.000Z"&&e.calendar.status==="confirmed"&&e.calendar.location==="Studio"));assert.equal(c.canonGroupConfirm(s,"a",input,now),false);
+});
+test("Event Pulse uses a separate explicit authorization, a public-safe prompt and one attempt",()=>{
+ const c=require("./core.js"),now=Date.parse("2026-12-21T16:00:00Z"),a={calendarId:"event",completedAt:now-1000,memoryId:"memory"},s={profiles:[{id:"a",type:"kin",canonAdaptations:[a]}],autonomy:{enabled:true,characters:["a"],rules:[],pulse:true},phone:[{id:"event",author:"a",kind:"calendar",calendar:{status:"confirmed"}},{id:"memory",author:"a",kind:"memories",secretTitle:"Fictional session",text:"PRIVATE diary detail"}],receipts:[]};
+ assert.equal(c.canonPulseCandidate(s,"a",now),null);assert.ok(c.canonPulseConfigure(s,"a","event",true));assert.equal(c.canonPulseCandidate(s,"a",now).calendarId,"event");assert.match(c.canonPulsePrompt(s,"a","event"),/Fictional session/);assert.doesNotMatch(c.canonPulsePrompt(s,"a","event"),/PRIVATE diary detail/);s.receipts.push({author:"a",kind:"pulse",anchor:"event",at:now});assert.equal(c.canonPulseCandidate(s,"a",now),null);
+});
