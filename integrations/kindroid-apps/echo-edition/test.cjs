@@ -1658,3 +1658,17 @@ test("Live Canon pauses when the review inbox is full and replaces only dismisse
  assert.ok(c.liveCanonCollect(s,"a",query,[{title:"Artist One new release",url:"https://example.com/new",snippet:"Artist One release"}],now,()=> "new-"+ ++seq));
  assert.equal(v.items.length,24);assert.ok(v.items.some(x=>x.id==="reference-0"&&x.status==="approved"));assert.ok(!v.items.some(x=>x.id==="reference-1"));assert.ok(v.items.some(x=>x.url==="https://example.com/new"));c.validate(s);
 });
+
+
+test("private phone calendar refreshes when an enabled fictional pregnancy starts or is archived",()=>{
+ const c=require("./core.js"),s=c.validate(c.empty()),ctx=screenModel();
+ s.profiles.push({id:"a",name:"A",bio:"",type:"kin"},{id:"b",name:"B",bio:"",type:"kin"});
+ const p=s.profiles[0];p.pregnancy={enabled:true,episodes:[{id:"episode",baby:"PRIVATE_EPISODE",due:"2027-06-01",status:"archived",entries:[]}]};
+ const get=(id,kind)=>{ctx.snapshot=structuredClone(s);ctx.id=id;ctx.kind=kind;return vm.runInContext("JSON.stringify(phoneSyncData(snapshot,id,kind))",ctx);};
+ const before=get("a","calendar"),other=get("b","calendar");
+ p.pregnancy.episodes[0].status="active";
+ assert.notEqual(get("a","calendar"),before);assert.equal(get("b","calendar"),other);
+ assert.doesNotMatch(get("a","calendar"),/PRIVATE_EPISODE/);assert.doesNotMatch(get("b","secret"),/PRIVATE_EPISODE/);
+ p.pregnancy.episodes[0].status="archived";assert.equal(get("a","calendar"),before);
+ const src=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8");assert.match(src,/registerPhoneLive\(page,id,"secret",\(\)=>intimacyHome\(id,mode\)\)/);
+});
