@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {useAuth} from '@clerk/react';
 import {customFetch} from '@workspace/api-client-react';
 import {ArrowLeft,ArrowUp,Plus,Search,Mic,Square,X,MoreHorizontal,Trash2,RefreshCw,Sparkles,Pin,AudioLines,ShieldOff} from 'lucide-react';
 import {useSocial} from '@/store/social-store';
@@ -12,7 +13,7 @@ const api='/api/character-phone/texts';
 const empty:Snapshot={messages:[],pinned:[],allowed:[],typing:false};
 const json=(body:object)=>({method:'POST',responseType:'json' as const,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 export default function PhoneTexts({ownerKey,account,universeId,es,onExit,initialPeer=''}:{ownerKey:string;account:Character;universeId:string;es:boolean;onExit:()=>void;initialPeer?:string}){
- const {state:world}=useSocial();const resolve=useMediaResolver();const t=(a:string,b:string)=>es?a:b;const actor=account.id;const key={universeId,characterId:actor};
+ const {getToken}=useAuth();const {state:world}=useSocial();const resolve=useMediaResolver();const t=(a:string,b:string)=>es?a:b;const actor=account.id;const key={universeId,characterId:actor};
  const [snap,setSnap]=useState(empty);const [loaded,setLoaded]=useState(false);const [error,setError]=useState('');const [peer,setPeer]=useState(initialPeer);const [query,setQuery]=useState('');const [picking,setPicking]=useState(false);const [groupMode,setGroupMode]=useState(false);const [groupTitle,setGroupTitle]=useState('');const [members,setMembers]=useState<string[]>([]);const [groupBusy,setGroupBusy]=useState(false);const groupReceipt=useRef<{id:string;signature:string}|null>(null);const [editMessage,setEditMessage]=useState<Msg|null>(null);const [editText,setEditText]=useState('');const [editBusy,setEditBusy]=useState(false);const [draft,setDraft]=useState('');const queueKey='echo-texts-pending:'+JSON.stringify([ownerKey,universeId,actor]);const syncKey='echo-texts-sync:'+JSON.stringify([ownerKey,universeId]);const [pending,setPending]=useState<Pending[]>(()=>{try{const xs=JSON.parse(sessionStorage.getItem(queueKey)??'[]');return Array.isArray(xs)?xs.filter(x=>typeof x.id==='string'&&typeof x.peer==='string'&&typeof x.text==='string'&&typeof x.date==='string').slice(0,50).map(x=>({...x,status:'failed'})):[];}catch{return [];}});const [menu,setMenu]=useState('');const [writing,setWriting]=useState(false);const [aiDraft,setAiDraft]=useState('');const [kinClip,setKinClip]=useState<{url:string;blob:Blob;text:string;peer:string;id:string;ref?:string}|null>(null);const aiReceipt=useRef<{id:string;text:string;peer:string}|null>(null);const [direction,setDirection]=useState('');const [showAI,setShowAI]=useState(false);
  const [recording,setRecording]=useState(false);const [clip,setClip]=useState<Blob|null>(null);const [clipUrl,setClipUrl]=useState('');const [uploading,setUploading]=useState(false);const [seconds,setSeconds]=useState(0);const alive=useRef(true),peerRef=useRef(peer),seq=useRef(0),fetching=useRef(false),recorder=useRef<MediaRecorder|null>(null),stream=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]),recordTimer=useRef<ReturnType<typeof setTimeout>|null>(null),cancelRecord=useRef(false),lastTyping=useRef(0),tail=useRef<HTMLDivElement>(null),input=useRef<HTMLTextAreaElement>(null),inFlight=useRef(new Set<string>()),readInFlight=useRef(false);const sync=useRef<BroadcastChannel|null>(null);
  peerRef.current=peer;
@@ -23,6 +24,19 @@ export default function PhoneTexts({ownerKey,account,universeId,es,onExit,initia
  const action=async(target:string,body:object)=>{const r=await customFetch<{ok?:boolean;message?:Msg}>(api,json({...key,peerId:target,...body}));if(!('action' in body)||body.action!=='typing')sync.current?.postMessage('changed');return r;};
  async function refresh(force=false){if(fetching.current&&!force)return;fetching.current=true;const n=++seq.current,target=peerRef.current;try{const r=await customFetch<Snapshot>(api+'?'+new URLSearchParams({...key,...(target?{peerId:target}:{})}),{responseType:'json'});if(alive.current&&n===seq.current&&target===peerRef.current){setSnap(r);setLoaded(true);setPending(xs=>xs.filter(p=>!r.messages.some(m=>m.id===p.id)));}}catch{if(alive.current&&!loaded)setError(t('No se pudo cargar Texts.','Could not load Texts.'));}finally{if(n===seq.current)fetching.current=false;}}
  useEffect(()=>{alive.current=true;void refresh(true);const timer=window.setInterval(()=>{if(!document.hidden)void refresh();},2000);if(typeof BroadcastChannel!=='undefined'){sync.current=new BroadcastChannel(syncKey);sync.current.onmessage=()=>{if(!document.hidden)void refresh(true);};}const visible=()=>{if(!document.hidden)void refresh(true);};document.addEventListener('visibilitychange',visible);return()=>{alive.current=false;seq.current++;window.clearInterval(timer);sync.current?.close();sync.current=null;document.removeEventListener('visibilitychange',visible);cancelRecord.current=true;if(recorder.current?.state==='recording')recorder.current.stop();stream.current?.getTracks().forEach(x=>x.stop());if(recordTimer.current)clearTimeout(recordTimer.current);};},[universeId,actor]);
+ useEffect(()=>{
+ const controller=new AbortController();let retry:ReturnType<typeof setTimeout>|undefined;let eventTimer:ReturnType<typeof setTimeout>|undefined;
+ const reconnect=async()=>{if(controller.signal.aborted)return;try{
+ const token=await getToken();if(!token||controller.signal.aborted)return;
+ const response=await fetch(api+'/events?'+new URLSearchParams(key),{headers:{Authorization:'Bearer '+token,Accept:'text/event-stream'},cache:'no-store',signal:controller.signal});
+ if(!response.ok||!response.body)return;const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';
+ while(!controller.signal.aborted){const next=await reader.read();if(next.done)break;buffer+=decoder.decode(next.value,{stream:true});let pos:number;
+ while((pos=buffer.indexOf('\n\n'))>=0){const frame=buffer.slice(0,pos);buffer=buffer.slice(pos+2);if(frame.includes('data: changed')&&!document.hidden&&!eventTimer)eventTimer=setTimeout(()=>{eventTimer=undefined;void refresh();},100);}
+ if(buffer.length>8192)break;
+ }await reader.cancel().catch(()=>{});
+ }catch{}finally{if(!controller.signal.aborted)retry=setTimeout(()=>void reconnect(),5000);}};
+ void reconnect();return()=>{controller.abort();if(retry)clearTimeout(retry);if(eventTimer)clearTimeout(eventTimer);};
+ },[universeId,actor,getToken]);
  useEffect(()=>{void refresh(true);setMenu('');setDraft('');setShowAI(false);setClip(null);setKinClip(null);return()=>{if(peer)void action(peer,{action:'typing',typing:false}).catch(()=>{});};},[peer]);
  useEffect(()=>{if(!clip){setClipUrl('');return;}const u=URL.createObjectURL(clip);setClipUrl(u);return()=>URL.revokeObjectURL(u);},[clip]);
  useEffect(()=>{if(!recording)return;const i=window.setInterval(()=>setSeconds(x=>x+1),1000);return()=>clearInterval(i);},[recording]);
