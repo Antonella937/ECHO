@@ -629,7 +629,10 @@ export async function executeAutonomyDecision(input: {
       eq(echoUniversesTable.revision, universe.revision),
     )).returning({ revision: echoUniversesTable.revision });
     if (!saved) throw new SocialExecutionError("UNIVERSE_REVISION_CHANGED");
-    if(bridgeReceipt?.rows[0]?.status==="bridge_payload")await tx.execute(sql`UPDATE echo_ai_autonomy_runs SET status='bridge_delivered',updated_at=now(),finished_at=now() WHERE owner_id=${input.ownerId} AND universe_id=${universeId} AND idempotency_key=${receiptKey} AND status='bridge_payload'`);
+    if(bridgeReceipt?.rows[0]?.status==="bridge_payload"){
+      await tx.execute(sql`UPDATE echo_ai_autonomy_runs SET status='bridge_delivered',updated_at=now(),finished_at=now() WHERE owner_id=${input.ownerId} AND universe_id=${universeId} AND idempotency_key=${receiptKey} AND status='bridge_payload'`);
+      await tx.execute(sql`DELETE FROM echo_bridge_dm_outbox WHERE owner_id=${input.ownerId} AND universe_id=${universeId} AND character_id=${input.characterId} AND message_id=${input.opportunity.messageId}`);
+    }
 
     // The autonomy executor writes directly to the universe table, bypassing
     // writeUniverse. Archive evicted memories in this same transaction.
