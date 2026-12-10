@@ -1,6 +1,6 @@
 import { incomingDmFingerprint } from "../autonomy/executor";
 import { bridgeFingerprint } from "./echo-bridge-dm";
-import { bridgeScopeMatches, bridgeTurnMatches, echoBridgeDmProvider } from "./echo-bridge-dm";
+import { bridgeScopeMatches, bridgeTurnMatches, echoBridgeDmProvider, bridgeMemoryEvidence } from "./echo-bridge-dm";
 import { hybridPeerProvider } from "./hybrid-peer-bridge";
 import { characterEngine } from './character-engine';
 import { claimBridgeDmReceipt, kindroidDmDispatchReceipt } from '../autonomy/kindroid-dm-recovery';
@@ -508,7 +508,8 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
         m.id === input.messageId && m.senderId === recipientId && m.recipientId === input.characterId &&
         !m.hiddenForIds?.includes(input.characterId)) : undefined;
       if (input.messageId && !input.storyId && !requested) throw new EngineError('INCOMING_DM_NOT_FOUND', 404);
-      if (requested && thread.some(m => m.id !== requested.id && m.threadId === requested.threadId &&
+      const orderedBridgeRequested=!!(requested && dependencies.liveDmReply && requested.senderId===parsed.data.state.primaryCharacterId && requested.origin==="user" && bridgeTurnMatches({ownerId,universeId:input.universeId??"primary",characterId:input.characterId},requested.createdAt));
+      if (requested && !orderedBridgeRequested && thread.some(m => m.id !== requested.id && m.threadId === requested.threadId &&
         !m.storyId && new Date(m.createdAt).getTime() > new Date(requested.createdAt).getTime())) {
         throw new EngineError('INCOMING_DM_SUPERSEDED', 409);
       }
@@ -899,11 +900,12 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
           }
         }
         const bridgeScope={ownerId,universeId:input.universeId??"primary",characterId:input.characterId};
-        const bridgeTarget=isDirectReply&&requested&&recipientId===parsed.data.state.primaryCharacterId&&!input.storyId&&requested.origin==="user";
+        const bridgeTarget=dependencies.liveDmReply&&isDirectReply&&requested&&recipientId===parsed.data.state.primaryCharacterId&&!input.storyId&&requested.origin==="user";
         if(bridgeTarget&&bridgeScopeMatches(bridgeScope)&&!Number.isFinite(Date.parse(process.env.ECHO_BRIDGE_DM_CUTOVER_AT??"")))throw new EngineError("BRIDGE_CUTOVER_INVALID",503);
         if(bridgeTarget&&bridgeTurnMatches(bridgeScope,requested.createdAt)){
           selectedProvider=echoBridgeDmProvider({...bridgeScope,kinId,messageId:requested.id,createdAt:requested.createdAt,prompt:outgoingPrompt,
             history:activeThread.filter(m=>m.id!==requested.id&&!m.storyId&&!m.hiddenForIds?.includes(input.characterId)&&new Date(m.createdAt).getTime()<new Date(requested.createdAt).getTime()).slice(0,8).map(m=>({speaker:m.senderId===input.characterId?"character":"user",text:m.text})),
+            memory:bridgeMemoryEvidence(bridgeScope,requested,thread),
             knownContext:socialContext,beforeSubmit:(prompt,jobId)=>claimBridgeDmReceipt(ownerId,bridgeScope.universeId,input.characterId,requested.id,snapshot.revision,bridgeFingerprint(incomingDmFingerprint(requested)),kinId,jobId,prompt)});
         }else selectedProvider = kindroidDmProvider(outgoingPrompt, kinId,
           // The selected story already has its exact visual and audio evidence.
