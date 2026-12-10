@@ -33,7 +33,7 @@ export async function sendNewOwnerPush(ownerId: string, previous: SocialSnapshot
     const actor = next.characters.find(c => c.id === notice.actorId);
     const name=pushText(actor?.name,64)||"Alguien";
     const copy=category==="messages"?privateMessageCopy(actor?.name,notice.excerpt,preferences?.preview===true):{
-      title:"ECHO",body:category==="likes"?(batch.length>1?name+" y "+(batch.length-1)+(batch.length===2?" persona más indicaron":" personas más indicaron")+" que les gusta tu publicación.":name+" indicó que le gusta tu publicación."):category==="comments"?name+" comentó o respondió a tu publicación.":name+" te mencionó o etiquetó."
+      title:"ECHO",body:category==="likes"?(batch.length>1?name+" y "+(batch.length-1)+(batch.length===2?" persona más indicaron":" personas más indicaron")+" que les gusta tu publicación.":name+" indicó que le gusta tu publicación."):category==="comments"?(notice.kind==="story_comment"?name+" comentó tu historia.":name+" comentó o respondió a tu publicación."):name+" te mencionó o etiquetó."
     };
     const {title,body}=copy;
     const eventKey=batch.length===1?notice.id:"likes:"+batch.map(n=>n.id).sort().join(":");
