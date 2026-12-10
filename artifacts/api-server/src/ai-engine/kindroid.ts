@@ -217,7 +217,7 @@ export function kindroidStoryDecisionProvider(kinId: string, storyContext: strin
           headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({
             ai_id: kinId,
-            message: '[ECHO story interaction — visible story only, not a direct message. Based on your own personality and relationship, choose whether to simply view it, like it, or react. Reply with exactly one token: VIEW, LIKE, LAUGH, SURPRISE, or FIRE. Do not write a message; a separate private conversation handles story replies.]\n' + (allowPublicComment ? '\nAlternatively reply COMMENT: followed by one short public comment (max 160 characters). This is visible to the story audience: no private details, private conversations, narration or invented visual observations. You may simply view it.' : '') + storyContext.slice(0, 800),
+            message: '[ECHO story interaction — visible story only, not a direct message. Based on your own personality and relationship, choose whether to simply view it, like it, or react. Reply with exactly one token: VIEW, LIKE, LAUGH, SURPRISE, or FIRE' + (allowPublicComment ? ', or COMMENT: followed by one short public comment (max 160 characters). The comment is visible to the audience: no private details, private conversations, narration or invented visual observations' : '') + '. Never send a private message here; private replies are handled separately. You may simply view the story.]\n' + storyContext.slice(0, 800),
             stream: false,
           }),
         }), echoCharacterId);
