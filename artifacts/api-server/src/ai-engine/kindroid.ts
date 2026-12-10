@@ -298,7 +298,7 @@ export function kindroidLikeDecisionProvider(
  * Kin's private /send-message history. The group owns its own context.
  * Streaming is essential: Kindroid saves non-streamed group replies to history but returns an empty body.
  */
-export function kindroidPeerGroupProvider(groupId: string, kinId: string, echoCharacterId?: string, request: typeof fetch = fetch, explicitSpeaker = false): TextProvider {
+export function kindroidPeerGroupProvider(groupId: string, kinId: string, echoCharacterId?: string, request: typeof fetch = fetch, explicitSpeaker = false, beforeGenerate?:()=>Promise<void>): TextProvider {
   return {
     name: 'kindroid',
     async complete(input) {
@@ -347,12 +347,14 @@ export function kindroidPeerGroupProvider(groupId: string, kinId: string, echoCh
       }
       let response: Response;
       try {
-        response = await queuedKindroidRequest(kinId, 30, () => request('https://api.kindroid.ai/v1/groupchats-ai-response', {
+        response = await queuedKindroidRequest(kinId, 30, async () => {
+          await beforeGenerate?.();
+          return request('https://api.kindroid.ai/v1/groupchats-ai-response', {
           method: 'POST',
           signal: AbortSignal.timeout(90000),
           headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({ group_id: groupId, ai_id: kinId, stream: true }),
-        }), echoCharacterId);
+        }); }, echoCharacterId);
       } catch (error) {
         throw new EngineError(error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
           ? 'KINDROID_GROUP_TIMEOUT' : 'KINDROID_GROUP_CONNECTION_FAILED', 502);
