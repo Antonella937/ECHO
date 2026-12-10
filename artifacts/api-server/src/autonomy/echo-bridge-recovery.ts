@@ -1,6 +1,6 @@
 import {randomUUID} from "node:crypto";
-import {bridgeReplyId,bridgeIncomingRunKey} from "../ai-engine/bridge-order";
-import {db,echoUniversesTable,echoAutonomyOwnersTable,echoAutonomyCharactersTable,echoMemoryArchiveTable} from "@workspace/db";
+import {bridgeReplyId,bridgeIncomingRunKey,bridgeTargetAnswered} from "../ai-engine/bridge-order";
+import {db,echoUniversesTable,echoAutonomyOwnersTable,echoMemoryArchiveTable} from "@workspace/db";
 import {SaveUniverseBody} from "@workspace/api-zod";
 import {and,eq,sql} from "drizzle-orm";
 import {bridgeScopeMatches,bridgeReceiptKey,bridgeFingerprint,readBridgeResult,submitStoredBridgeJob} from "../ai-engine/echo-bridge-dm";
@@ -10,6 +10,22 @@ import {displacedMemories} from "../lib/memoryArchive";
 import {sendNewOwnerPush} from "../lib/onesignal-push";
 import {isAutonomyLiveExecutionEnabled,isAutonomyOwnerAuthorized} from "./constants";
 
+// Retire a pending job only when its exact turn was answered, imported, or removed.
+export async function cancelObsoleteBridgeReceipt(ownerId:string,universeId:string,characterId:string,messageId:string):Promise<boolean>{
+ if(!bridgeScopeMatches({ownerId,universeId,characterId}))return false;
+ const key=bridgeReceiptKey(characterId,messageId);
+ return db.transaction(async tx=>{
+  const [u]=await tx.select().from(echoUniversesTable).where(and(eq(echoUniversesTable.ownerId,ownerId),eq(echoUniversesTable.universeId,universeId))).for("update").limit(1);
+  if(!u||u.archivedAt||u.deletedAt)return false;
+  const parsed=SaveUniverseBody.shape.state.safeParse(u.state);if(!parsed.success)return false;
+  const state=parsed.data;
+  const target=state.messages.find(m=>m.id===messageId);
+  if(target && !target.historyOnly && !bridgeTargetAnswered(state.messages,target))return false;
+  const r=await tx.execute(sql`UPDATE echo_ai_autonomy_runs SET status='bridge_cancelled',finished_at=now(),updated_at=now(),last_error_code='HISTORY_OR_ALREADY_ANSWERED' WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND idempotency_key=${key} AND target_id=${messageId} AND status='bridge_payload' RETURNING id`);
+  if(r.rows.length)await tx.execute(sql`DELETE FROM echo_bridge_dm_outbox WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND message_id=${messageId}`);
+  return !!r.rows.length;
+ });
+}
 export async function recoverBridgeDm(ownerId:string,universeId:string,characterId:string,messageId:string):Promise<"recovered"|"pending"|"uncertain"|"not_verified"|"unavailable">{
  const scope={ownerId,universeId,characterId};
  if(!isAutonomyLiveExecutionEnabled()||!isAutonomyOwnerAuthorized(ownerId)||!bridgeScopeMatches(scope))return "unavailable";
@@ -20,6 +36,7 @@ export async function recoverBridgeDm(ownerId:string,universeId:string,character
  if(typeof kinId!=="string")return "unavailable";
  const receipt=await db.execute(sql`SELECT status FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND idempotency_key=${key} AND target_id=${messageId} LIMIT 1`);
  if(receipt.rows[0]?.status!=="bridge_payload")return "not_verified";
+ if(await cancelObsoleteBridgeReceipt(ownerId,universeId,characterId,messageId))return "not_verified";
  const result=await readBridgeResult(scope,kinId,messageId);
  if(!result)return "unavailable";
  if(result.status==="missing"){
@@ -27,8 +44,7 @@ export async function recoverBridgeDm(ownerId:string,universeId:string,character
   // before the original network write. No new prompt or new job ID.
   const stored=await db.transaction(async tx=>{
    const [owner]=await tx.select().from(echoAutonomyOwnersTable).where(eq(echoAutonomyOwnersTable.ownerId,ownerId)).for("update").limit(1);
-   const [control]=await tx.select().from(echoAutonomyCharactersTable).where(and(eq(echoAutonomyCharactersTable.ownerId,ownerId),eq(echoAutonomyCharactersTable.universeId,universeId),eq(echoAutonomyCharactersTable.characterId,characterId))).for("update").limit(1);
-   if(!owner||owner.killSwitchEngaged||!control||(!control.enabled&&!control.dmEnabled))return null;
+   if(!owner||owner.killSwitchEngaged)return null;
    const [u]=await tx.select().from(echoUniversesTable).where(and(eq(echoUniversesTable.ownerId,ownerId),eq(echoUniversesTable.universeId,universeId))).for("update").limit(1);
    if(!u||u.archivedAt||u.deletedAt||(u.state as {settings?:{autonomyPaused?:boolean}})?.settings?.autonomyPaused)return null;
    const parsed=SaveUniverseBody.shape.state.safeParse(u.state);if(!parsed.success)return null;
@@ -59,8 +75,7 @@ export async function recoverBridgeDm(ownerId:string,universeId:string,character
   // Same lock order as the normal executor. Receipt is closed with the
   // universe write, so normal delivery and recovery cannot both commit.
   const [owner]=await tx.select().from(echoAutonomyOwnersTable).where(eq(echoAutonomyOwnersTable.ownerId,ownerId)).for("update").limit(1);
-  const [control]=await tx.select().from(echoAutonomyCharactersTable).where(and(eq(echoAutonomyCharactersTable.ownerId,ownerId),eq(echoAutonomyCharactersTable.universeId,universeId),eq(echoAutonomyCharactersTable.characterId,characterId))).for("update").limit(1);
-  if(!owner||owner.killSwitchEngaged||!control||(!control.enabled&&!control.dmEnabled))return "not_verified" as const;
+  if(!owner||owner.killSwitchEngaged)return "not_verified" as const;
   const [u]=await tx.select().from(echoUniversesTable).where(and(eq(echoUniversesTable.ownerId,ownerId),eq(echoUniversesTable.universeId,universeId))).for("update").limit(1);
   if(!u||u.archivedAt||u.deletedAt||(u.state as {settings?:{autonomyPaused?:boolean}})?.settings?.autonomyPaused)return "not_verified" as const;
   const parsed=SaveUniverseBody.shape.state.safeParse(u.state);if(!parsed.success)return "not_verified" as const;
