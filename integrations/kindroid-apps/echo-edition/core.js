@@ -991,3 +991,37 @@ function applyFastChatEdit(s,p){
 }
 
 Object.assign(module.exports,{directChatReply,applyFastChatEdit});
+
+
+const EDIT_DELTA_LIMIT=12000;
+function stateEditDelta(current,next){
+ const ops=[],same=(a,b)=>JSON.stringify(a)===JSON.stringify(b),safe=k=>!["__proto__","prototype","constructor","format"].includes(k);
+ for(const k of new Set([...Object.keys(current),...Object.keys(next)])){
+  if(!safe(k))return null;const a=current[k],b=next[k];
+  if(same(a,b))continue;
+  if(!Object.prototype.hasOwnProperty.call(next,k)){ops.push(["del",k]);continue;}
+  if(Array.isArray(a)&&Array.isArray(b)){
+   if(a.length===b.length){for(let i=0;i<a.length;i++)if(!same(a[i],b[i]))ops.push(["item",k,i,b[i]]);}
+   else{let start=0,end=0;while(start<Math.min(a.length,b.length)&&same(a[start],b[start]))start++;while(end<Math.min(a.length,b.length)-start&&same(a[a.length-1-end],b[b.length-1-end]))end++;ops.push(["splice",k,start,a.length-start-end,b.slice(start,b.length-end)]);}
+  }else ops.push(["set",k,b]);
+  if(ops.length>256)return null;
+ }
+ const delta=JSON.stringify({format:"echo-edit-delta-v1",ops});return delta.length<=EDIT_DELTA_LIMIT?delta:null;
+}
+function applyStateEditDelta(current,raw){
+ if(typeof raw!=="string"||raw.length>EDIT_DELTA_LIMIT)throw Error("Invalid edit delta");const d=JSON.parse(raw);
+ if(d?.format!=="echo-edit-delta-v1"||!Array.isArray(d.ops)||d.ops.length>256)throw Error("Invalid edit delta");
+ const next=JSON.parse(JSON.stringify(current)),safe=k=>typeof k==="string"&&k.length<=100&&!["__proto__","prototype","constructor","format"].includes(k);
+ for(const op of d.ops){
+  if(!Array.isArray(op)||!safe(op[1]))throw Error("Invalid edit operation");const [kind,k,i,value,items]=op;
+  if(kind==="set"&&op.length===3){next[k]=i;continue;}
+  if(kind==="del"&&op.length===2){delete next[k];continue;}
+  const a=next[k];if(!Object.prototype.hasOwnProperty.call(next,k)||!Array.isArray(a)||!Number.isSafeInteger(i)||i<0||i>a.length)throw Error("Invalid edit collection");
+  if(kind==="item"&&op.length===4&&i<a.length){a[i]=value;continue;}
+  if(kind==="splice"&&op.length===5&&Number.isSafeInteger(value)&&value>=0&&i+value<=a.length&&Array.isArray(items)){a.splice(i,value,...items);continue;}
+  throw Error("Invalid edit operation");
+ }
+ return next;
+}
+
+Object.assign(module.exports,{stateEditDelta,applyStateEditDelta});
