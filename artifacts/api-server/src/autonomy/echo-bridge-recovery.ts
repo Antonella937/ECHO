@@ -1,6 +1,6 @@
 import {randomUUID} from "node:crypto";
 import {bridgeReplyId,bridgeIncomingRunKey,bridgeTargetAnswered} from "../ai-engine/bridge-order";
-import {db,echoUniversesTable,echoAutonomyOwnersTable,echoMemoryArchiveTable} from "@workspace/db";
+import {db,echoUniversesTable,echoAutonomyOwnersTable,echoAutonomyCharactersTable,echoMemoryArchiveTable} from "@workspace/db";
 import {SaveUniverseBody} from "@workspace/api-zod";
 import {and,eq,sql} from "drizzle-orm";
 import {bridgeScopeMatches,bridgeReceiptKey,bridgeFingerprint,readBridgeResult,submitStoredBridgeJob} from "../ai-engine/echo-bridge-dm";
@@ -44,7 +44,8 @@ export async function recoverBridgeDm(ownerId:string,universeId:string,character
   // before the original network write. No new prompt or new job ID.
   const stored=await db.transaction(async tx=>{
    const [owner]=await tx.select().from(echoAutonomyOwnersTable).where(eq(echoAutonomyOwnersTable.ownerId,ownerId)).for("update").limit(1);
-   if(!owner||owner.killSwitchEngaged)return null;
+   const [control]=await tx.select().from(echoAutonomyCharactersTable).where(and(eq(echoAutonomyCharactersTable.ownerId,ownerId),eq(echoAutonomyCharactersTable.universeId,universeId),eq(echoAutonomyCharactersTable.characterId,characterId))).for("update").limit(1);
+   if(!owner||owner.killSwitchEngaged||control?.directReplyEnabled!==true)return null;
    const [u]=await tx.select().from(echoUniversesTable).where(and(eq(echoUniversesTable.ownerId,ownerId),eq(echoUniversesTable.universeId,universeId))).for("update").limit(1);
    if(!u||u.archivedAt||u.deletedAt||(u.state as {settings?:{autonomyPaused?:boolean}})?.settings?.autonomyPaused)return null;
    const parsed=SaveUniverseBody.shape.state.safeParse(u.state);if(!parsed.success)return null;
@@ -75,7 +76,8 @@ export async function recoverBridgeDm(ownerId:string,universeId:string,character
   // Same lock order as the normal executor. Receipt is closed with the
   // universe write, so normal delivery and recovery cannot both commit.
   const [owner]=await tx.select().from(echoAutonomyOwnersTable).where(eq(echoAutonomyOwnersTable.ownerId,ownerId)).for("update").limit(1);
-  if(!owner||owner.killSwitchEngaged)return "not_verified" as const;
+  const [control]=await tx.select().from(echoAutonomyCharactersTable).where(and(eq(echoAutonomyCharactersTable.ownerId,ownerId),eq(echoAutonomyCharactersTable.universeId,universeId),eq(echoAutonomyCharactersTable.characterId,characterId))).for("update").limit(1);
+  if(!owner||owner.killSwitchEngaged||control?.directReplyEnabled!==true)return "not_verified" as const;
   const [u]=await tx.select().from(echoUniversesTable).where(and(eq(echoUniversesTable.ownerId,ownerId),eq(echoUniversesTable.universeId,universeId))).for("update").limit(1);
   if(!u||u.archivedAt||u.deletedAt||(u.state as {settings?:{autonomyPaused?:boolean}})?.settings?.autonomyPaused)return "not_verified" as const;
   const parsed=SaveUniverseBody.shape.state.safeParse(u.state);if(!parsed.success)return "not_verified" as const;
