@@ -4,7 +4,7 @@ import { VerifiedBadge } from './verified-badge';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AtSign, ChevronDown, ChevronLeft, ChevronRight, Eye, Heart, MessageCircle, Music2, Send, Trash2, Volume2, VolumeX, X } from 'lucide-react';
+import { AtSign, ChevronLeft, ChevronRight, Eye, Heart, MessageCircle, Music2, Send, Trash2, Volume2, VolumeX, X } from 'lucide-react';
 import { canViewStory, canRepostMentionedStory, isStoryActive, visibleStoryComments } from '@/domain/social-features';
 import { storyViewCount, storyViewerIds, formatCount } from '@/domain/accounts';
 import { StoryMetricsEditor } from './story-metrics-editor';
@@ -119,7 +119,7 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
   const liveStory = state.stories.find((s) => s.id === story.id) ?? story;
   const editingMetrics = editingMetricsId === story.id;
   const publicComments = visibleStoryComments(state, liveStory, me.id);
-  useEffect(() => { setShowComments(false); setShowReactions(false); setPublicDraft(''); }, [story.id, me.id]);
+  useEffect(() => { setShowViewers(false); setShowComments(false); setShowReactions(false); setPublicDraft(''); }, [story.id, me.id]);
   // A music story stays open for the full selected clip (15 or 30 seconds).
   // Stories without a valid music clip retain their standard duration.
   const storyDurationMs = liveStory.musicClip && (liveStory.musicClip.clipSeconds === 15 || liveStory.musicClip.clipSeconds === 30)
@@ -182,6 +182,7 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (editingMetrics) return;
+      if (showViewers) { if (e.key === 'Escape') setShowViewers(false); return; }
       if (showReactions) { if (e.key === 'Escape') setShowReactions(false); return; }
       if (showComments) { if (e.key === 'Escape') setShowComments(false); return; }
       if (document.activeElement === inputRef.current) {
@@ -198,7 +199,7 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
       window.removeEventListener('keydown', onKey);
       document.body.style.overflow = '';
     };
-  }, [next, prev, onClose, editingMetrics, showComments, showReactions]);
+  }, [next, prev, onClose, editingMetrics, showComments, showReactions, showViewers]);
 
   // Grow the story composer up to six lines, then scroll inside it.
   // Unlike a single-line input, a textarea preserves paragraph breaks in DMs.
@@ -518,52 +519,24 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
           {!active && <span className="rounded-full bg-[hsl(240_8%_3%/0.6)] px-2.5 py-1 text-[11px] text-foreground/75" data-testid="status-story-archived">{t("Archivada · ya no aparece en el carrusel")}</span>}
         </div>
 
-        {canViewStory(liveStory, me.id, state) && <div className="relative z-20 px-4 pt-1">
-          {publicComments.slice(-2).map(comment => {
+        {canViewStory(liveStory, me.id, state) && !showViewers && !showComments && !showReactions && !editingMetrics && <div className="relative z-20 px-4 pt-1">
+          {publicComments.slice(-1).map(comment => {
             const author = character(comment.authorId);
             return author && <button key={comment.id} type="button" onClick={() => { setShowViewers(false); setShowComments(true); }} className="mb-1 flex max-w-[90%] items-center gap-2 rounded-full border border-white/15 bg-black/55 py-1 pl-1 pr-3 text-left text-white backdrop-blur-md" data-testid={`story-comment-bubble-${comment.id}`}>
               <CharacterAvatar character={author} size={25}/><span className="min-w-0 truncate text-xs"><strong className="mr-1">{author.handle}</strong>{comment.text}</span>
             </button>;
           })}
-          <button type="button" onClick={() => { setShowViewers(false); setShowComments(true); }} className="flex h-10 items-center gap-2 rounded-full bg-black/40 px-3 text-sm text-white backdrop-blur-md" data-testid="button-story-public-comments"><MessageCircle className="h-5 w-5"/>{t('Comentarios públicos')}{publicComments.length ? ` · ${publicComments.length}` : ''}</button>
+          {!isMine && <button type="button" onClick={() => { setShowViewers(false); setShowComments(true); }} className="grid h-10 w-10 place-items-center rounded-full bg-black/25 text-white" aria-label={t('Comentarios de la historia')} data-testid="button-story-public-comments"><MessageCircle className="h-5 w-5"/></button>}
         </div>}
         <div className="relative z-10 px-3 pb-[max(env(safe-area-inset-bottom),14px)] pt-2">
           {isMine ? (
             <div className="relative">
-              <button
-                onClick={() => { setViewerFilter('views'); setShowViewers((v) => !v); }}
-                className="flex h-11 items-center gap-2 rounded-full px-3 text-sm text-foreground/85"
-                data-testid="button-story-viewers"
-              >
-                <Eye className="h-5 w-5" strokeWidth={1.6} />
-                {totalViews === 0 ? t('Nadie la ha visto todavía') : `${t('Vista por')} ${formatCount(totalViews)}`}{liveStory.reactions?.length ? ` · ${liveStory.reactions.length} ${t("reacción(es)")}` : ''}{liveStory.likes?.length ? ` · ${liveStory.likes.length} ${t("Me gusta")}` : ''}
-              </button>
+              <div className="grid grid-cols-3 items-start gap-1 pr-8 text-white" aria-label={t('Actividad de la historia')}>
+                <button type="button" onClick={()=>{setShowComments(false);setViewerFilter('views');setShowViewers(true);}} className="grid min-h-14 place-items-center gap-0.5 px-1 py-1" data-testid="button-story-viewers"><span className="flex items-center gap-2"><Eye className="size-5" strokeWidth={1.6}/><span className="text-sm tabular-nums">{formatCount(totalViews)}</span></span><span className="text-[11px] text-white/85">{t('Vistas de la historia')}</span></button>
+                <button type="button" onClick={()=>{setShowComments(false);setViewerFilter('likes');setShowViewers(true);}} className="grid min-h-14 place-items-center gap-0.5 px-1 py-1" data-testid="button-story-show-likes"><span className="flex items-center gap-2"><Heart className="size-5" strokeWidth={1.6}/><span className="text-sm tabular-nums">{formatCount(likedViewerIds.size)}</span></span><span className="text-[11px] text-white/85">{t('Me gusta de la historia')}</span></button>
+                <button type="button" onClick={()=>{setShowViewers(false);setShowComments(true);}} className="grid min-h-14 place-items-center gap-0.5 px-1 py-1" data-testid="button-story-public-comments"><span className="flex items-center gap-2"><MessageCircle className="size-5" strokeWidth={1.6}/><span className="text-sm tabular-nums">{formatCount(publicComments.length)}</span></span><span className="text-[11px] text-white/85">{t('Comentarios de la historia')}</span></button>
+              </div>
               <StoryMetricsEditor key={story.id} story={liveStory} onOpenChange={open => setEditingMetricsId(open ? story.id : null)} />
-              {showViewers && (
-                <div className="absolute bottom-0 left-0 right-0 z-30 max-h-[65dvh] overflow-hidden rounded-t-3xl bg-card/95 shadow-2xl backdrop-blur-xl" data-testid="story-viewers-sheet">
-                  <div className="flex items-center justify-between px-4 py-3">
-                    <div className="flex items-center gap-3 text-sm font-semibold">
-                      <button type="button" onClick={() => setViewerFilter('views')} aria-pressed={viewerFilter === 'views'} aria-label={`${t('Vista por')} ${formatCount(totalViews)}`} className="flex h-10 items-center gap-1 rounded-full px-2.5 aria-pressed:bg-secondary" data-testid="button-story-show-views">
-                        <Eye className="h-4 w-4" />{formatCount(totalViews)}
-                      </button>
-                      <button type="button" onClick={() => setViewerFilter('likes')} aria-pressed={viewerFilter === 'likes'} aria-label={`${t('Me gusta')}: ${likedViewerIds.size}`} className="flex h-10 items-center gap-1 rounded-full px-2.5 aria-pressed:bg-secondary" data-testid="button-story-show-likes">
-                        <Heart className="h-4 w-4 text-red-500" fill="currentColor" />{likedViewerIds.size}
-                      </button>
-                    </div>
-                    <button type="button" onClick={() => setShowViewers(false)} className="grid h-9 w-9 place-items-center rounded-full bg-secondary" aria-label={t("Cerrar")} data-testid="button-story-viewers-close"><ChevronDown className="h-5 w-5" /></button>
-                  </div>
-                  <div key={viewerFilter} className="max-h-[calc(65dvh-64px)] overflow-y-auto overscroll-contain p-3">
-                    {viewerRows.length === 0 ? <p className="py-5 text-center text-sm text-muted-foreground">{viewerFilter === 'likes' ? t('Me gusta') + ': 0' : t('Nadie la ha visto todavía')}</p> : viewerRows.map(v => (
-                      <div key={v.id} className="flex items-center gap-3 rounded-xl px-2 py-2 text-sm" data-testid={`story-viewer-row-${v.id}`}>
-                        <CharacterAvatar character={v} size={38} />
-                        <span className="min-w-0 flex-1 truncate font-medium">{v.handle}</span>
-                        {liveStory.reactions?.find(r => r.actorId === v.id) && <span className="text-lg">{liveStory.reactions.find(r => r.actorId === v.id)!.value}</span>}
-                        {likedViewerIds.has(v.id) && <Heart className="h-5 w-5 shrink-0 text-red-500" fill="currentColor" aria-label={t('Me gusta')} data-testid={`story-liked-by-${v.id}`} />}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
           ) : (
             <div>
@@ -603,17 +576,32 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
             </div>
           )}
         </div>
+        {showViewers && isMine && canViewStory(liveStory,me.id,state) && <section role="dialog" aria-modal="true" aria-label={t(viewerFilter==='likes'?'Me gusta de la historia':'Vistas de la historia')} className="absolute inset-0 z-40 flex flex-col justify-end bg-black/35 px-6 pb-[max(env(safe-area-inset-bottom),20px)] text-white backdrop-blur-xl" data-testid="story-viewers-sheet" onTouchStart={e=>e.stopPropagation()} onTouchEnd={e=>e.stopPropagation()} onClick={()=>setShowViewers(false)}>
+          <div className="flex h-[54%] min-h-0 flex-col" onClick={e=>e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-3 pb-4">
+              <h2 className="text-lg font-semibold">{t(viewerFilter==='likes'?'Me gusta de la historia':'Vistas de la historia')}</h2>
+              <button type="button" onClick={()=>setShowViewers(false)} className="grid size-11 place-items-center rounded-full" aria-label={t('Cerrar')} data-testid="button-story-viewers-close"><X className="size-6" strokeWidth={1.6}/></button>
+            </div>
+            <div key={viewerFilter} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              {viewerRows.length===0 ? <p className="px-1 py-5 text-sm text-white/65">{viewerFilter==='likes'?t('Todavía no hay me gusta'):t('Nadie la ha visto todavía')}</p> : viewerRows.map(v=><div key={v.id} className="flex items-center gap-3 border-b border-white/15 py-3 last:border-0" data-testid={`story-viewer-row-${v.id}`}>
+                <CharacterAvatar character={v} size={42}/><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{v.name}</span><span className="block truncate text-xs text-white/65">@{v.handle}</span></span>
+                {liveStory.reactions?.find(r=>r.actorId===v.id) && <span className="text-lg">{liveStory.reactions.find(r=>r.actorId===v.id)!.value}</span>}
+                {likedViewerIds.has(v.id)&&<Heart className="size-4 shrink-0 text-red-500" fill="currentColor" aria-label={t('Me gusta')} data-testid={`story-liked-by-${v.id}`}/>}
+              </div>)}
+            </div>
+          </div>
+        </section>}
         {showReactions && active && !isMine && canViewStory(liveStory,me.id,state) && <section role="dialog" aria-modal="true" aria-label={t('Reacciones rápidas')} className="absolute inset-x-0 bottom-0 z-40 rounded-t-[28px] border border-white/10 bg-card/95 p-4 pb-[max(env(safe-area-inset-bottom),16px)] shadow-2xl backdrop-blur-xl" data-testid="story-reactions-sheet">
           <div className="mx-auto mb-2 h-1 w-9 rounded-full bg-muted-foreground/40"/>
           <div className="flex items-center justify-between"><h2 className="font-semibold">{t('Reacciones rápidas')}</h2><button type="button" className="grid h-10 w-10 place-items-center rounded-full bg-secondary" aria-label={t('Cerrar')} onClick={()=>setShowReactions(false)}><X className="h-5 w-5"/></button></div>
           <p className="mb-3 text-xs text-muted-foreground">{t('También llega como mensaje directo.')}</p>
           <div className="flex flex-wrap justify-center gap-2" role="group" aria-label={t('Reaccionar a la historia')}>{STORY_REACTIONS.map((r,i)=><button key={r} type="button" onClick={()=>{react(r);setShowReactions(false);}} aria-pressed={myReaction===r} className={cn('grid h-12 w-12 place-items-center rounded-full text-2xl',myReaction===r?'bg-primary/30':'bg-secondary/70')} data-testid={`button-story-reaction-${i}`}>{r}</button>)}</div>
         </section>}
-        {showComments && canViewStory(liveStory, me.id, state) && <section role="dialog" aria-modal="true" aria-label={t('Comentarios públicos')} className="absolute inset-x-0 bottom-0 z-40 flex max-h-[72dvh] flex-col rounded-t-[28px] border border-white/10 bg-card/95 px-4 pb-[max(env(safe-area-inset-bottom),16px)] pt-3 shadow-2xl backdrop-blur-xl" data-testid="story-public-comments-sheet" onTouchStart={e=>e.stopPropagation()} onTouchEnd={e=>e.stopPropagation()}>
+        {showComments && canViewStory(liveStory, me.id, state) && <section role="dialog" aria-modal="true" aria-label={t('Comentarios públicos')} className="absolute inset-x-0 bottom-0 z-40 flex h-[48%] min-h-0 max-h-[65dvh] flex-col rounded-t-[28px] border-t border-white/15 bg-[#201828]/60 px-5 pb-[max(env(safe-area-inset-bottom),16px)] pt-3 text-white shadow-xl backdrop-blur-xl" data-testid="story-public-comments-sheet" onTouchStart={e=>e.stopPropagation()} onTouchEnd={e=>e.stopPropagation()}>
           <div className="mx-auto mb-2 h-1 w-9 rounded-full bg-muted-foreground/40"/>
           <div className="flex items-center justify-between gap-2 pb-2">
             <h2 className="font-semibold">{t('Comentarios públicos')} · {publicComments.length}</h2>
-            <button type="button" className="grid h-10 w-10 place-items-center rounded-full bg-secondary" aria-label={t('Cerrar')} onClick={()=>setShowComments(false)}><X className="h-5 w-5"/></button>
+            <button type="button" className="grid h-10 w-10 place-items-center rounded-full text-white" aria-label={t('Cerrar')} onClick={()=>setShowComments(false)}><X className="h-5 w-5"/></button>
           </div>
           <p className="pb-3 text-xs text-muted-foreground">{t('Visibles para quienes pueden ver esta historia. No se envían por mensaje privado.')}</p>
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pb-3">
