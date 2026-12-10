@@ -750,13 +750,14 @@ function stateManifest(raw){
  return m;
 }
 function stateBlockManifest(body,blocks,sha){return JSON.stringify({format:STATE_BLOCK_FORMAT,bytes:stateBytes(body),sha,blocks});}
-let currentStateBlocks=new Set();
-async function read(){
- const r=await host("files.read",{path:PATH});if(r.body===null){currentStateBlocks=new Set();return validate(empty());}
- const m=stateManifest(r.body);if(!m){const s=validate(JSON.parse(r.body));currentStateBlocks=new Set();return s;}
- const parts=[];for(const name of m.blocks){const result=await host("files.read",{path:name},25000),part=result.body;if(typeof part!=="string"||name!==stateBlockName(part,await mediaHash(part)))throw Error("Private state block damaged. Nothing was overwritten.");parts.push(part);}
+let currentStateBlocks=new Set(),verifiedReadBlocks=new Map(),readInFlight=null;
+function read({poll=false}={}){if(!poll)return readSnapshot();if(readInFlight)return readInFlight;const job=readSnapshot();readInFlight=job;job.finally(()=>{if(readInFlight===job)readInFlight=null;}).catch(()=>{});return job;}
+async function readSnapshot(){
+ const r=await host("files.read",{path:PATH});if(r.body===null){currentStateBlocks=new Set();verifiedReadBlocks.clear();return validate(empty());}
+ const m=stateManifest(r.body);if(!m){const s=validate(JSON.parse(r.body));currentStateBlocks=new Set();verifiedReadBlocks.clear();return s;}
+ const nextBlocks=new Map(),parts=[];for(const name of m.blocks){let part=nextBlocks.get(name)??verifiedReadBlocks.get(name);if(part===undefined){const result=await host("files.read",{path:name},25000);part=result.body;if(typeof part!=="string"||name!==stateBlockName(part,await mediaHash(part)))throw Error("Private state block damaged. Nothing was overwritten.");}nextBlocks.set(name,part);parts.push(part);}
  const body=parts.join("");if(stateBytes(body)!==m.bytes||await mediaHash(body)!==m.sha)throw Error("Private state snapshot damaged. Nothing was overwritten.");
- const s=validate(JSON.parse(body));currentStateBlocks=new Set(m.blocks);return s;
+ const s=validate(JSON.parse(body));currentStateBlocks=new Set(m.blocks);verifiedReadBlocks=nextBlocks;return s;
 }
 async function writeStagedState(stage,body){
  if(stateBytes(body)<=STATE_INLINE_BYTES){await host("files.write",{path:stage,body},25000);return;}
@@ -855,10 +856,10 @@ function visualAttachmentIndexes(images){const motion=images.findIndex(x=>visual
 function mediaSlots(s,includeTracks=true){const slots=[];const add=(o,k)=>{if(o&&visualOk(o[k]))slots.push([o,k]);};for(const p of s.profiles||[]){add(p,"avatar");for(const c of p.phoneContacts||[])add(c,"photo");add(p.pulseProfile,"avatar");add(p.pulseProfile,"banner");add(p.phonePrefs,"wallpaper");add(p.phonePrefs,"photo");add(p.phonePrefs,"lockWallpaper");for(const q of p.musicPersonal?.playlists||[])add(q,"cover");for(const h of p.highlights||[])add(h,"cover");}for(const c of s.chats||[]){add(c,"avatar");add(c,"background");for(const m of c.messages||[])for(let i=0;i<(m.images||[]).length;i++)add(m.images,i);}for(const e of s.phone||[]){add(e,"image");add(e,"audio");for(let i=0;i<(e.keepsake?.photos||[]).length;i++)add(e.keepsake.photos,i);for(const item of e.outfit?.items||[])add(item,"image");for(let i=0;i<(e.inspo?.photos||[]).length;i++)add(e.inspo.photos,i);}for(const key of ["posts","stories"])for(const p of s[key]||[]){for(let i=0;i<(p.images||[]).length;i++)add(p.images,i);add(p.music?.clip,"audio");}for(const j of s.podcastJobs||[])for(const x of j.segments)add(x,"audio");for(const m of s.musicLibrary||[]){add(m,"cover");add(m,"artistLogo");for(const x of m.dna||[])add(x,"image");for(let i=0;i<(m.officialVideos||[]).length;i++)add(m.officialVideos,i);for(let i=0;i<m.parts.length;i++)add(m.parts,i);}if(includeTracks)for(const x of s.soundtracks||[]){add(x,"video");add(x,"audio");}return slots;}
 function mediaRefs(s){return new Set(mediaSlots(s).map(([o,k])=>o[k]).filter(storedMediaOk));}
 function mediaStats(s){const refs=mediaRefs(s),inline=new Set(mediaSlots(s).map(([o,k])=>o[k]).filter(v=>inlineVisualOk(v)||longVideoInlineOk(v)));return {files:refs.size,legacy:inline.size,bytes:[...refs].reduce((a,v)=>a+mediaLength(v),0)+[...inline].reduce((a,v)=>a+v.length,0),references:mediaSlots(s).length};}
-const mediaCache=new Map(),mediaPending=new Map(),mediaQueue=[];let mediaActive=0;
+const mediaCache=new Map(),mediaPending=new Map(),mediaQueue=[];let mediaActive=0,mediaCacheBytes=0;
 async function mediaHash(data){if(!crypto.subtle)throw Error("Secure photo storage is not available in this host.");const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(data));return Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,"0")).join("");}
 async function checkedMedia(ref,data){if(!inlineVisualOk(data)||data.length!==mediaLength(ref)||ref!==mediaKey(data,await mediaHash(data)))throw Error("Photo unavailable or damaged.");return data;}
-function cacheMedia(ref,data){mediaCache.delete(ref);mediaCache.set(ref,data);while(mediaCache.size>32||[...mediaCache.values()].reduce((n,v)=>n+v.length,0)>10000000)mediaCache.delete(mediaCache.keys().next().value);return data;}
+function cacheMedia(ref,data){if(mediaCache.has(ref))mediaCacheBytes-=mediaCache.get(ref).length;mediaCache.delete(ref);mediaCache.set(ref,data);mediaCacheBytes+=data.length;while(mediaCache.size>32||mediaCacheBytes>10000000){const oldest=mediaCache.keys().next().value;mediaCacheBytes-=mediaCache.get(oldest).length;mediaCache.delete(oldest);}return data;}
 async function readLongVideo(ref){
  const index=longVideoIndex(ref,(await host("files.read",{path:ref},25000)).body),parts=[];
  for(const name of index.parts){const part=(await host("files.read",{path:name},25000)).body;if(typeof part!=="string"||name!==longVideoPartName(part,await mediaHash(part)))throw Error("Video block missing or damaged");parts.push(part);}
@@ -2087,7 +2088,7 @@ function phoneLiveSafe(v){
 async function phoneLiveTick(){
  const v=phoneLive;if(!phoneLiveActive(v)){if(v&&!v.page.isConnected)phoneLive=null;return;}if(smsLiveActive(smsLive)||phoneLiveReading||!phoneLiveSafe(v))return;
  phoneLiveReading=true;try{
-  const revision=state.revision,next=await read();if(!phoneLiveSafe(v)||state.revision!==revision||next.revision<revision)return;
+  const revision=state.revision,next=await read({poll:true});if(!phoneLiveSafe(v)||state.revision!==revision||next.revision<revision)return;
   const old=state.profiles.find(p=>p.id===v.id),fresh=next.profiles.find(p=>p.id===v.id);if(!fresh){state=next;leavePhoneNavigation();close();render();return;}
   if(JSON.stringify(old?.phonePrefs?.phonePin)!==JSON.stringify(fresh.phonePrefs?.phonePin)||JSON.stringify(old?.phonePrefs?.secretPin)!==JSON.stringify(fresh.phonePrefs?.secretPin)){unlockedPhone.delete(v.id);unlockedSecret.delete(v.id);state=next;phone(v.id,phoneNavigation?.page??0);return;}
   const key=JSON.stringify(phoneSyncData(next,v.id,v.kind));if(next.revision>revision)state=next;
@@ -2961,7 +2962,7 @@ for(const name of ["scroll","wheel","touchmove"])window.addEventListener(name,ma
 window.addEventListener("blur",()=>{activeTouchPointers.clear();markInteraction();});
 window.addEventListener("pagehide",()=>activeTouchPointers.clear());
 function canRefreshView(){return !interactionActive()&&!!state&&!busy&&!autoRunning&&!chatVoiceRecording&&!composerPending.size&&!dialog.open&&!document.hidden&&["feed","messages","activity","me"].includes(tab)&&!document.activeElement?.matches?.("input,textarea,select,button")&&![...view.querySelectorAll("textarea")].some(x=>x.value.trim());}
-async function refreshCommitted(){if(refreshing||!canRefreshView())return;refreshing=true;const revision=state.revision;try{const next=await read();if(canRefreshView()&&state.revision===revision&&next.revision>revision){state=next;render();}}catch{}finally{refreshing=false;}}
+async function refreshCommitted(){if(refreshing||!canRefreshView())return;refreshing=true;const revision=state.revision;try{const next=await read({poll:true});if(canRefreshView()&&state.revision===revision&&next.revision>revision){state=next;render();}}catch{}finally{refreshing=false;}}
 setInterval(()=>{refreshCommitted();showIncomingBanner();},30000);
 document.addEventListener?.("visibilitychange",()=>{if(!document.hidden)refreshCommitted();});window.addEventListener("pagehide",()=>cancelChatVoice());
 $("refresh").onclick=load;
