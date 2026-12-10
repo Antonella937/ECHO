@@ -111,6 +111,7 @@ function ConversationView() {
   const [, navigate] = useLocation();
   const back = () => navigate('/messages');
   const [text, setText] = useState('');
+  const [historyOnly, setHistoryOnly] = useState(false);
   const composerRef = useAutosizeComposer(text);
 
   const [showMusicLibrary, setShowMusicLibrary] = useState(false);
@@ -376,9 +377,9 @@ function ConversationView() {
       const spoken = pending.filter(p => p.transcript).map(p => `[Transcripción de nota de voz]: ${p.transcript}`).join('\n');
       const messageText = [text.trim(), spoken].filter(Boolean).join('\n\n');
       followLatest.current=true;
-      actions.sendMessage(other.id, messageText, { ...(quoted ? { quoteMessageId: quoted.id } : {}), ...(ready.length ? { attachments: ready } : {}) });
+      actions.sendMessage(other.id, messageText, { ...(historyOnly ? { historyOnly: true } : {}), ...(quoted ? { quoteMessageId: quoted.id } : {}), ...(ready.length ? { attachments: ready } : {}) });
       pending.forEach(p => URL.revokeObjectURL(p.preview));
-      setText(''); setPending([]); setQuoteId(null); setVoiceRequest(false); setError(null);
+      setText(''); setPending([]); setQuoteId(null); setVoiceRequest(false); setHistoryOnly(false); setError(null);
     } catch (err) {
       setError((err as Error).message || 'No se pudo enviar. Tu borrador sigue aquí.');
     }
@@ -620,6 +621,7 @@ function ConversationView() {
           <div>
           {([...text.matchAll(SHARED_PROFILE)].map(match => state.characters.find(c => c.id === match[1])).filter((c): c is NonNullable<typeof c> => !!c)).map(c => <div key={c.id} className="mb-2 flex items-center justify-between rounded-2xl border border-border bg-card px-3 py-2 text-sm" data-testid="composer-shared-profile"><div><span className="block font-semibold">{c.name}</span><span className="text-xs text-muted-foreground">@{c.handle} · Se enviará junto con tu mensaje</span></div><button type="button" className="rounded-lg px-2 py-1 text-xs text-muted-foreground" onClick={()=>setText(prev=>prev.replace(`[ECHO_PROFILE:${c.id}]`, '').trim())}>Quitar</button></div>)}
            <ChatIdentity excluded={other.id} disabled={bridgePending||otherTyping||uploading||recorder.status!=='idle'} hasDraft={!!text.trim()||pending.length>0}/>
+           {historyOnly&&<div className="mb-2 flex items-center justify-between rounded-xl bg-secondary/70 px-3 py-2 text-xs" data-testid="history-only-mode"><span>Solo historial · No solicita respuesta IA</span><button type="button" onClick={()=>setHistoryOnly(false)} aria-label="Cancelar modo historial">Cancelar</button></div>}
            {formattingOpen&&<FormattingToolbar inputRef={composerRef} value={text} onChange={setText} maxLength={10000} className="mb-2" />}
           <div className="flex min-w-0 items-end gap-2 pb-1">
             <input ref={fileRef} type="file" multiple hidden accept="image/*,video/mp4,video/webm,audio/webm,audio/ogg,audio/mp4,audio/mpeg,audio/wav,audio/x-wav"
@@ -628,6 +630,7 @@ function ConversationView() {
               {attachmentsMenuOpen&&<div className="absolute bottom-full left-0 z-50 mb-3 w-[min(19rem,calc(100vw-2rem))] rounded-3xl border border-white/20 bg-background/85 p-2 shadow-2xl backdrop-blur-2xl" role="menu" aria-label="Opciones del chat">
                 {([
                   {label:'Formato de texto',icon:Pencil,action:()=>setFormattingOpen(v=>!v)},
+                  {label:historyOnly?'Volver a enviar normalmente':'Insertar como historial (sin IA)',icon:Pencil,action:()=>setHistoryOnly(v=>!v)},
                   {label:'Adjuntar fotos o archivos',icon:ImagePlus,action:()=>fileRef.current?.click()},
                   {label:'Sacar foto',icon:Camera,action:()=>cameraRef.current?.click()},
                   {label:'ECHO Music',icon:Music2,action:()=>{setShowMusicLibrary(true);setMusicDraftStatus('');}},
