@@ -33,7 +33,7 @@ function createPrivateSocial({readState,save,core,apply,authorized,generate,wait
   const tasks=[];
   for(const p of s.profiles.filter(p=>authorized(s,p.id))){
    for(const kind of KINDS){
-    const targets=["pulse","keepsake","inspo","mood"].includes(kind)?[""]:kind.startsWith("gallery_")?s.phone.filter(e=>e.kind==="gallery"&&e.author===p.id).map(e=>e.id):kind.startsWith("story_")?s.stories.map(e=>e.id):s.posts.map(e=>e.id);
+    const targets=kind==="pulse"?[core.canonPulseCandidate?.(s,p.id)?.calendarId||""]:["keepsake","inspo","mood"].includes(kind)?[""]:kind.startsWith("gallery_")?s.phone.filter(e=>e.kind==="gallery"&&e.author===p.id).map(e=>e.id):kind.startsWith("story_")?s.stories.map(e=>e.id):s.posts.map(e=>e.id);
     for(const target of targets){const t={id:p.id,kind,target};if(allowed(s,t,null))tasks.push(t);}
    }
   }
@@ -41,6 +41,7 @@ function createPrivateSocial({readState,save,core,apply,authorized,generate,wait
   return tasks.sort((a,b)=>last(a)-last(b)||Math.max(0,...s.receipts.filter(r=>r.author===a.id&&r.auto).map(r=>r.at))-Math.max(0,...s.receipts.filter(r=>r.author===b.id&&r.auto).map(r=>r.at)))[0];
  }
  function prompt(s,t){
+  if(t.kind==="pulse"&&t.target)return core.canonPulsePrompt(s,t.id,t.target);
   if(t.kind==="mood")return core.moodPrompt(s,t.id);
   if(t.kind==="inspo")return core.inspoPrompt(s,t.id);
   if(t.kind==="keepsake")return core.keepsakePrompt(s,t.id);
