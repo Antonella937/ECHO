@@ -15,6 +15,21 @@ export function bridgeTurnMatches(scope:Scope,createdAt:Date|string,env:Env=proc
   const cutoff=Date.parse(env.ECHO_BRIDGE_DM_CUTOVER_AT??"");
   return bridgeScopeMatches(scope,env) && Number.isFinite(cutoff) && new Date(createdAt).getTime()>=cutoff;
 }
+export function bridgeReceiptKey(characterId:string,messageId:string){
+ return "kindroid-dm-payload:"+createHash("sha256").update(JSON.stringify([characterId,messageId])).digest("hex");
+}
+export function bridgeFingerprint(value:string){return createHash("sha256").update(value).digest("hex");}
+export async function readBridgeResult(scope:Scope,kinId:string,messageId:string,env:Env=process.env,request:typeof fetch=fetch){
+ if(!bridgeScopeMatches(scope,env)||kinId!==env.ECHO_BRIDGE_DM_KIN_ID||!env.ECHO_BRIDGE_DM_OPERATOR_TOKEN||env.ECHO_BRIDGE_DM_OPERATOR_TOKEN.length<32)return null;
+ const jobId=bridgeJobId(scope,messageId);
+ try{
+  const r=await request(endpoint+"/status",{method:"POST",headers:{Authorization:"Bearer "+env.ECHO_BRIDGE_DM_OPERATOR_TOKEN,"Content-Type":"application/json"},body:JSON.stringify({jobId}),signal:AbortSignal.timeout(5000),redirect:"error",cache:"no-store"});
+  if(!r.ok)return null;
+  const v=await r.json() as {id?:string;status?:string;answer?:unknown};
+  if(v.id!==jobId)return null;
+  return {status:v.status,answer:typeof v.answer==="string"&&v.answer.trim()&&v.answer.length<=4000&&!/^<<(?:HTTP_)?ERROR>>/.test(v.answer.trim())?v.answer.trim():null};
+ }catch{return null;}
+}
 export function bridgeJobId(scope:Scope,messageId:string){
   const h=createHash("sha256").update(JSON.stringify(["echo-bridge-dm-v1",scope.ownerId,scope.universeId,scope.characterId,messageId])).digest("hex");
   return h.slice(0,8)+"-"+h.slice(8,12)+"-5"+h.slice(13,16)+"-a"+h.slice(17,20)+"-"+h.slice(20,32);
