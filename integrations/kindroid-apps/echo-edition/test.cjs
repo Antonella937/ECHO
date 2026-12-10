@@ -1320,3 +1320,19 @@ test("native autonomous task action checks current attachment, pause, cooldown a
  const paused=read();paused.autonomy.enabled=false;paused.receipts[0].at=now-3600000;fs.writeFileSync(file,JSON.stringify(paused));assert.match(call({kinId:"a",kind:"pulse"}).stdout,/No eligible/);assert.equal(fs.readFileSync(path.join(temp,"asks"),"utf8"),"1");
  }finally{fs.rmSync(temp,{recursive:true,force:true});}
 });
+
+test("screen polling reuses only verified blocks, coalesces reads, and keeps explicit confirmation fresh",async()=>{
+ const ctx=screenModel(),core=require("./core.js"),hash=x=>require("node:crypto").createHash("sha256").update(x).digest("hex");
+ const s=core.validate(core.empty());s.profiles=[{id:"a",name:"A",bio:"",type:"user"},{id:"b",name:"B",bio:"",type:"npc"}];
+ s.chats=[{id:"dm",kind:"dm",title:"DM",members:["a","b"],context:"",ended:false,messages:Array.from({length:720},(_,i)=>({id:"m"+i,author:i%2?"a":"b",text:"ñ🖤".repeat(950),at:i+1,source:"manual"}))}];
+ const files=new Map(),calls=[];function snapshot(){const body=JSON.stringify(core.validate(s)),parts=core.stateBlockParts(body),names=parts.map(p=>core.stateBlockName(p,hash(p)));for(let i=0;i<parts.length;i++)files.set(names[i],parts[i]);files.set("universe.json",core.stateBlockManifest(body,names,hash(body)));return names;}
+ const names=snapshot();ctx.mockHost=async(type,{path})=>{assert.equal(type,"files.read");calls.push(path);return {body:files.get(path)};};vm.runInContext("host=mockHost",ctx);
+ const first=await vm.runInContext("read()",ctx);assert.equal(first.chats[0].messages.length,720);assert.equal(calls.length,names.length+1);
+ calls.length=0;await vm.runInContext("Promise.all([read({poll:true}),read({poll:true})])",ctx);assert.deepEqual(calls,["universe.json"]);
+ calls.length=0;s.revision++;const newNames=snapshot();await vm.runInContext("read()",ctx);assert.deepEqual(calls,["universe.json",...newNames.filter(n=>!names.includes(n))]);
+ calls.length=0;s.revision++;const changed=snapshot().find(n=>!newNames.includes(n));files.set(changed,"corrupt");await assert.rejects(vm.runInContext("read()",ctx),/damaged/);assert.ok(calls.includes(changed));
+});
+test("media LRU evicts by both entry and byte budget",()=>{
+ const ctx=screenModel();const result=vm.runInContext('(()=>{for(let i=0;i<40;i++)cacheMedia("m"+i,"x".repeat(500000));cacheMedia("m39","x");return [mediaCache.size,mediaCacheBytes,[...mediaCache.values()].reduce((a,v)=>a+v.length,0),mediaCache.has("m0"),mediaCache.has("m39")];})()',ctx);
+ assert.ok(result[0]<=32);assert.ok(result[1]<=10000000);assert.equal(result[1],result[2]);assert.equal(result[3],false);assert.equal(result[4],true);
+});
