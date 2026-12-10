@@ -904,6 +904,7 @@ export type StoryDisplayMetrics = {
 };
 
 export interface Story {
+  storyComments?: { id: string; authorId: string; text: string; createdAt: string }[];
   closeFriendsOnly?: boolean;
   allowedViewerIds?: string[];
   displayMetrics?: StoryDisplayMetrics;
