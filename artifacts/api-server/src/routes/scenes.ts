@@ -393,7 +393,18 @@ scenesRouter.post("/scenes/events", async (req, res) => {
       return null;
     }) : null;
     if (photo && !description) { res.status(503).json({ error: "SCENE_IMAGE_ANALYSIS_UNAVAILABLE" }); return; }
-    await db.execute(sql`INSERT INTO echo_scene_events (owner_id,universe_id,scene_id,event_id,actor_id,visibility,audience_ids,text,photo_path,photo_description)
+    const durableDelivery=!!linkedGroup&&nativeSceneCheckpointsEnabled();
+    if(nativeSceneCheckpointsEnabled()){
+      const accepted=await db.transaction(async tx=>{
+        const lock=await tx.execute(sql`SELECT status FROM echo_scenes WHERE owner_id=${req.userId!} AND universe_id=${universeId} AND scene_id=${sceneId} FOR UPDATE`);
+        if(lock.rows[0]?.status!=="active")return false;
+        const pending=await tx.execute(sql`SELECT 1 FROM echo_scene_events WHERE owner_id=${req.userId!} AND universe_id=${universeId} AND scene_id=${sceneId} AND (native_reply_state IN ('dispatching','saved') OR native_delivery_state IN ('dispatching','uncertain')) LIMIT 1`);
+        if(pending.rows.length)return false;
+        await tx.execute(sql`INSERT INTO echo_scene_events (owner_id,universe_id,scene_id,event_id,actor_id,visibility,audience_ids,text,photo_path,photo_description,native_delivery_state) VALUES (${req.userId!},${universeId},${sceneId},${eventId},${actorId},${visibility},${audience}::jsonb,${text},${photo?.url??null},${description},${durableDelivery?'dispatching':null})`);
+        return true;
+      });
+      if(!accepted){res.status(409).json({error:"SCENE_NATIVE_TURN_PENDING"});return;}
+    }else await db.execute(sql`INSERT INTO echo_scene_events (owner_id,universe_id,scene_id,event_id,actor_id,visibility,audience_ids,text,photo_path,photo_description)
       VALUES (${req.userId!},${universeId},${sceneId},${eventId},${actorId},${visibility},${audience}::jsonb,${text},${photo?.url ?? null},${description})`);
     let kindroidDelivery: "not_linked" | "sent" | "failed" = "not_linked";
     if (linkedGroup) {
@@ -404,8 +415,10 @@ scenesRouter.post("/scenes/events", async (req, res) => {
       const message = photoNote ? text + separator + photoNote : text;
       try {
         await withGroupLock(linkedGroup, () => sendKindroidSocialGroupContext(linkedGroup, message));
+        if(durableDelivery)await db.execute(sql`UPDATE echo_scene_events SET native_delivery_state='sent' WHERE owner_id=${req.userId!} AND universe_id=${universeId} AND scene_id=${sceneId} AND event_id=${eventId} AND native_delivery_state='dispatching'`);
         kindroidDelivery = "sent";
       } catch (error) {
+        if(durableDelivery)await db.execute(sql`UPDATE echo_scene_events SET native_delivery_state='uncertain' WHERE owner_id=${req.userId!} AND universe_id=${universeId} AND scene_id=${sceneId} AND event_id=${eventId} AND native_delivery_state='dispatching'`).catch(()=>{});
         kindroidDelivery = "failed";
         console.warn("ECHO_SCENE_KINDROID_DELIVERY_FAILED", {
           code: error instanceof EngineError ? error.code : "UNKNOWN",
