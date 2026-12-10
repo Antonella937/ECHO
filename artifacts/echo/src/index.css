@@ -578,3 +578,20 @@ html.theme-light .echo-phone :not(.phone-wallpaper) > time[class~="text-transpar
 }
 @media(prefers-reduced-motion:reduce){.echo-v2-shell .echo-v2-rail,.echo-v2-rail .echo-v2-rail-label{transition:none}}
 .echo-v2-shell :is(button,a):focus-visible{outline:2px solid hsl(var(--primary));outline-offset:2px}
+
+
+/* Compact creation surface, ported from the ECHO Private composer. */
+.echo-v2-compose .echo-compose-disclosure{border:1px solid hsl(var(--border)/.7);border-radius:17px;background:hsl(var(--card));overflow:hidden}
+.echo-v2-compose .echo-compose-disclosure>summary{display:flex;align-items:center;gap:10px;min-height:49px;padding:10px 13px;font-size:14px;font-weight:500;list-style:none;cursor:pointer}
+.echo-v2-compose .echo-compose-disclosure>summary::-webkit-details-marker{display:none}
+.echo-v2-compose .echo-compose-symbol{display:grid;place-items:center;width:24px;flex:none;color:hsl(var(--muted-foreground))}
+.echo-v2-compose .echo-compose-content{padding:0 12px 12px}
+.echo-v2-compose .echo-compose-chevron{color:hsl(var(--muted-foreground));transition:transform .15s}
+.echo-v2-compose .echo-compose-disclosure[open]>summary .echo-compose-chevron{transform:rotate(180deg)}
+.echo-v2-compose .echo-compose-audience{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.echo-v2-compose .echo-compose-audience>p{font-size:12px;flex:1 1 100px;min-width:0}
+.echo-v2-compose .echo-compose-audience>p:last-child:not(:first-child){flex-basis:100%}
+.echo-v2-compose textarea{resize:none;overflow-y:auto}
+.echo-v2-compose :is(button,summary,input,textarea,select):focus-visible{outline:2px solid hsl(var(--primary));outline-offset:2px}
+@media(max-width:480px){.echo-v2-compose :is(textarea,input:not([type=checkbox]):not([type=file]),select){font-size:16px}}
+@media(prefers-reduced-motion:reduce){.echo-v2-compose .echo-compose-chevron{transition:none}}
