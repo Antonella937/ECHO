@@ -24,13 +24,14 @@ function overlayMain(s){
  return replaceOnce(s,'}catch{finish(false,"Operation failed. Refresh before retrying; no automatic retry.");}}','}catch{finish(false,"Operation failed. Refresh before retrying; no automatic retry.");}})();}');
 }
 function overlayReceipts(s){
+ s=s.replace(/\r\n/g,"\n");
  // Only the private build may treat an explicitly enabled secondary character as a World actor.
  const actor='(p.type==="kin"||p.type==="npc"&&p.privateTextEnabled===true)';
  s=replaceOnce(s,'function worldMemoryAllowed(s,id,attached){return attached.has(id)&&s.profiles.some(p=>p.id===id&&p.type==="kin")','function worldMemoryAllowed(s,id,attached){return attached.has(id)&&s.profiles.some(p=>p.id===id&&'+actor+')');
  s=replaceOnce(s,'if(p.type!=="kin"||!s.autonomy?.enabled||!autoAllowed(s,id,null,"world_activity"))','if(!'+actor+'||!s.autonomy?.enabled||!autoAllowed(s,id,null,"world_activity"))');
  s=replaceOnce(s,'if(!attached.has(id)||!s.profiles.some(p=>p.id===id&&p.type==="kin")||!autoAllowed(s,id,null,"world_travel"))','if(!attached.has(id)||!s.profiles.some(p=>p.id===id&&'+actor+')||!autoAllowed(s,id,null,"world_travel"))');
- s=replaceOnce(s,'if(!p||p.type!=="kin")return null;\n const rows=(p.canonAdaptations','if(!p||!'+actor+')return null;\n const rows=(p.canonAdaptations');
- s=replaceOnce(s,'if(p?.type!=="kin")return null;\n const rows=(p.canonAdaptations','if(!p||!'+actor+')return null;\n const rows=(p.canonAdaptations');
+ s=replaceOnce(s,'const p=s.profiles.find(x=>x.id===id);if(!p||p.type!=="kin")return null;','const p=s.profiles.find(x=>x.id===id);if(!p||!'+actor+')return null;');
+ s=replaceOnce(s,'const p=s.profiles.find(x=>x.id===id);if(p?.type!=="kin")return null;','const p=s.profiles.find(x=>x.id===id);if(!p||!'+actor+')return null;');
  s=replaceOnce(s,'p.type==="kin"&&!attached.has(p.id)||!s.autonomy.characters.includes(p.id)','!attached.has(p.id)||!s.autonomy.characters.includes(p.id)');
 
  s=replaceOnce(s,'va.characters.some(id=>!s.profiles.some(p=>p.id===id&&p.type==="kin"))','va.characters.some(id=>!s.profiles.some(p=>p.id===id&&(p.type==="kin"||p.type==="npc"&&p.privateTextEnabled===true)))');
