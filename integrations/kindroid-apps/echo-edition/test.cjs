@@ -1336,3 +1336,17 @@ test("media LRU evicts by both entry and byte budget",()=>{
  const ctx=screenModel();const result=vm.runInContext('(()=>{for(let i=0;i<40;i++)cacheMedia("m"+i,"x".repeat(500000));cacheMedia("m39","x");return [mediaCache.size,mediaCacheBytes,[...mediaCache.values()].reduce((a,v)=>a+v.length,0),mediaCache.has("m0"),mediaCache.has("m39")];})()',ctx);
  assert.ok(result[0]<=32);assert.ok(result[1]<=10000000);assert.equal(result[1],result[2]);assert.equal(result[3],false);assert.equal(result[4],true);
 });
+
+test("notification tones respect mute and default and can recover a suspended audio context",async()=>{
+ const ctx=screenModel();let starts=0,disconnects=0;
+ ctx.FakeAudio=class{constructor(){this.state="suspended";this.currentTime=0;this.destination={};}async resume(){this.state="running";}createOscillator(){return{frequency:{},connect(){},disconnect(){disconnects++;},start(){starts++;},stop(){this.onended?.();}};}createGain(){return{gain:{setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){},disconnect(){disconnects++;}};}};
+ vm.runInContext("window.AudioContext=FakeAudio",ctx);
+ assert.equal(vm.runInContext('playSound("chime")',ctx),false);
+ assert.equal(await vm.runInContext("prepareSound()",ctx),true);
+ assert.equal(vm.runInContext('effectiveNoticeSound({sound:"default"},{sound:"chime"})',ctx),"chime");
+ assert.equal(vm.runInContext('effectiveNoticeSound({sound:"off"},{sound:"chime"})',ctx),"off");
+ assert.equal(vm.runInContext('playSound("off")',ctx),false);assert.equal(starts,0);
+ assert.equal(vm.runInContext('playSound("chime")',ctx),true);assert.equal(starts,2);assert.equal(disconnects,4);
+ vm.runInContext('audioCtx.state="suspended"',ctx);assert.equal(await vm.runInContext("prepareSound()",ctx),true);
+ assert.equal(vm.runInContext('playSound("soft")',ctx),true);assert.equal(starts,3);
+});
