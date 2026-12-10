@@ -222,7 +222,7 @@ function nativePolicyOk(x,s){return !!x&&s.profiles.some(p=>p.id===x.id&&p.type=
 function nativePolicyChat(s,cfg){return cfg.share!=="chat"||!!galleryChat(s,cfg.id,{author:cfg.id,share:"chat",chatChannel:cfg.chatChannel,chatAudience:cfg.chatAudience});}
 function groupPhotoContext(s,id,peer,now){
  const a=s.positions.find(x=>x.character===id),b=s.positions.find(x=>x.character===peer);
- if(a&&b&&a.to===b.to&&now>=a.start&&now>=b.start&&(!a.from||now>=a.end)&&(!b.from||now>=b.end)){const place=s.places.find(x=>x.id===a.to);if(place){const recent=s.phone.find(e=>e.author===id&&e.worldMemory?.kind==="shared"&&e.worldMemory.peer===peer&&e.worldMemory.place===place.id&&e.at>=Math.max(a.end,b.end)&&e.at<=now&&now-e.at<=2*3600000&&worldMemoryMetaOk(e)&&worldMemoryPeerVisible(s,id,e.worldMemory));return recent?"Shared fictional experience at "+place.name+"; create a new fictional photo, not evidence of past actions.":"Shared fictional location: "+place.name+"; staged fictional group photo, not evidence of an earlier interaction."; }}
+ if(a&&b&&a.to===b.to&&now>=a.start&&now>=b.start&&(!a.from||now>=a.end)&&(!b.from||now>=b.end)){const place=s.places.find(x=>x.id===a.to);if(place){const recent=s.phone.find(e=>e.author===id&&e.worldMemory?.kind==="shared"&&e.worldMemory.peer===peer&&e.worldMemory.place===place.id&&e.at>=Math.max(a.end,b.end)&&e.at<=now&&now-e.at<=2*3600000&&worldMemoryMetaOk(e)&&worldMemoryPeerVisible(s,id,e.worldMemory));return recent?"Shared fictional experience at "+place.name+(recent.worldMemory.activity?"; recorded activity: "+worldSharedActivities[recent.worldMemory.activity].en:"")+"; create a new fictional photo, not evidence of past actions.":"Shared fictional location: "+place.name+"; staged fictional group photo, not evidence of an earlier interaction."; }}
  const scene=s.chats.find(c=>c.kind==="scene"&&!c.ended&&c.members.includes(id)&&c.members.includes(peer)&&c.context.trim()&&c.messages.length&&c.messages.at(-1).at<=now&&now-c.messages.at(-1).at<6*3600000);
  return scene?"Recent shared fictional scene: "+scene.context.slice(0,200):null;
 }
@@ -635,9 +635,20 @@ function worldActivityContext(s,id,now=Date.now()){
  // Memory evidence comes from saved position overlap, never from planned events or generated stories.
 function worldMemoryAllowed(s,id,attached){return attached.has(id)&&s.profiles.some(p=>p.id===id&&p.type==="kin")&&!!s.autonomy?.enabled&&autoAllowed(s,id,null,"world_memory");}
 // A completed shared-time simulation requires a structured acceptance and unchanged fictional arrivals.
+const worldSharedActivities={
+ coffee:{places:["cafe"],en:"have coffee together",es:"tomar un café juntos",minutes:25},
+ walk:{places:["park","waterfront"],en:"take a walk together",es:"dar un paseo juntos",minutes:20},
+ browse_art:{places:["gallery"],en:"look at art together",es:"mirar arte juntos",minutes:30},
+ browse_books:{places:["books"],en:"browse books together",es:"mirar libros juntos",minutes:25},
+ browse_shops:{places:["shopping"],en:"browse shops together",es:"mirar vidrieras juntos",minutes:30}
+};
+function worldSharedActivityKey(k){return typeof k==="string"&&Object.prototype.hasOwnProperty.call(worldSharedActivities,k);}
+function worldSharedActivityFor(k,place){return worldSharedActivityKey(k)&&worldSharedActivities[k].places.includes(place?.kind)?worldSharedActivities[k]:null;}
+function worldSharedActivityAllowed(s,c,k,place){return !!worldSharedActivityFor(k,place)&&c.members.every(id=>autoAllowed(s,id,null,"world_shared"));}
+function worldSharedActivityDuration(k){return (worldSharedActivityKey(k)?worldSharedActivities[k].minutes:15)*60000;}
 function worldMeetingOk(m,c){
  const x=m.worldMeeting;
- return x===undefined||c.kind==="dm"&&c.members.length===2&&m.source==="auto"&&idOk(m.receipt)&&!!x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).every(k=>["invite","place","arrivals","recorded"].includes(k))&&idOk(x.invite)&&idOk(x.place)&&Array.isArray(x.arrivals)&&x.arrivals.length===2&&x.arrivals.every(a=>Number.isFinite(a)&&a<=m.at-15*60000)&&(x.recorded===undefined||Number.isFinite(x.recorded)&&x.recorded>=m.at+15*60000);
+ return x===undefined||c.kind==="dm"&&c.members.length===2&&m.source==="auto"&&idOk(m.receipt)&&!!x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).every(k=>["invite","place","arrivals","recorded","activity"].includes(k))&&idOk(x.invite)&&idOk(x.place)&&Array.isArray(x.arrivals)&&x.arrivals.length===2&&x.arrivals.every(a=>Number.isFinite(a)&&a<=m.at-15*60000)&&(x.activity===undefined||worldSharedActivityKey(x.activity))&&(x.recorded===undefined||Number.isFinite(x.recorded)&&x.recorded>=m.at+worldSharedActivityDuration(x.activity));
 }
 function worldSharedPlan(s,attached,now=Date.now()){
  if(!s.autonomy?.enabled||!s.autonomy.world_shared||!s.autonomy.world_memory||!Number.isFinite(now)||s.phone.length+2>MAX_CONTENT)return null;
@@ -645,21 +656,21 @@ function worldSharedPlan(s,attached,now=Date.now()){
   if(c.kind!=="dm"||c.members.length!==2||c.ended||!s.autonomy.channels.includes(c.id)||!dmRequestOpen(s,c)||!calendarPeer(s,...c.members))continue;
   if(!c.members.every(id=>worldMemoryAllowed(s,id,attached)&&autoAllowed(s,id,null,"world_shared")&&autoAllowed(s,id,null,"social_accept")))continue;
   for(let i=c.messages.length-1;i>=0;i--){
-   const m=c.messages[i],x=m.worldMeeting;if(!x||x.recorded!==undefined||!worldMeetingOk(m,c)||now-m.at<15*60000||now-m.at>2*3600000)continue;
-   const invite=c.messages[i-1];if(!invite||invite.id!==x.invite||invite.author===m.author||!invite.worldInvite||!worldInviteOk(invite,c)||invite.worldInvite.place!==x.place||invite.worldInvite.arrivals.some((a,j)=>a!==x.arrivals[j]))continue;
-   const place=socialEncounterPlace(s,c.members[0],c.id,now);if(!place||place.id!==x.place)continue;
-   if(c.members.some((id,j)=>{const p=s.positions.find(p=>p.character===id);return p?.end!==x.arrivals[j]||p.start>m.at||p.activity?.until>now||!worldOutingFree(s,id,now,0);}))continue;
-   return {kind:"shared",place:place.id,people:[...c.members],since:m.at,channel:c.id,message:m.id};
+   const m=c.messages[i],x=m.worldMeeting;if(!x||x.recorded!==undefined||!worldMeetingOk(m,c)||now-m.at<worldSharedActivityDuration(x.activity)||now-m.at>2*3600000)continue;
+   const invite=c.messages[i-1];if(!invite||invite.id!==x.invite||invite.author===m.author||!invite.worldInvite||!worldInviteOk(invite,c)||invite.worldInvite.place!==x.place||invite.worldInvite.activity!==x.activity||invite.worldInvite.arrivals.some((a,j)=>a!==x.arrivals[j]))continue;
+   const place=socialEncounterPlace(s,c.members[0],c.id,now);if(!place||place.id!==x.place||x.activity!==undefined&&!worldSharedActivityAllowed(s,c,x.activity,place))continue;
+   if(c.members.some((id,j)=>{const p=s.positions.find(p=>p.character===id);return p?.end!==x.arrivals[j]||p.start>m.at||p.activity?.until>now||!worldOutingFree(s,id,m.at,now-m.at)||!worldOutingFree(s,id,now,0);}))continue;
+   return {kind:"shared",place:place.id,people:[...c.members],since:m.at,channel:c.id,message:m.id,...(x.activity?{activity:x.activity}:{})};
   }
  }
  return null;
 }
 function applyWorldShared(s,plan,now,makeId){
  const c=s.chats.find(c=>c.id===plan.channel),m=c?.messages.find(m=>m.id===plan.message),place=s.places.find(p=>p.id===plan.place);if(!m?.worldMeeting||m.worldMeeting.recorded!==undefined||!place)return false;
- const es=s.preferences?.language==="es";
+ const es=s.preferences?.language==="es",activity=worldSharedActivityFor(plan.activity,place);
  for(const id of plan.people){
   const peer=plan.people.find(p=>p!==id),name=s.profiles.find(p=>p.id===peer)?.name;
-  s.phone.unshift({id:makeId(),author:id,kind:"memories",at:now,text:es?"Compartí un rato con "+name+" en "+place.name+" después de acordar vernos. La simulación no registra diálogo, compras, fotos ni acciones específicas.":"Spent some simulated time with "+name+" at "+place.name+" after agreeing to meet. No specific dialogue, purchases, photos or actions were recorded.",secretTitle:((es?"Tiempo compartido en ":"Time together at ")+place.name).slice(0,120),secretGenerated:true,secretDate:calendarDay(plan.since,place.world==="seoul"?"Asia/Seoul":"America/Argentina/Buenos_Aires"),worldMemory:{kind:"shared",place:place.id,placeName:place.name,since:plan.since,observed:now,peer,channel:c.id}});
+  s.phone.unshift({id:makeId(),author:id,kind:"memories",at:now,text:activity?(es?"Actividad ficticia acordada y simulada: "+activity.es+" con "+name+" en "+place.name+". No se registraron diálogos, compras, fotos ni otros detalles.":"Agreed and simulated fictional activity: "+activity.en+" with "+name+" at "+place.name+". No specific dialogue, purchases, photos or other details were recorded."):es?"Compartí un rato con "+name+" en "+place.name+" después de acordar vernos. La simulación no registra diálogo, compras, fotos ni acciones específicas.":"Spent some simulated time with "+name+" at "+place.name+" after agreeing to meet. No specific dialogue, purchases, photos or actions were recorded.",secretTitle:((es?"Tiempo compartido en ":"Time together at ")+place.name).slice(0,120),secretGenerated:true,secretDate:calendarDay(plan.since,place.world==="seoul"?"Asia/Seoul":"America/Argentina/Buenos_Aires"),worldMemory:{kind:"shared",place:place.id,placeName:place.name,since:plan.since,observed:now,peer,channel:c.id,...(activity?{activity:plan.activity}:{})}});
  }
  m.worldMeeting.recorded=now;return true;
 }
@@ -669,8 +680,8 @@ function worldMemoryPeerVisible(s,id,m){
 }
 function sharedWorldTextContext(s,id,members){
  if(!textMembersAllowed(s,members))return "";
- const rows=s.phone.filter(e=>e.author===id&&e.worldMemory?.kind==="shared"&&worldMemoryMetaOk(e)&&members.includes(e.worldMemory.peer)&&members.length===2&&worldMemoryPeerVisible(s,id,e.worldMemory)).sort((a,b)=>b.at-a.at).slice(0,2).map(e=>({place:e.worldMemory.placeName,peer:s.profiles.find(p=>p.id===e.worldMemory.peer)?.name,day:new Date(e.at).toISOString().slice(0,10)}));
- return rows.length?"\nAuthorized shared fictional experiences with this recipient only (time together, no specific actions or dialogue established): "+JSON.stringify(rows).slice(0,450):"";
+ const rows=s.phone.filter(e=>e.author===id&&e.worldMemory?.kind==="shared"&&worldMemoryMetaOk(e)&&members.includes(e.worldMemory.peer)&&members.length===2&&worldMemoryPeerVisible(s,id,e.worldMemory)).sort((a,b)=>b.at-a.at).slice(0,2).map(e=>({place:e.worldMemory.placeName,peer:s.profiles.find(p=>p.id===e.worldMemory.peer)?.name,day:new Date(e.at).toISOString().slice(0,10),...(e.worldMemory.activity?{activity:e.worldMemory.activity}:{})}));
+ return rows.length?"\nAuthorized shared fictional experiences with this recipient only (time together and only the explicitly recorded activity, no additional actions or dialogue established): "+JSON.stringify(rows).slice(0,450):"";
 }
 function worldMemoryPlan(s,attached,now=Date.now()){
  if(!s.autonomy?.enabled||!s.autonomy.world_memory||!Number.isFinite(now)||s.phone.length>=MAX_CONTENT)return null;
@@ -692,7 +703,7 @@ function worldMemoryPlan(s,attached,now=Date.now()){
 }
 function worldMemoryMetaOk(e){
  const m=e.worldMemory;if(m===undefined)return true;
- return e.kind==="memories"&&!!m&&typeof m==="object"&&!Array.isArray(m)&&Object.keys(m).every(k=>["kind","place","placeName","since","observed","peer","channel"].includes(k))&&["visit","overlap","agreement","shared"].includes(m.kind)&&idOk(m.place)&&string(m.placeName,80)&&!!m.placeName.trim()&&Number.isFinite(m.since)&&Number.isFinite(m.observed)&&m.observed>=m.since+15*60000&&m.observed<=e.at&&(m.kind==="visit"?m.peer===undefined&&m.channel===undefined:idOk(m.peer)&&m.peer!==e.author&&idOk(m.channel));
+ return e.kind==="memories"&&!!m&&typeof m==="object"&&!Array.isArray(m)&&Object.keys(m).every(k=>["kind","place","placeName","since","observed","peer","channel","activity"].includes(k))&&["visit","overlap","agreement","shared"].includes(m.kind)&&idOk(m.place)&&string(m.placeName,80)&&!!m.placeName.trim()&&Number.isFinite(m.since)&&Number.isFinite(m.observed)&&m.observed>=m.since+15*60000&&m.observed<=e.at&&(m.activity===undefined||m.kind==="shared"&&worldSharedActivityKey(m.activity)&&m.observed>=m.since+worldSharedActivityDuration(m.activity))&&(m.kind==="visit"?m.peer===undefined&&m.channel===undefined:idOk(m.peer)&&m.peer!==e.author&&idOk(m.channel));
 }
 function worldMemoryPositionOk(p){
  return (p.worldMemoryVisit===undefined||typeof p.worldMemoryVisit==="boolean")&&(p.worldMemoryPeers===undefined||Array.isArray(p.worldMemoryPeers)&&p.worldMemoryPeers.length<=40&&new Set(p.worldMemoryPeers.map(x=>x?.id+":"+x?.arrival)).size===p.worldMemoryPeers.length&&p.worldMemoryPeers.every(x=>x&&Object.keys(x).length===2&&idOk(x.id)&&x.id!==p.character&&Number.isFinite(x.arrival)));
@@ -729,8 +740,8 @@ function worldMemoryContext(s,id,c=null,query=""){
   const m=e.worldMemory;
   if(m.kind==="visit")return !c||q.includes(m.placeName.toLowerCase());
   return worldMemoryPeerVisible(s,id,m)&&(!c||c.id===m.channel&&c.members.includes(m.peer)||worldSceneRecallAllowed(s,id,c,m));
- }).sort((a,b)=>b.worldMemory.observed-a.worldMemory.observed).slice(0,4).map(e=>{const m=e.worldMemory;return {kind:m.kind,place:m.placeName,day:new Date(m.since).toISOString().slice(0,10),...(m.peer?{peer:s.profiles.find(p=>p.id===m.peer)?.name}: {})};});
- return rows.length?"\nYour recorded fictional World history (location overlap is NOT proof of a meeting; agreement means an accepted invitation only; shared means simulated time together after acceptance, not specific actions, purchases, photos or dialogue; never invent those): "+JSON.stringify(rows).slice(0,700):"";
+ }).sort((a,b)=>b.worldMemory.observed-a.worldMemory.observed).slice(0,4).map(e=>{const m=e.worldMemory;return {kind:m.kind,place:m.placeName,day:new Date(m.since).toISOString().slice(0,10),...(m.activity?{activity:m.activity}:{}),...(m.peer?{peer:s.profiles.find(p=>p.id===m.peer)?.name}: {})};});
+ return rows.length?"\nYour recorded fictional World history (location overlap is NOT proof of a meeting; agreement means an accepted invitation only; shared means simulated time together after acceptance and only the recorded activity if specified; no additional actions, purchases, photos or dialogue established; never invent those): "+JSON.stringify(rows).slice(0,700):"";
 }
  // Shared bounded snapshot for current fictional state. Public uses never expose private calendar titles or memories.
 function worldContinuity(s,id,now=Date.now(),scope="private"){
@@ -950,13 +961,14 @@ function socialEncounterPlace(s,id,target,now=Date.now()){
 // Only structured, current co-location invitations can be accepted by another fictional character.
 function worldInviteOk(m,c){
  const v=m.worldInvite;
- return v===undefined||c.kind==="dm"&&m.source==="auto"&&idOk(m.receipt)&&!!v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).length===2&&idOk(v.place)&&Array.isArray(v.arrivals)&&v.arrivals.length===2&&v.arrivals.every(x=>Number.isFinite(x)&&x<=m.at-15*60000);
+ return v===undefined||c.kind==="dm"&&m.source==="auto"&&idOk(m.receipt)&&!!v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).every(k=>["place","arrivals","activity"].includes(k))&&(v.activity===undefined||worldSharedActivityKey(v.activity))&&idOk(v.place)&&Array.isArray(v.arrivals)&&v.arrivals.length===2&&v.arrivals.every(x=>Number.isFinite(x)&&x<=m.at-15*60000);
 }
 function socialAcceptOffer(s,id,target,now=Date.now()){
  const c=s.chats.find(c=>c.id===target),m=c?.messages.at(-1),place=socialEncounterPlace(s,id,target,now);
  if(!c||!m?.worldInvite||!worldInviteOk(m,c)||m.author===id||!place||place.id!==m.worldInvite.place||now<m.at||now-m.at>2*3600000||c.messages.length>=MAX_CHAT||s.phone.length+2>MAX_CONTENT)return null;
  if(!autoAllowed(s,id,null,"social_accept")||!autoAllowed(s,m.author,null,"social_accept")||!autoAllowed(s,id,c)||!autoAllowed(s,m.author,null,"social_invite"))return null;
- if(c.members.some((x,i)=>s.positions.find(p=>p.character===x)?.end!==m.worldInvite.arrivals[i]||!worldOutingFree(s,x,now,20*60000)))return null;
+ if(m.worldInvite.activity!==undefined&&!worldSharedActivityAllowed(s,c,m.worldInvite.activity,place))return null;
+ if(c.members.some((x,i)=>{const p=s.positions.find(p=>p.character===x),duration=worldSharedActivityDuration(m.worldInvite.activity)+5*60000;return p?.end!==m.worldInvite.arrivals[i]||p.activity?.until>now||p.outing?.until<now+duration||!worldOutingFree(s,x,now,duration);}))return null;
  if(s.receipts.some(r=>r.kind==="social_accept"&&r.anchor===target&&now-r.at<DAY))return null;
  return {c,m,place};
 }
@@ -971,7 +983,7 @@ function applySocialAccept(s,id,target,raw,at,receipt,makeId){
  const x=socialAcceptOffer({...s,receipts:s.receipts.filter(r=>r.id!==receipt)},id,target,at);if(!x)return false;
  if(decision==="SKIP")return true;
  const {c,m,place}=x,es=s.preferences?.language==="es";
- c.messages.push({id:makeId(),author:id,source:"auto",receipt,at,...(decision==="ACCEPT"?{worldMeeting:{invite:m.id,place:place.id,arrivals:[...m.worldInvite.arrivals]}}:{}),text:decision==="ACCEPT"?(es?"¡Dale! Nos encontramos en "+place.name+".":"Sure! Let's meet at "+place.name+"."):(es?"Ahora no puedo, quizás otro día.":"Not right now, maybe another day.")});
+ c.messages.push({id:makeId(),author:id,source:"auto",receipt,at,...(decision==="ACCEPT"?{worldMeeting:{invite:m.id,place:place.id,arrivals:[...m.worldInvite.arrivals],...(m.worldInvite.activity?{activity:m.worldInvite.activity}:{})}}:{}),text:decision==="ACCEPT"?(es?"¡Dale! Nos encontramos en "+place.name+".":"Sure! Let's meet at "+place.name+"."):(es?"Ahora no puedo, quizás otro día.":"Not right now, maybe another day.")});
  if(decision==="ACCEPT")for(const actor of c.members){
   const peer=c.members.find(p=>p!==actor),name=s.profiles.find(p=>p.id===peer)?.name;
   s.phone.unshift({id:makeId(),author:actor,kind:"memories",at,text:es?"Acordamos encontrarnos con "+name+" en "+place.name+". No se registró ninguna actividad realizada.":"Agreed to meet "+name+" at "+place.name+". No completed activity was recorded.",secretTitle:((es?"Encuentro acordado en ":"Agreed meeting at ")+place.name).slice(0,120),secretGenerated:true,secretDate:calendarDay(at,place.world==="seoul"?"Asia/Seoul":"America/Argentina/Buenos_Aires"),worldMemory:{kind:"agreement",place:place.id,placeName:place.name,since:Math.max(...m.worldInvite.arrivals),observed:at,peer,channel:c.id}});
@@ -992,7 +1004,7 @@ function socialInviteEligible(s,id,target,now=Date.now()){
 }
 function socialInvitePrompt(s,id,target){
  const c=s.chats.find(c=>c.id===target),places=socialInvitePlaces(s,id,target).map(p=>({id:p.id,name:p.name,kind:p.kind})),encounter=socialEncounterPlace(s,id,target);
- return ("Choose whether your fictional character would naturally invite this chat to an informal outing. Return SKIP or JSON {placeId} selecting exactly one supplied place ID. Do not assume anyone accepts, book anything, or invent a visit. Choose only if appropriate to the relationship and recent chat. "+(encounter&&places.some(p=>p.id===encounter.id)?"Both authorized fictional characters have settled at the same public venue. Optionally return JSON {placeId,encounter:true} for an immediate invitation there, never claim you saw or met them: "+JSON.stringify({id:encounter.id,name:encounter.name})+". ":"")+"Places: "+JSON.stringify(places)+"\\nAuthorized conversation: "+conversationContext(s,c,id).slice(0,3200)).slice(0,5900);
+ return ("Choose whether your fictional character would naturally invite this chat to an informal outing. Return SKIP or JSON {placeId} selecting exactly one supplied place ID. Do not assume anyone accepts, book anything, or invent a visit. Choose only if appropriate to the relationship and recent chat. "+(encounter&&places.some(p=>p.id===encounter.id)?"Both authorized fictional characters have settled at the same public venue. Optionally return JSON {placeId,encounter:true} for an immediate invitation there, never claim you saw or met them: "+JSON.stringify({id:encounter.id,name:encounter.name})+". Optionally add activity: exact key from "+JSON.stringify(Object.keys(worldSharedActivities).filter(k=>worldSharedActivityAllowed(s,c,k,encounter)))+"; the other character must accept it, not just co-locate. ":"")+"Places: "+JSON.stringify(places)+"\\nAuthorized conversation: "+conversationContext(s,c,id).slice(0,3200)).slice(0,5900);
 }
 function applySocialInvite(s,id,target,raw,at,receipt,makeId){
  if(String(raw).trim().toUpperCase()==="SKIP")return true;
@@ -1002,8 +1014,10 @@ function applySocialInvite(s,id,target,raw,at,receipt,makeId){
  if(!place||!c||!socialInviteEligible({...s,receipts:s.receipts.filter(r=>r.id!==receipt)},id,target,at))return false;
  const es=s.preferences?.language==="es",variants=es?[c.kind==="dm"?"¿Te pinta ir a "+place.name+" uno de estos días?":"¿Les pinta ir a "+place.name+" uno de estos días?","¿Y si nos juntamos en "+place.name+" cuando tengamos un rato?"]:[c.kind==="dm"?"Want to go to "+place.name+" sometime?":"Anyone up for going to "+place.name+" sometime?","How about we meet at "+place.name+" when we're free?"];
  if(x.encounter===true&&socialEncounterPlace(s,id,target,at)?.id!==place.id)return false;
- const text=x.encounter===true?(es?"¿Te pinta que nos encontremos en "+place.name+" ahora, si seguís por ahí?":"Want to meet up at "+place.name+" now, if you are still around?"):variants[Math.floor(at/60000)%variants.length];
- c.messages.push({id:makeId(),author:id,text,at,source:"auto",receipt,...(x.encounter===true?{worldInvite:{place:place.id,arrivals:c.members.map(p=>s.positions.find(q=>q.character===p).end)}}:{})});return true;
+ const activity=x.activity===undefined?null:worldSharedActivityFor(x.activity,place);
+ if(x.activity!==undefined&&(x.encounter!==true||!activity||!worldSharedActivityAllowed(s,c,x.activity,place)))return false;
+ const text=x.encounter===true?(activity?(es?"¿Te pinta "+activity.es+" en "+place.name+" ahora, si seguís por ahí?":"Want to "+activity.en+" at "+place.name+" now, if you are still around?"):es?"¿Te pinta que nos encontremos en "+place.name+" ahora, si seguís por ahí?":"Want to meet up at "+place.name+" now, if you are still around?"):variants[Math.floor(at/60000)%variants.length];
+ c.messages.push({id:makeId(),author:id,text,at,source:"auto",receipt,...(x.encounter===true?{worldInvite:{place:place.id,arrivals:c.members.map(p=>s.positions.find(q=>q.character===p).end),...(activity?{activity:x.activity}:{})}}:{})});return true;
 }
 function textTaskEligible(s,id,kind,target,now=Date.now()){if(kind==="phone_text_start")return phoneTextStartEligible(s,id,target,now);if(kind==="phone_text")return phoneTextEligible(s,id,target,now);if(kind==="social_accept")return !!socialAcceptOffer(s,id,target,now);if(kind==="social_invite")return socialInviteEligible(s,id,target,now);if(kind==="world_public"||kind==="world_shared"||kind==="world_outing"||kind==="world_outfit"||kind==="world_memory"||kind==="world_flight"||kind==="world_activity"||kind==="world_travel"||kind==="world_routine")return false;
  if(kind==="countdown")return countdownEligible(s,id,now);
