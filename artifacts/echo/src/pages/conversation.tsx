@@ -15,6 +15,7 @@ import { getActiveUniverseId } from '@/store/persistence';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useParams } from 'wouter';
 import { Clapperboard, Copy, Check, ChevronLeft, CornerUpLeft, Headphones, MoreHorizontal, Bookmark, Pencil, Sparkles, Mic, Plus, Camera, ImagePlus, Music2, Palette, Send, Smile, Square, Smartphone, Trash2, Video, X } from 'lucide-react';
+import { rewindTail } from '@/domain/dm-rewind';
 import { useSocial } from '@/store/social-store';
 import { useStoryViewer } from '@/components/echo/story-viewer';
 import { canViewStory, isStoryActive } from '@/domain/social-features';
@@ -120,6 +121,15 @@ export default function ConversationPage() {
   const [recordingTip, setRecordingTip] = useState(false);
   const [reacting, setReacting] = useState<string | null>(null);
   const [hiding, setHiding] = useState<string | null>(null);
+  const rewindFrom = (anchorId:string) => {
+    if(!id||otherTyping)return;
+    try {
+      const tail=rewindTail(state,me.id,id,anchorId);
+      if(!tail.length)return;
+      if(!window.confirm(`Rewind: conservar este mensaje y eliminar ${tail.length} posteriores de este chat en ECHO. No modifica el historial nativo de Kindroid ni sus recuerdos. ¿Continuar?`))return;
+      actions.rewindMessage(id,anchorId,tail);if(quoteId&&tail.includes(quoteId))setQuoteId(null);
+    }catch(e){setError((e as Error).message);}
+  };
   const endRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -433,6 +443,7 @@ export default function ConversationPage() {
                 navigate('/scenes?fromDm=1');
               }}
               onReply={() => setQuoteId(m.id)}
+              onRewind={i<messages.length-1&&!otherTyping?()=>rewindFrom(m.id):undefined}
               onSave={() => { try { actions.toggleSaveMessage(m.id); } catch (e) { setError((e as Error).message); } }}
               onEdit={(value) => { try { actions.editMessage(m.id, value); } catch (e) { setError((e as Error).message); } }}
               onApplyTweak={(expected, value) => { try { actions.applyTweakedMessage(m.id, expected, value); return true; } catch (e) { setError((e as Error).message); return false; } }}
@@ -651,12 +662,13 @@ function summarize(m: Message, t: (key: string) => string): string {
   return t('Mensaje');
 }
 
-function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names, isLastMine, reacting, onToggleReacting, onReact, onReply, onCreateScene, onJump, hiding, onToggleHiding, onHide, canListen, listening, onListen, onRequestVoice, onSave, onEdit, onApplyTweak, universeId }: {
+function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names, isLastMine, reacting, onToggleReacting, onReact, onReply, onCreateScene, onJump, hiding, onToggleHiding, onHide, canListen, listening, onListen, onRequestVoice, onRewind, onSave, onEdit, onApplyTweak, universeId }: {
   m: Message; layout: 'chat' | 'narrative'; mine: boolean; meId: string; otherId: string; showTime: boolean; state: ReturnType<typeof useSocial>['state'];
   quoted: Message | null | undefined; names: Record<string, string>; isLastMine: boolean; reacting: boolean;
   onToggleReacting(): void; onReact(v: string): void; onReply(): void; onCreateScene(): void; onJump(id: string): void;
   hiding: boolean; onToggleHiding(): void; onHide(): void;
   canListen: boolean; listening: boolean; onListen(): void; onRequestVoice(): void;
+  onRewind?:()=>void;
   onSave(): void; onEdit(value: string): void;
   onApplyTweak(expected: string, value: string): boolean; universeId: string;
 }) {
@@ -803,6 +815,7 @@ function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names
           <button type="button" onClick={() => { setMenuOpen(false); onReply(); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t("Responder")}</button>
           <button type="button" onClick={() => { setMenuOpen(false); onCreateScene(); }} className="rounded-xl bg-secondary px-3 py-2 text-xs" data-testid={`create-scene-from-${m.id}`}>{t("Crear escena desde aquí")}</button>
           <button type="button" onClick={() => { setMenuOpen(false); onToggleReacting(); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t("Reaccionar")}</button>
+          {onRewind&&<button type="button" onClick={()=>{setMenuOpen(false);onRewind();}} className="rounded-xl px-3 py-2 text-xs text-destructive">Rewind</button>}
           <button type="button" onClick={() => { setMenuOpen(false); onSave(); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t(m.savedByIds?.includes(meId) ? 'Quitar de favoritos' : 'Guardar en favoritos')}</button>
           {!mine && m.origin !== 'user' && <button type="button" onClick={() => { setMenuOpen(false); setTweakOpen(true); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t('Ajustar con IA')}</button>}
           {mine && <button type="button" onClick={() => { setMenuOpen(false); setDraft(m.text); setEditing(true); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t('Editar mensaje')}</button>}
