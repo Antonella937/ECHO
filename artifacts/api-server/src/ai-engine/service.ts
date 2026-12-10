@@ -1,7 +1,7 @@
 import { bridgeScopeMatches, bridgeTurnMatches, echoBridgeDmProvider } from "./echo-bridge-dm";
 import { hybridPeerProvider } from "./hybrid-peer-bridge";
 import { characterEngine } from './character-engine';
-import { kindroidDmDispatchReceipt } from '../autonomy/kindroid-dm-recovery';
+import { claimBridgeDmReceipt, kindroidDmDispatchReceipt } from '../autonomy/kindroid-dm-recovery';
 import { atelierLink, isAtelierUniverse, atelierProvider, atelierSocialEnabled, isAtelierIncomingDm } from './atelier-bridge';
 import { isApartment4BKyruneEnabled, isApartment4BKyruneUniverse, kyruneChatNarration, kyruneCharacterFidelity, kyruneProvider, landonEarlyRoommateGuidance } from './kyrune';
 import { requiresIsolatedKindroidSocial, verifiedSocialGroupForActor } from './social-isolation';
@@ -902,7 +902,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
         if(bridgeTarget&&bridgeTurnMatches(bridgeScope,requested.createdAt)){
           selectedProvider=echoBridgeDmProvider({...bridgeScope,kinId,messageId:requested.id,createdAt:requested.createdAt,prompt:outgoingPrompt,
             history:activeThread.filter(m=>m.id!==requested.id&&!m.storyId&&!m.hiddenForIds?.includes(input.characterId)&&new Date(m.createdAt).getTime()<new Date(requested.createdAt).getTime()).slice(0,8).map(m=>({speaker:m.senderId===input.characterId?"character":"user",text:m.text})),
-            knownContext:socialContext});
+            knownContext:socialContext,beforeSubmit:()=>claimBridgeDmReceipt(ownerId,bridgeScope.universeId,input.characterId,requested.id,snapshot.revision)});
         }else selectedProvider = kindroidDmProvider(outgoingPrompt, kinId,
           // The selected story already has its exact visual and audio evidence.
           // Never inject previously viewed stories again as a new DM event.
