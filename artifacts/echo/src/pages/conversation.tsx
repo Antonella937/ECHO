@@ -15,7 +15,7 @@ import { useUser } from '@clerk/react';
 import { getActiveUniverseId } from '@/store/persistence';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useParams } from 'wouter';
-import { Clapperboard, Copy, Check, ChevronLeft, CornerUpLeft, Headphones, MoreHorizontal, Bookmark, Pencil, Sparkles, Mic, Plus, Camera, ImagePlus, Music2, Palette, Send, Smile, Square, Smartphone, Trash2, Video, X } from 'lucide-react';
+import { Clapperboard, Copy, Check, ChevronLeft, CornerUpLeft, Headphones, MoreHorizontal, Bookmark, Pencil, Sparkles, Mic, Plus, Camera, ImagePlus, Music2, Palette, Send, Smile, Square, Smartphone, Trash2, Video, X, Settings, Heart, CheckCheck } from 'lucide-react';
 import { rewindTail } from '@/domain/dm-rewind';
 import { useSocial } from '@/store/social-store';
 import { useStoryViewer } from '@/components/echo/story-viewer';
@@ -114,6 +114,9 @@ function ConversationView() {
 
   const [showMusicLibrary, setShowMusicLibrary] = useState(false);
   const [attachmentsMenuOpen,setAttachmentsMenuOpen] = useState(false);
+  const [chatSettingsOpen,setChatSettingsOpen]=useState(false);
+  const [formattingOpen,setFormattingOpen]=useState(false);
+  useEffect(()=>{setChatSettingsOpen(false);setAttachmentsMenuOpen(false);setFormattingOpen(false);},[id,identityId]);
   const [profilePickerOpen,setProfilePickerOpen] = useState(false);
   const [appearanceMenuOpen,setAppearanceMenuOpen] = useState(false);
   const [eventsMenuOpen,setEventsMenuOpen] = useState(false);
@@ -400,26 +403,21 @@ function ConversationView() {
     <div className="echo-v2-chat relative isolate flex h-[100dvh] min-h-0 min-w-0 flex-col overflow-hidden bg-transparent">
       {appearance.background !== "none" && <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0" style={{...dmBackgroundStyle(wallpaperAppearance),backgroundPosition:"center",backgroundSize:"cover",backgroundRepeat:"no-repeat"}} />}
       <header className="relative z-30 border-0 bg-transparent pt-safe">
-        <div className="relative flex h-[76px] items-center justify-between gap-2 px-3">
-          <button onClick={back} aria-label={t("Volver")} className="tap z-10 grid h-11 w-11 place-items-center rounded-full border border-white/20 bg-background/35 shadow-sm backdrop-blur-xl hover:bg-secondary/50" data-testid="button-back">
-            <ChevronLeft className="h-6 w-6" strokeWidth={1.6} />
-          </button>
-          <Link href={`/profile/${other.id}`} className="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-center" data-testid="link-conversation-profile">
-            <CharacterAvatar character={other} size={32} />
-            <div className="min-w-0 max-w-full leading-tight">
-              <div className="flex min-w-0 items-center justify-center gap-1 text-[12px] font-semibold"><span className="truncate">{other.name}</span><VerifiedBadge account={other} className="h-3.5 w-3.5 shrink-0" /></div>
-              <div className="truncate text-xs text-muted-foreground">@{other.handle}</div>
+        <div className="echo-dm-header flex min-h-[62px] items-center gap-2 px-3 py-2">
+          <button onClick={back} aria-label={t("Volver")} className="tap grid size-9 shrink-0 place-items-center rounded-full hover:bg-secondary/50" data-testid="button-back"><ChevronLeft className="size-6" strokeWidth={1.6}/></button>
+          <Link href={`/profile/${other.id}`} className="flex min-w-0 flex-1 items-center gap-2.5" data-testid="link-conversation-profile">
+            <CharacterAvatar character={other} size={38}/>
+            <div className="min-w-0 leading-tight">
+              <div className="flex items-center gap-1 text-[15px] font-semibold"><span className="truncate">{other.name}</span><VerifiedBadge account={other} className="size-3.5 shrink-0"/></div>
+              <div className="mt-0.5 truncate text-xs text-muted-foreground">@{other.handle}</div>
             </div>
           </Link>
-
-          <div className="z-10 ml-auto flex gap-1">
-            {!other.archived && <button type="button" aria-label="Videollamada" title="Videollamada"
-              className="grid size-10 place-items-center rounded-full border border-white/20 bg-background/35 backdrop-blur-xl"
-              onClick={() => { playbackRef.current?.pause(); setVideoCallKey(appearanceKey); }}>
-              <Video size={17} />
-            </button>}
-            {!other.archived && <Link href={`/phone/${encodeURIComponent(other.id)}`} aria-label={t("Abrir celular")} title={t("Abrir celular")} className="grid size-10 place-items-center rounded-full border border-white/20 bg-background/35 backdrop-blur-xl" data-testid="link-dm-phone"><Smartphone size={17} /></Link>}
-          {showAiPreferences && <button type="button" onClick={() => setAiPreferencesOpen(true)} aria-label={t("Configuración de IA")} className="tap flex h-10 min-w-10 items-center justify-center gap-1 rounded-full border border-white/20 bg-background/35 px-2 text-primary shadow-sm backdrop-blur-xl hover:bg-secondary/50" data-testid="button-dm-ai-settings"><Sparkles className="h-3.5 w-3.5" /><span className="hidden text-xs font-semibold sm:inline">IA</span></button>}
+          {!other.archived&&<Link href={`/phone/${encodeURIComponent(other.id)}`} aria-label={t("Abrir celular")} title={t("Abrir celular")} className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-secondary/50" data-testid="link-dm-phone"><Smartphone size={21} strokeWidth={1.7}/></Link>}
+          <div className="relative shrink-0">
+            <button type="button" onClick={()=>{setChatSettingsOpen(v=>!v);setAttachmentsMenuOpen(false);}} aria-label={t("Configuración del chat")} aria-expanded={chatSettingsOpen} className="grid size-10 place-items-center rounded-full hover:bg-secondary/50" data-testid="button-dm-settings"><Settings size={22} strokeWidth={1.6}/></button>
+            {chatSettingsOpen&&<><button type="button" aria-label={t("Cerrar")} className="fixed inset-0 z-30 cursor-default" onClick={()=>setChatSettingsOpen(false)}/><div role="menu" className="echo-chat-message-menu absolute right-0 top-full z-40 mt-2 w-56 rounded-2xl p-2 shadow-xl">
+              {([{label:'Apariencia del chat',icon:Palette,action:()=>setAppearanceMenuOpen(true)},{label:'Acontecimientos',icon:Bookmark,action:()=>setEventsMenuOpen(true)},...(!other.archived?[{label:'Videollamada',icon:Video,action:()=>{playbackRef.current?.pause();setVideoCallKey(appearanceKey);}}]:[]),...(showAiPreferences?[{label:'Configuración de IA',icon:Sparkles,action:()=>setAiPreferencesOpen(true)}]:[])]).map(option=><button key={option.label} type="button" role="menuitem" className="flex items-center gap-3 rounded-xl px-3 py-2" onClick={()=>{setChatSettingsOpen(false);option.action();}}><option.icon size={18}/>{t(option.label)}</button>)}
+            </div></>}
           </div>
         </div>
       </header>
@@ -437,13 +435,13 @@ function ConversationView() {
           <div className="text-xs text-muted-foreground">{other.occupation} · {other.location}</div>
         </div>
         {messages.length === 0 && <p className="text-center text-sm text-muted-foreground" data-testid="text-conversation-empty">{t("Todavía no os habéis escrito. Envía el primer mensaje para empezar.")}</p>}
-        <ul className="flex flex-col gap-1.5">
+        <ul className="flex flex-col gap-3">
           {messages.map((m, i) => (
             <Bubble
               key={m.id} m={m} layout={appearance.layout??'chat'} mine={m.senderId === me.id} meId={me.id} otherId={other.id}
               showTime={i === 0 || new Date(m.createdAt).getTime() - new Date(messages[i - 1].createdAt).getTime() > 3 * 3600_000}
               state={state} quoted={m.quoteMessageId ? byId.get(m.quoteMessageId) ?? null : undefined}
-              names={{ [me.id]: t('Tú'), [other.id]: other.name.split(' ')[0] }}
+              names={{ [me.id]: me.name, [other.id]: other.name }}
               isLastMine={m.id === lastMineId}
               reacting={reacting === m.id}
               onToggleReacting={() => setReacting(r => r === m.id ? null : m.id)}
@@ -622,21 +620,21 @@ function ConversationView() {
         ) : (
           <div>
           {([...text.matchAll(SHARED_PROFILE)].map(match => state.characters.find(c => c.id === match[1])).filter((c): c is NonNullable<typeof c> => !!c)).map(c => <div key={c.id} className="mb-2 flex items-center justify-between rounded-2xl border border-border bg-card px-3 py-2 text-sm" data-testid="composer-shared-profile"><div><span className="block font-semibold">{c.name}</span><span className="text-xs text-muted-foreground">@{c.handle} · Se enviará junto con tu mensaje</span></div><button type="button" className="rounded-lg px-2 py-1 text-xs text-muted-foreground" onClick={()=>setText(prev=>prev.replace(`[ECHO_PROFILE:${c.id}]`, '').trim())}>Quitar</button></div>)}
-           <FormattingToolbar inputRef={composerRef} value={text} onChange={setText} maxLength={10000} className="mb-1" />
-          <div className="flex items-center gap-2 pb-1">
-            <MemeMaker key={getActiveUniverseId(user?.id??"")+":"+me.id} universeId={getActiveUniverseId(user?.id??"")} characterId={me.id} onUse={file=>addFiles([file])}/>
+           <div className="mb-2 flex items-center gap-2 px-1 text-xs text-muted-foreground"><CharacterAvatar character={me} size={22}/><span>{t("Escribir como")} <strong className="font-semibold text-primary">{me.name}</strong></span></div>
+           {formattingOpen&&<FormattingToolbar inputRef={composerRef} value={text} onChange={setText} maxLength={10000} className="mb-2" />}
+          <div className="flex min-w-0 items-end gap-2 pb-1">
             <input ref={fileRef} type="file" multiple hidden accept="image/*,video/mp4,video/webm,audio/webm,audio/ogg,audio/mp4,audio/mpeg,audio/wav,audio/x-wav"
               onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = ''; }} data-testid="input-attachment-file" />
             <div className="relative shrink-0">
               {attachmentsMenuOpen&&<div className="absolute bottom-full left-0 z-50 mb-3 w-[min(19rem,calc(100vw-2rem))] rounded-3xl border border-white/20 bg-background/85 p-2 shadow-2xl backdrop-blur-2xl" role="menu" aria-label="Opciones del chat">
                 {([
-                  {label:'Acontecimientos',icon:Bookmark,action:()=>setEventsMenuOpen(true)},
-                  {label:'Apariencia del chat',icon:Palette,action:()=>setAppearanceMenuOpen(true)},
+                  {label:'Formato de texto',icon:Pencil,action:()=>setFormattingOpen(v=>!v)},
                   {label:'Adjuntar fotos o archivos',icon:ImagePlus,action:()=>fileRef.current?.click()},
                   {label:'Sacar foto',icon:Camera,action:()=>cameraRef.current?.click()},
                   {label:'ECHO Music',icon:Music2,action:()=>{setShowMusicLibrary(true);setMusicDraftStatus('');}},
                   {label:'Compartir perfil',icon:Send,action:()=>setProfilePickerOpen(true)},
-                ]).map(option=><button key={option.label} type="button" role="menuitem" onClick={()=>{setAttachmentsMenuOpen(false);option.action();}} className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left text-sm hover:bg-white/10"><option.icon className="h-5 w-5 shrink-0"/>{option.label}</button>)}
+                ]).map(option=><button key={option.label} type="button" role="menuitem" onClick={()=>{setAttachmentsMenuOpen(false);option.action();}} className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left text-sm hover:bg-white/10"><option.icon className="h-5 w-5 shrink-0"/>{t(option.label)}</button>)}
+                <div className="echo-dm-meme-option"><MemeMaker key={getActiveUniverseId(user?.id??"")+":"+me.id} universeId={getActiveUniverseId(user?.id??"")} characterId={me.id} onUse={file=>{addFiles([file]);setAttachmentsMenuOpen(false);}}/></div>
               </div>}
               {profilePickerOpen && <div className="absolute bottom-full left-0 z-50 mb-3 max-h-72 w-[min(19rem,calc(100vw-2rem))] overflow-y-auto rounded-3xl border border-border bg-background p-2 shadow-2xl" role="dialog" aria-label="Compartir perfil">
                 <button type="button" className="w-full rounded-xl px-3 py-2 text-left text-xs text-muted-foreground" onClick={()=>setProfilePickerOpen(false)}>Cerrar</button>
@@ -654,7 +652,7 @@ function ConversationView() {
               placeholder={`${t("Escribir como")} ${me.name.split(' ')[0]}…`}
               rows={1}
               maxLength={10000}
-              className="box-border max-h-40 min-h-12 min-w-0 flex-1 resize-none overflow-y-auto rounded-3xl border border-white/20 bg-background/35 px-5 py-3 text-[15px] shadow-sm backdrop-blur-xl placeholder:text-muted-foreground focus:border-primary/60 focus:outline-none"
+              className="echo-dm-input box-border max-h-40 min-h-11 min-w-0 flex-1 resize-none overflow-y-auto rounded-[24px] border border-white/15 bg-background/60 px-3.5 py-2.5 text-base leading-[22px] placeholder:text-muted-foreground focus:border-primary/60 focus:outline-none"
               aria-label={`${t("Mensaje para")} ${other.name}`}
               data-testid="input-message"
             />
@@ -801,11 +799,11 @@ function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names
         <SharedMusicPlayer trackId={m.musicTrackId} />
         <MusicDmSaveButton trackId={m.musicTrackId} characterId={meId} />
       </div>}
-      <div className={cn('flex w-full min-w-0 max-w-full flex-col items-start gap-0.5 sm:items-center sm:gap-1', mine ? 'sm:flex-row-reverse items-end' : 'sm:flex-row items-start')}>
+      <div className={cn('flex w-full min-w-0 max-w-full flex-col gap-0.5', mine ? 'items-end' : 'items-start')}>
         {visibleText && (
           <p
             className={cn(
-              'min-w-0 max-w-[92%] sm:max-w-[calc(100%-7rem)] whitespace-pre-wrap break-words [overflow-wrap:anywhere] px-4 py-2.5 text-[15px] leading-snug', layout==='narrative'?'rounded-lg border-l-2 border-primary/60 bg-card/90 italic leading-relaxed backdrop-blur-md':'rounded-[22px]',
+              'min-w-0 max-w-[86%] whitespace-pre-wrap break-words [overflow-wrap:anywhere] px-3.5 py-3 text-[15px] leading-[1.55]', layout==='narrative'?'rounded-lg border-l-2 border-primary/60 bg-card/90 italic leading-relaxed backdrop-blur-md':'rounded-[22px]',
               mine ? 'echo-chat-own rounded-br-md text-foreground' : 'echo-chat-peer rounded-bl-md text-white',
             )}
           >
@@ -823,7 +821,6 @@ function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names
           {mine && <button type="button" onClick={() => { setDraft(m.text); setEditing(true); }} aria-label={t('Editar mensaje')} title={t('Editar mensaje')} className="tap grid h-8 w-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary" data-testid={`button-edit-${m.id}`}><Pencil className="h-4 w-4" /></button>}
           <button type="button" onClick={onToggleHiding} aria-label={t("Eliminar para mí")} title={t("Eliminar para mí")} aria-expanded={hiding} className="tap grid h-8 w-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary" data-testid={`button-hide-${m.id}`}><Trash2 className="h-4 w-4" /></button>
         </span>
-        <button type="button" onClick={()=>setMenuOpen(v=>!v)} aria-label={t("Opciones del mensaje")} aria-expanded={menuOpen} className="echo-chat-more grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted-foreground" data-testid={`button-message-menu-${m.id}`}><MoreHorizontal size={16}/></button>
       </div>
       {m.attachments?.length ? (
         <div className={cn('mt-1 flex flex-col gap-1.5', mine ? 'items-end' : 'items-start')}>
@@ -876,10 +873,14 @@ function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names
           ))}
         </div>
       )}
-      <span className="mt-0.5 rounded-full bg-background/75 px-2 py-0.5 text-[10px] text-foreground/80 backdrop-blur-sm" title={new Date(m.createdAt).toLocaleString()}>{new Date(m.createdAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}{m.editedAt ? ` · ${t('Editado')}` : ''}</span>
-      {mine && isLastMine && (
-        <span className="mt-0.5 text-[11px] text-muted-foreground" data-testid={`status-read-${m.id}`}>{t(m.readBy.includes(otherId) ? 'Visto' : 'Enviado')}</span>
-      )}
+      <div className={cn('echo-dm-meta flex min-w-0 max-w-[86%] items-center gap-2 px-1 text-[10px] text-muted-foreground',mine?'self-end':'self-start')}>
+        {mine&&<span className="min-w-0 truncate">{names[meId]}</span>}
+        <time className="shrink-0" title={new Date(m.createdAt).toLocaleString()}>{new Date(m.createdAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}{m.editedAt ? ` · ${t('Editado')}` : ''}</time>
+        {mine&&isLastMine&&<span className={cn('flex shrink-0 items-center gap-0.5',m.readBy.includes(otherId)&&'text-primary')} data-testid={`status-read-${m.id}`}><CheckCheck size={14}/>{t(m.readBy.includes(otherId)?'Visto':'Enviado')}</span>}
+        <button type="button" aria-label={t("Reaccionar")} onClick={onToggleReacting} className="grid size-7 shrink-0 place-items-center rounded-full hover:bg-secondary"><Heart size={15} strokeWidth={1.5}/></button>
+        <button type="button" onClick={()=>setMenuOpen(v=>!v)} aria-label={t("Opciones del mensaje")} aria-expanded={menuOpen} className="echo-chat-more grid size-7 shrink-0 place-items-center rounded-full" data-testid={`button-message-menu-${m.id}`}><MoreHorizontal size={16}/></button>
+        {!mine&&<span className="min-w-0 truncate">{names[otherId]}</span>}
+      </div>
     </li>
   );
 }
