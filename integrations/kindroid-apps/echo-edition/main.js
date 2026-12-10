@@ -377,7 +377,7 @@ function memoTick(s,attached,{id=null,backgroundRun=false}={}){const r=s.receipt
 async function liveAutoTick(s,attached,now){
  const choice=core.liveAutoChoice(s,attached,now);if(!choice||!core.liveAutoReserve(s,attached,choice,now))return null;
  s.revision++;save(s);
- try{const results=await fetchPublicWeb(choice.query,true,8000),latest=readState(),p=latest.profiles.find(x=>x.id===choice.id),v=p?.liveCanon;
+ try{const results=await fetchPublicWeb(choice.query,true,8000);waitWrite();const latest=readState(),p=latest.profiles.find(x=>x.id===choice.id),v=p?.liveCanon;
  if(latest.revision!==s.revision||!latest.autonomy.enabled||!latest.autonomy.background||!latest.autonomy.characters.includes(choice.id)||!v?.enabled||!v.autoRefresh||!(choice.group?core.careerSyncCollect:core.liveCanonCollect)(latest,choice.id,choice.query,results,Date.now(),randomUUID))return "Public refresh canceled; no immediate retry";
  latest.revision++;save(latest);return "Public career references collected for review";
  }catch{return "Public refresh unavailable; next scheduled opportunity only";}
