@@ -700,7 +700,6 @@ function PhoneNotes({es,timezone,universeId,characterId,notes,onSave}: {
   useEffect(()=>()=>{request.current++;},[]);
   const field='w-full min-w-0 rounded-xl border border-white/15 bg-[#252330] px-3 py-3 text-white placeholder:text-white/40';
   const panel='rounded-[26px] border border-white/10 bg-white/[0.045] p-4';
-  const serif='font-[family-name:Instrument_Serif,Georgia,serif]';
   const color=(n:Entry)=>noteColors.find(c=>c===n.color)??noteColors[0];
   const kind=(n:Entry)=>n.noteType??(n.title?'note':'quick');
   const title=(n:Entry)=>n.title?.trim()||n.text.split('\n')[0];
@@ -775,7 +774,7 @@ function PhoneNotes({es,timezone,universeId,characterId,notes,onSave}: {
       <div className={tab==='quick'?'grid grid-cols-2 gap-3':'space-y-2'}>
         {visible.map(n=><button type="button" key={n.id} onClick={()=>openNote(n)} className={tab==='quick'?'phone-v2-postit flex min-h-[128px] w-full flex-col gap-2 text-left':'phone-v2-long-note flex w-full items-start gap-3 text-left'} style={{borderColor:color(n)+'55',background:`color-mix(in srgb, ${color(n)} ${tab==='quick'?18:6}%, var(--phone-glass))`}}>
           <span className="mt-1 size-2.5 shrink-0 rounded-full" style={{background:color(n)}}/>
-          <span className="min-w-0 flex-1">
+          <span className="w-full min-w-0 flex-1">
             <span className={'block whitespace-pre-wrap break-words '+(tab==='note'?'text-base font-semibold leading-snug':'line-clamp-5 text-sm leading-relaxed')}>{tab==='quick'?(n.title||n.text):title(n)}</span>
             <span className="mt-2 block text-xs text-white/40">{tab==='note'?n.text.split('\n').length+' '+(es?'líneas':'lines')+' · ':''}{stamp(n)}</span>
             {(tab==='note'||n.title)&&<span className="mt-3 block truncate text-sm text-white/45">{n.text}</span>}
