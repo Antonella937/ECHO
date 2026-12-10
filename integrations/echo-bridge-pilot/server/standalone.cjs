@@ -34,11 +34,24 @@ function makeServer({store,dispatch,operatorToken,bridgeToken}){
 async function start(){
  // The free deployment may be provisioned before Kindroid approval. In this
  // mode no database is opened, no secrets are read and every job route is closed.
- if(process.env.ECHO_BRIDGE_PILOT==="setup"){
+ if(["setup","setup-db"].includes(process.env.ECHO_BRIDGE_PILOT)){
+  const verifyDb=process.env.ECHO_BRIDGE_PILOT==="setup-db";
+  if(verifyDb){
+   if(!process.env.PILOT_DATABASE_URL)throw Error("pilot database missing");
+   const req=createRequire(path.resolve(__dirname,"../../../lib/db/package.json"));
+   const {Pool}=req("pg");
+   const pool=new Pool({connectionString:process.env.PILOT_DATABASE_URL,connectionTimeoutMillis:5000,statement_timeout:5000,max:1});
+   try{
+    const check=await pool.query("SELECT current_database() AS db,current_user AS role,to_regclass('public.echo_bridge_pilot_jobs') IS NOT NULL AS ready");
+    const row=check.rows[0];
+    if(row.db!=="echo_bridge_pilot"||row.role!=="echo_bridge_pilot_worker"||row.ready!==true)throw Error("pilot database isolation check failed");
+    console.log("Pilot database isolation verified");
+   }finally{await pool.end();}
+  }
   const server=http.createServer((req,res)=>{
    const health=req.method==="GET"&&req.url==="/healthz";
    res.writeHead(health?200:503,{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});
-   res.end(JSON.stringify(health?{status:"ok",mode:"setup",generationEnabled:false}:{error:"pilot_disabled"}));
+   res.end(JSON.stringify(health?{status:"ok",mode:verifyDb?"setup-db":"setup",databaseVerifiedAtStartup:verifyDb,generationEnabled:false}:{error:"pilot_disabled"}));
   });
   server.listen(Number(process.env.PORT||10000),"0.0.0.0");
   process.on("SIGTERM",()=>server.close());
