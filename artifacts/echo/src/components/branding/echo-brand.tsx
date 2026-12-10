@@ -22,10 +22,10 @@ export function EchoLoader({ size = 56, decorative = false }: { size?: number; d
   );
 }
 
-/** Shown only while the existing authentication state is unresolved. Never holds navigation. */
-export function EchoSplash() {
+/** Shared screen for unresolved app/session/route loading. Never holds navigation. */
+export function EchoSplash({testId}: {testId?:string} = {}) {
   return (
-    <div className="echo-splash" role="status" aria-label="Cargando ECHO" aria-busy="true">
+    <div className="echo-splash" data-testid={testId} role="status" aria-label="Cargando ECHO" aria-busy="true">
       <div className="echo-splash-content">
         <img className="echo-launch-icon" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={64} height={64} />
         <div className="echo-launch-credit"><div className="echo-interface-wordmark echo-splash-wordmark" aria-hidden="true">Echo</div>
