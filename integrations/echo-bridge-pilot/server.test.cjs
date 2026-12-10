@@ -92,3 +92,26 @@ test("queue reservation expires exhausted jobs and uses only persisted same-ID l
  const q=queueStore({query:async(sql,args)=>{seen.push(sql);assert.deepEqual(args,["test_kin"]);return {rows:sql===RESERVE_SQL?[{id,status:"started"}]:[]};}},"test_kin");
  assert.equal((await q.reserve()).id,id);assert.deepEqual(seen,[EXPIRE_SQL,RESERVE_SQL]);assert.match(RESERVE_SQL,/150 seconds/);assert.match(RESERVE_SQL,/45 seconds/);assert.match(EXPIRE_SQL,/recovery_attempts>=2/);
 });
+
+test("context is bounded, includes pinned and relevant memories, excludes inactive or irrelevant",()=>{
+ const {buildContext}=require("./server/memory.cjs");
+ const memories=[{fact:"The fictional rehearsal is at seven",pinned:true},{fact:"Violet umbrella was our phrase",tags:["umbrella"]},{fact:"Wrong irrelevant fact"},{fact:"Umbrella obsolete",active:false}];
+ const h=Array.from({length:8},(_,i)=>({raw_message:"recent "+i+"x".repeat(900),answer:"reply "+i+"y".repeat(1100)}));
+ const prompt=buildContext("What about our umbrella?",h,memories);
+ assert.ok(prompt.length<=7600);assert.match(prompt,/rehearsal/);assert.match(prompt,/Violet umbrella/);assert.doesNotMatch(prompt,/irrelevant|obsolete/);assert.match(prompt,/recent 0/);
+});
+test("memory retrieval is scoped by Kin and thread, blocks unresolved earlier turn",async()=>{
+ const {memoryStore}=require("./server/memory.cjs");const thread="bbbb1111-bbbb-bbbb-bbbb-bbbbbbbbbbbb";let blocked=true;const queries=[];
+ const pool={query:async(sql,args)=>{queries.push([sql,args]);if(sql.startsWith("SELECT id,thread_id"))return {rows:[{id,thread_id:thread,raw_message:"umbrella?",created_at:new Date()}]};assert.equal(args[0],"test_kin");assert.equal(args[1],thread);if(sql.includes("AS blocked"))return {rows:[{blocked}]};if(sql.includes("SELECT raw_message"))return {rows:[{raw_message:"our phrase",answer:"violet umbrella"}]};if(sql.includes("SELECT fact"))return {rows:[{fact:"umbrella memory",tags:[],pinned:false}]};throw Error("unexpected SQL");}};
+ const s=memoryStore(pool,"test_kin","w".repeat(64));
+ assert.deepEqual(await s.prepare(id,"hash"),{busy:true});assert.equal(queries.length,2);
+ blocked=false;const result=await s.prepare(id,"hash");assert.match(result.prompt,/violet umbrella/);assert.match(result.prompt,/umbrella memory/);
+});
+test("memory endpoints require operator authorization, and submit kicks queue after save",async()=>{
+ const events=[];const memory={put:async()=>({status:"saved"}),submit:async()=>{events.push("saved");return {status:"queued"};}};
+ const server=makeServer({store:{},dispatch:async()=>{},operatorToken:operator,bridgeToken:bridge,memory,kickQueue:()=>events.push("kick")});
+ server.listen(0,"127.0.0.1");await once(server,"listening");const base="http://127.0.0.1:"+server.address().port+"/api/bridge-pilot/";
+ const post=(op,token)=>fetch(base+op,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:"{}"});
+ try{assert.equal((await post("memory-put",bridge)).status,401);assert.equal((await post("memory-submit",bridge)).status,401);assert.equal((await post("memory-put",operator)).status,200);assert.equal((await post("memory-submit",operator)).status,202);assert.deepEqual(events,["saved","kick"]);}
+ finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
+});
