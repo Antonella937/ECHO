@@ -325,7 +325,7 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
             onLoad={() => setFailedStoryImage(current => current === story.id ? null : current)}
             onError={() => setFailedStoryImage(story.id)}
             alt={story.caption || `${t("Historia de")} ${group.author.name}`}
-            className="fade-up absolute inset-0 h-full w-full object-contain md:object-cover"
+            className="fade-up absolute inset-0 h-full w-full object-contain md:object-contain"
             draggable={false}
             data-testid={`img-story-${story.id}`}
           />
@@ -497,7 +497,7 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
           )}
           
           {!isPostRepost && !isStoryRepost && story.caption && (
-            <p className="max-w-full break-words font-display text-base font-light leading-relaxed text-foreground/95 sm:text-lg"><SocialText text={story.caption} onNavigate={onClose} /></p>
+            <p className="pointer-events-auto max-w-full whitespace-pre-wrap break-words text-[15px] leading-relaxed text-white sm:text-base"><SocialText text={story.caption} onNavigate={onClose} /></p>
           )}
           {mentioned.length > 0 && (
             <div className="flex flex-wrap justify-center gap-1.5">
@@ -524,8 +524,8 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
               </button>
               <StoryMetricsEditor key={story.id} story={liveStory} onOpenChange={open => setEditingMetricsId(open ? story.id : null)} />
               {showViewers && (
-                <div className="absolute bottom-0 left-0 right-0 z-30 max-h-[65dvh] overflow-hidden rounded-t-3xl border border-white/10 bg-card/95 shadow-2xl backdrop-blur-xl" data-testid="story-viewers-sheet">
-                  <div className="flex items-center justify-between border-b border-border px-4 py-3">
+                <div className="absolute bottom-0 left-0 right-0 z-30 max-h-[65dvh] overflow-hidden rounded-t-3xl bg-card/95 shadow-2xl backdrop-blur-xl" data-testid="story-viewers-sheet">
+                  <div className="flex items-center justify-between px-4 py-3">
                     <div className="flex items-center gap-3 text-sm font-semibold">
                       <button type="button" onClick={() => setViewerFilter('views')} aria-pressed={viewerFilter === 'views'} aria-label={`${t('Vista por')} ${formatCount(totalViews)}`} className="flex h-10 items-center gap-1 rounded-full px-2.5 aria-pressed:bg-secondary" data-testid="button-story-show-views">
                         <Eye className="h-4 w-4" />{formatCount(totalViews)}
