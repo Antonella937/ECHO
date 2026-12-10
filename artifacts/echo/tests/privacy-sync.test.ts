@@ -268,3 +268,11 @@ test('comment deletion is not resurrected by an unchanged peer',()=>{
   assert.equal(merged.conflicts.length,0);
   assert.equal(merged.state.stories[0].storyComments?.length,0);
 });
+
+test('story comment mentions notify only eligible viewers and are deleted with comment',()=>{
+ const s=storyFixture();
+ const next=addStoryComment(s,'story-1','nela',{...publicEntry,authorId:'nela',text:'@mar @noah'},Date.parse(storyTime));
+ assert.deepEqual(next.notifications.map(n=>n.recipientId),['mar']);
+ assert.equal(next.notifications[0].kind,'mention');
+ assert.equal(removeStoryComment(next,'story-1','nela','sc-1').notifications.length,0);
+});
