@@ -171,6 +171,8 @@ export function SocialStoreProvider({ children, fallback, userId }: { children: 
     const cur = () => stateRef.current!;
     const myId = () => cur().currentCharacterId;
     const send: SocialActions['sendMessage'] = (to, text, extra) => {
+      const engine = coordinator.current;
+      if (!engine?.view.state || engine.view.conflicts.length || engine.view.importing) throw new Error('Hay cambios pendientes de resolver. Tu borrador sigue aquí.');
       if (!cur().characters.some(c => c.id === to && !c.archived) || to === myId()) throw new Error('Elegí una cuenta disponible.');
       if (!text.trim() && !extra?.attachments?.length && !extra?.postId && !extra?.storyId && !extra?.musicTrackId) return;
       if (extra?.quoteMessageId && !cur().messages.some(m => m.id === extra.quoteMessageId && m.threadId === threadIdFor(myId(), to)))
@@ -178,15 +180,14 @@ export function SocialStoreProvider({ children, fallback, userId }: { children: 
       // Sending a reply means the sender has already engaged with this thread.
       // Clear older incoming unread markers before appending the outgoing message.
       const threadId = threadIdFor(myId(), to);
-      if (cur().messages.some(m => m.threadId === threadId && m.recipientId === myId() && !m.readBy.includes(myId()))) {
-        dispatch({ type: 'thread.read', threadId, actorId: myId() });
-      }
-      playMessageSound('outgoing');
-      dispatch({ type: 'message.sent', message: { id: uid('m'), threadId, senderId: myId(), recipientId: to,
+      const read = cur().messages.some(m => m.threadId === threadId && m.recipientId === myId() && !m.readBy.includes(myId())) ? makeEvent({type:'thread.read',threadId,actorId:myId()},'user') : null;
+      const sent = makeEvent({ type: 'message.sent', message: { id: uid('m'), threadId, senderId: myId(), recipientId: to,
         text: text.trim(), createdAt: new Date().toISOString(), storyId: extra?.storyId ?? null, postId: extra?.postId ?? null,
         readBy: [myId()], origin: 'user', ...(extra?.quoteMessageId ? { quoteMessageId: extra.quoteMessageId } : {}),
         ...(extra?.attachments?.length ? { attachments: extra.attachments } : {}),
-        ...(extra?.musicTrackId ? { musicTrackId: extra.musicTrackId, musicTitle: extra.musicTitle ?? 'ECHO Music' } : {}) } });
+        ...(extra?.musicTrackId ? { musicTrackId: extra.musicTrackId, musicTitle: extra.musicTitle ?? 'ECHO Music' } : {}) } }, 'user');
+      engine.edit(s => applyEvent(read ? applyEvent(s,read) : s,sent));
+      playMessageSound('outgoing');
     };
     return {
       createAccount(input) {
@@ -590,6 +591,7 @@ export function SocialStoreProvider({ children, fallback, userId }: { children: 
     };
   }, [dispatch, retrySync, refreshAfterApproval]);
 
+  const charactersById = useMemo(() => new Map(state?.characters.map(c => [c.id,c]) ?? []), [state?.characters]);
   const value = useMemo<StoreValue | null>(() => {
     if (!state || !meId) return null;
     const me = state.characters.find((c) => c.id === meId) ?? state.characters[0];
@@ -604,9 +606,9 @@ export function SocialStoreProvider({ children, fallback, userId }: { children: 
       actions,
       dispatch,
       adapter,
-      character: (id) => state.characters.find((c) => c.id === id),
+      character: (id) => charactersById.get(id),
     };
-  }, [state, meId, mediaUniverseId, storageError, lastSavedAt, syncing, view.conflicts.length, actions, dispatch, adapter]);
+  }, [state, meId, mediaUniverseId, storageError, lastSavedAt, syncing, view.conflicts.length, actions, dispatch, adapter, charactersById]);
 
   if (!value) {
     if (!storageError) return <>{fallback}</>;
