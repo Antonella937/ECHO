@@ -1,5 +1,5 @@
 import { bridgeReplyId,bridgeTargetAnswered } from "../ai-engine/bridge-order";
-import { bridgeReceiptKey } from "../ai-engine/echo-bridge-dm";
+import { bridgeReceiptKey,bridgeScopeMatches } from "../ai-engine/echo-bridge-dm";
 import { atelierLink, atelierSocialEnabled, isAtelierUniverse, isAtelierIncomingDm } from "../ai-engine/atelier-bridge";
 import { randomUUID } from "node:crypto";
 import { and, eq, gte, sql } from "drizzle-orm";
@@ -95,7 +95,7 @@ export function canCommitKindroidOwnerReply(state: SocialState, characterId: str
       !state.characters.some(c => c.id === recipientId && !c.archived)) return false;
   const target = state.messages.find(m => m.id === opportunity.messageId);
   if (!target || target.senderId !== recipientId || target.recipientId !== characterId ||
-      target.origin !== "user" || target.storyId || target.hiddenForIds?.includes(characterId) ||
+      target.origin !== "user" || target.historyOnly || target.storyId || target.hiddenForIds?.includes(characterId) ||
       incomingDmFingerprint(target) !== expectedFingerprint) return false;
   const targetTime = timeOf(target.createdAt);
   if (!Number.isFinite(targetTime)) return false;
@@ -394,7 +394,13 @@ export async function executeAutonomyDecision(input: {
     )).for("update").limit(1);
     const incomingDmReplyEnabled = input.opportunity.situation === "dm" &&
       Boolean(input.opportunity.messageId) && characterControl?.dmEnabled === true;
-    if ((owner?.killSwitchEngaged ?? true) || !(characterControl?.enabled || incomingDmReplyEnabled)) {
+    // A direct owner-initiated bridge reply uses its enabled scoped Kin link.
+    const scopedBridgeReply = rebaseKindroidReply && bridgeScopeMatches({ownerId:input.ownerId,universeId,characterId:input.characterId});
+    const bridgeLink = scopedBridgeReply ? await tx.execute(sql`SELECT 1 FROM echo_kindroid_character_links
+      WHERE owner_id=${input.ownerId} AND universe_id=${universeId} AND character_id=${input.characterId}
+        AND kin_id=${process.env.ECHO_BRIDGE_DM_KIN_ID??''} AND enabled=true LIMIT 1`) : null;
+    const authorized = scopedBridgeReply ? !!bridgeLink?.rows.length : !!(characterControl?.enabled || incomingDmReplyEnabled);
+    if ((owner?.killSwitchEngaged ?? true) || !authorized) {
       await tx.update(echoAutonomyRunsTable).set({
         status: "blocked", lastErrorCode: "OPT_IN_OR_KILL_SWITCH", finishedAt: now, updatedAt: now,
       }).where(and(
@@ -450,6 +456,10 @@ export async function executeAutonomyDecision(input: {
       }
     }
     const state = stored.data.state;
+    if(scopedBridgeReply && (state as {settings?:{autonomyPaused?:boolean}}).settings?.autonomyPaused){
+      await tx.update(echoAutonomyRunsTable).set({status:"blocked",lastErrorCode:"OPT_IN_OR_KILL_SWITCH",finishedAt:now,updatedAt:now}).where(eq(echoAutonomyRunsTable.id,run.id));
+      return {status:"blocked",reasonCode:"OPT_IN_OR_KILL_SWITCH"};
+    }
     const receiptKey=rebaseKindroidReply?bridgeReceiptKey(input.characterId,input.opportunity.messageId!):null;
     const bridgeReceipt=receiptKey?await tx.execute(sql`SELECT status FROM echo_ai_autonomy_runs WHERE owner_id=${input.ownerId} AND universe_id=${universeId} AND idempotency_key=${receiptKey} AND status IN ('bridge_payload','bridge_delivered','bridge_cancelled') FOR UPDATE`):null;
     if(bridgeReceipt?.rows[0] && bridgeReceipt.rows[0].status!=="bridge_payload")return {status:"duplicate",reasonCode:"BRIDGE_ALREADY_RESOLVED"};
