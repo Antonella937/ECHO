@@ -414,8 +414,11 @@ scenesRouter.post("/scenes/events", async (req, res) => {
         ? "[Photo: " + description.slice(0, Math.min(450, remaining - 9)) + "]" : "";
       const message = photoNote ? text + separator + photoNote : text;
       try {
-        await withGroupLock(linkedGroup, () => sendKindroidSocialGroupContext(linkedGroup, message));
-        if(durableDelivery)await db.execute(sql`UPDATE echo_scene_events SET native_delivery_state='sent' WHERE owner_id=${req.userId!} AND universe_id=${universeId} AND scene_id=${sceneId} AND event_id=${eventId} AND native_delivery_state='dispatching'`);
+        await withGroupLock(linkedGroup, async()=>{
+          if(durableDelivery)await db.execute(sql`UPDATE echo_scene_events SET native_dispatch_at=now(),native_group_id=${linkedGroup},native_payload=${message} WHERE owner_id=${req.userId!} AND universe_id=${universeId} AND scene_id=${sceneId} AND event_id=${eventId} AND native_delivery_state='dispatching'`);
+          await sendKindroidSocialGroupContext(linkedGroup,message);
+        });
+        if(durableDelivery)await db.execute(sql`UPDATE echo_scene_events SET native_delivery_state='sent',native_payload=NULL WHERE owner_id=${req.userId!} AND universe_id=${universeId} AND scene_id=${sceneId} AND event_id=${eventId} AND native_delivery_state='dispatching'`);
         kindroidDelivery = "sent";
       } catch (error) {
         if(durableDelivery)await db.execute(sql`UPDATE echo_scene_events SET native_delivery_state='uncertain' WHERE owner_id=${req.userId!} AND universe_id=${universeId} AND scene_id=${sceneId} AND event_id=${eventId} AND native_delivery_state='dispatching'`).catch(()=>{});
@@ -715,10 +718,11 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
       // only requests a response from the chosen Kin in the existing group.
       const completion = await withGroupLock(groupId, async () => {
         if(nativeSceneCheckpointsEnabled()){
-          await markNativeSceneReply({ownerId,universeId,sceneId:sceneId.data,eventId});
+          if(publicCanon)await sendKindroidSocialGroupContext(groupId,"[Public references only, not narrative events] "+publicCanon.slice(0,1250));
+          await markNativeSceneReply({ownerId,universeId,sceneId:sceneId.data,eventId},groupId,kinId);
           nativeCheckpoint=true;
         }
-        if(publicCanon)await sendKindroidSocialGroupContext(groupId,"[Public references only, not narrative events] "+publicCanon.slice(0,1250));
+        if(!nativeCheckpoint&&publicCanon)await sendKindroidSocialGroupContext(groupId,"[Public references only, not narrative events] "+publicCanon.slice(0,1250));
         return kindroidPeerGroupProvider(groupId, kinId, characterId, fetch, true).complete({ system: "", context: "", outputSchema: sceneOutputSchema });
       });
       const draft = z.object({ action: z.literal("draft"), text: z.string().trim().min(1).max(8000) })
