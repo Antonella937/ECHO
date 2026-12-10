@@ -722,3 +722,18 @@ html.theme-light .echo-phone :not(.phone-wallpaper) > time[class~="text-transpar
 .echo-phone .phone-v2-count-card[data-style=minimal]{background:var(--phone-glass)!important}
 .echo-phone .phone-v2-count-card[data-style=photo]{min-height:240px;display:flex;flex-direction:column;justify-content:center}
 .echo-phone .phone-v2-app[data-phone-app=mood] input[type=range]{accent-color:var(--phone-accent)}
+
+/* Native Texts — independent private phone conversations. */
+.echo-phone .phone-v2-text-bubble{max-width:85%;min-width:0;border:1px solid var(--phone-line);border-radius:20px;padding:10px 14px;font-size:15px;line-height:1.45;overflow-wrap:anywhere}
+.echo-phone .phone-v2-text-bubble.incoming{background:var(--phone-glass);border-bottom-left-radius:5px}
+.echo-phone .phone-v2-text-bubble.outgoing{background:var(--phone-accent);color:var(--phone-on-accent);border-color:transparent;border-bottom-right-radius:5px}
+.echo-phone .phone-v2-text-bubble:has(audio){width:min(280px,85%)} .echo-phone .phone-v2-text-bubble audio{height:40px}
+.echo-phone .phone-v2-text-composer,.echo-phone .phone-v2-text-menu{border-top:1px solid var(--phone-line);background:color-mix(in srgb,var(--phone-base) 90%,transparent);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.echo-phone .phone-v2-text-input{border:1px solid var(--phone-line);border-radius:22px;background:var(--phone-glass);padding:10px 14px;min-height:42px;max-height:124px;outline:none;line-height:22px;font-size:16px}
+.echo-phone .phone-v2-text-send{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:50%;background:var(--phone-accent);color:var(--phone-on-accent)}
+.echo-phone .phone-v2-text-menu{border:1px solid var(--phone-line);border-radius:16px;padding:9px;font-size:12px}
+.echo-phone .phone-v2-typing{display:flex;align-items:center;gap:4px;height:18px}
+.echo-phone .phone-v2-typing i{width:6px;height:6px;border-radius:50%;background:var(--phone-muted);animation:phone-v2-typing 1.2s infinite ease-in-out}
+.echo-phone .phone-v2-typing i:nth-child(2){animation-delay:.15s}.echo-phone .phone-v2-typing i:nth-child(3){animation-delay:.3s}
+@keyframes phone-v2-typing{0%,70%,100%{opacity:.4;transform:translateY(0)}35%{opacity:1;transform:translateY(-3px)}}
+@media(prefers-reduced-motion:reduce){.echo-phone .phone-v2-typing i{animation:none}}
