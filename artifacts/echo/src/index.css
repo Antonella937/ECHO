@@ -705,3 +705,11 @@ html.theme-light .echo-phone :not(.phone-wallpaper) > time[class~="text-transpar
 .echo-phone .phone-v2-keepsake-placeholder[data-category=ticket]{background:color-mix(in srgb,#9a8bbd 22%,var(--phone-glass))}
 .echo-phone .phone-v2-keepsake-cover{aspect-ratio:4/3;background:var(--phone-glass)}
 .echo-phone .phone-v2-app[data-phone-app=keepsakes] button[aria-pressed=true]{border-color:var(--phone-accent)}
+
+/* Closet — wardrobe tiles and private inspiration board. */
+.echo-phone .phone-v2-closet-panel,.echo-phone .phone-v2-closet-card,.echo-phone .phone-v2-closet-hero{min-width:0;border:1px solid var(--phone-line);border-radius:22px;background:var(--phone-glass);overflow-wrap:anywhere}
+.echo-phone .phone-v2-closet-panel{padding:14px}
+.echo-phone .phone-v2-closet-hero{min-height:125px;padding:18px;background:linear-gradient(135deg,color-mix(in srgb,var(--phone-accent) 13%,var(--phone-glass)),var(--phone-glass));color:var(--phone-ink)}
+.echo-phone .phone-v2-closet-placeholder{background:linear-gradient(145deg,color-mix(in srgb,var(--phone-accent) 10%,var(--phone-glass)),var(--phone-glass));color:var(--phone-muted)}
+.echo-phone .phone-v2-app[data-phone-app=closet] button[aria-pressed=true]{border-color:var(--phone-accent);background:color-mix(in srgb,var(--phone-accent) 14%,var(--phone-glass))}
+.echo-phone .phone-v2-app[data-phone-app=closet] nav{scrollbar-width:none}
