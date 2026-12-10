@@ -1447,3 +1447,12 @@ test("Specific World activities require venue, consent and elapsed duration",()=
  const invite=activity=>c.applySocialInvite(s,"a","chat",JSON.stringify({placeId:"cafe",encounter:true,activity}),now,"invite",uid);
  assert.equal(invite("walk"),false);assert.equal(invite("purchase"),false);assert.equal(invite("coffee"),true);assert.equal(c.applySocialAccept(s,"b","chat","ACCEPT",now+1,"accept",uid),true);assert.equal(c.worldSharedPlan(s,attached,now+20*60000),null);assert.equal(c.worldSharedPlan(s,attached,later).activity,"coffee");assert.equal(c.applyWorldMemory(s,attached,later,uid),true);const memories=s.phone.filter(e=>e.worldMemory.kind==="shared");assert.equal(memories.length,2);assert.ok(memories.every(e=>e.worldMemory.activity==="coffee"&&c.worldMemoryMetaOk(e)));assert.match(c.worldMemoryContext(s,"a",s.chats[0]),/coffee/);assert.equal(c.worldSharedPlan(s,attached,later+1),null);
 });
+
+test("Gotita renders all existing mood emotions locally without changing the journal schema",()=>{
+ const ctx=screenModel(),keys=vm.runInContext("JSON.stringify(moodEmotions)",ctx),all=JSON.parse(keys);
+ assert.equal(all.length,21);const svg=all.map(k=>vm.runInContext("moodMascotSVG("+JSON.stringify(k)+")",ctx));
+ for(const x of svg){assert.match(x,/^<svg /);assert.match(x,/viewBox="0 0 96 96"/);assert.doesNotMatch(x,/undefined|<script|https?:\/\/(?!www\.w3\.org)/);}
+ assert.equal(new Set(svg).size,all.length);assert.match(vm.runInContext('moodMascotSVG("neutral",false)',ctx),/stroke-dasharray/);
+ assert.equal(vm.runInContext('moodMascotSVG("unrecognized")',ctx),vm.runInContext('moodMascotSVG("neutral")',ctx));
+ const code=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8");assert.doesNotMatch(code,/const moodFaces=/);assert.match(code,/moodMascot\(moodMeta\(e\)\.primary\)/);
+});
