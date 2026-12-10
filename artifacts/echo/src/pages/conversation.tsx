@@ -1,4 +1,4 @@
-import {ChatIdentity,ChatContext,OwnMessageActions,ChatActionMenu} from '@/components/echo/chat-controls';
+import {ChatIdentity,ChatContext,OwnMessageActions,ReceivedMessageActions} from '@/components/echo/chat-controls';
 import MemeMaker from '@/components/echo/meme-maker';
 import { useAutosizeComposer } from '@/hooks/use-autosize-composer';
 import { DmAppearanceSettings, readDmAppearance, dmBackgroundStyle } from '@/components/echo/dm-appearance';
@@ -784,7 +784,7 @@ function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names
           <span className="line-clamp-2 text-muted-foreground">{quoted ? summarize(quoted, t) : 'Mensaje no disponible'}</span>
         </button>
       )}
-      {editing && <form onSubmit={(e) => { e.preventDefault(); if (!draft.trim()) return; onEdit(draft); setEditing(false); }} className="my-2 flex w-full max-w-xl flex-col gap-2 rounded-xl border border-primary/40 bg-card p-3" data-testid={`edit-message-${m.id}`}>
+      {editing && <form onSubmit={(e) => { e.preventDefault(); if (!draft.trim()) return; if(mine){onEdit(draft);setEditing(false);}else if(onApplyTweak(m.text,draft)){setEditing(false);} }} className="my-2 flex w-full max-w-xl flex-col gap-2 rounded-xl border border-primary/40 bg-card p-3" data-testid={`edit-message-${m.id}`}>
         <textarea autoFocus maxLength={10000} value={draft} onChange={e => setDraft(e.target.value)} className="min-h-20 w-full resize-none rounded-lg border border-input bg-background p-2 text-sm" aria-label={t('Editar mensaje')} />
         <div className="flex justify-end gap-2"><button type="button" onClick={() => setEditing(false)} className="rounded-lg bg-secondary px-3 py-2 text-xs">{t('Cancelar')}</button><button type="submit" disabled={!draft.trim()} className="rounded-lg bg-primary px-3 py-2 text-xs text-primary-foreground disabled:opacity-50">{t('Guardar cambios')}</button></div>
       </form>}
@@ -831,17 +831,7 @@ function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names
       ) : null}
       {menuOpen && (
         <ChatContext text={cleanVisibleText} mine={mine} onClose={()=>setMenuOpen(false)} onReact={onReact} reaction={mineReaction}><div data-testid={`menu-message-${m.id}`} className="contents">
-          {mine?<OwnMessageActions es={t('Cerrar')==='Cerrar'} rewind={onRewind?()=>{setMenuOpen(false);onRewind();}:undefined} favorite={()=>{setMenuOpen(false);onSave();}} favorited={m.savedByIds?.includes(meId)} edit={()=>{setMenuOpen(false);setDraft(m.text);setEditing(true);}} scene={()=>{setMenuOpen(false);onCreateScene();}} copy={cleanVisibleText?()=>{void navigator.clipboard.writeText(cleanVisibleText).then(()=>{setCopied(true);setMenuOpen(false);}).catch(()=>setCopied(false));}:undefined}/>:<ChatActionMenu actions={[
-            {id:'copy',label:t('Copiar'),run:()=>{void navigator.clipboard.writeText(cleanVisibleText).then(()=>setMenuOpen(false));},disabled:!cleanVisibleText},
-            ...(canListen?[{id:'listen' as const,label:t('Escuchar con su voz'),run:()=>{setMenuOpen(false);onListen();},disabled:listening}]:[]),
-            {id:'voice',label:t('Pedir respuesta en audio'),run:()=>{setMenuOpen(false);onRequestVoice();}},
-            {id:'reply',label:t('Responder'),run:()=>{setMenuOpen(false);onReply();}},
-            {id:'scene',label:t('Crear escena desde aquí'),run:()=>{setMenuOpen(false);onCreateScene();}},
-            {id:'favorite',label:t(m.savedByIds?.includes(meId)?'Quitar de favoritos':'Guardar en favoritos'),run:()=>{setMenuOpen(false);onSave();}},
-            ...(onRewind?[{id:'rewind' as const,label:'Rewind',run:()=>{setMenuOpen(false);onRewind();}}]:[]),
-            ...(m.origin!=='user'?[{id:'tweak' as const,label:t('Ajustar con IA'),run:()=>{setMenuOpen(false);setTweakOpen(true);}}]:[]),
-            {id:'delete',label:t('Eliminar para mí'),run:()=>{setMenuOpen(false);onToggleHiding();}},
-          ]}/>}
+          {mine?<OwnMessageActions es={t('Cerrar')==='Cerrar'} rewind={onRewind?()=>{setMenuOpen(false);onRewind();}:undefined} favorite={()=>{setMenuOpen(false);onSave();}} favorited={m.savedByIds?.includes(meId)} edit={()=>{setMenuOpen(false);setDraft(m.text);setEditing(true);}} scene={()=>{setMenuOpen(false);onCreateScene();}} copy={cleanVisibleText?()=>{void navigator.clipboard.writeText(cleanVisibleText).then(()=>{setCopied(true);setMenuOpen(false);}).catch(()=>setCopied(false));}:undefined}/>:<ReceivedMessageActions kind="dm" es={t('Cerrar')==='Cerrar'} rewind={onRewind?()=>{setMenuOpen(false);onRewind();}:undefined} favorite={()=>{setMenuOpen(false);onSave();}} favorited={m.savedByIds?.includes(meId)} edit={m.origin!=='user'?()=>{setMenuOpen(false);setDraft(m.text);setEditing(true);}:undefined} listen={canListen&&!listening?()=>{setMenuOpen(false);onListen();}:undefined} voice={()=>{setMenuOpen(false);onRequestVoice();}} scene={()=>{setMenuOpen(false);onCreateScene();}} copy={cleanVisibleText?()=>{void navigator.clipboard.writeText(cleanVisibleText).then(()=>setMenuOpen(false)).catch(()=>setCopied(false));}:undefined}/>} 
         </div></ChatContext>
       )}
       {transcript && (
