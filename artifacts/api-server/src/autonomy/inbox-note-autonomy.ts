@@ -1,13 +1,7 @@
 import {db} from "@workspace/db";
 import {sql} from "drizzle-orm";
 import {isAutonomyOwnerAuthorized} from "./constants";
-/** Reuse only short, already published autonomous captions. No private content or extra model calls. */
-export function noteFromCaption(value:unknown){
- if(typeof value!=="string")return null;
- const line=value.trim().replace(/\s+/g," ");
- if(!line||Array.from(line).length>60||/https?:\/\/|\[|\]|@|#|\*/u.test(line))return null;
- return line;
-}
+import {noteFromCaption} from "../lib/channel-rewind";
 export async function scanAutonomousInboxNote(){
  const ownerId=process.env.ECHO_BRIDGE_DM_OWNER_ID;
  if(!ownerId||!isAutonomyOwnerAuthorized(ownerId)||process.env.ECHO_INBOX_NOTES_AUTONOMY_ENABLED!=="true")return;
