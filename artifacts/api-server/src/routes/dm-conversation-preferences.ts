@@ -195,3 +195,26 @@ dmConversationPreferencesRouter.put("/dm/inbox-notes",async(req,res)=>{
   res.json({note});
  }catch{res.status(503).json({error:"INBOX_NOTE_SAVE_FAILED"});}
 });
+
+dmConversationPreferencesRouter.get("/dm/inbox-notes/autonomy",async(req,res)=>{
+ const p=noteScope.safeParse(req.query);res.setHeader("Cache-Control","private, no-store");
+ if(!p.success){res.status(400).json({error:"INVALID_NOTE_SCOPE"});return;}
+ const {universeId,actorId}=p.data;
+ try{
+ const allowed=await db.execute(sql`SELECT 1 FROM echo_universes WHERE owner_id=${req.userId!} AND universe_id=${universeId} AND archived_at IS NULL AND deleted_at IS NULL AND state->>'currentCharacterId'=${actorId} AND state->>'primaryCharacterId'<>${actorId}`);
+ if(!allowed.rows.length||!await ownsCharacter(req.userId!,universeId,actorId)){res.status(403).json({error:"CHARACTER_NOT_ACCESSIBLE"});return;}
+ const r=await db.execute(sql`SELECT preferences->'inboxNoteAuto' AS enabled FROM echo_dm_conversation_preferences WHERE owner_id=${req.userId!} AND universe_id=${universeId} AND character_id=${actorId}`);
+ res.json({enabled:r.rows[0]?.enabled===true,available:universeId==="primary"&&process.env.ECHO_INBOX_NOTES_AUTONOMY_ENABLED==="true"&&req.userId===process.env.ECHO_BRIDGE_DM_OWNER_ID});
+ }catch{res.status(503).json({error:"NOTE_AUTONOMY_UNAVAILABLE"});}
+});
+dmConversationPreferencesRouter.put("/dm/inbox-notes/autonomy",async(req,res)=>{
+ const p=noteScope.extend({enabled:z.boolean()}).strict().safeParse(req.body);
+ if(!p.success){res.status(400).json({error:"INVALID_NOTE_AUTONOMY"});return;}
+ const {universeId,actorId,enabled}=p.data;
+ try{
+ const allowed=await db.execute(sql`SELECT 1 FROM echo_universes WHERE owner_id=${req.userId!} AND universe_id=${universeId} AND archived_at IS NULL AND deleted_at IS NULL AND state->>'currentCharacterId'=${actorId} AND state->>'primaryCharacterId'<>${actorId}`);
+ if(!allowed.rows.length||!await ownsCharacter(req.userId!,universeId,actorId)){res.status(403).json({error:"CHARACTER_NOT_ACCESSIBLE"});return;}
+ await db.execute(sql`INSERT INTO echo_dm_conversation_preferences(owner_id,universe_id,character_id,preferences) VALUES(${req.userId!},${universeId},${actorId},jsonb_build_object('inboxNoteAuto',${enabled}::boolean)) ON CONFLICT(owner_id,universe_id,character_id) DO UPDATE SET preferences=COALESCE(echo_dm_conversation_preferences.preferences,'{}'::jsonb)||EXCLUDED.preferences,updated_at=now()`);
+ res.json({enabled,available:universeId==="primary"&&process.env.ECHO_INBOX_NOTES_AUTONOMY_ENABLED==="true"&&req.userId===process.env.ECHO_BRIDGE_DM_OWNER_ID});
+ }catch{res.status(503).json({error:"NOTE_AUTONOMY_SAVE_FAILED"});}
+});
