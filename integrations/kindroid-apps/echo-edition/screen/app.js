@@ -811,19 +811,56 @@ function cleanGroup(parent,label){const box=el("section",undefined,"clean-field-
 function close(){if(!busy){if(phoneNavigation&&!content.querySelector(":scope > .phone-home:not(.pin-home)")&&(!content.querySelector(".pin-home")||dialog.classList.contains("secret-pin-shell"))){const {id,page}=phoneNavigation;clearCallRecording();echoCall=null;phone(id,page);return;}leavePhoneNavigation();settingsMusicOwner=null;endPhoneUsage();stopMemoRecording();clearCallRecording();echoCall=null;resetLocks();dialog.close();refreshMiniPlayer();}}
 $("close").onclick=close;dialog.addEventListener("cancel",e=>{if(busy)e.preventDefault();else if(phoneNavigation){e.preventDefault();close();}else{endPhoneUsage();stopMemoRecording();clearCallRecording();echoCall=null;resetLocks();}});dialog.addEventListener("close",()=>{if(!dialog.open){leavePhoneNavigation();resetLocks();}});
 function stageId(){const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");return [h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join("-");}
+
+const EDIT_DELTA_LIMIT=12000;
+function stateEditDelta(current,next){
+ const ops=[],same=(a,b)=>JSON.stringify(a)===JSON.stringify(b),safe=k=>!["__proto__","prototype","constructor","format"].includes(k);
+ for(const k of new Set([...Object.keys(current),...Object.keys(next)])){
+  if(!safe(k))return null;const a=current[k],b=next[k];
+  if(same(a,b))continue;
+  if(!Object.prototype.hasOwnProperty.call(next,k)){ops.push(["del",k]);continue;}
+  if(Array.isArray(a)&&Array.isArray(b)){
+   if(a.length===b.length){for(let i=0;i<a.length;i++)if(!same(a[i],b[i]))ops.push(["item",k,i,b[i]]);}
+   else{let start=0,end=0;while(start<Math.min(a.length,b.length)&&same(a[start],b[start]))start++;while(end<Math.min(a.length,b.length)-start&&same(a[a.length-1-end],b[b.length-1-end]))end++;ops.push(["splice",k,start,a.length-start-end,b.slice(start,b.length-end)]);}
+  }else ops.push(["set",k,b]);
+  if(ops.length>256)return null;
+ }
+ const delta=JSON.stringify({format:"echo-edit-delta-v1",ops});return delta.length<=EDIT_DELTA_LIMIT?delta:null;
+}
+function applyStateEditDelta(current,raw){
+ if(typeof raw!=="string"||raw.length>EDIT_DELTA_LIMIT)throw Error("Invalid edit delta");const d=JSON.parse(raw);
+ if(d?.format!=="echo-edit-delta-v1"||!Array.isArray(d.ops)||d.ops.length>256)throw Error("Invalid edit delta");
+ const next=JSON.parse(JSON.stringify(current)),safe=k=>typeof k==="string"&&k.length<=100&&!["__proto__","prototype","constructor","format"].includes(k);
+ for(const op of d.ops){
+  if(!Array.isArray(op)||!safe(op[1]))throw Error("Invalid edit operation");const [kind,k,i,value,items]=op;
+  if(kind==="set"&&op.length===3){next[k]=i;continue;}
+  if(kind==="del"&&op.length===2){delete next[k];continue;}
+  const a=next[k];if(!Object.prototype.hasOwnProperty.call(next,k)||!Array.isArray(a)||!Number.isSafeInteger(i)||i<0||i>a.length)throw Error("Invalid edit collection");
+  if(kind==="item"&&op.length===4&&i<a.length){a[i]=value;continue;}
+  if(kind==="splice"&&op.length===5&&Number.isSafeInteger(value)&&value>=0&&i+value<=a.length&&Array.isArray(items)){a.splice(i,value,...items);continue;}
+  throw Error("Invalid edit operation");
+ }
+ return next;
+}
+
 async function change(fn,confirmed=null){
  if(busy||!state)return false;
- let intended=null,submitted=false,acknowledged=false;busy=true;status.textContent="Saving…";
+ let intended=null,submitted=false,acknowledged=false,optimistic=false,before=state;busy=true;status.textContent="Saving…";
  try{
-  const current=await read();
-  if(current.revision!==state.revision){state=current;throw Error("Another view changed this universe. Review the latest data and try again.");}
+  const current=fastEditNeedsRefresh?await read():state;
+  if(current.revision!==state.revision){state=current;throw Error("Another view changed this universe. Review the latest data and try again.");}before=current;fastEditNeedsRefresh=false;
   const next=structuredClone(current);fn(next);next.callInvites=(next.callInvites||[]).filter(x=>next.chats.some(c=>c.id===x.channel&&c.members.includes(x.from)&&c.members.includes(x.to))&&next.profiles.some(p=>p.id===x.from)&&next.profiles.some(p=>p.id===x.to));expireCallInvites(next);next.revision++;validate(next);intimacyAutoCapture(next,Date.now(),uid);validate(next);await compactMedia(next,current);validate(next);
   const body=JSON.stringify(next);if(new TextEncoder().encode(body).length>MAX_STATE_BYTES)throw Error(t("Private state storage is full. Existing content is unchanged. Export a backup before further changes."));
-  const stage="stage-"+stageId()+".json";intended=next;await writeStagedState(stage,body);submitted=true;await host("action",{name:"commit_state",input:{stage,expected:current.revision}},240000);acknowledged=true;state=await read();status.textContent="Saved privately.";if(!phoneNavigation){resetLocks();dialog.close();}return true;
+  const stage="stage-"+stageId()+".json";intended=next;
+  const delta=stateEditDelta(current,next),small=delta!==null&&JSON.stringify({delta,expected:current.revision}).length<15000&&delta.length<body.length;
+  if(!dialog.open){optimistic=true;fastEditPending=true;state=next;render();}
+  if(small){submitted=true;await host("action",{name:"commit_state",input:{delta,expected:current.revision}},130000);}
+  else{await writeStagedState(stage,body);submitted=true;await host("action",{name:"commit_state",input:{stage,expected:current.revision}},240000);}
+  acknowledged=true;state=next;fastEditNeedsRefresh=true;status.textContent="Saved privately.";if(!phoneNavigation){resetLocks();dialog.close();}return true;
  }catch(e){
   if(submitted){try{const latest=await read();state=latest;if(acknowledged||JSON.stringify(latest)===JSON.stringify(intended)||confirmed?.(latest)){status.textContent="Saved privately.";if(!phoneNavigation){resetLocks();dialog.close();}return true;}}catch{if(acknowledged){state=intended;status.textContent=t("Saved; refresh to verify the latest view.");if(!phoneNavigation){resetLocks();dialog.close();}return true;}}}
-  showError(e);return false;
- }finally{busy=false;render();}
+  if(optimistic&&state===intended)state=before;showError(e);return false;
+ }finally{fastEditPending=false;busy=false;render();}
 }
 function requireProfiles(){if(!state.profiles.length){status.textContent="Add a profile or import your attached Kins first.";tab="profiles";render();return false;}return true;}
 const inlineImageOk=v=>typeof v==="string"&&v.length<=300000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(v);
