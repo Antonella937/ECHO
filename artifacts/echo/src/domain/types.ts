@@ -163,6 +163,7 @@ export interface Message {
   /** Per-character visibility only. Never removes the other participant's copy. */
   hiddenForIds?: string[];
   quoteMessageId?: string;
+  historyOnly?: boolean;
   attachments?: MessageAttachment[];
   reactions?: SocialReaction[];
   id: string;
