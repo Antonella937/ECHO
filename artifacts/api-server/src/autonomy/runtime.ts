@@ -334,15 +334,18 @@ const kindroidHistoryChecks = new Map<string, number>();
 // A linked group message over the old limit was never sent by the old route.
 // Resume only the explicit rollout incident or new messages with durable part receipts.
 async function recoverLongKindroidGroupTurn():Promise<void>{
+  const cutoff=Date.parse(process.env.ECHO_NATIVE_GROUP_QUEUE_CUTOVER_AT??'');
+  const nativeQueue=process.env.ECHO_NATIVE_GROUP_QUEUE_ENABLED==='true'&&Number.isFinite(cutoff);
+  const since=new Date(nativeQueue?cutoff:0).toISOString();
   const pending=await db.execute(sql`SELECT g.owner_id,g.universe_id,g.id AS group_id,g.kindroid_group_id,g.participant_ids,m.id AS message_id,m.sender_id,m.body
     FROM echo_group_conversations g JOIN echo_universes u USING(owner_id,universe_id)
     JOIN echo_ai_autonomy_owners o ON o.owner_id=g.owner_id AND o.kill_switch_engaged=false
-    CROSS JOIN LATERAL (SELECT id,sender_id,body,created_at FROM echo_group_messages
+    CROSS JOIN LATERAL (SELECT id,sender_id,body,created_at,attachments FROM echo_group_messages
       WHERE owner_id=g.owner_id AND universe_id=g.universe_id AND group_id=g.id
       ORDER BY created_at DESC,id DESC LIMIT 1) m
     WHERE g.kindroid_group_id IS NOT NULL AND g.universe_id='primary'
       AND u.archived_at IS NULL AND u.deleted_at IS NULL
-      AND m.sender_id=u.state->>'primaryCharacterId' AND length(m.body)>1500
+      AND m.sender_id=u.state->>'primaryCharacterId' AND (length(m.body)>1500 OR (${nativeQueue} AND m.created_at>=${since}::timestamptz AND length(m.body)>0 AND COALESCE(m.attachments,'[]'::jsonb)='[]'::jsonb))
       AND (g.autonomy_claim_until IS NULL OR g.autonomy_claim_until<now())
       AND m.created_at<now()-interval '2 minutes'
       AND (m.id='d8a6f180-9ff0-412d-a905-80642181cbfa' OR m.created_at>'2026-12-07 17:10:05+00')
