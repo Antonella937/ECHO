@@ -1350,3 +1350,21 @@ test("notification tones respect mute and default and can recover a suspended au
  vm.runInContext('audioCtx.state="suspended"',ctx);assert.equal(await vm.runInContext("prepareSound()",ctx),true);
  assert.equal(vm.runInContext('playSound("soft")',ctx),true);assert.equal(starts,3);
 });
+
+test("audio unlock respects enabled per-chat tones with global sound off",async()=>{
+ const ctx=screenModel();
+ ctx.FakeAudio=class{constructor(){this.state="suspended";}async resume(){this.state="running";}};
+ vm.runInContext('window.AudioContext=FakeAudio;state=empty();state.preferences.sound="off";state.profiles.push({id:"a",name:"A",bio:"",type:"user"},{id:"b",name:"B",bio:"",type:"npc"},{id:"c",name:"C",bio:"",type:"npc"});state.chats=[{members:["b","c"],sound:"chime"},{members:["a","b"],sound:"default"}];',ctx);
+ assert.equal(vm.runInContext('notificationAudioWanted(state,"a")',ctx),false);
+ vm.runInContext('state.chats[1].sound="soft"',ctx);
+ assert.equal(vm.runInContext('notificationAudioWanted(state,"a")',ctx),true);
+ vm.runInContext('unlockNoticeAudio({isTrusted:false})',ctx);
+ assert.equal(vm.runInContext('!!audioCtx',ctx),false);
+ vm.runInContext('unlockNoticeAudio({isTrusted:true})',ctx);
+ await Promise.resolve();
+ assert.equal(vm.runInContext('audioCtx?.state',ctx),"running");
+ vm.runInContext('state.profiles[0].phonePrefs={notifications:{messages:false}}',ctx);
+ assert.equal(vm.runInContext('notificationAudioWanted(state,"a")',ctx),false);
+ vm.runInContext('state.preferences.sound="chime"',ctx);
+ assert.equal(vm.runInContext('notificationAudioWanted(state,"a")',ctx),true);
+});
