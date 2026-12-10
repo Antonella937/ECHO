@@ -656,3 +656,22 @@ html.theme-light .echo-phone :not(.phone-wallpaper) > time[class~="text-transpar
 .echo-phone .secret-v2-folder[data-secret-folder=ideas] > span:first-child{background:color-mix(in srgb,#d6b875 25%,var(--phone-glass))}
 .echo-phone .phone-v2-secret input[type=checkbox]{flex:none;min-width:18px;width:18px;height:18px}
 .echo-phone .phone-v2-secret .secret-v2-paper button:disabled{opacity:.35}
+
+/* Phone apps: Pulse, address book, notification center. */
+.echo-phone .phone-v2-pulse-intro{border-bottom:1px solid var(--phone-line)}
+.echo-phone .phone-v2-pulse-intro>button:nth-child(2){background:var(--phone-glass)}
+.echo-phone .phone-v2-pulse nav{background:color-mix(in srgb,var(--phone-base) 90%,transparent)!important;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.echo-phone .phone-v2-address-search,.echo-phone .phone-v2-address-tabs,.echo-phone .phone-v2-address-group,.echo-phone .phone-v2-contact-action{border:1px solid var(--phone-line);background:var(--phone-glass)}
+.echo-phone .phone-v2-address-search{border-radius:16px;padding-inline:12px;color:var(--phone-muted)}
+.echo-phone .phone-v2-address-tabs button[aria-pressed=true]{background:color-mix(in srgb,var(--phone-accent) 20%,var(--phone-glass));color:var(--phone-ink)}
+.echo-phone .phone-v2-address-group{overflow:hidden;border-radius:20px}
+.echo-phone .phone-v2-address-row{min-height:62px;padding:10px 12px}
+.echo-phone .phone-v2-address-row+.phone-v2-address-row{border-top:1px solid var(--phone-line)}
+.echo-phone .phone-v2-address-row>span:first-child{width:40px;height:40px}
+.echo-phone .phone-v2-contact-action{display:flex;min-width:0;min-height:64px;flex-direction:column;align-items:center;justify-content:center;gap:6px;border-radius:16px;color:var(--phone-ink);font-size:10px}
+.echo-phone .phone-v2-contact-action[aria-pressed=true]{color:var(--phone-accent)}
+.echo-phone .phone-v2-notice-clock{padding:12px 0 16px}
+.echo-phone .phone-v2-notice-clock .phone-v2-time{font-size:clamp(52px,12vw,80px)}
+.echo-phone .phone-v2-native-notice{padding:12px;border:1px solid var(--phone-line);border-radius:22px;background:var(--phone-glass);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.echo-phone .phone-v2-native-notice[data-unread=true]{border-color:color-mix(in srgb,var(--phone-accent) 40%,var(--phone-line))}
+.echo-phone .phone-v2-native-notice>button>span:first-child{width:38px;height:38px;border-radius:12px}
