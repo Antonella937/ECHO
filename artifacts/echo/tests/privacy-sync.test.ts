@@ -1,3 +1,4 @@
+import {inlineFormatMatches,italicContent} from '../src/lib/inline-format';
 import {movePhoneItem} from '../src/domain/phone-layout';
 import {postCommentThreads,editPostComment} from '../src/domain/post-comments';
 import {selectInbox} from '../src/domain/inbox';
@@ -338,4 +339,17 @@ test('phone app and widget layout can be reordered, moved across pages and swapp
  assert.equal(movePhoneItem(swapped,'world','dock',undefined,widget),null);
  assert.equal(new Set([...swapped.first,...swapped.second,...swapped.dock]).size,11);
  assert.deepEqual(layout.first,['clock','photo','pulse','notes']);
+});
+
+test('padded narrative markers render as italic without changing dialogue or other formatting',()=>{
+ const tokens=(s:string)=>Array.from(inlineFormatMatches(s),m=>m[0]);
+ for(const line of ['* I wipe my face with a towel.*','*I lean my head back against the mirror. *','* I open my eyes. *','*I tap the charcoal.*']){
+  assert.deepEqual(tokens(line),[line]);
+  assert.equal(italicContent(line),line.slice(1,-1).trim());
+ }
+ assert.deepEqual(tokens('Dialogue. * I smile. * More dialogue.'),['* I smile. *']);
+ assert.deepEqual(tokens('* first\n* second'),[]);
+ assert.deepEqual(tokens('* unfinished'),[]);
+ assert.deepEqual(tokens('*   *'),[]);
+ assert.deepEqual(tokens('**bold** ***both*** __underline__ <u>under</u>'),['**bold**','***both***','__underline__','<u>under</u>']);
 });
