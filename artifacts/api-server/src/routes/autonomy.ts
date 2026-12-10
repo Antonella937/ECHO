@@ -1,3 +1,4 @@
+import { recoverBridgeDm } from "../autonomy/echo-bridge-recovery";
 import { bridgeTurnMatches } from "../ai-engine/echo-bridge-dm";
 import { hasBridgeDmReceipt } from "../autonomy/kindroid-dm-recovery";
 import { claimKindroidHistoryRead, backoffKindroidHistory } from "../lib/kindroid-history-budget";
@@ -153,7 +154,7 @@ router.get("/autonomy/dm-error", requireAuth, async (req, res): Promise<void> =>
       gte(echoAutonomyRunsTable.createdAt, new Date(Date.now() - 15 * 60_000)),
     )).orderBy(desc(echoAutonomyRunsTable.createdAt)).limit(1);
     const allowed = new Set(["KINDROID_TIMEOUT_RETRY_MANUALLY","KINDROID_CONNECTION_RETRY_MANUALLY",
-      "KINDROID_REQUEST_FAILED_RETRY_MANUALLY","KINDROID_RATE_LIMITED","KINDROID_GENERATION_FAILED","KINDROID_MESSAGE_TOO_LONG"]);
+      "KINDROID_REQUEST_FAILED_RETRY_MANUALLY","KINDROID_RATE_LIMITED","KINDROID_GENERATION_FAILED","KINDROID_MESSAGE_TOO_LONG","BRIDGE_DELIVERY_UNCONFIRMED","BRIDGE_INVALID_RESPONSE","BRIDGE_SCOPE_OR_CONFIG_INVALID","BRIDGE_CONTEXT_TOO_LONG","BRIDGE_DM_ALREADY_RESERVED"]);
     // An old failure must never be shown as the status of a newer DM.
     const latestThreadMessage = parsed.data.state.messages
       .filter(m => m.senderId === characterId || m.recipientId === characterId)
@@ -191,6 +192,7 @@ router.get("/autonomy/kindroid-pending-reply", requireAuth, async (req, res): Pr
       .sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     const latest = thread[0];
     if (!latest || latest.recipientId !== characterId) { res.json({ status: "no_pending_dm" }); return; }
+    if(await hasBridgeDmReceipt(ownerId,universeId,characterId,latest.id)){res.json({status:"bridge_pending",messageId:latest.id});return;}
     const key = process.env.ECHO_KINDROID_API_KEY;
     if (!key) { res.status(503).json({ error: "KINDROID_KEY_MISSING" }); return; }
     let cursor: number | undefined = Math.floor(new Date(latest.createdAt).getTime() / 1000) - 300;
@@ -258,7 +260,7 @@ router.post("/autonomy/recover-kindroid-reply", requireAuth, async (req, res): P
     if (!parsed.success) { res.status(404).json({ error: "UNIVERSE_NOT_FOUND" }); return; }
     const incoming = parsed.data.messages.find(m => m.id === messageId && m.recipientId === characterId);
     if (!incoming || incoming.senderId !== parsed.data.primaryCharacterId) { res.status(409).json({ error: "RECOVERY_MESSAGE_MISMATCH" }); return; }
-    if(bridgeTurnMatches({ownerId,universeId,characterId},incoming.createdAt)||await hasBridgeDmReceipt(ownerId,universeId,characterId,messageId)){res.status(409).json({error:"BRIDGE_RECOVERY_REQUIRED"});return;}
+    if(bridgeTurnMatches({ownerId,universeId,characterId},incoming.createdAt)||await hasBridgeDmReceipt(ownerId,universeId,characterId,messageId)){const status=await recoverBridgeDm(ownerId,universeId,characterId,messageId);res.status(status==="recovered"?200:409).json({status,...(status==="recovered"?{}:{error:"BRIDGE_"+status.toUpperCase()})});return;}
     const thread = parsed.data.messages.filter(m => m.threadId === incoming.threadId);
     const latest = [...thread].sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
     if (latest?.id !== messageId) { res.status(409).json({ error: "DM_ALREADY_ADVANCED" }); return; }
