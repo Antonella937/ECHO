@@ -588,3 +588,15 @@ test("two synthetic installations begin empty and can use identical record IDs w
  const out=path.join(root,"public");buildPublic(out);for(const f of FILES){const body=fs.readFileSync(path.join(out,f),"utf8");assert.doesNotMatch(body,/FIRST_ONLY|SECOND_ONLY/);}
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
+
+
+test("Public web grant is exact, paired and requires confirmation for Kin actions",()=>{
+ const m={run:{entry:"node main.js"},screens:[{entry:"screen/index.html"}],grants:["kin:read","net:api.tavily.com","secret:tavily@api.tavily.com"],actions:[{name:"kin_web_search",by:["kin"],confirm:true,reply:true}]};
+ assert.doesNotThrow(()=>assertPublicManifest(m));
+ assert.throws(()=>assertPublicManifest({...m,grants:["kin:read","net:api.tavily.com"]}));
+ assert.throws(()=>assertPublicManifest({...m,actions:[{...m.actions[0],confirm:false}]}));
+ assert.throws(()=>assertPublicManifest({...m,actions:[{...m.actions[0],name:"anything_else"}]}));
+ assert.throws(()=>assertPublicSource("screen/app.js",'fetch("https://api.tavily.com/search")'));
+ assert.throws(()=>assertPublicSource("main.js",'const key="{{secret:other}}"'));
+ assert.doesNotThrow(()=>assertPublicSource("main.js",'fetch("https://api.tavily.com/search")'));
+});
