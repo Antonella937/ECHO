@@ -245,7 +245,7 @@ router.put("/character-phone/comms",requireAuth,async(req,res)=>{
 
 // Texts mutations operate on the latest owner/universe record instead of replacing
 // the entire communications snapshot from a potentially stale browser.
-const textAction=z.object({universeId:pulseId,characterId:pulseId,peerId:pulseId,action:z.enum(['send','read','hide','typing']),id:pulseId.optional(),text:z.string().trim().max(3000).optional(),audioRef:textAudio.optional(),typing:z.boolean().optional()}).strict();
+const textAction=z.object({universeId:pulseId,characterId:pulseId,peerId:pulseId,action:z.enum(['send','read','hide','typing','pin']),id:pulseId.optional(),text:z.string().trim().max(3000).optional(),audioRef:textAudio.optional(),typing:z.boolean().optional(),pinned:z.boolean().optional(),readIds:z.array(pulseId).max(3000).optional()}).strict();
 const textTyping=new Map<string,number>();
 const typingKey=(owner:string,universe:string,a:string,b:string)=>JSON.stringify([owner,universe,a,b]);
 const canText=(s:z.infer<typeof commState>,a:string,b:string)=>{
@@ -258,12 +258,12 @@ router.get('/character-phone/texts',requireAuth,async(req,res)=>{
  const row=(await db.execute(sql`SELECT revision,state FROM echo_phone_comms WHERE owner_id=${owner} AND universe_id=${universeId}`)).rows[0];const parsed=commState.parse(row?.state??{contacts:[],messages:[],calls:[],prefs:{}});
  const active=chars.filter(c=>!c.archived&&canText(parsed,characterId,c.id)).map(c=>c.id);
  const now=Date.now();for(const [k,v] of textTyping)if(v<=now)textTyping.delete(k);
- res.setHeader('Cache-Control','private, no-store');res.json({messages:parsed.messages.filter(m=>(m.from===characterId||m.to===characterId)&&!m.hiddenFor?.includes(characterId)),pinned:parsed.prefs[characterId]?.pinned??[],allowed:active,typing:!!peerId&&active.includes(peerId)&&(textTyping.get(typingKey(owner,universeId,peerId,characterId))??0)>now});
+ res.setHeader('Cache-Control','private, no-store');res.json({contacts:parsed.contacts.filter(c=>c.owner===characterId).map(c=>({id:c.id,name:c.name})),aliases:parsed.prefs[characterId]?.aliases??{},messages:parsed.messages.filter(m=>(m.from===characterId||m.to===characterId)&&!m.hiddenFor?.includes(characterId)),pinned:parsed.prefs[characterId]?.pinned??[],allowed:active,typing:!!peerId&&active.includes(peerId)&&(textTyping.get(typingKey(owner,universeId,peerId,characterId))??0)>now});
  }catch{res.status(502).json({error:'TEXTS_UNAVAILABLE'});}
 });
 router.post('/character-phone/texts',requireAuth,async(req,res)=>{
  const q=textAction.safeParse(req.body);if(!q.success){res.sendStatus(400);return;}
- const {universeId,characterId,peerId,action,id,text,audioRef,typing}=q.data;const owner=req.userId!;
+ const {universeId,characterId,peerId,action,id,text,audioRef,typing,pinned,readIds}=q.data;const owner=req.userId!;
  try{const u=await readUniverse(owner,universeId);const chars=(u.state as {characters?:{id:string;archived?:boolean}[]}|null)?.characters??[];if(characterId===peerId||!chars.some(c=>c.id===characterId&&!c.archived)){res.sendStatus(404);return;}
  const activePeer=chars.some(c=>c.id===peerId&&!c.archived);
  for(let attempt=0;attempt<4;attempt++){
@@ -272,12 +272,13 @@ router.post('/character-phone/texts',requireAuth,async(req,res)=>{
  if(action==='send'&&existing){if(existing.from!==characterId||existing.to!==peerId||existing.text!==(text??'')||existing.audioRef!==audioRef){res.sendStatus(409);return;}res.json({message:existing});return;}
  if(action==='send'||action==='typing'){if(!activePeer||!canText(s,characterId,peerId)){res.status(403).json({error:'TEXTS_CONTACT_PERMISSION'});return;}}
  if(action==='typing'){const k=typingKey(owner,universeId,characterId,peerId);if(typing){if(textTyping.size>=5000)for(const [key,v] of textTyping)if(v<=Date.now())textTyping.delete(key);if(textTyping.size<5000||textTyping.has(k))textTyping.set(k,Date.now()+8000);}else textTyping.delete(k);res.json({ok:true});return;}
- let message:z.infer<typeof commMessage>|undefined;let messages=s.messages;const stamp=new Date().toISOString();
+ let message:z.infer<typeof commMessage>|undefined;let messages=s.messages;let prefs=s.prefs;const stamp=new Date().toISOString();
  if(action==='send'){if(!id||(!text&&!audioRef)||messages.length>=3000){res.sendStatus(400);return;}message={id,from:characterId,to:peerId,text:text??'',date:stamp,...(audioRef?{audioRef}:{})};messages=[message,...messages];}
- else if(action==='read'){messages=messages.map(m=>m.from===peerId&&m.to===characterId&&!m.readAt&&!m.hiddenFor?.includes(characterId)?{...m,readAt:stamp}:m);}
+ else if(action==='pin'){if(!activePeer&&!s.contacts.some(c=>c.id===peerId&&c.owner===characterId)){res.sendStatus(404);return;}const p=s.prefs[characterId]??{pinned:[],favorites:[],aliases:{}};const next=pinned?[...new Set([...p.pinned,peerId])]:p.pinned.filter(x=>x!==peerId);if(next.length>200){res.sendStatus(400);return;}prefs={...s.prefs,[characterId]:{...p,pinned:next}};}
+ else if(action==='read'){const ids=new Set(readIds??[]);messages=messages.map(m=>ids.has(m.id)&&m.from===peerId&&m.to===characterId&&!m.readAt&&!m.hiddenFor?.includes(characterId)?{...m,readAt:stamp}:m);}
  else if(action==='hide'){if(!existing||!pair(existing)){res.sendStatus(404);return;}messages=messages.map(m=>m.id===id?{...m,hiddenFor:[...new Set([...(m.hiddenFor??[]),characterId])]}:m);}
- if(JSON.stringify(messages)===JSON.stringify(s.messages)){res.json({ok:true});return;}
- const data=JSON.stringify({...s,messages});const result=row?await db.execute(sql`UPDATE echo_phone_comms SET state=${data}::jsonb,revision=revision+1,updated_at=now() WHERE owner_id=${owner} AND universe_id=${universeId} AND revision=${Number(row.revision)} RETURNING revision`):await db.execute(sql`INSERT INTO echo_phone_comms(owner_id,universe_id,state) VALUES (${owner},${universeId},${data}::jsonb) ON CONFLICT DO NOTHING RETURNING revision`);
+ if(JSON.stringify(messages)===JSON.stringify(s.messages)&&prefs===s.prefs){res.json({ok:true});return;}
+ const data=JSON.stringify({...s,messages,prefs});const result=row?await db.execute(sql`UPDATE echo_phone_comms SET state=${data}::jsonb,revision=revision+1,updated_at=now() WHERE owner_id=${owner} AND universe_id=${universeId} AND revision=${Number(row.revision)} RETURNING revision`):await db.execute(sql`INSERT INTO echo_phone_comms(owner_id,universe_id,state) VALUES (${owner},${universeId},${data}::jsonb) ON CONFLICT DO NOTHING RETURNING revision`);
  if(result.rows[0]){if(action==='send')textTyping.delete(typingKey(owner,universeId,characterId,peerId));res.json({ok:true,message});return;}
  }
  res.status(409).json({error:'TEXTS_CONFLICT'});
