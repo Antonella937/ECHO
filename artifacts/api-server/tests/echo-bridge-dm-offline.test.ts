@@ -67,6 +67,8 @@ test("ordered bridge retains each consecutive incoming message even if earlier r
  assert.equal(nextBridgeTarget([third,second,first,answer],"owner","kin",cutoff,new Set(["a","b"]))?.id,"c");
  assert.equal(nextBridgeTarget([first,second,{...answer,id:"manual-answer"}],"owner","kin",cutoff,new Set()),undefined);
  assert.equal(nextBridgeTarget([first],"owner","kin",cutoff,new Set(["a"])),undefined);
+ assert.equal(nextBridgeTarget([{...first,historyOnly:true},second],"owner","kin",cutoff,new Set())?.id,"b");
+ assert.equal(nextBridgeTarget([{...first,historyOnly:true}],"owner","kin",cutoff,new Set()),undefined);
 });
 test("stored submission uses original immutable job and cannot target another kin",async()=>{
  const stored={jobId:bridgeJobId(scope,"msg1"),prompt:"Exact stored fictional prompt"};
