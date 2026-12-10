@@ -3,13 +3,14 @@ const http=require("node:http");
 const {auth,jobs}=require("./jobs.cjs");
 const {dispatcher}=require("./dispatch.cjs");
 const {queueStore,worker}=require("./queue.cjs");
+const {memoryStore}=require("./memory.cjs");
 const {createRequire}=require("node:module");
 const path=require("node:path");
 const {readFileSync}=require("node:fs");
-function makeServer({store,dispatch,operatorToken,bridgeToken,kickQueue=()=>{}}){
+function makeServer({store,dispatch,operatorToken,bridgeToken,kickQueue=()=>{},memory=null}){
  if(!operatorToken||operatorToken.length<32||!bridgeToken||bridgeToken.length<32||operatorToken===bridgeToken)throw Error("separate pilot tokens required");
  const callback=new Set(["claim","result","uncertain"]);
- const operator=new Set(["enqueue","followup","submit","submit-followup","dispatch","status"]);
+ const operator=new Set(["enqueue","followup","submit","submit-followup","dispatch","status","memory-put","memory-submit"]);
  return http.createServer(async(req,res)=>{
   const send=(code,body)=>{res.writeHead(code,{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});res.end(JSON.stringify(body));};
   if(req.method==="GET"&&req.url==="/healthz")return send(200,{status:"ok",mode:"isolated-pilot"});
@@ -37,6 +38,11 @@ function makeServer({store,dispatch,operatorToken,bridgeToken,kickQueue=()=>{}})
     if(typeof input.jobId!=="string")return send(400,{error:"job_id_required"});
     const row=op==="submit"?await store.enqueue(input.prompt,input.jobId,true):await store.enqueueFollowup(input.jobId,input.previousJobId,input.message,true);
     send(202,row);kickQueue();return;
+   }
+   if(op==="memory-put"||op==="memory-submit"){
+    if(!memory)return send(503,{error:"memory_disabled"});
+    if(op==="memory-put")return send(200,await memory.put(input));
+    const row=await memory.submit(input);send(202,row);kickQueue();return;
    }
    if(op==="status"){const row=await store.status(input.jobId);return send(row?200:404,row||{error:"not_found"});}
    if(op==="dispatch")return send(200,await dispatch(input.jobId));
@@ -78,10 +84,11 @@ async function start(){
  const pool=new Pool({connectionString:process.env.PILOT_DATABASE_URL,connectionTimeoutMillis:5000,statement_timeout:5000,max:4});
  pool.on("error",()=>console.error("Pilot database idle connection error"));
  await pool.query("SELECT id,automatic,wake_attempts,recovery_attempts,next_wake_at FROM echo_bridge_pilot_jobs LIMIT 0");
- const store=jobs(pool,process.env.PILOT_KIN_ID,process.env.PILOT_WAKE_KEY);
+ const memory=memoryStore(pool,process.env.PILOT_KIN_ID,process.env.PILOT_WAKE_KEY);
+ const store=jobs(pool,process.env.PILOT_KIN_ID,process.env.PILOT_WAKE_KEY,memory);
  const dispatch=dispatcher(process.env.PILOT_KINDROID_WEBHOOK,store);
  const queue=worker(queueStore(pool,process.env.PILOT_KIN_ID),dispatch,{onError:()=>console.warn("Pilot queue operation unconfirmed")});
- const server=makeServer({store,dispatch,operatorToken:process.env.PILOT_OPERATOR_TOKEN,bridgeToken:process.env.PILOT_BRIDGE_TOKEN,kickQueue:queue.kick});
+ const server=makeServer({store,dispatch,operatorToken:process.env.PILOT_OPERATOR_TOKEN,bridgeToken:process.env.PILOT_BRIDGE_TOKEN,kickQueue:queue.kick,memory});
  server.listen(Number(process.env.PORT||10000),"0.0.0.0");
  queue.kick();
  process.on("SIGTERM",()=>{queue.stop();server.close(()=>pool.end());});
