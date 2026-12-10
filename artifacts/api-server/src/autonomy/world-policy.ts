@@ -22,7 +22,8 @@ export function worldDecision(w:World,actor:Actor,now:number):Position|undefined
  let dest:Place|undefined,label='',key='',until=0,flight=false;
  if(plan){dest=w.places.find(x=>x.id===plan.placeId);if(!dest)return;
   flight=plan.kind==='flight';
-  if(flight){if(plan.originId!==origin.id||origin.kind!=='airport'||dest.kind!=='airport'||origin.world===dest.world||now-plan.start>15*60000)return;return {character:actor.id,from:origin.id,to:dest.id,start:now,end:plan.end,route:'flight',sourceKey:plan.id};}
+  // Existing secondary worker runs in 30-minute slots; bounded 35-minute grace.
+  if(flight){if(plan.originId!==origin.id||origin.kind!=='airport'||dest.kind!=='airport'||origin.world===dest.world||now-plan.start>35*60000)return;return {character:actor.id,from:origin.id,to:dest.id,start:now,end:plan.end,route:'flight',sourceKey:plan.id};}
   if(dest.world!==origin.world)return;
   label=plan.title;key=plan.id;until=plan.end;
  }else{
