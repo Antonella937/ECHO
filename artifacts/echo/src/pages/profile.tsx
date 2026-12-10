@@ -152,16 +152,16 @@ export default function ProfilePage() {
         {isMe && pendingRequests.length > 0 && <div className="mt-4 space-y-2">{pendingRequests.map(requesterId => { const requester = character(requesterId); return requester && <div key={requesterId} className="flex items-center gap-2 rounded-xl border border-border p-2 text-sm"><CharacterAvatar character={requester} size={32} /><span className="min-w-0 flex-1 truncate">@{requester.handle}</span><button className="rounded-lg bg-primary px-2 py-2 text-primary-foreground" onClick={() => actions.respondFollowRequest(requesterId, true)}>{t('Aceptar')}</button><button className="rounded-lg bg-secondary px-2 py-2" onClick={() => actions.respondFollowRequest(requesterId, false)}>{t('Rechazar')}</button></div>; })}</div>}
         {isMe ? (
           <div className="mt-5 grid grid-cols-2 gap-2">
-            <Link href="/create" className="tap col-span-2 flex h-11 items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground" data-testid="link-profile-create">
+            <Link href="/create" className="tap col-span-2 flex h-11 items-center justify-center gap-2 rounded-full bg-primary text-sm font-semibold text-primary-foreground" data-testid="link-profile-create">
               <PlusSquare className="h-4 w-4" strokeWidth={2} /> {t("Nueva publicación")}
             </Link>
-            <button onClick={() => setEditing(true)} className="tap flex h-11 items-center justify-center gap-2 rounded-xl bg-secondary text-sm font-semibold" data-testid="button-profile-edit">
+            <button onClick={() => setEditing(true)} className="tap flex h-11 items-center justify-center gap-2 rounded-full bg-secondary/80 text-sm font-semibold" data-testid="button-profile-edit">
               <Pencil className="h-4 w-4 shrink-0" strokeWidth={1.8} /> {t("Editar perfil")}
             </button>
-            <Link href="/settings" className="tap flex h-11 items-center justify-center gap-2 rounded-xl bg-secondary text-sm font-semibold hover:bg-secondary/80" data-testid="link-profile-identity">
+            <Link href="/settings" className="tap flex h-11 items-center justify-center gap-2 rounded-full bg-secondary/80 text-sm font-semibold hover:bg-secondary/80" data-testid="link-profile-identity">
               <Repeat2 className="h-4 w-4 shrink-0" strokeWidth={1.8} /> {t("Cambiar identidad")}
             </Link>
-            <Link href={`/characters/${person.id}/edit`} className="tap col-span-2 flex h-11 items-center justify-center gap-2 rounded-xl border border-border text-sm font-semibold text-foreground/90" data-testid="link-profile-character-me">
+            <Link href={`/characters/${person.id}/edit`} className="tap col-span-2 flex h-11 items-center justify-center gap-2 rounded-full border border-border/60 text-sm font-semibold text-foreground/90" data-testid="link-profile-character-me">
               {person.accountType && person.accountType !== "personal" ? ({ es: "Ficha de la cuenta", en: "Account details", pt: "Detalhes da conta", fr: "Détails du compte", de: "Kontodetails", it: "Dettagli account", ko: "계정 정보", ja: "アカウント詳細", zh: "账号详情" }[language] ?? "Account details") : t("Ficha de personaje")}
             </Link>
           </div>
@@ -169,16 +169,16 @@ export default function ProfilePage() {
           <div className="mt-5 grid grid-cols-2 gap-2">
             <button
               onClick={() => navigate(`/messages/${person.id}`)}
-              className="tap flex h-11 items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground"
+              className="tap flex h-11 items-center justify-center gap-2 rounded-full bg-primary text-sm font-semibold text-primary-foreground"
               data-testid="button-profile-message"
             >
               <MessageCircle className="h-4 w-4 shrink-0" strokeWidth={2} /> {t("Mensaje")}
             </button>
             <button type="button" disabled={person.archived} onClick={() => actions.toggleFollow(person.id)} className="tap flex h-11 items-center justify-center rounded-xl bg-secondary text-sm font-semibold disabled:opacity-50" data-testid="button-profile-follow">{isFollowing ? t("Siguiendo") : isRequested ? t("Solicitado") : person.privateAccount ? t("Solicitar seguir") : t("Seguir")}</button>
-            <button onClick={() => setEditing(true)} className="tap col-span-2 flex h-11 items-center justify-center gap-2 rounded-xl border border-border text-sm font-semibold text-foreground/90" data-testid="button-profile-edit">
+            <button onClick={() => setEditing(true)} className="tap col-span-2 flex h-11 items-center justify-center gap-2 rounded-full border border-border/60 text-sm font-semibold text-foreground/90" data-testid="button-profile-edit">
               <Pencil className="h-4 w-4 shrink-0" strokeWidth={1.8} /> {t("Editar perfil")}
             </button>
-            <Link href={`/characters/${person.id}/edit`} className="tap col-span-2 flex h-11 items-center justify-center gap-2 rounded-xl border border-border text-sm font-semibold text-foreground/90" data-testid="link-profile-character">
+            <Link href={`/characters/${person.id}/edit`} className="tap col-span-2 flex h-11 items-center justify-center gap-2 rounded-full border border-border/60 text-sm font-semibold text-foreground/90" data-testid="link-profile-character">
               {t("Ficha de personaje")}
             </Link>
           </div>
@@ -221,7 +221,7 @@ export default function ProfilePage() {
       <div className="mt-6 flex justify-center border-t border-border/70" role="tablist">
         {([['posts', 'Fotos', Grid3x3], ['tagged', 'Etiquetas', UserSquare2]] as const).map(([k, label, Icon]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => selectTab(k)}
-            className={cn('-mt-px flex h-12 items-center gap-2 border-t px-6 text-[11px] font-semibold uppercase tracking-[0.18em]', tab === k ? 'border-foreground' : 'border-transparent text-muted-foreground')}
+            className={cn('-mt-px flex h-12 items-center gap-2 border-t px-6 text-xs font-semibold tracking-tight', tab === k ? 'border-foreground' : 'border-transparent text-muted-foreground')}
             data-testid={`tab-profile-${k}`}>
             <Icon className="h-4 w-4" strokeWidth={1.8} /> {t(label)}
           </button>
