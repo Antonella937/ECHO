@@ -114,6 +114,29 @@ function conversationDraft(p){
  const old=c.messages.at(-1);if(p.replaceId!==undefined){if(r.auto||!old||old.id!==p.replaceId||old.author!==p.kinId||!["kin","auto"].includes(old.source)||!old.text.trim()||old.images?.length||old.music||old.sharedProfileId||old.callId||old.storyReplyId)throw Error("Message cannot be regenerated");c.messages=c.messages.slice(0,-1);}
  return ask({kinId:p.kinId,kind:c.kind,context:core.conversationContext(s,c,p.kinId),freshMusic:!!c.messages.at(-1)?.music},core.conversationPhotos(s,c,p.kinId).map(x=>x.image),s,core.conversationMusic(s,c,p.kinId));
 }
+// Keep the paid turn and its canonical write in one serialized runtime action.
+function deliverConversationTurn(p){
+ const s=readState(),c=s.chats.find(x=>x.id===p?.channel),r=s.receipts.find(x=>x.id===p?.receipt);
+ if(!c||!r||r.kind!=="chat"||r.auto||r.channel!==c.id||r.author!==p.kinId||!c.members.includes(r.author)||!attachedIds().has(r.author)||c.members.some(peer=>peer!==r.author&&(!core.peerAllowed(s,r.author,peer)||!core.peerAllowed(s,peer,r.author))))throw Error("Conversation unavailable");
+ if(r.status==="done")return "Turn already saved";
+ if(r.status!=="pending"||c.ended||r.anchor!==core.chatAnchor(c)||!core.dmRequestOpen(s,c)||(!p.replaceId&&c.messages.length>=core.MAX_CHAT))throw Error("Turn no longer available");
+ const old=c.messages.at(-1);if(p.replaceId!==undefined&&(old?.id!==p.replaceId||old.author!==r.author||!["kin","auto"].includes(old.source)||!old.text.trim()||old.images?.length||old.music||old.sharedProfileId||old.callId||old.storyReplyId))throw Error("Message cannot be regenerated");
+ // A receipt-scoped checkpoint is written before generation. Re-entry never blindly charges again.
+ const checkpoint="turn-"+stateHash(r.id)+".json",binding={receipt:r.id,channel:c.id,author:r.author,anchor:r.anchor,replaceId:p.replaceId||null};
+ const raw=get(checkpoint,true);let answer;
+ if(raw!==null){const saved=JSON.parse(raw);if(JSON.stringify(saved.binding)!==JSON.stringify(binding))throw Error("Turn checkpoint mismatch");if(typeof saved.answer!=="string"||!saved.answer.trim())throw Error("Generation outcome unknown; no duplicate request");answer=saved.answer;}
+ else{
+  if(p.recoverOnly)throw Error("No completed turn to recover");
+  putStateFile(checkpoint,JSON.stringify({binding}));
+  try{answer=conversationDraft(p);}catch(e){throw Error("Generation outcome unknown; no duplicate request");}
+  putStateFile(checkpoint,JSON.stringify({binding,answer}));
+ }
+ const latest=readState(),chat=latest.chats.find(x=>x.id===c.id),receipt=latest.receipts.find(x=>x.id===r.id);
+ if(latest.revision!==s.revision||!chat||chat.ended||!receipt||receipt.status!=="pending"||core.chatAnchor(chat)!==r.anchor)throw Error("Turn changed; no overwrite");
+ const message={id:randomUUID(),author:r.author,text:answer,at:Date.now(),source:"kin",receipt:r.id};
+ if(p.replaceId){if(old.favorite)message.favorite=true;chat.messages[chat.messages.length-1]=message;if(chat.readBy)chat.readBy=chat.readBy.filter(v=>v.messageId!==p.replaceId);}else chat.messages.push(message);
+ receipt.status="done";latest.revision++;save(latest);command(["files","rm",checkpoint]);return "Turn saved";
+}
 function publicationMusicFor(s,kind,target,viewer){const entry=(kind==="comment"?s.posts:kind==="story_reply"?s.stories:[]).find(x=>x.id===target);return entry?.music||(kind==="story_reply"&&viewer?core.sharedStoryEvidence(s,entry,viewer)?.music:null)||null;}
 function communityDraft(p){
  const s=readState(),post=s.posts.find(x=>x.id===p?.postId),author=s.profiles.find(x=>x.id===p?.actor);
@@ -343,7 +366,7 @@ if(require.main===module){try{const event=JSON.parse(fs.readFileSync(0,"utf8"));
  else if(event.trigger==="action"&&event.action==="draft_post"){finish(true,ask(event.input));}
  else if(event.trigger==="action"&&event.action==="community_draft"){finish(true,communityDraft(event.input));}
  else if(event.trigger==="action"&&event.action==="visual_draft"){finish(true,visualDraft(event.input));}
- else if(event.trigger==="action"&&event.action==="conversation_draft"){finish(true,conversationDraft(event.input));}
+ else if(event.trigger==="action"&&event.action==="conversation_draft"){finish(true,event.input?.persist===true?deliverConversationTurn(event.input):conversationDraft(event.input));}
  else if(event.trigger==="action"&&event.action==="auto_podcast"){finish(true,runPodcastAuto(readState(),attachedIds()));}
  else if(event.trigger==="action"&&event.action==="auto_call"){const p=event.input;if(!p||!core.pictureJobId(p.kinId)||!core.pictureJobId(p.channel))throw Error("Invalid call request");finish(true,runCallInvite(readState(),{id:p.kinId,target:p.channel},attachedIds()));}
  else if(event.trigger==="action"&&event.action==="auto_music"){const p=event.input;if(!p||!core.pictureJobId(p.kinId)||!core.musicAutoKinds.includes(p.kind))throw Error("Invalid music action");finish(true,runMusicTask(readState(),{id:p.kinId,kind:p.kind,target:p.target||null},attachedIds()));}
