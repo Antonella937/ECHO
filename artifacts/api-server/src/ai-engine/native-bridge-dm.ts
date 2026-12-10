@@ -53,6 +53,13 @@ async function reconcile(s:Scope,messageId:string,kinId:string,jobId:string,mess
 }
 async function execute(s:Scope,messageId:string,kinId:string):Promise<Result>{
  if(!orderedBridgeScopeMatches(s)||kinId!==orderedBridgeKinId(s))return pending();
+ // Expanded characters must own an unambiguous enabled native link.
+ // The existing private pilot is retained because its public alias is intentional.
+ const unique=await db.execute(sql`SELECT 1 FROM echo_kindroid_character_links k
+  WHERE k.owner_id=${s.ownerId} AND k.universe_id=${s.universeId} AND k.character_id=${s.characterId} AND k.kin_id=${kinId} AND k.enabled=true
+  AND (${s.characterId===process.env.ECHO_BRIDGE_DM_CHARACTER_ID} OR NOT EXISTS(
+    SELECT 1 FROM echo_kindroid_character_links other WHERE other.owner_id=k.owner_id AND other.kin_id=k.kin_id AND other.enabled=true AND (other.universe_id<>k.universe_id OR other.character_id<>k.character_id)))`);
+ if(!unique.rows.length)return pending();
  const row=await readJob(s,messageId);
  if(!row||!isNativeBridgePayload(row.prompt)||row.kin_id!==kinId||row.job_id!==bridgeJobId(s,messageId))return pending();
  const jobId=String(row.job_id),message=row.prompt.slice(prefix.length);
@@ -79,6 +86,7 @@ async function execute(s:Scope,messageId:string,kinId:string):Promise<Result>{
      const opportunity={situation:"dm" as const,messageId,recipientId:target.senderId,reasonCode:"OPPORTUNITY_SELECTED" as const,reason:"Native bridge",localHour:0,timezone:"UTC"};
      if(!canCommitKindroidOwnerReply(parsed.data,s.characterId,opportunity,incomingDmFingerprint(target),true))throw new Error("NATIVE_TARGET_CHANGED");
      const link=await tx.execute(sql`SELECT 1 FROM echo_kindroid_character_links WHERE owner_id=${s.ownerId} AND universe_id=${s.universeId} AND character_id=${s.characterId} AND kin_id=${kinId} AND enabled=true
+      AND (${s.characterId===process.env.ECHO_BRIDGE_DM_CHARACTER_ID} OR NOT EXISTS(SELECT 1 FROM echo_kindroid_character_links other WHERE other.owner_id=${s.ownerId} AND other.kin_id=${kinId} AND other.enabled=true AND (other.universe_id<>${s.universeId} OR other.character_id<>${s.characterId})))
       AND NOT EXISTS(SELECT 1 FROM echo_dm_request_decisions WHERE owner_id=${s.ownerId} AND universe_id=${s.universeId} AND actor_id=${target.senderId} AND sender_id=${s.characterId} AND status='blocked')`);
      if(!link.rows.length)throw new Error("NATIVE_LINK_UNAVAILABLE");
      const claim=await tx.execute(sql`UPDATE echo_bridge_dm_outbox SET native_state='sending',native_sent_at=now(),native_attempts=native_attempts+1
