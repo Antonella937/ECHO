@@ -1490,7 +1490,7 @@ function openNativePhoneNotice(id,e){
 }
 function phoneNotificationSettings(id,back=()=>phoneNotifications(id)){if(!requirePhoneUnlock(id,()=>phoneNotificationSettings(id,back)))return;settingsDialog(t("Notification settings"),back);const q=profile(id).phonePrefs||{},rows=el("div",undefined,"settings-stack phone-notification-preferences"),checks={};rows.append(el("h3",t("Native app notifications")));for(const app of nativePhoneNoticeApps)checks[app]=phonePreferenceToggle(rows,t(phoneAppLabels[app]),q.nativeNotices?.[app]!==false);rows.append(el("p",t("Phone notification preferences do not change ECHO social notifications."),"muted"),button(t("Save"),async()=>{if(await change(s=>{const p=s.profiles.find(p=>p.id===id);p.phonePrefs={...p.phonePrefs,nativeNotices:Object.fromEntries(Object.entries(checks).map(([k,v])=>[k,v.checked]))};}))back();},"phone-preference-save"));content.append(rows); }
 Object.assign(translations,{"Lock screen wallpaper":"Fondo de bloqueo","Uses your home wallpaper when no lock screen image is selected.":"Usa el fondo de inicio si no elegís una imagen para el bloqueo."});
-function phoneNotifications(id,returnPage=1){if(!requirePhoneUnlock(id,()=>phoneNotifications(id,returnPage)))return;const page=galleryHeader(id,t("Notification Center"),()=>phone(id,returnPage));dialog.classList.add("native-phone-notices");page.classList.add("phone-lockscreen");dialog.scrollTop=0;
+function phoneNotifications(id,returnPage=phoneNavigation?.page??1){if(!requirePhoneUnlock(id,()=>phoneNotifications(id,returnPage)))return;const page=galleryHeader(id,t("Notification Center"),()=>phone(id,returnPage));dialog.classList.add("native-phone-notices");page.classList.add("phone-lockscreen");dialog.scrollTop=0;
  const p=profile(id),q=p.phonePrefs||{},wall=q.lockWallpaper||q.wallpaper;
  if(wall){const img=el("img",undefined,"phone-lockscreen-wallpaper");img.alt="";showImage(img,wall);page.prepend(img);page.classList.add("has-lock-wallpaper");}
  const head=page.querySelector(".gallery-header");head.classList.add("phone-lockscreen-top");head.querySelector("strong").className="phone-lockscreen-sr";head.append(glyph("lock"));
@@ -2585,7 +2585,7 @@ function phoneSyncData(s,id,kind){
   case "notes":return [identity,own("notes")];
   case "secret":return [identity,p.phonePrefs?.secretPin,p.phonePrefs?.secret,own("thoughts","dreams","ideas","unsent","memories"),s.journal.filter(e=>e.author===id),cycleData(s,id),pregnancyData(s,id),p.intimacy];
   case "usage":return [identity,own("screen_time")];
-  case "browser":return [identity,own("searches")];
+  case "browser":return [identity,p.phonePrefs?.realWebSearch,webSearchAllowed(s,id),own("searches")];
   case "memos":return [identity,own("voice_memo"),s.receipts.filter(r=>r.author===id&&r.kind==="voice_memo")];
   case "keepsakes":return [identity,own("keepsake"),contacts()];
   case "closet":return [identity,own("closet","outfit","inspo"),calendar()];
