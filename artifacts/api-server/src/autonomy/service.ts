@@ -190,8 +190,6 @@ export async function runAutonomyDryRun(
         Array.isArray(permissionFor(peer.id)?.allowed_peer_ids) &&
         (permissionFor(peer.id)?.allowed_peer_ids as string[]).includes(character.id)
       ))).map(peer => peer.id));
-    const bridgeTarget=state.messages.find(m=>m.id===dependencies.targetIncomingMessageId);
-    const orderedBridgeTarget=!!bridgeTarget&&bridgeTarget.senderId===state.primaryCharacterId&&bridgeTarget.recipientId===character.id&&bridgeTarget.origin==='user'&&!bridgeTarget.storyId&&bridgeTurnMatches({ownerId,universeId,characterId:character.id},bridgeTarget.createdAt);
     const opportunity = chooseAutonomyOpportunity({
       state,
       character,
@@ -505,6 +503,8 @@ export async function runAutonomyLiveCycle(
         if (row.situation && row.target_id) dispatchedKindroidStories.add(`${row.situation}:${row.target_id}`);
       }
     }
+    const bridgeTarget=state.messages.find(m=>m.id===dependencies.targetIncomingMessageId);
+    const orderedBridgeTarget=!!bridgeTarget&&bridgeTarget.senderId===state.primaryCharacterId&&bridgeTarget.recipientId===character.id&&bridgeTarget.origin==='user'&&!bridgeTarget.storyId&&bridgeTurnMatches({ownerId,universeId,characterId:character.id},bridgeTarget.createdAt);
     const opportunity = chooseAutonomyOpportunity({
       state, character, history, now, random: dependencies.random,
       minCooldownMinutes: control.minCooldownMinutes, maxActionsPerDay: ownerId === "user_3LeoBfUicTthDVixNbkPlqXFkdZ" ? Number.POSITIVE_INFINITY : control.maxActionsPerDay, lane: dependencies.lane, dmFrequency: control.dmFrequency === 'frequently' || control.dmFrequency === 'rarely' ? control.dmFrequency : 'sometimes',
