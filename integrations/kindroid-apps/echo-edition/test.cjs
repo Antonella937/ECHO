@@ -458,7 +458,7 @@ test("profile editing uses a scrollable bottom sheet with retained fields and fi
 
 test("optional composer metadata is folded in consistent disclosure rows",()=>{const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8"),css=fs.readFileSync(path.join(dir,"screen/style.css"),"utf8");const composer=source.slice(source.indexOf("function socialComposer("),source.indexOf("function compose("));assert.match(composer,/publishDisclosure\("ECHO Music","musicNote"\)/);assert.match(composer,/publishDisclosure\(t\("Add location"\),"pin"\)/);assert.match(composer,/publishDisclosure\(t\("Hashtags \(optional\)"\),"hash"\)/);assert.match(composer,/publish-card phone-toggle publish-toggle/);assert.equal((source.match(/el\("summary",/g)||[]).length,1,"all summary construction uses the shared title helper");assert.match(css,/\.disclosure-value/);});
 
-test("profile menu avoids duplicate world and diary shortcuts without losing access",()=>{const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8");const menu=source.slice(source.indexOf("function profileMenu(p){"),source.indexOf("function renderMe()"));assert.match(menu,/go\("settings"\)/);assert.doesNotMatch(menu,/go\("world"\)|go\("journal"\)/);const settings=source.slice(source.indexOf("function renderSettings(){"));assert.doesNotMatch(settings.split("\n").slice(0,3).join("\n"),/menuRow\(t\("(?:Relationships|Edit profile|Manage profiles)"\)/);assert.match(settings,/menuRow\(t\("More settings"\)/);assert.match(source,/menuRow\(t\("World"\),"globe",\(\)=>go\("world"\)/);assert.match(source,/\["Places","pin",\(\)=>phoneWorld\(id,page\)\]/);const phoneWorld=source.slice(source.indexOf("function phoneWorld("),source.indexOf("\n",source.indexOf("function phoneWorld(")));assert.match(phoneWorld,/galleryHeader\(id,t\("World"\),\(\)=>phone\(id,page\)\)/);assert.match(phoneWorld,/renderWorld\(screen,\(\)=>phoneWorld\(id,page\),id\)/);assert.match(source,/secretFolder\(id,"diary"\)/);assert.match(source,/function secretRows\(s,id,kind\)/);});
+test("profile menu avoids duplicate world and diary shortcuts without losing access",()=>{const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8");const menu=source.slice(source.indexOf("function profileMenu(p){"),source.indexOf("function renderMe()"));assert.match(menu,/go\("settings"\)/);assert.doesNotMatch(menu,/go\("world"\)|go\("journal"\)/);const settings=source.slice(source.indexOf("function renderSettings(){"));assert.doesNotMatch(settings.split("\n").slice(0,3).join("\n"),/menuRow\(t\("(?:Relationships|Edit profile|Manage profiles)"\)/);assert.match(settings,/menuRow\(t\("More settings"\)/);assert.match(source,/menuRow\(t\("World"\),"globe",\(\)=>go\("world"\)/);assert.match(source,/\["Places","pin",\(\)=>phoneWorld\(id,page\)\]/);const phoneWorld=source.slice(source.indexOf("function phoneWorld("),source.indexOf("\n",source.indexOf("function phoneWorld(")));assert.match(phoneWorld,/galleryHeader\(id,t\("World"\),\(\)=>phone\(id,page\)\)/);assert.match(phoneWorld,/renderWorld\(screen,\(\)=>phoneWorld\(id,page\),id\)/);assert.match(source,/\["diary",/);assert.match(source,/for\(const \[k,label,icon,description\] of secretFolders\)/);assert.match(source,/\(\)=>secretFolder\(id,k\)/);assert.doesNotMatch(source,/function renderJournal\(/);assert.match(source,/function secretRows\(s,id,kind\)/);});
 
 test("motion media has distinct bounded storage references and no GIF-as-still fallback",()=>{const core=require("./core.js");const gif="data:image/gif;base64,R0lGODlhAQABAIAAAA==",mp4="data:video/mp4;base64,AAAAIGZ0eXBpc29t";for(const data of [gif,mp4]){assert.equal(core.visualOk(data),true);const ref=core.mediaKey(data,"a".repeat(64));assert.equal(core.clipRefOk(ref),true);assert.equal(core.mediaRefOk(ref),false);}assert.equal(core.supportedAttachments([mp4]),true);assert.equal(core.supportedAttachments([gif]),true);assert.equal(core.supportedAttachments([mp4,mp4]),false);});
 
@@ -1282,4 +1282,24 @@ test("screen reconciles uncertain canonical saves and offers receipt-scoped reco
  assert.ok(source.includes("confirmed?.(latest)"));
  assert.ok(source.includes("persist:true,recoverOnly:true"));
  assert.ok(source.includes("m.id===messageId&&m.author===id"));
+});
+
+test("foreground and scheduled native text actions share one permission and persistence path",()=>{
+ const core=require("./core.js"),{apply}=require("./main.js"),s=core.validate(core.empty()),now=Date.now();
+ s.profiles.push({id:"a",name:"A",bio:"",type:"kin"},{id:"b",name:"B",bio:"",type:"user"});
+ s.posts.push({id:"post",author:"b",text:"Studio",source:"manual",at:now-1000,likes:[],comments:[]});
+ Object.assign(s.autonomy,{enabled:true,background:false,characters:["a"],comment:true});
+ const task={id:"a",kind:"comment",target:"post"};
+ s.receipts.push({id:"foreground",author:"a",kind:"comment",anchor:"post",at:now,auto:true,status:"pending"});
+ apply(s,task,"foreground","Lovely photo",now,false);assert.equal(s.receipts[0].status,"done");assert.equal(s.posts[0].comments.length,1);
+ s.receipts.push({id:"duplicate",author:"a",kind:"comment",anchor:"post",at:now,auto:true,status:"pending"});
+ apply(s,task,"duplicate","Duplicate",now,false);assert.equal(s.receipts[1].status,"failed");assert.equal(s.posts[0].comments.length,1);
+ s.autonomy.pulse=true;s.receipts.push({id:"scheduled",author:"a",kind:"pulse",anchor:"",at:now,auto:true,status:"pending"});
+ apply(s,{id:"a",kind:"pulse",target:null},"scheduled","Not authorized with the app closed",now);
+ assert.equal(s.receipts[2].status,"failed");assert.equal(s.phone.length,0);
+ s.autonomy.enabled=false;s.receipts.push({id:"paused",author:"a",kind:"pulse",anchor:"",at:now,auto:true,status:"pending"});
+ apply(s,{id:"a",kind:"pulse",target:null},"paused","Must not publish",now,false);
+ assert.equal(s.receipts[3].status,"failed");assert.equal(s.phone.length,0);core.validate(s);
+ const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8"),runtime=fs.readFileSync(path.join(dir,"main.js"),"utf8"),manifest=JSON.parse(fs.readFileSync(path.join(dir,"kin.json"),"utf8"));
+ assert.ok(source.includes('name:"auto_text_task"'));assert.ok(runtime.includes("return runNativeTextTask(s,t,attached,true)"));assert.ok(runtime.includes("core.textTasks(s,t.id,now).some"));assert.ok(manifest.actions.some(a=>a.name==="auto_text_task"));
 });
