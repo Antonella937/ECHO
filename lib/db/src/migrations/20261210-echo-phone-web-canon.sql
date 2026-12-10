@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS echo_phone_web_settings (
  enabled boolean NOT NULL DEFAULT false, public_name text NOT NULL DEFAULT '',
  professional_team text NOT NULL DEFAULT '', canon_enabled boolean NOT NULL DEFAULT false,
  share_team boolean NOT NULL DEFAULT false,
+ auto_refresh boolean NOT NULL DEFAULT false,
  budget_day date, budget_used integer NOT NULL DEFAULT 0 CHECK(budget_used BETWEEN 0 AND 5),
  PRIMARY KEY(owner_id,universe_id,character_id)
 );
