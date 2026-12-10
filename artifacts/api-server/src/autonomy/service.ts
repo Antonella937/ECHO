@@ -357,7 +357,7 @@ export async function runAutonomyLiveCycle(
   const directReplyEnabled=control.directReplyEnabled===true;
   const storyReplyEnabled=control.storyReplyEnabled===true;
   const targetIncoming=state.messages.find(m=>m.id===dependencies.targetIncomingMessageId);
-  if(targetIncoming?.senderId===state.primaryCharacterId && (!directReplyEnabled || targetIncoming.historyOnly))return {status:'disabled',reasonCode:'DIRECT_REPLY_DISABLED',characterId:character.id,runId:null,model:null};
+  if(targetIncoming && targetIncoming.senderId===state.primaryCharacterId && (!directReplyEnabled || targetIncoming.historyOnly))return {status:'disabled',reasonCode:'DIRECT_REPLY_DISABLED',characterId:character.id,runId:null,model:null};
   // Answering an explicitly received DM is not autonomous outreach. A character
   // with an enabled Kindroid connection may reply even when unsolicited DM
   // autonomy is off. The global kill switch and bilateral DM permissions remain.
