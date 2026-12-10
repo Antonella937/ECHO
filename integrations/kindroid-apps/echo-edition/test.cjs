@@ -1390,6 +1390,8 @@ test("general saves encode only changed records and preserve unrelated state",()
  assert.throws(()=>core.applyStateEditDelta(current,JSON.stringify({format:"echo-edit-delta-v1",ops:[["set","__proto__",{}]]})));
  assert.throws(()=>core.applyStateEditDelta(current,JSON.stringify({format:"echo-edit-delta-v1",ops:[["item","posts",999,{}]]})));
  const ctx=screenModel();ctx.current=current;ctx.next=next;assert.equal(vm.runInContext("stateEditDelta(current,next)",ctx),core.stateEditDelta(current,next));
+ const unchanged=structuredClone(current);assert.deepEqual(JSON.parse(core.stateEditDelta(current,unchanged)).ops,[]);ctx.next=unchanged;assert.deepEqual(JSON.parse(vm.runInContext("stateEditDelta(current,next)",ctx)).ops,[]);
+ const bookmark=structuredClone(current);bookmark.revision++;bookmark.posts[123].savedBy=["owner"];const changes=core.stateEditDelta(current,bookmark);assert.deepEqual(JSON.parse(changes).ops.map(op=>op.slice(0,2)),[["set","revision"],["item","posts"]]);assert.deepEqual(core.applyStateEditDelta(current,changes),bookmark);ctx.next=bookmark;assert.equal(vm.runInContext("stateEditDelta(current,next)",ctx),changes);
 });
 
 
