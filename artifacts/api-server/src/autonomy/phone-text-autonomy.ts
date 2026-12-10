@@ -20,6 +20,8 @@ async function eligible(r:Route){
  return !!w&&w.primaryCharacterId!==r.actor&&w.characters?.some(c=>c.id===r.actor&&!c.archived)&&(r.group||w.characters?.some(c=>c.id===r.peer&&!c.archived));
 }
 
+async function voiceAllowed(r:Route,s:State){if(!r.group)return canText(s,r.actor,r.peer);const g=s.textGroups?.find(x=>x.id===r.peer);return !!g&&g.members.includes(r.actor)&&groupTextAllowed(s,g,await activeMembers(r));}
+function latestVoiceMessage(r:Route,s:State){return r.group?(s.groupMessages??[]).filter(m=>m.groupId===r.peer).sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id)).at(-1):pair(s,r.actor,r.peer).at(-1);}
 async function attachVoice(r:Route,id:string,text:string){
  if(!r.voice||process.env.ECHO_AUTONOMOUS_TEXTS_VOICE_ENABLED!=='true'||!await eligible(r))return;
  const ctrl=await getVoiceOwnerControls(r.ownerId);
@@ -28,8 +30,8 @@ async function attachVoice(r:Route,id:string,text:string){
  const u=await readUniverse(r.ownerId,r.universeId);
  const world=u.state as {characters?:{id:string;archived?:boolean;configuration?:{voice?:{basicVoiceId?:string}}}[]}|null;
  const actor=world?.characters?.find(c=>c.id===r.actor&&!c.archived);if(!actor)return;
- const before=await read(r);if(!before||!canText(before.state,r.actor,r.peer))return;
- const message=pair(before.state,r.actor,r.peer).at(-1);
+ const before=await read(r);if(!before||!await voiceAllowed(r,before.state))return;
+ const message=latestVoiceMessage(r,before.state);
  if(message?.id!==id||message.text!==text||message.audioRef||message.hiddenFor?.length)return;
  const audio=await narrateSceneTurn({ownerId:r.ownerId,universeId:r.universeId,characterId:r.actor,basicVoiceId:actor.configuration?.voice?.basicVoiceId,text});
  if(!audio)return;
@@ -38,10 +40,11 @@ async function attachVoice(r:Route,id:string,text:string){
  const upload=await fetch(signR2Request(storage,'PUT',objectPath.slice('/objects/'.length)),{method:'PUT',headers:{'Content-Type':audio.mimeType},body:new Uint8Array(audio.bytes),redirect:'error',signal:AbortSignal.timeout(20000)});
  if(!upload.ok)throw Error('TEXTS_VOICE_UPLOAD_FAILED');
  await db.insert(echoMediaTable).values({ownerId:r.ownerId,objectPath});
- for(let n=0;n<4;n++){const latest=await read(r);if(!latest||!canText(latest.state,r.actor,r.peer)||!await eligible(r))return;
- const m=pair(latest.state,r.actor,r.peer).at(-1);
+ for(let n=0;n<4;n++){const latest=await read(r);if(!latest||!await voiceAllowed(r,latest.state)||!await eligible(r))return;
+ const m=latestVoiceMessage(r,latest.state);
  if(m?.id!==id||m.text!==text||m.audioRef||m.hiddenFor?.length)return;
- if(await write(r,latest.revision,{...latest.state,messages:latest.state.messages.map(x=>x.id===id?{...x,audioRef:objectPath}:x)}))return;
+ const next=r.group?{...latest.state,groupMessages:(latest.state.groupMessages??[]).map(x=>x.id===id?{...x,audioRef:objectPath}:x)}:{...latest.state,messages:latest.state.messages.map(x=>x.id===id?{...x,audioRef:objectPath}:x)};
+ if(await write(r,latest.revision,next))return;
  }
 }
 
@@ -55,7 +58,7 @@ async function commitGroup(r:Route,id:string,text:string,choice:NonNullable<Awai
  if(!g||!g.members.includes(r.actor)||[...g.members].sort().join('|')!==choice.members||!groupTextAllowed(fresh.state,g,await activeMembers(r)))return;
  const rows=fresh.state.groupMessages??[];const last=rows.filter(m=>m.groupId===g.id).sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id)).at(-1);
  if(rows.length>=3000||rows.some(m=>m.id===id)||last?.id!==choice.anchor||textAnchor(last?{...last,to:g.id}:undefined)!==choice.fingerprint||!fresh.state.textAutoAttempts?.some(a=>a.id===id))return;
- if(await write(r,fresh.revision,{...fresh.state,groupMessages:[{id,groupId:g.id,from:r.actor,text,date:new Date().toISOString(),readBy:[r.actor]},...rows]}))return;
+ if(await write(r,fresh.revision,{...fresh.state,groupMessages:[{id,groupId:g.id,from:r.actor,text,date:new Date().toISOString(),readBy:[r.actor]},...rows]})){await attachVoice(r,id,text).catch(()=>{});return;}
  }
 }
 
