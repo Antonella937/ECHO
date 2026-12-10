@@ -516,7 +516,6 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
               ))}
             </div>
           )}
-          {!active && <span className="rounded-full bg-[hsl(240_8%_3%/0.6)] px-2.5 py-1 text-[11px] text-foreground/75" data-testid="status-story-archived">{t("Archivada · ya no aparece en el carrusel")}</span>}
         </div>
 
         {canViewStory(liveStory, me.id, state) && !showViewers && !showComments && !showReactions && !editingMetrics && <div className="relative z-20 px-4 pt-1">
