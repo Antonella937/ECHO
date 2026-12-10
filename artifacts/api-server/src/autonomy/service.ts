@@ -47,7 +47,7 @@ export interface AutonomyRepository {
   readControls(ownerId: string, universeId?: string): Promise<{
     globalKillSwitchEngaged: boolean;
     liveExecutionEnabled: boolean;
-    characters: Map<string, { enabled: boolean; dmEnabled?: boolean; dmFrequency?: "rarely" | "sometimes" | "frequently"; dmMediaPreference?: "text" | "mixed" | "voice"; dmInstructions?: string; maxActionsPerDay: number; minCooldownMinutes: number }>;
+    characters: Map<string, { enabled: boolean; dmEnabled?: boolean; directReplyEnabled?: boolean; storyReplyEnabled?: boolean; dmFrequency?: "rarely" | "sometimes" | "frequently"; dmMediaPreference?: "text" | "mixed" | "voice"; dmInstructions?: string; maxActionsPerDay: number; minCooldownMinutes: number }>;
   }>;
   getExecutedHistory(ownerId: string, characterId: string, since: Date, universeId?: string): Promise<ExecutedAutonomyAction[]>;
   reserve(ownerId: string, characterId: string, idempotencyKey: string, sourceRevision: number, universeId?: string, lane?: "dm" | "social"): Promise<
@@ -354,6 +354,10 @@ export async function runAutonomyLiveCycle(
 
   const controls = await dependencies.repository.readControls(ownerId, universeId);
   const control = controls.characters.get(character.id) ?? DEFAULT_CHARACTER_CONTROL;
+  const directReplyEnabled=control.directReplyEnabled===true;
+  const storyReplyEnabled=control.storyReplyEnabled===true;
+  const targetIncoming=state.messages.find(m=>m.id===dependencies.targetIncomingMessageId);
+  if(targetIncoming?.senderId===state.primaryCharacterId && (!directReplyEnabled || targetIncoming.historyOnly))return {status:'disabled',reasonCode:'DIRECT_REPLY_DISABLED',characterId:character.id,runId:null,model:null};
   // Answering an explicitly received DM is not autonomous outreach. A character
   // with an enabled Kindroid connection may reply even when unsolicited DM
   // autonomy is off. The global kill switch and bilateral DM permissions remain.
@@ -363,13 +367,13 @@ export async function runAutonomyLiveCycle(
   const atelierSocial = atelier && atelierSocialEnabled();
   const atelierTarget = atelier && bridge && state.messages.some(message =>
     message.id === dependencies.targetIncomingMessageId && isAtelierIncomingDm(message, bridge));
-  if (atelier && (!bridge || character.id !== bridge.actorId || !control.enabled ||
+  if (atelier && (!bridge || character.id !== bridge.actorId || !(dependencies.targetIncomingMessageId ? directReplyEnabled : (control.enabled || storyReplyEnabled)) ||
       (dependencies.targetIncomingMessageId ? !atelierTarget || dependencies.lane !== 'dm' : !atelierSocial))) {
     return { status: "disabled", reasonCode: "ATELIER_ACTION_OUT_OF_SCOPE", characterId: character.id, runId: null, model: null };
   }
   // A socially enabled Apartment 4B character can answer owner-initiated DMs without enabling cold outreach.
-  const unscriptedInbound = isAtelierUniverse(ownerId, universeId, bridge) && !atelier && control.enabled && dependencies.lane === 'dm' && !!dependencies.targetIncomingMessageId;
-  let linkedInboundReply = (apartment4B && control.enabled && dependencies.lane === "dm") || Boolean(atelierTarget) || unscriptedInbound;
+  const unscriptedInbound = isAtelierUniverse(ownerId, universeId, bridge) && !atelier && directReplyEnabled && dependencies.lane === 'dm' && !!dependencies.targetIncomingMessageId;
+  let linkedInboundReply = directReplyEnabled && dependencies.lane === 'dm';
   const characterKyrune = !apartment4B && !atelier && !unscriptedInbound && await characterEngine(ownerId,universeId,character.id)==="kyrune";
   let kindroidLinked = false;
   if (!apartment4B && !atelier && !unscriptedInbound) {
@@ -377,17 +381,12 @@ export async function runAutonomyLiveCycle(
       WHERE owner_id = ${ownerId} AND universe_id = ${universeId}
         AND character_id = ${character.id} AND enabled = true LIMIT 1`);
     kindroidLinked = link.rows.length > 0;
-    linkedInboundReply = (kindroidLinked || characterKyrune) && dependencies.lane === "dm" && !!dependencies.targetIncomingMessageId;
+    linkedInboundReply = directReplyEnabled && dependencies.lane === 'dm';
   }
   // Peer DM autonomy is authorized by the separate bilateral permissions table.
   // The dmEnabled switch only controls spontaneous outreach to the human owner.
   let peerDmEnabled = false;
-  const storyOptInRows = await db.execute(sql`SELECT
-    state::jsonb #>> ARRAY['settings', 'storyInteractionPermissions', ${character.id}] AS enabled
-    FROM echo_universes WHERE owner_id = ${ownerId} AND universe_id = ${universeId} LIMIT 1`);
-  const storyOptIn = storyOptInRows.rows[0]?.enabled;
-  const storyInteractionsEnabled = storyOptIn === "true" ? true : storyOptIn === "false" ? false : control.enabled;
-  const storyReplyEligible = dependencies.lane === "dm" && storyInteractionsEnabled;
+  const storyReplyEligible = dependencies.lane === 'dm' && storyReplyEnabled;
   if (dependencies.lane === "dm" && !control.dmEnabled) {
     const permissions = await db.execute(sql`SELECT character_id, enabled, allowed_peer_ids
       FROM echo_character_dm_permissions
@@ -399,16 +398,16 @@ export async function runAutonomyLiveCycle(
       Array.isArray(row.allowed_peer_ids) && row.allowed_peer_ids.includes(character.id));
   }
   if (!controls.liveExecutionEnabled || controls.globalKillSwitchEngaged ||
-      !(dependencies.lane === "dm" ? (control.dmEnabled || linkedInboundReply || peerDmEnabled || storyReplyEligible) : (control.enabled || storyInteractionsEnabled))) {
+      !(dependencies.lane === "dm" ? (control.dmEnabled || linkedInboundReply || peerDmEnabled || storyReplyEligible) : control.enabled)) {
     return { status: "disabled", reasonCode: "OPT_IN_OR_KILL_SWITCH", characterId: character.id, runId: null, model: null };
   }
 
   // Only the durable incoming-message path may initiate a linked owner's DM.
   // An unrelated story/outreach tick must not make a pending user turn look
   // answered, bypass its realistic delay, or reserve a second provider call.
-  if (kindroidLinked && dependencies.lane === "dm" && !dependencies.targetIncomingMessageId) {
+  if (kindroidLinked && directReplyEnabled && dependencies.lane === "dm" && !dependencies.targetIncomingMessageId) {
     const pending = state.messages.filter(m => m.senderId === state.primaryCharacterId &&
-      m.recipientId === character.id && m.origin === "user" && !m.storyId &&
+      m.recipientId === character.id && m.origin === "user" && !m.historyOnly && !m.storyId &&
       !m.hiddenForIds?.includes(character.id) &&
       new Date(m.createdAt).getTime() > Math.max(Date.now() - 30 * 60_000, Date.parse("2026-12-07T15:40:00Z")))
       .some(m => !state.messages.some(reply => reply.threadId === m.threadId &&
@@ -493,7 +492,7 @@ export async function runAutonomyLiveCycle(
     }
     // Read the permission from persisted JSON: legacy Zod universe parsing may
     // strip settings extensions from the in-memory state projection.
-    const allowStoryInteractions = storyInteractionsEnabled;
+    const allowStoryInteractions = dependencies.lane === 'dm' ? storyReplyEnabled : control.enabled;
     const dispatchedKindroidStories = new Set<string>();
     if (kindroidLinked) {
       const dispatched = await db.execute(sql`SELECT situation,target_id FROM echo_ai_autonomy_runs
@@ -512,8 +511,8 @@ export async function runAutonomyLiveCycle(
       allowStoryInteractions,
       allowSocialActions: control.enabled,
       allowSpontaneousOutreach: !atelier && (control.dmEnabled || peerDmEnabled),
-      allowOwnerStoryReplies: allowStoryInteractions,
-      allowOwnerIncomingReplies: linkedInboundReply || (!kindroidLinked && !atelier && control.dmEnabled),
+      allowOwnerStoryReplies: storyReplyEnabled,
+      allowOwnerIncomingReplies: directReplyEnabled,
       linkedStoryPeerId: atelierSocial ? bridge?.peerId : undefined,
       preferNewestStories: apartment4B,
       allowOwnerSpontaneousDm: control.dmEnabled,
@@ -600,10 +599,10 @@ export async function runAutonomyLiveCycle(
         // allowlist entry. AI-to-AI conversations still require mutual opt-in.
         const incomingOwnerReply = recipientIsOwnerIdentity &&
           opportunity.reason === "A recent incoming direct message is awaiting a reply." &&
-          (linkedInboundReply || control.dmEnabled);
-        const ownerStoryReply = recipientIsOwnerIdentity && control.enabled && Boolean(opportunity.storyId);
+          directReplyEnabled;
+        const ownerStoryReply = recipientIsOwnerIdentity && storyReplyEnabled && Boolean(opportunity.storyId);
         permitted = (recipientIsOwnerIdentity &&
-          (incomingOwnerReply || ownerStoryReply || control.dmEnabled)) ||
+          (opportunity.messageId ? incomingOwnerReply : opportunity.storyId ? ownerStoryReply : control.dmEnabled)) ||
           (sender?.enabled === true && !recipientIsOwnerIdentity && (
             Array.isArray(sender.allowed_peer_ids) && sender.allowed_peer_ids.includes(opportunity.recipientId) &&
             receiver?.enabled === true &&
