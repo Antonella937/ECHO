@@ -1,3 +1,4 @@
+import {confirmedRewindTail} from "../lib/channel-rewind";
 import { sharedChannel, hasSharedChannelBinding } from "../ai-engine/hybrid-shared-channel";
 import { hasSecondaryKyruneParticipant, isLocalSecondaryKyruneChannel } from '../ai-engine/character-engine';
 import { claimKindroidHistoryRead, backoffKindroidHistory } from "../lib/kindroid-history-budget";
@@ -277,7 +278,7 @@ router.get("/group-dms/:groupId/messages", async (req, res) => {
     body AS text, attachments, read_by AS "readBy", quote_message_id AS "quoteMessageId", pinned_at AS "pinnedAt", pinned_by AS "pinnedBy",
     created_at AS "createdAt" FROM echo_group_messages
     WHERE owner_id = ${req.userId!} AND universe_id = ${universeId} AND group_id = ${groupId}
-    ORDER BY created_at DESC LIMIT 100`);
+    ORDER BY created_at DESC,id DESC LIMIT 100`);
   res.json({ messages: [...messages.rows].reverse() });
 });
 // Mark only the current participant's messages as read; spectator views do not clear badges.
@@ -602,6 +603,36 @@ router.post("/group-dms/:groupId/leave", async (req, res) => {
 });
 // Only the group creator may permanently delete a conversation for every participant.
 // Leaving is separate and does not erase shared history.
+
+router.post("/group-dms/:groupId/rewind", async(req,res)=>{
+ const p=scope.extend({anchorId:id,expectedIds:z.array(id).min(1).max(99)}).strict().safeParse(req.body),g=id.safeParse(req.params.groupId);
+ if(!p.success||!g.success){res.status(400).json({error:"INVALID_REWIND"});return;}
+ const {universeId,actorId,anchorId,expectedIds}=p.data,ownerId=req.userId!,groupId=g.data;
+ try{
+ const result=await db.transaction(async tx=>{
+  const [u]=await tx.select().from(echoUniversesTable).where(and(eq(echoUniversesTable.ownerId,ownerId),eq(echoUniversesTable.universeId,universeId))).for("update").limit(1);
+  if(!u||u.archivedAt||u.deletedAt||u.state.currentCharacterId!==actorId)return {status:403,error:"INVALID_IDENTITY"};
+  const row=await tx.execute(sql`SELECT created_by,participant_ids,kindroid_group_id,autonomy_enabled,autonomy_claim_id FROM echo_group_conversations WHERE owner_id=${ownerId} AND universe_id=${universeId} AND id=${groupId} FOR UPDATE`);
+  const group=row.rows[0];
+  if(!group||group.created_by!==actorId||!Array.isArray(group.participant_ids)||!group.participant_ids.includes(actorId))return {status:403,error:"ONLY_GROUP_CREATOR_CAN_REWIND"};
+  if(group.kindroid_group_id||await hasSharedChannelBinding({ownerId,universeId,kind:"group",channelId:groupId}))return {status:409,error:"REWIND_LINKED_GROUP_UNSUPPORTED"};
+  if(group.autonomy_enabled||group.autonomy_claim_id)return {status:409,error:"REWIND_PAUSE_GROUP_AUTONOMY"};
+  const rows=await tx.execute(sql`SELECT id FROM echo_group_messages WHERE owner_id=${ownerId} AND universe_id=${universeId} AND group_id=${groupId} ORDER BY created_at,id FOR UPDATE`);
+  const tail=confirmedRewindTail(rows.rows.map(r=>({id:String(r.id)})),anchorId,expectedIds);
+  if(!tail)return {status:409,error:"REWIND_HISTORY_CHANGED"};
+  const setup=(u.state.creatorSetup??{}) as Record<string,unknown>;
+  const entries=Array.isArray(setup.canonKnowledgeEvents)?setup.canonKnowledgeEvents:[];
+  const keys=new Set(tail.map(m=>"group:"+groupId+":"+m));
+  if(entries.some(e=>e&&typeof e==="object"&&keys.has(String((e as Record<string,unknown>).sourceKey))))return {status:409,error:"REWIND_APPROVED_CANON"};
+  await tx.execute(sql`UPDATE echo_group_messages SET quote_message_id=NULL WHERE owner_id=${ownerId} AND universe_id=${universeId} AND group_id=${groupId} AND quote_message_id IN (SELECT value FROM jsonb_array_elements_text(${JSON.stringify(tail)}::jsonb))`);
+  await tx.execute(sql`DELETE FROM echo_group_messages WHERE owner_id=${ownerId} AND universe_id=${universeId} AND group_id=${groupId} AND id IN (SELECT value FROM jsonb_array_elements_text(${JSON.stringify(tail)}::jsonb))`);
+  await tx.execute(sql`UPDATE echo_group_conversations SET updated_at=now(),last_autonomy_at=now() WHERE owner_id=${ownerId} AND universe_id=${universeId} AND id=${groupId}`);
+  return {status:200,removed:tail.length};
+ });
+ res.status(result.status).json(result);
+ }catch{res.status(503).json({error:"GROUP_REWIND_FAILED"});}
+});
+
 router.delete("/group-dms/:groupId/messages/:messageId", async (req, res) => {
   const parsed = scope.safeParse(req.query);
   if (!parsed.success || !id.safeParse(req.params.groupId).success || !id.safeParse(req.params.messageId).success) { res.status(400).json({error:"INVALID_MESSAGE"}); return; }
