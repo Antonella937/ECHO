@@ -21,7 +21,7 @@ import { useVoiceRecorder } from '@/lib/use-voice-recorder';
 import { uploadPrivateFile, useMediaResolver } from '@/lib/media';
 import type { MessageAttachment } from '@/domain/types';
 
-type Group = { id: string; name: string; avatar?: string | null; wallpaperUrl?: string | null; createdBy: string; participantIds: string[] };
+type Group = { id: string; name: string; avatar?: string | null; wallpaperUrl?: string | null; createdBy: string; kindroidGroupId?:string|null; participantIds: string[] };
 type MusicAttachment = { id: string; type: 'music'; trackId: string; title: string; durationSeconds: number };
 type GroupMessage = { id: string; senderId: string; text: string; attachments?: Array<MessageAttachment | MusicAttachment>; createdAt: string; pinnedAt?: string | null; pinnedBy?: string | null };
 
@@ -257,6 +257,20 @@ export default function GroupConversationPage() {
     } catch { setError('No se pudo guardar la configuración de autonomía.'); }
     finally { setSavingSettings(false); }
   };
+  const [rewinding,setRewinding]=useState(false);
+  const rewindGroup=async(anchorId:string)=>{
+    if(!id||rewinding||sending||group?.createdBy!==me.id)return;
+    if(autonomyEnabled){setError("Pausá la autonomía del grupo antes de usar Rewind.");return;}
+    const expectedIds=messages.slice(messages.findIndex(m=>m.id===anchorId)+1).map(m=>m.id);
+    if(!expectedIds.length||!window.confirm("Rewind: conservar este mensaje y eliminar los "+expectedIds.length+" posteriores del grupo en ECHO. ¿Continuar?"))return;
+    setRewinding(true);
+    try{
+      const scope={universeId:getActiveUniverseId(user?.id??""),actorId:me.id};
+      await customFetch("/api/group-dms/"+encodeURIComponent(id)+"/rewind",{method:"POST",responseType:"json",headers:{"Content-Type":"application/json"},body:JSON.stringify({...scope,anchorId,expectedIds})});
+      const result=await customFetch<{messages:GroupMessage[]}>("/api/group-dms/"+encodeURIComponent(id)+"/messages?"+new URLSearchParams(scope),{method:"GET",responseType:"json",cache:"no-store"});
+      setMessages(result.messages);setSearchResults([]);setError("");
+    }catch{setError("No se pudo confirmar Rewind. Revisá si hay una generación pendiente, un vínculo Kindroid o eventos aprobados en el canon.");}finally{setRewinding(false);}
+  };
   const deleteMessage = async (message: GroupMessage) => {
     if (!id || message.senderId !== me.id || !window.confirm('¿Eliminar este mensaje de ECHO?')) return;
     try {
@@ -367,7 +381,7 @@ export default function GroupConversationPage() {
   const send = async (event: FormEvent) => {
     event.preventDefault();
     const message = text.trim();
-    if ((!message && !pendingFiles.length) || !id || sending || uploading || !canWriteToGroup) return;
+    if ((!message && !pendingFiles.length) || !id || sending || uploading || rewinding || !canWriteToGroup) return;
     setSending(true);
     try {
       setUploading(pendingFiles.length > 0);
@@ -483,6 +497,7 @@ export default function GroupConversationPage() {
           <div className="mt-1 flex items-center gap-3">
           {m.text && <button type="button" aria-label="Copiar mensaje" title="Copiar mensaje" className="flex items-center gap-1 text-[10px] opacity-70 hover:opacity-100" onClick={async () => { try { await navigator.clipboard.writeText(m.text); setCopiedMessageId(m.id); window.setTimeout(() => setCopiedMessageId(current => current === m.id ? null : current), 1800); } catch { setError('No se pudo copiar el mensaje.'); } }}>{copiedMessageId === m.id ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}</button>}
           <button type="button" onClick={() => void togglePin(m)} className="flex items-center gap-1 text-[10px] opacity-70 hover:opacity-100"><Pin className="h-3 w-3" />{m.pinnedAt ? 'Desfijar' : 'Fijar'}</button>
+          {group?.createdBy===me.id&&!group.kindroidGroupId&&m.id!==messages.at(-1)?.id&&<button type="button" disabled={rewinding||sending} onClick={()=>void rewindGroup(m.id)} className="text-[10px] opacity-70">Rewind</button>}
           {m.senderId === me.id && group?.participantIds.includes(me.id) && <button type="button" aria-label="Eliminar mensaje" title="Eliminar mensaje" onClick={() => void deleteMessage(m)} className="opacity-70 hover:opacity-100"><Trash2 className="h-3 w-3" /></button>}
           </div>
           <p className={`mt-1 text-right text-[10px] ${m.senderId === me.id ? 'text-primary-foreground/70' : 'text-muted-foreground'}`}>{new Date(m.createdAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</p>
