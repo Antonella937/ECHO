@@ -1,5 +1,6 @@
+import {readOwnerControls} from "../autonomy/repository";
 import {characterExists,getWebSettings,saveWebSettings,getWebHistory,getCanon,reviewCanon,runPublicSearch,publicQuery,webSettings} from "../lib/public-web-canon";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { Router } from "express";
 import { sql, and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -776,6 +777,77 @@ router.post("/character-phone/public-web/search",requireAuth,async(req,res)=>{
 router.post("/character-phone/public-web/review",requireAuth,async(req,res)=>{
  const q=extraKey.extend({id:z.string().uuid(),status:z.enum(["approved","dismissed"])}).strict().safeParse(req.body);if(!q.success){res.sendStatus(400);return;}
  const scope={owner:req.userId!,universe:q.data.universeId,actor:q.data.characterId};try{if(!await characterExists(scope)||!await reviewCanon(scope,q.data.id,q.data.status)){res.sendStatus(404);return;}res.setHeader("Cache-Control","private, no-store");res.json({ok:true});}catch{res.status(503).json({error:"PUBLIC_WEB_UNAVAILABLE"});}
+});
+
+
+const memeAutoSettings=z.object({enabled:z.boolean(),peerId:z.string().max(120),sendEnabled:z.boolean()}).strict().refine(v=>!v.enabled||!!v.peerId);
+const memeScope=z.object({universeId:extraId,characterId:extraId});
+const memeHash=(v:unknown)=>createHash('sha256').update(JSON.stringify(v??null)).digest('hex');
+async function memeRoute(owner:string,universe:string,actor:string,peer:string){
+ const ctrl=await readOwnerControls(owner,universe);
+ if(!ctrl.liveExecutionEnabled||ctrl.globalKillSwitchEngaged||!ctrl.characters.get(actor)?.enabled)return null;
+ const u=await readUniverse(owner,universe),w=u.state as {primaryCharacterId?:string;characters?:{id:string;archived?:boolean}[]}|null;
+ if(!w||w.primaryCharacterId===actor||!w.characters?.some(c=>c.id===actor&&!c.archived)||!w.characters.some(c=>c.id===peer&&!c.archived)||!textKinRoute(owner,universe,actor,peer))return null;
+ const row=(await db.execute(sql`SELECT revision,state FROM echo_phone_comms WHERE owner_id=${owner} AND universe_id=${universe}`)).rows[0];
+ if(!row)return null;const state=commState.parse(row.state);if(!canText(state,actor,peer))return null;
+ const rows=state.messages.filter(m=>(m.from===actor&&m.to===peer||m.from===peer&&m.to===actor)&&!m.hiddenFor?.length).sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
+ const last=rows.at(-1);return {state,revision:Number(row.revision),last,anchor:memeHash(last)};
+}
+router.get('/character-phone/meme-auto',requireAuth,async(req,res)=>{
+ const q=memeScope.safeParse(req.query);if(!q.success){res.sendStatus(400);return;}
+ try{const owner=req.userId!,{universeId,characterId}=q.data;if(!await extraAccount(owner,universeId,characterId)){res.sendStatus(404);return;}
+ const row=(await db.execute(sql`SELECT enabled,peer_id,send_enabled FROM echo_phone_meme_auto WHERE owner_id=${owner} AND universe_id=${universeId} AND character_id=${characterId}`)).rows[0];
+ const settings={enabled:row?.enabled===true,peerId:String(row?.peer_id??''),sendEnabled:row?.send_enabled===true};
+ res.setHeader('Cache-Control','private, no-store');res.json({settings,configured:process.env.ECHO_AUTONOMOUS_MEMES_ENABLED==='true'});
+ }catch{res.status(503).json({error:'MEME_AUTO_UNAVAILABLE'});}
+});
+router.put('/character-phone/meme-auto',requireAuth,async(req,res)=>{
+ const q=memeScope.extend({settings:memeAutoSettings}).strict().safeParse(req.body);if(!q.success){res.sendStatus(400);return;}
+ try{const owner=req.userId!,{universeId,characterId,settings}=q.data;if(!await extraAccount(owner,universeId,characterId)){res.sendStatus(404);return;}
+ if(settings.enabled&&!await memeRoute(owner,universeId,characterId,settings.peerId)){res.status(409).json({error:'MEME_AUTO_ROUTE_UNAVAILABLE'});return;}
+ await db.execute(sql`INSERT INTO echo_phone_meme_auto(owner_id,universe_id,character_id,enabled,peer_id,send_enabled) VALUES(${owner},${universeId},${characterId},${settings.enabled},${settings.peerId},${settings.sendEnabled}) ON CONFLICT(owner_id,universe_id,character_id) DO UPDATE SET enabled=excluded.enabled,peer_id=excluded.peer_id,send_enabled=excluded.send_enabled`);
+ res.json({ok:true});
+ }catch{res.status(503).json({error:'MEME_AUTO_UNAVAILABLE'});}
+});
+router.post('/character-phone/meme-auto/claim',requireAuth,async(req,res)=>{
+ const q=z.object({universeId:extraId}).strict().safeParse(req.body);if(!q.success){res.sendStatus(400);return;}
+ if(process.env.ECHO_AUTONOMOUS_MEMES_ENABLED!=='true'){res.json({job:null});return;}
+ const owner=req.userId!,universe=q.data.universeId;
+ try{const candidates=(await db.execute(sql`SELECT a.character_id,a.peer_id,a.send_enabled FROM echo_phone_meme_auto a WHERE a.owner_id=${owner} AND a.universe_id=${universe} AND a.enabled=true AND NOT EXISTS(SELECT 1 FROM echo_phone_meme_jobs j WHERE j.owner_id=a.owner_id AND j.universe_id=a.universe_id AND j.character_id=a.character_id AND j.day=(now() AT TIME ZONE 'UTC')::date) ORDER BY a.character_id LIMIT 20`)).rows;
+ for(const c of candidates){const actor=String(c.character_id),peer=String(c.peer_id),route=await memeRoute(owner,universe,actor,peer);if(!route)continue;
+ const last=route.last;if(!last||Date.now()-Date.parse(last.date)>86400000||last.from!==peer||last.audioRef||last.imageRef||!last.text.trim())continue;
+ const id=randomUUID();const claimed=await db.execute(sql`INSERT INTO echo_phone_meme_jobs(owner_id,universe_id,character_id,id,day,peer_id,anchor,status) VALUES(${owner},${universe},${actor},${id},(now() AT TIME ZONE 'UTC')::date,${peer},${route.anchor},'claimed') ON CONFLICT DO NOTHING RETURNING id`);if(!claimed.rows[0])continue;
+ try{
+ const direction='Make a harmless relatable fictional meme in your voice, no names/private facts. Return exactly SAVE: top|bottom'+(c.send_enabled===true?' or SEND: top|bottom if appropriate':'')+' or SKIP.';
+ // The same isolated Texts route supplies character voice; do not send journal, private feed, or raw unrelated history.
+ const raw=await draftIsolatedText(owner,universe,actor,peer,[],direction,true);
+ const match=raw.match(/^(SAVE|SEND)\s*:\s*([^|\r\n]{1,90})\|([^|\r\n]{1,90})$/i);
+ if(!match||!match[2].trim()||!match[3].trim()){await db.execute(sql`UPDATE echo_phone_meme_jobs SET status='skipped' WHERE owner_id=${owner} AND universe_id=${universe} AND character_id=${actor} AND id=${id}`);res.json({job:null});return;}
+ const top=match[2].trim(),bottom=match[3].trim(),send=match[1].toUpperCase()==='SEND'&&c.send_enabled===true;
+ await db.execute(sql`UPDATE echo_phone_meme_jobs SET status='planned',top_text=${top},bottom_text=${bottom},send_requested=${send} WHERE owner_id=${owner} AND universe_id=${universe} AND character_id=${actor} AND id=${id} AND status='claimed'`);
+ res.setHeader('Cache-Control','private, no-store');res.json({job:{id,characterId:actor,top,bottom}});return;
+ }catch{await db.execute(sql`UPDATE echo_phone_meme_jobs SET status='failed' WHERE owner_id=${owner} AND universe_id=${universe} AND character_id=${actor} AND id=${id}`).catch(()=>{});res.json({job:null});return;}
+ }res.json({job:null});
+ }catch{res.status(503).json({error:'MEME_AUTO_UNAVAILABLE'});}
+});
+router.post('/character-phone/meme-auto/finish',requireAuth,async(req,res)=>{
+ const q=memeScope.extend({id:z.string().uuid(),mediaRef:textImage}).strict().safeParse(req.body);if(!q.success){res.sendStatus(400);return;}
+ const owner=req.userId!,{universeId:universe,characterId:actor,id,mediaRef}=q.data;
+ if(process.env.ECHO_AUTONOMOUS_MEMES_ENABLED!=='true'){res.sendStatus(409);return;}
+ try{
+ const job=(await db.execute(sql`SELECT j.*,a.enabled,a.peer_id AS current_peer,a.send_enabled FROM echo_phone_meme_jobs j JOIN echo_phone_meme_auto a ON a.owner_id=j.owner_id AND a.universe_id=j.universe_id AND a.character_id=j.character_id WHERE j.owner_id=${owner} AND j.universe_id=${universe} AND j.character_id=${actor} AND j.id=${id} AND j.created_at>now()-interval '15 minutes'`)).rows[0];
+ if(!job||job.status!=='planned'||job.enabled!==true||job.current_peer!==job.peer_id||!await memeRoute(owner,universe,actor,String(job.peer_id))||!await ownedTextImage(owner,mediaRef)){res.sendStatus(409);return;}
+ const claimed=await db.execute(sql`UPDATE echo_phone_meme_jobs SET status='finishing' WHERE owner_id=${owner} AND universe_id=${universe} AND character_id=${actor} AND id=${id} AND status='planned' RETURNING id`);if(!claimed.rows[0]){res.sendStatus(409);return;}
+ const [photo]=await db.insert(echoCharacterGalleryTable).values({ownerId:owner,universeId:universe,characterId:actor,mediaRef,description:[job.top_text,job.bottom_text].join(' / ').slice(0,500),reserved:true,reusable:false,placement:'both'}).returning();
+ let linked=false,sent=false;
+ for(let n=0;n<4;n++){const row=(await db.execute(sql`SELECT revision,state FROM echo_phone_hub WHERE owner_id=${owner} AND universe_id=${universe} AND character_id=${actor}`)).rows[0];const h=hubState.parse(row?.state??emptyHub),album=h.albums.find(a=>a.name.toLowerCase()==='memes');if(album){if(album.photoIds.length>=2000)break;album.photoIds=[...new Set([...album.photoIds,photo.id])];}else{if(h.albums.length>=200)break;h.albums.push({id:randomUUID(),name:'Memes',photoIds:[photo.id]});}const data=JSON.stringify(h);const result=row?await db.execute(sql`UPDATE echo_phone_hub SET state=${data}::jsonb,revision=revision+1,updated_at=now() WHERE owner_id=${owner} AND universe_id=${universe} AND character_id=${actor} AND revision=${Number(row.revision)} RETURNING revision`):await db.execute(sql`INSERT INTO echo_phone_hub(owner_id,universe_id,character_id,state) VALUES(${owner},${universe},${actor},${data}::jsonb) ON CONFLICT DO NOTHING RETURNING revision`);if(result.rows.length){linked=true;break;}}
+ if(job.send_requested===true&&job.send_enabled===true){for(let n=0;n<4;n++){const current=(await db.execute(sql`SELECT enabled,peer_id,send_enabled FROM echo_phone_meme_auto WHERE owner_id=${owner} AND universe_id=${universe} AND character_id=${actor}`)).rows[0];if(!current||current.enabled!==true||current.send_enabled!==true||current.peer_id!==job.peer_id)break;
+ const route=await memeRoute(owner,universe,actor,String(job.peer_id));if(!route||route.anchor!==job.anchor||route.state.messages.length>=3000||route.state.messages.some(m=>m.id===id))break;
+ const next={...route.state,messages:[{id,from:actor,to:String(job.peer_id),text:'',imageRef:mediaRef,date:new Date().toISOString()},...route.state.messages]};
+ const r=await db.execute(sql`UPDATE echo_phone_comms SET state=${JSON.stringify(next)}::jsonb,revision=revision+1,updated_at=now() WHERE owner_id=${owner} AND universe_id=${universe} AND revision=${route.revision} RETURNING revision`);if(r.rows.length){sent=true;break;}}
+ }
+ await db.execute(sql`UPDATE echo_phone_meme_jobs SET status='done' WHERE owner_id=${owner} AND universe_id=${universe} AND character_id=${actor} AND id=${id} AND status='finishing'`);res.json({saved:true,linked,sent});
+ }catch{await db.execute(sql`UPDATE echo_phone_meme_jobs SET status='failed' WHERE owner_id=${owner} AND universe_id=${universe} AND character_id=${actor} AND id=${id} AND status='finishing'`).catch(()=>{});res.status(503).json({error:'MEME_AUTO_UNAVAILABLE'});}
 });
 
 export default router;
