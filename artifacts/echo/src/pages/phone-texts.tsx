@@ -1,8 +1,9 @@
 import MemeMaker from '@/components/echo/meme-maker';
+import {CharacterAvatar} from '@/components/echo/avatar';
 import {useEffect,useRef,useState} from 'react';
 import {useAuth} from '@clerk/react';
 import {customFetch} from '@workspace/api-client-react';
-import {ArrowLeft,ArrowUp,Plus,Search,Mic,Square,X,MoreHorizontal,Trash2,RefreshCw,Sparkles,Pin,AudioLines,ShieldOff} from 'lucide-react';
+import {ArrowLeft,ArrowUp,Plus,Search,Mic,Square,X,MoreHorizontal,Trash2,RefreshCw,Sparkles,Pin,AudioLines,ShieldOff,UserRound,UsersRound} from 'lucide-react';
 import {useSocial} from '@/store/social-store';
 import {compressImage,uploadPrivateImage,uploadPrivateVoice,uploadPrivateFile,useMediaResolver} from '@/lib/media';
 import type {Character} from '@/domain/types';
@@ -21,7 +22,7 @@ export default function PhoneTexts({ownerKey,account,universeId,es,onExit,initia
  useEffect(()=>{try{sessionStorage.setItem(queueKey,JSON.stringify(pending.slice(-50)));}catch{}},[queueKey,pending]);
  useEffect(()=>()=>{if(kinClip)URL.revokeObjectURL(kinClip.url);},[kinClip?.url]);
  const people=world.characters.filter(c=>c.id!==actor&&!c.archived);const group=snap.groups?.find(g=>g.id===peer);const name=(id:string)=>snap.groups?.find(g=>g.id===id)?.title||snap.aliases?.[id]||world.characters.find(c=>c.id===id)?.name||snap.contacts?.find(c=>c.id===id)?.name||id;
- const avatar=(id:string,small=false)=>{const p=world.characters.find(c=>c.id===id);return <span className={'grid shrink-0 place-items-center overflow-hidden rounded-full bg-secondary font-semibold '+(small?'size-9 text-xs':'size-12 text-sm')}>{p?.avatar?<img src={resolve(p.avatar)||undefined} alt="" className="h-full w-full object-cover"/>:name(id).slice(0,2).toUpperCase()}</span>;};
+ const avatar=(id:string,small=false)=>{const p=world.characters.find(c=>c.id===id);const isGroup=snap.groups?.some(g=>g.id===id);if(p&&!isGroup)return <CharacterAvatar character={p} size={small?36:48}/>;const Icon=isGroup?UsersRound:UserRound;return <span className={'grid shrink-0 place-items-center rounded-full bg-muted text-muted-foreground '+(small?'size-9':'size-12')} aria-label={name(id)}><Icon size={small?18:24} strokeWidth={1.5}/></span>;};
  const action=async(target:string,body:object)=>{const r=await customFetch<{ok?:boolean;message?:Msg}>(api,json({...key,peerId:target,...body}));if(!('action' in body)||body.action!=='typing')sync.current?.postMessage('changed');return r;};
  const refreshQueued=useRef(false),pinLock=useRef(new Set<string>());
  const [pinIntent,setPinIntent]=useState<Record<string,boolean>>({});
