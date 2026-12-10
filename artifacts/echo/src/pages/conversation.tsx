@@ -366,7 +366,7 @@ export default function ConversationPage() {
   }, [id, messages.length]);
 
   return (
-    <div className="relative isolate flex h-[100dvh] min-h-0 min-w-0 flex-col overflow-hidden bg-transparent">
+    <div className="echo-v2-chat relative isolate flex h-[100dvh] min-h-0 min-w-0 flex-col overflow-hidden bg-transparent">
       {appearance.background !== "none" && <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0" style={{...dmBackgroundStyle(wallpaperAppearance),backgroundPosition:"center",backgroundSize:"cover",backgroundRepeat:"no-repeat"}} />}
       <header className="relative z-30 border-0 bg-transparent pt-safe">
         <div className="relative flex h-[76px] items-center justify-between gap-2 px-3">
@@ -447,7 +447,7 @@ export default function ConversationPage() {
         {otherTyping && (
           <div className="mt-2 flex items-center gap-2" role="status" aria-label={`${other.name} ${t("está escribiendo")}`} data-testid="dm-typing-indicator">
             <CharacterAvatar character={other} size={26} />
-            <div className="flex items-center gap-1 rounded-[20px] rounded-bl-md bg-secondary px-4 py-3" aria-hidden="true">
+            <div className="echo-chat-typing flex items-center gap-1 rounded-[20px] rounded-bl-md px-4 py-3" aria-hidden="true">
               {[0, 1, 2].map(i => <span key={i} className="h-2 w-2 animate-bounce rounded-full bg-muted-foreground" style={{ animationDelay: `${i * 160}ms`, animationDuration: "900ms" }} />)}
             </div>
           </div>
@@ -456,7 +456,7 @@ export default function ConversationPage() {
       </div>
 
 
-    <form onSubmit={submit} className="relative bottom-[var(--echo-keyboard-inset,0px)] z-40 border-0 bg-transparent px-3 pb-safe pt-2" data-testid="form-composer">
+    <form onSubmit={submit} className="echo-chat-composer relative bottom-[var(--echo-keyboard-inset,0px)] z-40 border-0 bg-transparent px-3 pb-safe pt-2" data-testid="form-composer">
         {kindroidFailure && (
           <div role="alert" className="mb-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive" data-testid="kindroid-dm-error">
             {kindroidFailure}
@@ -518,7 +518,7 @@ export default function ConversationPage() {
                   placeholder={t("Escribí acá lo que dijiste si la transcripción falló…")}
                   onChange={e => setPending(items => items.map(item =>
                     item.key === p.key ? { ...item, transcript: e.target.value, transcriptionWarning: undefined } : item))}
-                  className="w-full resize-y rounded-lg border border-input bg-background p-2 text-sm focus:border-primary/60 focus:outline-none"
+                  className="w-full resize-none rounded-lg border border-input bg-background p-2 text-sm focus:border-primary/60 focus:outline-none"
                   data-testid={`input-voice-transcript-${p.key}`}
                 />
                 <p className="mt-1 text-[11px] text-muted-foreground">
@@ -720,7 +720,7 @@ function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names
   const [copied, setCopied] = useState(false);
   const cleanVisibleText = visibleText.replace(SHARED_PROFILE, '').trim();
   return (
-    <li onContextMenu={(e) => { e.preventDefault(); if (window.matchMedia('(min-width: 640px)').matches) { clearPress(); setMenuOpen(true); } }} onTouchStart={(e) => { const touch = e.touches[0]; if (touch) { clearPress(); gesture.current = { x: touch.clientX, y: touch.clientY, opened: false, swiped: false }; } }} onTouchEnd={(e) => { const touch = e.changedTouches[0]; if (touch) endGesture(touch.clientX, touch.clientY); else clearPress(); }} onTouchCancel={() => { clearPress(); gesture.current = null; }} onTouchMove={(e) => { const touch = e.touches[0]; if (touch) moveGesture(touch.clientX, touch.clientY); }} className={cn('fade-up group flex min-w-0 max-w-full flex-col transition-shadow', mine ? 'items-end' : 'items-start')} data-testid={`message-${m.id}`} data-message-id={m.id}>
+    <li onContextMenu={(e) => { e.preventDefault(); if (window.matchMedia('(min-width: 640px)').matches) { clearPress(); setMenuOpen(true); } }} onTouchStart={(e) => { const touch = e.touches[0]; if (touch && !(e.target as HTMLElement).closest("button,a,input,textarea,video,audio,details")) startGesture(touch.clientX,touch.clientY); }} onTouchEnd={(e) => { const touch = e.changedTouches[0]; if (touch) endGesture(touch.clientX, touch.clientY); else clearPress(); }} onTouchCancel={() => { clearPress(); gesture.current = null; }} onTouchMove={(e) => { const touch = e.touches[0]; if (touch) moveGesture(touch.clientX, touch.clientY); }} className={cn('fade-up group flex min-w-0 max-w-full flex-col transition-shadow', mine ? 'items-end' : 'items-start')} data-testid={`message-${m.id}`} data-message-id={m.id}>
       {showTime && <span className="my-3 self-center text-[11px] text-muted-foreground">{timeAgo(m.createdAt)}</span>}
       {m.storyId && (
         <div className={cn('mb-1 flex flex-col gap-1', mine ? 'items-end' : 'items-start')}>
@@ -750,12 +750,12 @@ function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names
         </button>
       )}
       {editing && <form onSubmit={(e) => { e.preventDefault(); if (!draft.trim()) return; onEdit(draft); setEditing(false); }} className="my-2 flex w-full max-w-xl flex-col gap-2 rounded-xl border border-primary/40 bg-card p-3" data-testid={`edit-message-${m.id}`}>
-        <textarea autoFocus maxLength={10000} value={draft} onChange={e => setDraft(e.target.value)} className="min-h-20 w-full resize-y rounded-lg border border-input bg-background p-2 text-sm" aria-label={t('Editar mensaje')} />
+        <textarea autoFocus maxLength={10000} value={draft} onChange={e => setDraft(e.target.value)} className="min-h-20 w-full resize-none rounded-lg border border-input bg-background p-2 text-sm" aria-label={t('Editar mensaje')} />
         <div className="flex justify-end gap-2"><button type="button" onClick={() => setEditing(false)} className="rounded-lg bg-secondary px-3 py-2 text-xs">{t('Cancelar')}</button><button type="submit" disabled={!draft.trim()} className="rounded-lg bg-primary px-3 py-2 text-xs text-primary-foreground disabled:opacity-50">{t('Guardar cambios')}</button></div>
       </form>}
       {tweakOpen && <div className="my-2 w-full max-w-xl space-y-2 rounded-xl border border-primary/40 bg-card p-3" data-testid={`tweak-message-${m.id}`}>
         <label className="block text-xs font-semibold">{t('Instrucciones para la IA')}</label>
-        <textarea maxLength={1200} value={tweakInstruction} onChange={e => setTweakInstruction(e.target.value)} placeholder={t('¿Qué querés cambiar de esta respuesta?')} className="min-h-20 w-full resize-y rounded-lg border border-input bg-background p-2 text-sm" />
+        <textarea maxLength={1200} value={tweakInstruction} onChange={e => setTweakInstruction(e.target.value)} placeholder={t('¿Qué querés cambiar de esta respuesta?')} className="min-h-20 w-full resize-none rounded-lg border border-input bg-background p-2 text-sm" />
         {tweakBusy && <p role="status" className="text-xs text-muted-foreground">{t('Generando ajuste…')}</p>}
         {tweakError && <p role="alert" className="text-xs text-destructive">{t('No se pudo generar el ajuste. Intentá nuevamente.')}</p>}
         {tweakPreview && <div className="rounded-xl bg-secondary p-3"><p className="mb-1 text-xs font-semibold">{t('Vista previa')}</p><p className="whitespace-pre-wrap text-sm"><SocialText text={tweakPreview} /></p></div>}
@@ -771,13 +771,13 @@ function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names
           <p
             className={cn(
               'min-w-0 max-w-[92%] sm:max-w-[calc(100%-7rem)] whitespace-pre-wrap break-words [overflow-wrap:anywhere] px-4 py-2.5 text-[15px] leading-snug', layout==='narrative'?'rounded-lg border-l-2 border-primary/60 bg-card/90 italic leading-relaxed backdrop-blur-md':'rounded-[22px]',
-              mine ? 'rounded-br-md border border-white/15 bg-black/30 text-white shadow-sm backdrop-blur-md' : 'rounded-bl-md border border-white/15 bg-black/30 text-white shadow-sm backdrop-blur-md',
+              mine ? 'echo-chat-own rounded-br-md text-foreground' : 'echo-chat-peer rounded-bl-md text-white',
             )}
           >
             <SocialText text={cleanVisibleText} />
           </p>
         )}
-        <span className="flex max-w-full shrink-0 flex-wrap gap-0.5 opacity-60 transition-opacity group-hover:opacity-100">
+        <span className="echo-chat-legacy-actions hidden max-w-full shrink-0 flex-wrap gap-0.5">
           {canListen && <button type="button" disabled={listening} onClick={onListen} aria-label={t(listening ? "Generando voz" : "Escuchar mensaje")} title={t("Escuchar con la voz elegida")} className="tap grid h-8 w-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary disabled:opacity-50" data-testid={`button-listen-${m.id}`}><Headphones className="h-4 w-4" /></button>}
           {!mine && !!cleanVisibleText && <button type="button" onClick={() => { void navigator.clipboard.writeText(cleanVisibleText).then(() => setCopied(true)).catch(() => setCopied(false)); }} aria-label={copied ? 'Copiado' : 'Copiar respuesta'} title={copied ? 'Copiado' : 'Copiar respuesta'} className="tap grid h-8 w-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary" data-testid={`button-copy-${m.id}`}>{copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}</button>}
           <button type="button" onClick={onCreateScene} aria-label={t("Crear escena desde aquí")} title={t("Crear escena desde aquí")} className="tap grid h-8 w-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary" data-testid={`button-scene-${m.id}`}><Clapperboard className="h-4 w-4" /></button>
@@ -788,6 +788,7 @@ function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names
           {mine && <button type="button" onClick={() => { setDraft(m.text); setEditing(true); }} aria-label={t('Editar mensaje')} title={t('Editar mensaje')} className="tap grid h-8 w-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary" data-testid={`button-edit-${m.id}`}><Pencil className="h-4 w-4" /></button>}
           <button type="button" onClick={onToggleHiding} aria-label={t("Eliminar para mí")} title={t("Eliminar para mí")} aria-expanded={hiding} className="tap grid h-8 w-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary" data-testid={`button-hide-${m.id}`}><Trash2 className="h-4 w-4" /></button>
         </span>
+        <button type="button" onClick={()=>setMenuOpen(v=>!v)} aria-label={t("Opciones del mensaje")} aria-expanded={menuOpen} className="echo-chat-more grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted-foreground" data-testid={`button-message-menu-${m.id}`}><MoreHorizontal size={16}/></button>
       </div>
       {m.attachments?.length ? (
         <div className={cn('mt-1 flex flex-col gap-1.5', mine ? 'items-end' : 'items-start')}>
@@ -795,7 +796,8 @@ function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names
         </div>
       ) : null}
       {menuOpen && (
-        <div role="menu" aria-label={t("Opciones del mensaje")} className="mt-1 flex max-w-[90vw] flex-wrap gap-1 rounded-2xl border border-border bg-card p-2 shadow-lg" data-testid={`menu-message-${m.id}`}>
+        <div role="menu" aria-label={t("Opciones del mensaje")} className="echo-chat-message-menu mt-1 flex w-[min(250px,85vw)] flex-col gap-0.5 rounded-2xl p-2 shadow-lg" data-testid={`menu-message-${m.id}`}>
+          {!!cleanVisibleText && <button type="button" onClick={()=>{void navigator.clipboard.writeText(cleanVisibleText).then(()=>{setCopied(true);setMenuOpen(false);}).catch(()=>setCopied(false));}} className="rounded-xl bg-secondary px-3 py-2 text-xs">{copied?"Copiado":"Copiar"}</button>}
           {canListen && <button type="button" disabled={listening} onClick={() => { setMenuOpen(false); onListen(); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t("Escuchar con su voz")}</button>}
           {!mine && <button type="button" onClick={() => { setMenuOpen(false); onRequestVoice(); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t("Pedir respuesta en audio")}</button>}
           <button type="button" onClick={() => { setMenuOpen(false); onReply(); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t("Responder")}</button>
@@ -804,6 +806,7 @@ function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names
           <button type="button" onClick={() => { setMenuOpen(false); onSave(); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t(m.savedByIds?.includes(meId) ? 'Quitar de favoritos' : 'Guardar en favoritos')}</button>
           {!mine && m.origin !== 'user' && <button type="button" onClick={() => { setMenuOpen(false); setTweakOpen(true); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t('Ajustar con IA')}</button>}
           {mine && <button type="button" onClick={() => { setMenuOpen(false); setDraft(m.text); setEditing(true); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t('Editar mensaje')}</button>}
+          <button type="button" onClick={()=>{setMenuOpen(false);onToggleHiding();}} className="rounded-xl px-3 py-2 text-xs text-destructive">{t("Eliminar para mí")}</button>
           <button type="button" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-2 text-xs">{t("Cerrar")}</button>
         </div>
       )}
