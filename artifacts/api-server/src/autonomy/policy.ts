@@ -1,3 +1,4 @@
+import {bridgeTargetAnswered} from "../ai-engine/bridge-order";
 import type {
   CharacterDecisionInput,
   Character,
@@ -224,6 +225,7 @@ export function chooseAutonomyOpportunity(input: {
   preferNewestStories?: boolean;
   /** Restrict an immediate reply to the exact incoming DM, never another thread. */
   targetIncomingMessageId?: string;
+  orderedBridgeTarget?: boolean;
   ignoreStoryRepliesForIncoming?: boolean;
   deferOwnerIncomingToQueue?: boolean;
   dispatchedKindroidStories?: ReadonlySet<string>;
@@ -272,9 +274,10 @@ export function chooseAutonomyOpportunity(input: {
     message.threadId === target.threadId && message.senderId === target.senderId);
   // A newer incoming message supersedes an older trigger in the same thread.
   const candidates = input.targetIncomingMessageId
-    ? (target && latestForTargetThread?.id === target.id ? [target] : [])
+    ? (target && (input.orderedBridgeTarget || latestForTargetThread?.id === target.id) ? [target] : [])
     : incoming;
   const unanswered = candidates.find((message) => {
+    if(input.orderedBridgeTarget&&message.id===input.targetIncomingMessageId)return !bridgeTargetAnswered(state.messages,message);
     const sentAt = asTime(message.createdAt) ?? 0;
     const latestOwnReply = state.messages
       .filter((item) => item.threadId === message.threadId &&
