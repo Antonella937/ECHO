@@ -1,3 +1,4 @@
+import {characterExists,getWebSettings,saveWebSettings,getWebHistory,getCanon,reviewCanon,runPublicSearch,publicQuery,webSettings} from "../lib/public-web-canon";
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { sql, and, eq } from "drizzle-orm";
@@ -736,6 +737,26 @@ router.post("/character-phone/secret/draft",requireAuth,async(req,res)=>{
  const raw=JSON.parse(result.text) as {text?:string};const lines=(raw.text??"").trim().split(/\r?\n/);const generatedTitle=(lines.shift()??"").replace(/^#+\s*/,"").slice(0,120);const generatedMood=(lines.shift()??"").replace(/^mood:\s*/i,"").slice(0,80);
  const out=secretOutput.parse({title:generatedTitle||title||folder,mood:generatedMood,text:lines.join("\n").trim()});res.setHeader("Cache-Control","private, no-store");res.json(out);
  }catch(e){const limited=e instanceof EngineError&&e.status===429; if(limited)res.setHeader("Retry-After","30"); console.warn("[phone-diary] generation failed",{code:e instanceof EngineError?e.message:"SECRET_DRAFT_UNAVAILABLE",rateLimited:limited});res.status(limited?429:502).json({error:e instanceof EngineError?e.message:"SECRET_DRAFT_UNAVAILABLE",...(limited?{retryAfterSeconds:30}:{})});}
+});
+
+
+// Public internet and career references are separated from simulated browser history.
+router.get("/character-phone/public-web",requireAuth,async(req,res)=>{
+ const q=extraKey.safeParse(req.query);if(!q.success){res.sendStatus(400);return;}
+ const scope={owner:req.userId!,universe:q.data.universeId,actor:q.data.characterId};
+ try{if(!await characterExists(scope)){res.sendStatus(404);return;}const [settings,history,references]=await Promise.all([getWebSettings(scope),getWebHistory(scope),getCanon(scope)]);res.setHeader("Cache-Control","private, no-store");res.json({settings,history,references,configured:process.env.ECHO_PUBLIC_WEB_ENABLED==="true"&&!!process.env.TAVILY_API_KEY});}catch{res.status(503).json({error:"PUBLIC_WEB_UNAVAILABLE"});}
+});
+router.put("/character-phone/public-web",requireAuth,async(req,res)=>{
+ const q=extraKey.extend({settings:webSettings}).strict().safeParse(req.body);if(!q.success){res.sendStatus(400);return;}
+ const scope={owner:req.userId!,universe:q.data.universeId,actor:q.data.characterId};try{if(!await characterExists(scope)){res.sendStatus(404);return;}await saveWebSettings(scope,q.data.settings);res.setHeader("Cache-Control","private, no-store");res.json({ok:true});}catch{res.status(503).json({error:"PUBLIC_WEB_UNAVAILABLE"});}
+});
+router.post("/character-phone/public-web/search",requireAuth,async(req,res)=>{
+ const q=extraKey.extend({kind:z.enum(["web","career","team"]),query:publicQuery.optional(),id:z.string().uuid(),news:z.boolean().optional(),publicOnly:z.literal(true)}).strict().safeParse(req.body);if(!q.success){res.sendStatus(400);return;}
+ const scope={owner:req.userId!,universe:q.data.universeId,actor:q.data.characterId};try{const results=await runPublicSearch(scope,q.data);res.setHeader("Cache-Control","private, no-store");res.json({results});}catch{res.status(503).json({error:"PUBLIC_WEB_SEARCH_UNAVAILABLE"});}
+});
+router.post("/character-phone/public-web/review",requireAuth,async(req,res)=>{
+ const q=extraKey.extend({id:z.string().uuid(),status:z.enum(["approved","dismissed"])}).strict().safeParse(req.body);if(!q.success){res.sendStatus(400);return;}
+ const scope={owner:req.userId!,universe:q.data.universeId,actor:q.data.characterId};try{if(!await characterExists(scope)||!await reviewCanon(scope,q.data.id,q.data.status)){res.sendStatus(404);return;}res.setHeader("Cache-Control","private, no-store");res.json({ok:true});}catch{res.status(503).json({error:"PUBLIC_WEB_UNAVAILABLE"});}
 });
 
 export default router;
