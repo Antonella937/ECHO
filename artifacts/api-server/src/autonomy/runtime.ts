@@ -143,8 +143,10 @@ function incomingDmKey(ownerId:string, universeId:string, characterId:string, me
 }
 async function oldestBridgeTarget(ownerId:string,universeId:string,characterId:string,state:NonNullable<ReturnType<typeof SaveUniverseBody.shape.state.parse>>){
  if(!bridgeScopeMatches({ownerId,universeId,characterId})||!state.primaryCharacterId)return undefined;
- const terminal=await db.execute(sql`SELECT target_id FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND status IN ('bridge_delivered','bridge_cancelled') AND target_id IS NOT NULL`);
- return nextBridgeTarget(state.messages,state.primaryCharacterId,characterId,Date.parse(process.env.ECHO_BRIDGE_DM_CUTOVER_AT??""),new Set(terminal.rows.map(r=>String(r.target_id))));
+ const terminal=await db.execute(sql`SELECT target_id,status FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND status IN ('bridge_payload','bridge_delivered','bridge_cancelled') AND target_id IS NOT NULL`);
+ const next=nextBridgeTarget(state.messages,state.primaryCharacterId,characterId,Date.parse(process.env.ECHO_BRIDGE_DM_CUTOVER_AT??""),new Set(terminal.rows.filter(r=>r.status!=='bridge_payload').map(r=>String(r.target_id))));
+ const pending=terminal.rows.find(r=>r.status==='bridge_payload');
+ return pending&&pending.target_id!==next?.id?undefined:next;
 }
 async function scanOrderedBridgeDm(){
  const ownerId=process.env.ECHO_BRIDGE_DM_OWNER_ID,characterId=process.env.ECHO_BRIDGE_DM_CHARACTER_ID,universeId="primary";
