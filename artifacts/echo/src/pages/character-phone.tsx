@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type UIEvent } from 'react';
 import { useUser } from '@clerk/react';
 import { customFetch } from '@workspace/api-client-react';
-import { CalendarDays, ChevronLeft, ChevronRight, Image, Mail, Music2, Settings, StickyNote, Trash2, Pencil, Sparkles, Grip, Check, Phone as PhoneIcon, Clock, Compass, MapPin, Mic, Bell, ContactRound, LockKeyhole } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Image, Mail, Music2, Settings, StickyNote, Trash2, Pencil, Sparkles, Grip, Check, Phone as PhoneIcon, Clock, Compass, MapPin, Mic, Bell, ContactRound, LockKeyhole, MessageCircle } from 'lucide-react';
 import { Link, useParams, useLocation } from 'wouter';
 import { TopBar, useBack } from '@/components/echo/top-bar';
 import { PhoneGallery, PhoneContacts, PhoneNotifications } from './phone-hub';
@@ -369,7 +369,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
       calendar: tile(titles.calendar, <CalendarDays size={20} />, 'calendar', dock),
       settings: tile(titles.settings, <Settings size={20} />, 'settings', dock),
       mail: tile(titles.mail, <Mail size={20} />, 'mail', dock),
-      messages: tile(titles.messages, <StickyNote size={20} />, 'messages', dock),
+      messages: tile(titles.messages, <MessageCircle size={20} />, 'messages', dock),
       calls: tile(titles.calls, <PhoneIcon size={20} />, 'calls', dock),
       'screen-time': tile(titles['screen-time'], <Clock size={20}/>, 'screen-time', dock),
       browser: tile(titles.browser, <Compass size={20}/>, 'browser', dock),
