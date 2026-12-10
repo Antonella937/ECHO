@@ -67,3 +67,28 @@ test("mobile page contains no secrets; followup remains operator-only",async()=>
   assert.equal((await post(bridge)).status,401);assert.equal((await post(operator)).status,202);
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
 });
+
+test("automatic submit saves first, kicks worker, and cannot be called by bridge token",async()=>{
+ const events=[];const store={enqueue:async(prompt,jobId,automatic)=>{events.push(["saved",jobId,automatic]);return {jobId,status:"queued"};}};
+ const server=makeServer({store,dispatch:async()=>{throw Error("submit cannot dispatch inline");},operatorToken:operator,bridgeToken:bridge,kickQueue:()=>events.push(["kick"])});
+ server.listen(0,"127.0.0.1");await once(server,"listening");
+ const url="http://127.0.0.1:"+server.address().port+"/api/bridge-pilot/submit";
+ const post=token=>fetch(url,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({jobId:id,prompt:"test"})});
+ try{assert.equal((await post(bridge)).status,401);assert.equal(events.length,0);assert.equal((await post(operator)).status,202);assert.deepEqual(events,[["saved",id,true],["kick"]]);}
+ finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
+});
+test("worker dispatches only a reserved ID and stops polling when empty",async()=>{
+ const {worker}=require("./server/queue.cjs");const seen=[],scheduled=[];let job={id,status:"queued"};
+ const q=worker({reserve:async()=>{const v=job;job=null;return v;},pending:async()=>!!job},async id=>seen.push(id),{schedule:(fn,delay)=>{scheduled.push({fn,delay});return scheduled.length;},cancel:()=>{}});
+ await q.step();assert.deepEqual(seen,[id]);assert.equal(scheduled.length,0);q.stop();
+});
+test("worker checks persisted queue after an interrupted wake without regenerating locally",async()=>{
+ const {worker}=require("./server/queue.cjs");const seen=[],scheduled=[];let tries=0;
+ const q=worker({reserve:async()=>++tries===1?{id,status:"started"}:null,pending:async()=>true},async id=>{seen.push(id);throw Error("network");},{schedule:(fn,delay)=>{scheduled.push(delay);return scheduled.length;},cancel:()=>{}});
+ await q.step();assert.deepEqual(seen,[id]);assert.deepEqual(scheduled,[5000]);q.stop();
+});
+test("queue reservation expires exhausted jobs and uses only persisted same-ID leases",async()=>{
+ const {queueStore,EXPIRE_SQL,RESERVE_SQL}=require("./server/queue.cjs");const seen=[];
+ const q=queueStore({query:async(sql,args)=>{seen.push(sql);assert.deepEqual(args,["test_kin"]);return {rows:sql===RESERVE_SQL?[{id,status:"started"}]:[]};}},"test_kin");
+ assert.equal((await q.reserve()).id,id);assert.deepEqual(seen,[EXPIRE_SQL,RESERVE_SQL]);assert.match(RESERVE_SQL,/150 seconds/);assert.match(RESERVE_SQL,/45 seconds/);assert.match(EXPIRE_SQL,/recovery_attempts>=2/);
+});
