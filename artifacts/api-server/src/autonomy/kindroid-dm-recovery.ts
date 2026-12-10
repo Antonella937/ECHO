@@ -76,12 +76,12 @@ export function findVerifiedKindroidReply(history: HistoryMessage[], kinId: stri
   const matches = ordered.map((m,i) => ({ m,i })).filter(({m}) =>
     role(m,kinId) === "user" && typeof m.message === "string" &&
     (payloadHash ? hashText(m.message)===payloadHash : m.message.trim() === expected) &&
-    timeMs(m) >= sentAt - 5000);
+    timeMs(m) >= sentAt - 5000 && timeMs(m) <= sentAt + 300_000);
   if (matches.length !== 1) return null;
   const {m,i} = matches[0]!;
   const reply = ordered[i+1];
   if (!reply || role(reply,kinId) !== "ai" || !Number.isFinite(timeMs(reply)) ||
-      timeMs(reply) < timeMs(m) || (!reply.id && !reply.timestamp)) return null;
+      timeMs(reply) < timeMs(m) || timeMs(reply) > sentAt + 300_000 || (!reply.id && !reply.timestamp)) return null;
   const answer = reply.message?.trim().split("\n")
     .filter(line => !/^\s*(?:(?:<<|\[|<)\s*)?(?:start|end)[ _-]*message\s*(?:(?:>>|\]|>))?\s*:?\s*$/i.test(line))
     .join("\n").trim();
