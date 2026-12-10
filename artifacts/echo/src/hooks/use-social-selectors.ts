@@ -43,15 +43,22 @@ export function useStoryGroups(): StoryGroup[] {
     const timer = window.setInterval(() => setClock(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
-  const now = Date.now();
+  const now = clock;
   return useMemo(() => {
     const groups: StoryGroup[] = [];
     const followed = new Set(state.follows[me.id] ?? []);
+    const byAuthor = new Map<string, Story[]>();
+    for (const story of state.stories) {
+      if (story.authorId !== me.id && !followed.has(story.authorId)) continue;
+      if (!isStoryActive(story, now) || !canViewStory(story, me.id, state)) continue;
+      const group = byAuthor.get(story.authorId);
+      if (group) group.push(story); else byAuthor.set(story.authorId,[story]);
+    }
     for (const c of state.characters) {
       // The home story rail is a following feed, not a directory of all accounts.
       // Private accounts additionally require an accepted follow (canViewStory).
       if (c.id !== me.id && !followed.has(c.id)) continue;
-      const stories = state.stories.filter((s) => s.authorId === c.id && isStoryActive(s, now) && canViewStory(s, me.id, state)).sort(byDateAsc);
+      const stories = (byAuthor.get(c.id) ?? []).sort(byDateAsc);
       if (!stories.length) continue;
       const allSeen = c.id === me.id || stories.every((s) => s.seenBy.includes(me.id));
       groups.push({ author: c, stories, allSeen });
@@ -62,7 +69,7 @@ export function useStoryGroups(): StoryGroup[] {
       if (a.allSeen !== b.allSeen) return a.allSeen ? 1 : -1;
       return byDateDesc(a.stories[a.stories.length - 1], b.stories[b.stories.length - 1]);
     });
-  }, [state.stories, state.characters, me.id, clock, now]);
+  }, [state.stories, state.characters, state.follows, me.id, now]);
 }
 
 export function useThreads() {
