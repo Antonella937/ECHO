@@ -1,3 +1,4 @@
+import {postCommentThreads,editPostComment} from '../src/domain/post-comments';
 import {selectInbox} from '../src/domain/inbox';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -299,4 +300,24 @@ test('long inbox histories count only visible unread turns after the last outgoi
  const threads=selectInbox(state,me);
  assert.equal(threads.length,1);
  assert.equal(threads[0].last.id,'read');assert.equal(threads[0].unread,1);
+});
+
+test('fictional fan comments do not turn independent character comments into replies',()=>{
+ const s=fixture();s.posts=[post('p')];
+ const base={postId:'p',createdAt:'2026-12-07T12:00:00Z',likes:[],origin:'user' as const,parentId:null,replyToAuthorId:null};
+ s.comments=[{...base,id:'fan',authorId:'nela',guestHandle:'brokenhymn',text:'Fan'},
+ {...base,id:'mar-c',authorId:'mar',text:'Direct',origin:'autonomy',parentId:'fan',replyToAuthorId:'nela'},
+ {...base,id:'noah-c',authorId:'noah',text:'Direct too',origin:'autonomy',parentId:'fan',replyToAuthorId:'nela'},
+ {...base,id:'real-reply',authorId:'nela',text:'Actual reply',parentId:'mar-c',replyToAuthorId:'mar'}];
+ const {roots,replies}=postCommentThreads(s,'p');
+ assert.deepEqual(roots.map(c=>c.id),['fan','mar-c','noah-c']);
+ assert.equal(roots[1].replyToAuthorId,null);
+ assert.deepEqual(replies.get('mar-c')?.map(c=>c.id),['real-reply']);
+ assert.equal(s.comments[1].parentId,'fan','rendering must not mutate stored history');
+ const revised=editPostComment(s,'mar-c','nela','Edited');
+ assert.deepEqual(revised.comments[1],{...s.comments[1],text:'Edited'});
+ assert.equal(editPostComment(s,'fan','nela','Fan edit').comments[0].text,'Fan edit');
+ assert.throws(()=>editPostComment(s,'mar-c','noah','Forbidden'));
+ assert.throws(()=>editPostComment(s,'mar-c','nela','  '));
+ assert.equal(editPostComment(s,'mar-c','mar','Own edit').comments[1].text,'Own edit');
 });
