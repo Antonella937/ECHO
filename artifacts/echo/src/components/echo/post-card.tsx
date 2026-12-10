@@ -17,6 +17,13 @@ import { PostMediaView } from './post-media';
 import { postMedia } from '@/domain/post-media';
 import type { Post } from '@/domain/types';
 
+// One index per immutable comments collection, shared across visible post cards.
+const commentCounts=new WeakMap<readonly {postId:string}[],Map<string,number>>();
+function countPostComments(comments:readonly {postId:string}[],postId:string){
+ let index=commentCounts.get(comments);
+ if(!index){index=new Map();for(const c of comments)index.set(c.postId,(index.get(c.postId)??0)+1);commentCounts.set(comments,index);}
+ return index.get(postId)??0;
+}
 interface Props {
   post: Post;
   /** When true, comments render inline elsewhere and the comment button focuses them instead of a sheet. */
@@ -39,7 +46,7 @@ export function PostCard({ post, onCommentClick, eager }: Props) {
 
   const liked = post.likes.includes(me.id);
   const saved = post.savedBy.includes(me.id);
-  const commentCount = state.comments.filter((c) => c.postId === post.id).length;
+  const commentCount = countPostComments(state.comments,post.id);
   const displayedCommentCount = shownCount(post.displayMetrics?.comments, commentCount);
   const likers = post.likes.map(character).filter(Boolean);
   const tagged = (post.taggedAccountIds ?? []).map(character).filter(Boolean);
