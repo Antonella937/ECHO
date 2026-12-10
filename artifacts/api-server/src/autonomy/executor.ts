@@ -459,7 +459,7 @@ export async function executeAutonomyDecision(input: {
     const ownerDm = input.opportunity.situation==='dm' && input.opportunity.recipientId===state.primaryCharacterId;
     const directTarget=state.messages.find(m=>m.id===input.opportunity.messageId);
     const ownerDmAllowed=!ownerDm || (input.opportunity.messageId ?
-      characterControl?.directReplyEnabled===true && directTarget?.senderId===state.primaryCharacterId && directTarget.recipientId===input.characterId && !directTarget.historyOnly :
+      characterControl?.directReplyEnabled===true && !!directTarget && directTarget.senderId===state.primaryCharacterId && directTarget.recipientId===input.characterId && !directTarget.historyOnly :
       input.opportunity.storyId ? characterControl?.storyReplyEnabled===true : characterControl?.dmEnabled===true);
     if(!ownerDmAllowed || (universe.state as {settings?:{autonomyPaused?:boolean}}).settings?.autonomyPaused){
       await tx.update(echoAutonomyRunsTable).set({status:"blocked",lastErrorCode:"OPT_IN_OR_KILL_SWITCH",finishedAt:now,updatedAt:now}).where(eq(echoAutonomyRunsTable.id,run.id));
