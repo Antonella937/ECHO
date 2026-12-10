@@ -377,7 +377,9 @@ async function recoverNativeGroupQueue():Promise<void>{
  JOIN echo_group_conversations g ON g.owner_id=m.owner_id AND g.universe_id=m.universe_id AND g.id=m.group_id
  JOIN echo_universes u ON u.owner_id=g.owner_id AND u.universe_id=g.universe_id
  JOIN echo_ai_autonomy_owners o ON o.owner_id=g.owner_id AND o.kill_switch_engaged=false
- WHERE r.status='group_owner_queued' AND g.universe_id='primary' AND g.kindroid_group_id IS NOT NULL
+ WHERE (r.status='group_owner_queued' OR (r.status='group_owner_sent'
+ AND m.id=(SELECT latest.id FROM echo_group_messages latest WHERE latest.owner_id=m.owner_id AND latest.universe_id=m.universe_id AND latest.group_id=m.group_id ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
+ AND NOT EXISTS(SELECT 1 FROM echo_ai_autonomy_runs started WHERE started.owner_id=r.owner_id AND started.universe_id=r.universe_id AND started.target_id=m.id AND started.status='group_turn_started'))) AND g.universe_id='primary' AND g.kindroid_group_id IS NOT NULL
  AND u.archived_at IS NULL AND u.deleted_at IS NULL AND COALESCE(u.state#>>'{settings,autonomyPaused}','false')<>'true'
  AND m.sender_id=u.state->>'primaryCharacterId' AND g.participant_ids ? m.sender_id
  AND (g.autonomy_claim_until IS NULL OR g.autonomy_claim_until<now())
@@ -388,7 +390,7 @@ async function recoverNativeGroupQueue():Promise<void>{
  const r=pending.rows[0];if(!r)return;
  const owner=String(r.owner_id),universe=String(r.universe_id),group=String(r.group_id),message=String(r.message_id),actor=String(r.sender_id),body=String(r.body),kinGroup=String(r.kindroid_group_id);
  if(createHash('sha256').update(JSON.stringify([kinGroup,body])).digest('hex')!==r.context_hash||await hasSecondaryKyruneParticipant(owner,universe,r.participant_ids))return;
- if(!await deliverLongKindroidGroupMessage(owner,universe,group,message,kinGroup,actor,body))return;
+ if(r.status==='group_owner_queued'&&!await deliverLongKindroidGroupMessage(owner,universe,group,message,kinGroup,actor,body))return;
  await db.execute(sql`UPDATE echo_ai_autonomy_runs SET status='group_owner_sent',finished_at=now(),updated_at=now() WHERE owner_id=${owner} AND universe_id=${universe} AND idempotency_key=${String(r.idempotency_key)} AND status='group_owner_queued'`);
  // A newer queued owner turn must reach Kindroid first. Generation is only
  // allowed against the current latest confirmed turn, not each old message.
