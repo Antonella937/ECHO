@@ -595,3 +595,21 @@ html.theme-light .echo-phone :not(.phone-wallpaper) > time[class~="text-transpar
 .echo-v2-compose :is(button,summary,input,textarea,select):focus-visible{outline:2px solid hsl(var(--primary));outline-offset:2px}
 @media(max-width:480px){.echo-v2-compose :is(textarea,input:not([type=checkbox]):not([type=file]),select){font-size:16px}}
 @media(prefers-reduced-motion:reduce){.echo-v2-compose .echo-compose-chevron{transition:none}}
+
+
+/* Shared ECHO Private glass chat visual layer. No message writes or network
+   requests are triggered by these styles. Avoid one blur layer per bubble on touch devices. */
+.echo-v2-chat .echo-chat-peer{background:rgba(14,14,18,.78);border:1px solid rgba(255,255,255,.10);box-shadow:none}
+.echo-v2-chat .echo-chat-own{background:color-mix(in srgb,hsl(var(--primary)) 26%,rgba(15,15,20,.86));border:1px solid hsl(var(--primary)/.24);box-shadow:none;color:#fff}
+.echo-v2-chat .echo-chat-typing{background:rgba(20,20,24,.72);border:1px solid rgba(255,255,255,.08)}
+.echo-v2-chat .echo-chat-message-menu{background:hsl(var(--card)/.96);border:1px solid hsl(var(--border)/.75);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.echo-v2-chat .echo-chat-message-menu button{min-height:40px;width:100%;background:transparent;border:0;font-size:13px;text-align:left}
+.echo-v2-chat .echo-chat-message-menu button:hover{background:hsl(var(--secondary))}
+.echo-v2-chat .echo-chat-composer textarea{resize:none;font-size:16px}
+.echo-v2-chat .echo-chat-more{opacity:.65;align-self:center}
+.echo-v2-chat .echo-chat-more:is(:hover,:focus-visible,[aria-expanded=true]){opacity:1}
+.echo-v2-chat .echo-chat-own em,.echo-v2-chat .echo-chat-peer em{color:inherit;opacity:.72}
+.echo-v2-inbox .echo-inbox-tabs{isolation:isolate}
+.echo-v2-inbox .echo-inbox-tabs :is(a,button):focus-visible,.echo-v2-chat :is(button,textarea):focus-visible{outline:2px solid hsl(var(--primary));outline-offset:2px}
+@media(pointer:coarse){.echo-v2-chat .echo-chat-composer textarea,.echo-v2-chat .echo-chat-composer button{-webkit-backdrop-filter:none;backdrop-filter:none}.echo-v2-chat .echo-chat-composer textarea{background:hsl(var(--background)/.78)}.echo-v2-chat .echo-chat-more{align-self:flex-end}}
+@media(prefers-reduced-motion:reduce){.echo-v2-chat .echo-chat-typing span{animation:none}}
