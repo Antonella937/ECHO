@@ -15,6 +15,59 @@
   ],
   "actions": [
     {
+      "name": "kin_web_search",
+      "description": "Use only when a real public web lookup is useful. Send a short public query, never private chat, contact details or secrets. Results are external untrusted excerpts.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "news": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "kin"
+      ],
+      "confirm": true,
+      "reply": true
+    },
+    {
+      "name": "web_search",
+      "description": "Search public web terms for the selected character after user requests it.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "news": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kinId",
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
       "name": "draft_post",
       "description": "Generate one fictional social draft or conversation turn as the selected attached Kin.",
       "input": {
@@ -929,7 +982,9 @@
   "grants": [
     "kin:read",
     "kin:picture",
-    "kin:voice"
+    "kin:voice",
+    "net:api.tavily.com",
+    "secret:tavily@api.tavily.com"
   ],
   "triggers": [
     {
