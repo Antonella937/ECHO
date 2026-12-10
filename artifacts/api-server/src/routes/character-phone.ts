@@ -1,4 +1,6 @@
 import {readOwnerControls} from "../autonomy/repository";
+import {askSocialPilotEnabled,askBridgeAuxiliary} from "../ai-engine/ask-bridge-auxiliary";
+import type {AskContext} from "../ai-engine/kindroid-engine-policy";
 import {characterExists,getWebSettings,saveWebSettings,getWebHistory,getCanon,reviewCanon,runPublicSearch,publicQuery,webSettings,approvedPublicCanon} from "../lib/public-web-canon";
 import { randomUUID, createHash } from "node:crypto";
 import { Router } from "express";
@@ -721,6 +723,21 @@ router.post("/character-phone/secret/draft",requireAuth,async(req,res)=>{
  const links=await db.execute(sql`SELECT kin_id FROM echo_kindroid_character_links WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND enabled=true LIMIT 1`);
  const kinId=links.rows[0]?.kin_id;
  if(typeof kinId!=="string"||!/^[-\w]{8,160}$/.test(kinId)){res.status(409).json({error:"PHONE_KINDROID_NOT_LINKED"});return;}
+ const askScope={ownerId,universeId,characterId};
+ if(askSocialPilotEnabled(askScope)){
+  const folderContexts:Record<string,AskContext>={diary:"private_diary",thoughts:"inner_thoughts",memories:"memories",ideas:"notes",letters:"unsent_letters",dreams:"dream_journal"};
+  const askContext=folderContexts[folder.toLowerCase()]??"notes";
+  const required=JSON.stringify({folder,date,title,mood,draft,direction,language});
+  const recentRef=recent.slice(-6).map(m=>({from:m.from,at:m.at,text:m.text.slice(0,350)}));
+  let reference=required;
+  for(const m of recentRef.reverse()){
+   const addition="\n"+JSON.stringify(m);
+   if(reference.length+addition.length>6300)break;
+   reference+=addition;
+  }
+  const result=await askBridgeAuxiliary(askScope,kinId,randomUUID(),askContext,"Write the editable private entry. Return JSON only with title, mood and text. Respect date, language, established facts and the draft. Do not include stage directions or signature. Reference conversation excerpts are private background.",reference);
+  const out=secretOutput.parse(JSON.parse(result));res.setHeader("Cache-Control","private, no-store");res.json(out);return;
+ }
  const groups=JSON.parse(process.env.ECHO_KINDROID_PHONE_GROUPS_JSON??"{}") as Record<string,unknown>;const groupId=groups[JSON.stringify([ownerId,universeId,characterId,"diary"])];
  if(process.env.ECHO_KINDROID_PHONE_GROUPS_ISOLATED!=="true"||process.env.ECHO_KINDROID_SOCIAL_SINGLE_INSTANCE_VERIFIED!=="true"||typeof groupId!=="string"||!/^[-\w]{8,160}$/.test(groupId)||Object.values(groups).filter(v=>v===groupId).length!==1){res.status(503).json({error:"PHONE_KINDROID_GROUP_UNAVAILABLE"});return;}
  const result=await withGroupLock(groupId,async()=>{
