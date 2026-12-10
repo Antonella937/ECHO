@@ -3,7 +3,7 @@ import { EngineError, unknownUsage, type TextProvider } from "./contracts";
 
 const endpoint="https://echo-bridge-hyunnn-pilot.onrender.com/api/bridge-pilot";
 type Scope={ownerId:string;universeId:string;characterId:string};
-type Turn=Scope & {kinId:string;messageId:string;createdAt:Date|string;prompt:string;history:Array<{speaker:string;text:string}>;knownContext?:string};
+type Turn=Scope & {kinId:string;messageId:string;createdAt:Date|string;prompt:string;history:Array<{speaker:string;text:string}>;knownContext?:string;beforeSubmit?:()=>Promise<void>};
 type Env=Record<string,string|undefined>;
 export function bridgeScopeMatches(scope:Scope,env:Env=process.env){
   return env.ECHO_BRIDGE_DM_ENABLED==="true" &&
@@ -43,8 +43,10 @@ export function echoBridgeDmProvider(turn:Turn,{env=process.env,request=fetch,sl
     }
     // Submit once; if the transport is ambiguous, query the SAME ID, never the old provider.
     const prompt=bridgePrompt(turn);
+    await turn.beforeSubmit?.();
     try{await post("submit",{jobId,prompt});}catch{/* A committed submit may have lost its acknowledgement. */}
-    for(let i=0;i<maxPolls;i++){
+    const deadline=Date.now()+110_000;
+    for(let i=0;i<maxPolls&&Date.now()<deadline;i++){
       let result;
       try{result=await post("status",{jobId});}catch{await sleep(1500);continue;}
       if(result?.status==="done"&&result.id===jobId){
