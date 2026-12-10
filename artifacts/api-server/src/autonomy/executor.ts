@@ -1,3 +1,4 @@
+import { bridgeReceiptKey } from "../ai-engine/echo-bridge-dm";
 import { atelierLink, atelierSocialEnabled, isAtelierUniverse, isAtelierIncomingDm } from "../ai-engine/atelier-bridge";
 import { randomUUID } from "node:crypto";
 import { and, eq, gte, sql } from "drizzle-orm";
@@ -431,6 +432,9 @@ export async function executeAutonomyDecision(input: {
       }
     }
     const state = stored.data.state;
+    const receiptKey=rebaseKindroidReply?bridgeReceiptKey(input.characterId,input.opportunity.messageId!):null;
+    const bridgeReceipt=receiptKey?await tx.execute(sql`SELECT status FROM echo_ai_autonomy_runs WHERE owner_id=${input.ownerId} AND universe_id=${universeId} AND idempotency_key=${receiptKey} AND status IN ('bridge_payload','bridge_delivered','bridge_cancelled') FOR UPDATE`):null;
+    if(bridgeReceipt?.rows[0] && bridgeReceipt.rows[0].status!=="bridge_payload")return {status:"duplicate",reasonCode:"BRIDGE_ALREADY_RESOLVED"};
     if (rebaseKindroidReply && !canCommitKindroidOwnerReply(state, input.characterId, input.opportunity, input.incomingFingerprint!)) {
       await tx.update(echoAutonomyRunsTable).set({
         status: "blocked", lastErrorCode: "DM_THREAD_CHANGED_OR_ALREADY_ANSWERED", finishedAt: now, updatedAt: now,
@@ -625,6 +629,7 @@ export async function executeAutonomyDecision(input: {
       eq(echoUniversesTable.revision, universe.revision),
     )).returning({ revision: echoUniversesTable.revision });
     if (!saved) throw new SocialExecutionError("UNIVERSE_REVISION_CHANGED");
+    if(bridgeReceipt?.rows[0]?.status==="bridge_payload")await tx.execute(sql`UPDATE echo_ai_autonomy_runs SET status='bridge_delivered',updated_at=now(),finished_at=now() WHERE owner_id=${input.ownerId} AND universe_id=${universeId} AND idempotency_key=${receiptKey} AND status='bridge_payload'`);
 
     // The autonomy executor writes directly to the universe table, bypassing
     // writeUniverse. Archive evicted memories in this same transaction.
