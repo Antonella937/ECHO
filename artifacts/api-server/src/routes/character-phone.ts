@@ -491,7 +491,11 @@ const rating=z.number().int().min(0).max(100).nullable();
 const moodDraft=z.object({primary:emotion,custom:z.string().max(80),secondary:z.array(emotion).max(4),metrics:z.object({energy:rating,social:rating,creativity:rating,stress:rating}).strict(),trigger:z.string().max(500),reflection:z.string().max(1900)}).strict();
 const moodEntry=moodDraft.extend({id:extraId,at:commDate,people:z.array(extraId).max(8),eventId:extraId.optional(),trackId:extraId.optional(),source:z.enum(['manual','ai'])}).refine(x=>Date.parse(x.at)<=Date.now()+60000&&(x.primary!=='custom'||!!x.custom.trim())&&!x.secondary.includes(x.primary)&&!x.secondary.includes('custom')&&new Set(x.secondary).size===x.secondary.length&&new Set(x.people).size===x.people.length);
 const countdownEntry=z.object({id:extraId,title:z.string().trim().min(1).max(120),note:z.string().max(1900),day:extraDate,time:z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/),zone:z.string().min(1).max(80).refine(v=>{try{new Intl.DateTimeFormat('en',{timeZone:v});return true;}catch{return false;}}),allDay:z.boolean(),repeat:z.enum(['none','yearly']),eventId:extraId.optional(),photoId:extraId.optional(),location:z.string().max(160),emoji:z.string().max(24),color:z.enum(['rose','violet','blue','green','amber','graphite']),style:z.enum(['soft','photo','minimal']),font:z.enum(['rounded','serif','mono']),format:z.enum(['days','full']),pinned:z.boolean(),createdAt:commDate}).strict().refine(x=>{const d=new Date(x.day+'T12:00:00Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===x.day&&(!x.eventId||x.repeat==='none');});
-const hubState=z.object({moods:z.array(moodEntry).max(2000).optional(),countdowns:z.array(countdownEntry).max(300).optional(),closet:closetState.optional(),keepsakes:z.array(keepsakeEntry).max(500).optional(),albums:z.array(z.object({id:extraId,name:z.string().trim().min(1).max(80),photoIds:z.array(extraId).max(2000),coverId:extraId.optional()}).strict()).max(200),favorites:z.array(extraId).max(2000),read:z.array(z.string().max(400)).max(10000),dismissed:z.array(z.string().max(400)).max(10000),notices:z.array(hubNotice.extend({id:extraId})).max(500)}).strict().refine(v=>new Set(v.albums.map(a=>a.id)).size===v.albums.length&&new Set(v.notices.map(a=>a.id)).size===v.notices.length&&new Set((v.keepsakes??[]).map(a=>a.id)).size===(v.keepsakes??[]).length&&[v.moods??[],v.countdowns??[]].every(a=>new Set(a.map(x=>x.id)).size===a.length)&&(v.countdowns??[]).filter(x=>x.pinned).length<=1);
+const collectionTrack=z.string().uuid();
+const musicPlaylist=z.object({id:collectionTrack,name:z.string().trim().min(1).max(80),trackIds:z.array(collectionTrack).max(500)}).strict().refine(p=>new Set(p.trackIds).size===p.trackIds.length);
+const musicCollection=z.object({favorites:z.array(collectionTrack).max(500),playlists:z.array(musicPlaylist).max(100)}).strict().refine(v=>new Set(v.favorites).size===v.favorites.length&&new Set(v.playlists.map(p=>p.id)).size===v.playlists.length);
+const emptyMusic={favorites:[],playlists:[]};
+const hubState=z.object({musicCollection:musicCollection.optional(),moods:z.array(moodEntry).max(2000).optional(),countdowns:z.array(countdownEntry).max(300).optional(),closet:closetState.optional(),keepsakes:z.array(keepsakeEntry).max(500).optional(),albums:z.array(z.object({id:extraId,name:z.string().trim().min(1).max(80),photoIds:z.array(extraId).max(2000),coverId:extraId.optional()}).strict()).max(200),favorites:z.array(extraId).max(2000),read:z.array(z.string().max(400)).max(10000),dismissed:z.array(z.string().max(400)).max(10000),notices:z.array(hubNotice.extend({id:extraId})).max(500)}).strict().refine(v=>new Set(v.albums.map(a=>a.id)).size===v.albums.length&&new Set(v.notices.map(a=>a.id)).size===v.notices.length&&new Set((v.keepsakes??[]).map(a=>a.id)).size===(v.keepsakes??[]).length&&[v.moods??[],v.countdowns??[]].every(a=>new Set(a.map(x=>x.id)).size===a.length)&&(v.countdowns??[]).filter(x=>x.pinned).length<=1);
 const emptyHub={albums:[],favorites:[],read:[],dismissed:[],notices:[]};
 router.get("/character-phone/hub",requireAuth,async(req,res)=>{
  const q=extraKey.safeParse(req.query);if(!q.success){res.sendStatus(400);return;}
@@ -503,11 +507,56 @@ router.get("/character-phone/hub",requireAuth,async(req,res)=>{
 router.put("/character-phone/hub",requireAuth,async(req,res)=>{
  const q=extraKey.extend({revision:z.number().int().nonnegative(),state:hubState}).strict().safeParse(req.body);if(!q.success){res.sendStatus(400);return;}
  try{const ownerId=req.userId!,{universeId,characterId,revision,state}=q.data;if(!await extraAccount(ownerId,universeId,characterId)){res.sendStatus(404);return;}
+ const prior=(await db.execute(sql`SELECT revision,state FROM echo_phone_hub WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId}`)).rows[0];
+ if(prior&&Number(prior.revision)!==revision){res.status(409).json({error:"PHONE_HUB_CONFLICT"});return;}
+ state.musicCollection=hubState.parse(prior?.state??emptyHub).musicCollection;
  const json=JSON.stringify(state);
  const r=revision===0?await db.execute(sql`INSERT INTO echo_phone_hub(owner_id,universe_id,character_id,state) VALUES (${ownerId},${universeId},${characterId},${json}::jsonb) ON CONFLICT DO NOTHING RETURNING revision`):await db.execute(sql`UPDATE echo_phone_hub SET state=${json}::jsonb,revision=revision+1,updated_at=now() WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND revision=${revision} RETURNING revision`);
  if(!r.rows[0]){res.status(409).json({error:"PHONE_HUB_CONFLICT"});return;}res.json({revision:r.rows[0].revision,state});
  }catch{res.status(502).json({error:"PHONE_HUB_UNAVAILABLE"});}
 });
+
+const collectionAction=z.discriminatedUnion('action',[
+ z.object({action:z.literal('favorite'),trackId:collectionTrack,on:z.boolean()}).strict(),
+ z.object({action:z.literal('create'),id:collectionTrack,name:z.string().trim().min(1).max(80)}).strict(),
+ z.object({action:z.literal('rename'),id:collectionTrack,name:z.string().trim().min(1).max(80)}).strict(),
+ z.object({action:z.literal('delete'),id:collectionTrack}).strict(),
+ z.object({action:z.literal('membership'),id:collectionTrack,trackId:collectionTrack,on:z.boolean()}).strict(),
+ z.object({action:z.literal('import'),collection:musicCollection}).strict(),
+]);
+async function musicIds(owner:string,characterId:string){const rows=await db.execute(sql`SELECT l.id FROM echo_music_library l WHERE l.owner_id=${owner} AND l.status='saved_audio' AND l.audio_path IS NOT NULL AND (l.character_id=${characterId} OR EXISTS (SELECT 1 FROM echo_music_character_saves s WHERE s.owner_id=l.owner_id AND s.track_id=l.id AND s.character_id=${characterId}))`);return new Set(rows.rows.map(r=>String(r.id)));}
+router.get('/character-phone/music-collection',requireAuth,async(req,res)=>{
+ const q=extraKey.safeParse(req.query);if(!q.success){res.sendStatus(400);return;}
+ try{const owner=req.userId!,{universeId,characterId}=q.data;if(!await extraAccount(owner,universeId,characterId)){res.sendStatus(404);return;}
+ const row=(await db.execute(sql`SELECT state FROM echo_phone_hub WHERE owner_id=${owner} AND universe_id=${universeId} AND character_id=${characterId}`)).rows[0];
+ res.setHeader('Cache-Control','private, no-store');res.json(hubState.parse(row?.state??emptyHub).musicCollection??emptyMusic);
+ }catch{res.sendStatus(503);}
+});
+router.post('/character-phone/music-collection',requireAuth,async(req,res)=>{
+ const q=extraKey.extend({change:collectionAction}).strict().safeParse(req.body);if(!q.success){res.sendStatus(400);return;}
+ const owner=req.userId!,{universeId,characterId,change}=q.data;
+ try{if(!await extraAccount(owner,universeId,characterId)){res.sendStatus(404);return;}
+ const allowed=await musicIds(owner,characterId);
+ if('trackId' in change&&change.on&&!allowed.has(change.trackId)){res.sendStatus(403);return;}
+ for(let i=0;i<5;i++){
+ const row=(await db.execute(sql`SELECT revision,state FROM echo_phone_hub WHERE owner_id=${owner} AND universe_id=${universeId} AND character_id=${characterId}`)).rows[0];
+ const state=hubState.parse(row?.state??emptyHub),old=state.musicCollection??emptyMusic;
+ let next: z.infer<typeof musicCollection>={favorites:[...old.favorites],playlists:old.playlists.map(p=>({...p,trackIds:[...p.trackIds]}))};
+ const membership=(xs:string[],id:string,on:boolean)=>on?[...new Set([...xs,id])]:xs.filter(x=>x!==id);
+ if(change.action==='favorite')next.favorites=membership(next.favorites,change.trackId,change.on);
+ if(change.action==='create'){const existing=next.playlists.find(p=>p.id===change.id);if(existing&&existing.name!==change.name){res.sendStatus(409);return;}if(!existing)next.playlists.push({id:change.id,name:change.name,trackIds:[]});}
+ if(change.action==='rename'||change.action==='membership'){const p=next.playlists.find(p=>p.id===change.id);if(!p){res.sendStatus(404);return;}if(change.action==='rename')p.name=change.name;else p.trackIds=membership(p.trackIds,change.trackId,change.on);}
+ if(change.action==='delete')next.playlists=next.playlists.filter(p=>p.id!==change.id);
+ if(change.action==='import'){next.favorites=[...new Set([...next.favorites,...change.collection.favorites.filter(id=>allowed.has(id))])];for(const p of change.collection.playlists){const old=next.playlists.find(x=>x.id===p.id);if(!old)next.playlists.push({...p,trackIds:p.trackIds.filter(id=>allowed.has(id))});}}
+ const parsed=musicCollection.safeParse(next);if(!parsed.success){res.status(400).json({error:'MUSIC_COLLECTION_LIMIT'});return;}
+ if(JSON.stringify(old)===JSON.stringify(next)){res.json(next);return;}
+ const data=JSON.stringify({...state,musicCollection:next});
+ const result=row?await db.execute(sql`UPDATE echo_phone_hub SET state=${data}::jsonb,revision=revision+1,updated_at=now() WHERE owner_id=${owner} AND universe_id=${universeId} AND character_id=${characterId} AND revision=${Number(row.revision)} RETURNING revision`):await db.execute(sql`INSERT INTO echo_phone_hub(owner_id,universe_id,character_id,state) VALUES(${owner},${universeId},${characterId},${data}::jsonb) ON CONFLICT DO NOTHING RETURNING revision`);
+ if(result.rows[0]){res.json(next);return;}
+ }res.sendStatus(409);
+ }catch{res.sendStatus(503);}
+});
+
 router.post("/character-phone/hub/draft",requireAuth,async(req,res)=>{
  const q=extraKey.extend({mode:z.enum(["contact","notice","keepsake","mood"]),direction:z.string().max(500),draft:z.string().max(4000),date:commDate}).strict().safeParse(req.body);if(!q.success){res.sendStatus(400);return;}
  try{const {universeId,characterId,mode,direction,draft,date}=q.data;const account=await extraAccount(req.userId!,universeId,characterId);if(!account){res.sendStatus(404);return;}
