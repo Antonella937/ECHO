@@ -200,7 +200,7 @@ function pictureStart(p,automatic=false){
  const j={id:p.id,author:p.kinId,prompt:p.prompt.trim(),aspect:p.aspect,with:p.with,...(p.seconds!==undefined?{seconds:p.seconds}:{}),...(p.dialogue!==undefined?{dialogue:p.dialogue.trim(),phase:"voice"}:{}),at:Date.now(),status:"submitting"};
  if(!core.validPictureJob(j,s))throw Error("Invalid picture participants");
  const attached=attachedIds();if(!attached.has(j.author)||j.with.some(id=>id!=="me"&&!attached.has(id)))throw Error("Select attached Kins only");
- let receipt;if(automatic){const cfg=core.nativePhotoChoice(s,attached,j.at);if(!cfg||cfg.id!==j.author||JSON.stringify(j.with)!==JSON.stringify(cfg.companions||[])||j.prompt!==core.nativePhotoPrompt(s,cfg)||j.aspect!==cfg.aspect)throw Error("Native photo budget or authorization changed");j.auto=true;j.autoPolicy=structuredClone(s.nativePhotos.characters.find(x=>x.id===cfg.id));receipt={id:randomUUID(),author:j.author,kind:"native_picture",anchor:j.id,at:j.at,auto:true,status:"pending",...(j.with.length?{group:true}:{})};s.receipts.push(receipt);}
+ let receipt;if(automatic){const cfg=core.nativePhotoChoice(s,attached,j.at);if(!cfg||cfg.id!==j.author||JSON.stringify(j.with)!==JSON.stringify(cfg.companions||[])||j.prompt!==core.nativePhotoPrompt(s,cfg)||j.aspect!==cfg.aspect)throw Error("Native photo budget or authorization changed");if(cfg.canonEvent&&!core.canonPhotoReserve(s,j.author,cfg.canonEvent.calendarId,j.id,j.at))throw Error("Fictional event photo already attempted");j.auto=true;j.autoPolicy=structuredClone(s.nativePhotos.characters.find(x=>x.id===cfg.id));receipt={id:randomUUID(),author:j.author,kind:"native_picture",anchor:j.id,at:j.at,auto:true,status:"pending",...(j.with.length?{group:true}:{})};s.receipts.push(receipt);}
  s.pictureJobs.push(j);s.revision++;save(s);
  const r=command(j.phase==="voice"?["say",j.dialogue,"--kin",j.author,"--no-wait"]:j.seconds!==undefined?["video",j.prompt,"--kin",j.author,"--seconds",String(j.seconds),"--no-wait"]:["picture",j.prompt,"--kin",j.author,"--aspect",j.aspect,...j.with.flatMap(id=>["--with",id]),"--no-wait"]);const token=(r.stdout||"").trim();
  if(!r.error&&r.status===0&&core.pictureJobId(token)){j.job=token;j.status="pending";}else j.status="uncertain";if(receipt)receipt.status=j.status==="pending"?"done":"failed";
@@ -227,7 +227,7 @@ function voicedVideoStart(p){
 }
 function collectNativePhoto(s,j){
  if(j.status!=="ready"||!j.auto||s.phone.length>=core.MAX_CONTENT)return false;
- const cfg=s.nativePhotos.characters.find(x=>x.id===j.author);if(!cfg||!s.autonomy.characters.includes(j.author))return false;const stillAllowed=j.with.length?s.nativePhotos.groupEnabled&&j.with.every(id=>cfg.groupWith?.includes(id)):s.nativePhotos.enabled&&cfg.solo!==false;const policy=stillAllowed&&JSON.stringify(cfg)===JSON.stringify(j.autoPolicy)&&core.nativePolicyChat(s,cfg)?cfg:{share:"private"};
+ const cfg=s.nativePhotos.characters.find(x=>x.id===j.author);if(!cfg||!s.autonomy.characters.includes(j.author))return false;const stillAllowed=j.with.length?s.nativePhotos.groupEnabled&&j.with.every(id=>cfg.groupWith?.includes(id)):s.nativePhotos.enabled&&cfg.solo!==false;const policy=stillAllowed&&JSON.stringify(cfg)===JSON.stringify(j.autoPolicy)&&core.nativePolicyChat(s,cfg)&&core.canonPhotoShareAllowed(s,j)?cfg:{share:"private"};
  // Read binary only from the runtime-returned, validated private path. Larger/non-JPEG results remain available for the screen's existing compression workflow.
  const result=spawnSync("kin",["files","get",j.path],{timeout:25000,maxBuffer:12*1024*1024});
  const b=result.stdout;if(result.error||result.status!==0||!Buffer.isBuffer(b)||b.length<4||b[0]!==255||b[1]!==216||b[2]!==255)return false;
@@ -439,6 +439,7 @@ async function liveCanonAction(event){
  const p=event.input||{},s=readState(),actor=s.profiles.find(x=>x.id===p.kinId);
  if(!actor||!["kin","npc"].includes(actor.type)||actor.type==="kin"&&!attachedIds().has(actor.id))throw Error("Character unavailable");
  if(event.action==="live_canon_config"){if(!core.liveCanonConfigure(s,actor.id,p.name,p.enabled))throw Error("Invalid public identity");s.revision++;save(s);return "Public identity saved";}
+ if(event.action==="canon_photo_config"){if(!core.canonPhotoConfigure(s,actor.id,p.calendarId,p.enabled))throw Error("Fictional photo permission unavailable");s.revision++;save(s);return "Fictional event photo permission saved";}
  if(event.action==="canon_adaptation_create"){if(!core.canonAdaptationCreate(s,actor.id,p,Date.now(),randomUUID))throw Error("Adaptation unavailable or already created");s.revision++;save(s);return "Fictional calendar proposal saved";}
  if(event.action==="career_sync_config"){if(!core.careerSyncConfigure(s,actor.id,p.team))throw Error("Invalid professional group");s.revision++;save(s);return "Professional group saved";}
  if(event.action==="live_canon_review"){if(!core.liveCanonReview(s,actor.id,p.item,p.status))throw Error("Reference unavailable");s.revision++;save(s);return "Reference reviewed";}
@@ -449,7 +450,7 @@ async function liveCanonAction(event){
 }
 
 if(require.main===module){try{const event=JSON.parse(fs.readFileSync(0,"utf8"));
- if(event.trigger==="action"&&["live_canon_config","live_canon_refresh","live_canon_review","career_sync_config","career_sync_refresh","canon_adaptation_create"].includes(event.action)){liveCanonAction(event).then(v=>finish(true,v)).catch(()=>finish(false,"Live Canon unavailable, denied or timed out."));}else
+ if(event.trigger==="action"&&["live_canon_config","live_canon_refresh","live_canon_review","career_sync_config","career_sync_refresh","canon_adaptation_create","canon_photo_config"].includes(event.action)){liveCanonAction(event).then(v=>finish(true,v)).catch(()=>finish(false,"Live Canon unavailable, denied or timed out."));}else
  if(event.trigger==="action"&&["web_search","kin_web_search"].includes(event.action)){webSearch(event).then(summary=>finish(true,summary)).catch(()=>finish(false,"Web search unavailable, denied or timed out. No automatic retry."));}else
  if(event.trigger==="schedule"||event.trigger==="wake"){background().then(v=>finish(true,v)).catch(()=>finish(false,"Operation failed. Refresh before retrying; no automatic retry."));}
  else if(event.trigger==="action"&&event.action==="import_attached_kins"){finish(true,importAttachedKins());}
