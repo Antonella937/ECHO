@@ -20,8 +20,9 @@ import PhoneSecret from './phone-secret';
 import PhoneKeepsakes from './phone-keepsakes';
 import PhoneCloset from './phone-closet';
 import PhoneFeelings from './phone-feelings';
+import PhoneWorld from './phone-world';
 
-type Screen = 'home' | 'settings' | 'gallery' | 'music' | 'notes' | 'calendar' | 'pulse' | 'diary' | 'mail' | 'messages' | 'calls' | 'screen-time' | 'browser' | 'places' | 'memos' | 'notifications' | 'contacts' | 'keepsakes' | 'closet' | 'mood' | 'countdown';
+type Screen = 'home' | 'settings' | 'gallery' | 'music' | 'notes' | 'calendar' | 'pulse' | 'diary' | 'mail' | 'messages' | 'calls' | 'screen-time' | 'browser' | 'places' | 'memos' | 'notifications' | 'contacts' | 'keepsakes' | 'closet' | 'mood' | 'countdown' | 'saved-places';
 const defaultLayout = {
   first: ['clock', 'photo', 'music-widget'],
   second: ['pulse', 'notes', 'diary', 'calendar', 'settings', 'calls', 'screen-time', 'browser', 'places', 'memos', 'notifications', 'contacts', 'messages', 'keepsakes', 'closet', 'mood', 'countdown'],
@@ -263,7 +264,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   const titles: Record<HomeItem, string> = {
     clock: es ? 'Reloj' : 'Clock', photo: es ? 'Foto' : 'Photo', 'music-widget': labels.music,
     pulse: labels.pulse, notes: labels.notes, diary: 'Secret Space', calendar: labels.calendar,
-    settings: labels.settings, mail: labels.mail, messages: labels.messages, calls: labels.calls, 'screen-time': es ? 'Tiempo de pantalla' : 'Screen Time', browser: es ? 'Navegador' : 'Browser', places: es ? 'Lugares' : 'Places', memos: 'Voice Memos', notifications: es ? 'Notificaciones' : 'Notifications', contacts: es ? 'Contactos' : 'Contacts', keepsakes: 'Keepsakes', closet: 'Closet', mood: 'Mood', countdown: 'Countdown', echo: 'ECHO', gallery: labels.gallery, music: labels.music,
+    settings: labels.settings, mail: labels.mail, messages: labels.messages, calls: labels.calls, 'screen-time': es ? 'Tiempo de pantalla' : 'Screen Time', browser: es ? 'Navegador' : 'Browser', places: 'World', memos: 'Voice Memos', notifications: es ? 'Notificaciones' : 'Notifications', contacts: es ? 'Contactos' : 'Contacts', keepsakes: 'Keepsakes', closet: 'Closet', mood: 'Mood', countdown: 'Countdown', echo: 'ECHO', gallery: labels.gallery, music: labels.music,
   };
   function moveItem(item: HomeItem, destination: Region, target?: HomeItem, bottom = false) {
     const source = regions.find(region => (layout[region] as readonly HomeItem[]).includes(item));
@@ -460,7 +461,8 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   if(screen==='contacts') return <PhoneContacts account={account} universeId={universeId} es={es} onExit={()=>open('home')} onOpen={(app,peer)=>{open(app);setPhonePeer(peer);}}/>;
   if(screen==='notifications') return <PhoneNotifications wallpaper={phone.wallpaper} account={account} universeId={universeId} es={es} onExit={()=>open('home')} onOpen={app=>{if(app==='echo'){if(!isActive)actions.switchIdentity(account.id);navigate('/');}else open(app);}} localNotices={[...(phone.events??[]).filter(e=>e.date&&e.date>=new Date().toISOString().slice(0,10)).map(e=>({id:'calendar:'+e.id,title:e.title||e.text,text:[e.date,e.start].filter(Boolean).join(' · '),app:'calendar' as const,date:e.date??''})),...(phone.notes??[]).map(e=>({id:'note:'+e.id+':'+(e.updatedAt??e.createdAt??''),title:es?'Nota guardada':'Note saved',text:e.title||e.text,app:'notes' as const,date:e.updatedAt??e.createdAt??e.date??''})),...(phone.lastTrack?[{id:'music:'+phone.lastTrack.id,title:es?'Último tema reproducido':'Last track played',text:phone.lastTrack.title,app:'music' as const,date:''}]:[])]}/>;
   if (screen === 'memos') return <PhoneMemos characterId={account.id} name={account.name} es={es} universeId={universeId} onExit={()=>open('home')}/>;
-  if (screen === 'screen-time' || screen === 'browser' || screen === 'places') return <PhoneExtras key={screen} account={account} es={es} universeId={universeId} mode={screen} onExit={()=>open('home')}/>;
+  if(screen==='places') return <PhoneWorld key={key} account={account} universeId={universeId} es={es} events={phone.events??[]} onExit={()=>open('home')} onSavedPlaces={()=>open('saved-places')}/>;
+  if (screen === 'screen-time' || screen === 'browser' || screen === 'saved-places') return <PhoneExtras key={screen} account={account} es={es} universeId={universeId} mode={screen==='saved-places'?'places':screen} onExit={()=>open(screen==='saved-places'?'places':'home')}/>;
   return <main data-phone-app={screen} className="phone-v2-app relative isolate mx-auto min-h-[100dvh] max-w-[520px] px-4 pb-[max(20px,env(safe-area-inset-bottom))] pt-safe text-white">
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 phone-default-backdrop" />
     <header className={`sticky top-[env(safe-area-inset-top)] z-10 mt-2 flex items-center gap-3 px-2 py-1.5 phone-v2-app-header`}>
