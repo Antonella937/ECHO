@@ -1104,6 +1104,54 @@
       "by": [
         "user"
       ]
+    },
+    {
+      "name": "canon_adaptation_create",
+      "description": "Owner creates a fictional, undated calendar proposal and optionally a simulated in-app management notice inspired by one approved career reference.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "item": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 600
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "work",
+              "art",
+              "special"
+            ]
+          },
+          "mail": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kinId",
+          "item",
+          "title",
+          "description",
+          "category",
+          "mail"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
     }
   ],
   "grants": [
