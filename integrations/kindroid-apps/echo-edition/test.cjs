@@ -1303,3 +1303,20 @@ test("foreground and scheduled native text actions share one permission and pers
  const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8"),runtime=fs.readFileSync(path.join(dir,"main.js"),"utf8"),manifest=JSON.parse(fs.readFileSync(path.join(dir,"kin.json"),"utf8"));
  assert.ok(source.includes('name:"auto_text_task"'));assert.ok(runtime.includes("return runNativeTextTask(s,t,attached,true)"));assert.ok(runtime.includes("core.textTasks(s,t.id,now).some"));assert.ok(manifest.actions.some(a=>a.name==="auto_text_task"));
 });
+
+test("native autonomous task action checks current attachment, pause, cooldown and target before provider request",()=>{
+ const core=require("./core.js"),temp=fs.mkdtempSync(path.join(os.tmpdir(),"echo-native-auto-"));try{
+ const s=core.validate(core.empty()),now=Date.now();s.profiles.push({id:"a",name:"A",bio:"",type:"kin"},{id:"b",name:"B",bio:"",type:"user"});
+ s.posts.push({id:"post",author:"b",text:"Studio",source:"manual",at:now-1000,likes:[],comments:[]});Object.assign(s.autonomy,{enabled:true,background:false,characters:["a"],comment:true,pulse:true});
+ const file=path.join(temp,"universe.json");fs.writeFileSync(file,JSON.stringify(s));
+ const fake=path.join(temp,"kin");fs.writeFileSync(fake,["#!/usr/bin/env node","const fs=require('node:fs'),path=require('node:path'),a=process.argv.slice(2),dir=process.env.ECHO_TEST_DIR;","const f=n=>path.join(dir,n);","if(a[0]==='files'&&a[1]==='get'){if(!fs.existsSync(f(a[2]))){console.error('file not found');process.exit(1);}process.stdout.write(fs.readFileSync(f(a[2])));}","if(a[0]==='files'&&a[1]==='put')fs.writeFileSync(f(a[2]),fs.readFileSync(0));","if(a[0]==='kins')console.log(JSON.stringify([{id:'a'}]));","if(a[0]==='ask'){fs.appendFileSync(f('asks'),'1');console.log('Lovely studio');}","if(a[0]==='end')console.log(JSON.stringify(a));"].join("\n"));fs.chmodSync(fake,0o755);
+ const call=input=>cp.spawnSync(process.execPath,["--require",path.join(dir,"test-kin-preload.cjs"),path.join(dir,"main.js")],{encoding:"utf8",input:JSON.stringify({trigger:"action",action:"auto_text_task",input}),env:{...process.env,ECHO_TEST_MOCK:fake,ECHO_TEST_DIR:temp},timeout:20000});
+ const read=()=>JSON.parse(fs.readFileSync(file,"utf8"));
+ assert.match(call({kinId:"b",kind:"comment",target:"post"}).stdout,/No eligible/);
+ assert.match(call({kinId:"a",kind:"comment",target:"missing"}).stdout,/No eligible/);
+ assert.equal(fs.existsSync(path.join(temp,"asks")),false);
+ assert.match(call({kinId:"a",kind:"comment",target:"post"}).stdout,/One text action handled/);assert.equal(read().posts[0].comments[0].text,"Lovely studio");assert.equal(read().receipts[0].status,"done");
+ assert.match(call({kinId:"a",kind:"pulse"}).stdout,/No eligible/);assert.equal(fs.readFileSync(path.join(temp,"asks"),"utf8"),"1");
+ const paused=read();paused.autonomy.enabled=false;paused.receipts[0].at=now-3600000;fs.writeFileSync(file,JSON.stringify(paused));assert.match(call({kinId:"a",kind:"pulse"}).stdout,/No eligible/);assert.equal(fs.readFileSync(path.join(temp,"asks"),"utf8"),"1");
+ }finally{fs.rmSync(temp,{recursive:true,force:true});}
+});
