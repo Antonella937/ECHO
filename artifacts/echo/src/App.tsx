@@ -35,8 +35,7 @@ import { FounderSurprise } from '@/components/echo/founder-surprise';
 import { AppearanceSync } from '@/components/echo/appearance-sync';
 const HashtagPage = lazy(() => import('@/pages/hashtag'));
 const SearchPage = lazy(() => import('@/pages/search'));
-import { AppSkeleton } from '@/components/echo/skeletons';
-import { EchoSplash } from '@/components/branding/echo-brand';
+import { AppSkeleton, InitialLoading, finishInitialLoading } from '@/components/echo/skeletons';
 import HomePage from '@/pages/home';
 const CharacterPhonePage = lazy(() => import('@/pages/character-phone'));
 const ProfilePage = lazy(() => import('@/pages/profile'));
@@ -291,6 +290,7 @@ function CreatorHubDmObserver() {
 }
 
 function ProtectedRouter() {
+  useEffect(()=>{finishInitialLoading();},[]);
   const [location] = useLocation();
   const { user } = useUser();
   const pushUniverse = new URLSearchParams(window.location.search).get("pushUniverse");
@@ -351,7 +351,7 @@ function SessionLoadingFallback() {
     const timer = window.setTimeout(() => setStalled(true), 12000);
     return () => window.clearTimeout(timer);
   }, []);
-  if (!stalled) return <EchoSplash />;
+  if (!stalled) return <InitialLoading />;
   return (
     <main className="grid min-h-[100dvh] place-items-center bg-background px-6 text-center text-foreground">
       <div className="max-w-sm space-y-4">
@@ -509,13 +509,13 @@ function AuthenticatedExperience() {
       </main>
     );
   }
-  if (universeQuery.isLoading || !universeQuery.data) return <AppSkeleton />;
+  if (universeQuery.isLoading || !universeQuery.data) return <InitialLoading />;
 
   const isNewOwner = universeQuery.data.state === null;
   const hasCheckedLegacy = legacyCheck?.ownerId === user.id && legacyCheck.status !== 'checking';
   const hasLegacyData = legacyCheck?.ownerId === user.id && legacyCheck.status === 'present';
   const shouldOnboard = shouldShowCreatorOnboarding(universeQuery.data.state !== null, hasLegacyData);
-  if (isNewOwner && !hasCheckedLegacy) return <AppSkeleton />;
+  if (isNewOwner && !hasCheckedLegacy) return <InitialLoading />;
   if (isNewOwner && legacyCheck?.ownerId === user.id && legacyCheck.status === 'error') {
     return (
       <main className="echo-public ep-onboarding">
@@ -573,7 +573,7 @@ function AuthenticatedExperience() {
   }
 
   return (
-    <SocialStoreProvider key={user.id} userId={user.id} fallback={<AppSkeleton />}>
+    <SocialStoreProvider key={user.id} userId={user.id} fallback={<InitialLoading />}>
       <AppearanceSync />
       <StoryViewerProvider>
         <MusicPlayerProvider><ProtectedRouter /></MusicPlayerProvider>
@@ -595,7 +595,7 @@ function ApiConnection({ children }: { children: ReactNode }) {
       setBaseUrl(null);
     };
   }, [getToken]);
-  return ready ? <>{children}</> : <EchoSplash />;
+  return ready ? <>{children}</> : <InitialLoading />;
 }
 
 function InterfaceLanguageSync() {
