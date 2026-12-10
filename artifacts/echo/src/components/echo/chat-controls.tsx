@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
-import {ChevronDown,Check,X,MoreHorizontal,Rewind,Star,Pencil,GitBranch,Copy,Pin,Trash2,Headphones,Mic,Sparkles,CornerUpLeft} from 'lucide-react';
+import {ChevronDown,Check,X,MoreHorizontal,Rewind,Star,Pencil,GitBranch,Copy,Pin,Trash2,Headphones,Mic,Sparkles,CornerUpLeft,Volume2,Camera,RefreshCw} from 'lucide-react';
 import {useSocial} from '@/store/social-store';
 import {useLanguage} from '@/lib/i18n';
 import {CharacterAvatar} from './avatar';
@@ -13,7 +13,7 @@ export function ChatIdentity({allowed,excluded,disabled=false,hasDraft=false}:{a
  {open&&createPortal(<div className="echo-chat-context" role="dialog" aria-modal="true" aria-label={es?'Elegir identidad':'Choose identity'} onClick={()=>setOpen(false)}><section className="echo-chat-context-panel" onClick={e=>e.stopPropagation()}><header className="flex items-center justify-between"><strong>{es?'Escribiendo como':'Chatting as'}</strong><button type="button" aria-label={es?'Cerrar':'Close'} onClick={()=>setOpen(false)}><X size={20}/></button></header><p className="text-xs text-muted-foreground">{es?'Cambia la identidad activa de ECHO. Cada cuenta conserva su propio historial.':'Switch the active ECHO identity. Each account keeps its own history.'}</p><input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder={es?'Buscar identidad':'Find identity'} className="rounded-xl border border-border bg-background/60 p-2 text-sm"/><div className="max-h-[42dvh] overflow-auto">{choices.filter(c=>(c.name+' '+c.handle).toLowerCase().includes(search.toLowerCase())).map(c=><button key={c.id} type="button" disabled={disabled||syncing} className="flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-secondary/50" onClick={()=>{if(c.id!==me.id){if(hasDraft&&!window.confirm(es?'¿Cambiar identidad y descartar este borrador?':'Switch identity and discard this draft?'))return;actions.switchIdentity(c.id);void actions.retrySync().catch(()=>{});}setOpen(false);}}><CharacterAvatar character={c} size={36}/><span className="min-w-0 flex-1"><strong className="block truncate text-sm">{c.name}</strong><small className="block truncate text-muted-foreground">@{c.handle}</small></span>{c.id===me.id&&<Check size={18} className="text-primary"/>}</button>)}</div></section></div>,document.body)}</div>;
 }
 export const CHAT_REACTIONS = ['❤️','😂','😮','😢','🔥','👍','🖤'] as const;
-const actionIcons={rewind:Rewind,favorite:Star,edit:Pencil,scene:GitBranch,copy:Copy,pin:Pin,delete:Trash2,listen:Headphones,voice:Mic,tweak:Sparkles,reply:CornerUpLeft};
+const actionIcons={rewind:Rewind,favorite:Star,edit:Pencil,scene:GitBranch,copy:Copy,pin:Pin,delete:Trash2,listen:Volume2,voice:Mic,tweak:Sparkles,reply:CornerUpLeft,selfie:Camera,regenerate:RefreshCw};
 export type ChatMenuAction={id:keyof typeof actionIcons;label:string;run?:()=>void;disabled?:boolean;wide?:boolean;selected?:boolean};
 export function ChatActionMenu({actions}:{actions:ChatMenuAction[]}){
  return <>{actions.map(action=>{const Icon=actionIcons[action.id];return <button key={action.id} type="button" data-action={action.id} disabled={action.disabled||!action.run} onClick={action.run} className={action.wide?'echo-chat-action-wide':undefined} aria-pressed={action.id==='favorite'?!!action.selected:undefined}><Icon size={26} strokeWidth={1.8} fill={action.selected?'currentColor':'none'}/><span>{action.label}</span></button>})}</>;
@@ -26,6 +26,19 @@ export function OwnMessageActions({rewind,favorite,edit,scene,copy,favorited=fal
   {id:'scene',label:es?'Crear escena':'Create scene',run:scene,wide:true},
   {id:'copy',label:es?'Copiar':'Copy',run:copy},
  ]}/>;
+}
+export function ReceivedMessageActions({kind,es=false,rewind,favorite,edit,listen,voice,selfie,scene,regenerate,copy,favorited=false}:{kind:'dm'|'group'|'scene';es?:boolean;rewind?:()=>void;favorite?:()=>void;edit?:()=>void;listen?:()=>void;voice?:()=>void;selfie?:()=>void;scene?:()=>void;regenerate?:()=>void;copy?:()=>void;favorited?:boolean}){
+ const common:ChatMenuAction[]=[{id:'rewind',label:'Rewind',run:rewind}];
+ const editAction:ChatMenuAction={id:'edit',label:es?'Editar':'Edit',run:edit};
+ const copyAction:ChatMenuAction={id:'copy',label:es?'Copiar':'Copy',run:copy};
+ if(kind==='scene')return <ChatActionMenu actions={[...common,editAction,copyAction]}/>;
+ return <ChatActionMenu actions={[
+ ...common,{id:'favorite',label:es?'Favorito':'Favorite',run:favorite,selected:favorited},editAction,
+ {id:'listen',label:es?'Generar voz':'Generate voice',run:listen},
+ {id:'voice',label:es?'Respuesta de voz':'Voice reply',run:voice},
+ {id:'selfie',label:'AutoSelfie',run:selfie},
+ {id:'scene',label:es?'Crear escena':'Create scene',run:scene},
+ {id:'regenerate',label:es?'Regenerar':'Regenerate',run:regenerate},copyAction]}/>;
 }
 export function ChatContext({text,mine=false,children,onClose,onReact,reaction}:{text:string;mine?:boolean;children:ReactNode;onClose:()=>void;onReact?:(value:string)=>void;reaction?:string}){
  const es=useLanguage()==='es';
