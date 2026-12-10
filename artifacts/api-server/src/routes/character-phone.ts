@@ -6,7 +6,7 @@ import { db, echoMediaTable } from "@workspace/db";
 import { fetchStored } from "./supabase-storage";
 import { validMediaHeader } from "../lib/mediaSafety";
 import { narrateSceneTurn } from "../autonomy/voice-adapter";
-import { canText } from "../autonomy/phone-text-policy";
+import { canText, groupTextAllowed as groupAllowed } from "../autonomy/phone-text-policy";
 import { EngineError } from "../ai-engine/contracts";
 import { kyruneProvider, isApartment4BKyruneUniverse } from "../ai-engine/kyrune";
 import { atelierLink, isAtelierUniverse, readAtelierMemory } from "../ai-engine/atelier-bridge";
@@ -235,7 +235,13 @@ router.put("/character-phone/comms",requireAuth,async(req,res)=>{
  const q=commWrite.safeParse(req.body);
  if(!q.success){res.status(400).json({error:"INVALID_COMMS"});return;}
  try{
- const ownerId=req.userId!,{universeId,revision,state}=q.data;
+ const ownerId=req.userId!,{universeId,revision}=q.data;
+ const state=q.data.state;
+ // Legacy Mail, Calls and Contacts PUT cannot replace Texts-only records.
+ const prior=(await db.execute(sql`SELECT revision,state FROM echo_phone_comms WHERE owner_id=${ownerId} AND universe_id=${universeId}`)).rows[0];
+ if(prior&&Number(prior.revision)!==revision){res.status(409).json({error:'COMMS_CONFLICT'});return;}
+ const previous=commState.parse(prior?.state??{contacts:[],messages:[],calls:[],prefs:{}});
+ state.textGroups=previous.textGroups;state.groupMessages=previous.groupMessages;state.groupPins=previous.groupPins;state.textBlocks=previous.textBlocks;state.textAutoAttempts=previous.textAutoAttempts;
  const u=await readUniverse(ownerId,universeId);
  if(!u.state){res.status(404).json({error:"UNIVERSE_NOT_FOUND"});return;}
  const ids=new Set(((u.state as {characters?:Array<{id:string}>}).characters??[]).map(c=>c.id));
@@ -256,7 +262,6 @@ async function ownedTextAudio(owner:string,ref:string){if(!/^\/objects\/(?:uploa
 const textAction=z.object({universeId:pulseId,characterId:pulseId,peerId:pulseId,action:z.enum(['send','read','hide','typing','pin','edit','create-group','block']),id:pulseId.optional(),text:z.string().trim().max(3000).optional(),audioRef:textAudio.optional(),typing:z.boolean().optional(),pinned:z.boolean().optional(),blocked:z.boolean().optional(),readIds:z.array(pulseId).max(3000).optional(),members:z.array(pulseId).min(3).max(8).optional(),title:z.string().trim().min(1).max(80).optional(),expectedText:z.string().max(3000).optional()}).strict();
 const textTyping=new Map<string,number>();
 const typingKey=(owner:string,universe:string,a:string,b:string)=>JSON.stringify([owner,universe,a,b]);
-const groupAllowed=(s:z.infer<typeof commState>,g:z.infer<typeof textGroup>,active:Set<string>)=>g.members.every(a=>active.has(a)&&g.members.every(b=>a===b||canText(s,a,b)));
 router.get('/character-phone/texts',requireAuth,async(req,res)=>{
  const q=z.object({universeId:pulseId,characterId:pulseId,peerId:pulseId.optional()}).safeParse(req.query);if(!q.success){res.sendStatus(400);return;}
  try{const owner=req.userId!,{universeId,characterId,peerId}=q.data;const u=await readUniverse(owner,universeId);const chars=(u.state as {characters?:{id:string;archived?:boolean}[]}|null)?.characters??[];if(!chars.some(c=>c.id===characterId&&!c.archived)){res.sendStatus(404);return;}
@@ -278,7 +283,7 @@ router.post('/character-phone/texts',requireAuth,async(req,res)=>{
  if(action==='create-group'||group){
  let next=s;let reply:object={ok:true};
  if(action==='create-group'){if(group){if(group.title===title&&group.members.includes(characterId)&&JSON.stringify([...group.members].sort())===JSON.stringify([...(members??[])].sort())){res.json({ok:true,group});return;}res.sendStatus(409);return;}
- const g=textGroup.safeParse({id:peerId,title,members,createdAt:new Date().toISOString()});if(!g.success||!g.data.members.includes(characterId)||activeIds.has(peerId)||s.contacts.some(c=>c.id===peerId)||groups.length>=200||!groupAllowed(s,g.data,activeIds)){res.status(403).json({error:'TEXTS_GROUP_PERMISSION'});return;}next={...s,textGroups:[...groups,g.data]};reply={ok:true,group:g.data};
+ const g=textGroup.safeParse({id:peerId,title,members,createdAt:new Date().toISOString()});if(!g.success||!g.data.members.includes(characterId)||chars.some(c=>c.id===peerId)||s.contacts.some(c=>c.id===peerId)||groups.length>=200||!groupAllowed(s,g.data,activeIds)){res.status(403).json({error:'TEXTS_GROUP_PERMISSION'});return;}next={...s,textGroups:[...groups,g.data]};reply={ok:true,group:g.data};
  }else if(group){if(!group.members.includes(characterId)){res.sendStatus(404);return;}const allowed=groupAllowed(s,group,activeIds);const messages=s.groupMessages??[];const existing=messages.find(m=>m.id===id&&m.groupId===peerId);const stamp=new Date().toISOString();
  if(action==='send'&&existing){if(existing.from!==characterId||existing.text!==(text??'')||existing.audioRef!==audioRef){res.sendStatus(409);return;}res.json({message:{...existing,to:peerId}});return;}
  if(['send','typing','edit'].includes(action)&&!allowed){res.status(403).json({error:'TEXTS_GROUP_PERMISSION'});return;}
