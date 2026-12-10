@@ -215,6 +215,8 @@ export default function EchoMusicPage() {
   const audioRef = useRef<HTMLAudioElement>(null);
   const globalSession=followGlobal&&global.session?.actor===me.id&&global.session.universe===universeId?global.session:null;
   const activeAudio=()=>globalSession?global.element():audioRef.current;
+  const globalElement=global.element;const cleanupAudio=useRef(globalElement);cleanupAudio.current=globalElement;
+  useEffect(()=>()=>{const a=cleanupAudio.current();if(a?.dataset.clipPreview==='true'){a.pause();delete a.dataset.clipPreview;delete a.dataset.clipEnd;}},[]);
   const objectUrlRef = useRef<string | null>(null);
   const [localAudioUrl, setLocalAudioUrl] = useState<string | null>(null);
   const [localAudioError, setLocalAudioError] = useState('');
@@ -513,6 +515,7 @@ export default function EchoMusicPage() {
     } finally { setImportTrackBusy(false); }
   }
   function deleteDraft(id: string) {
+    if(global.session?.track.id===id)global.stop();
     try {
       const next = library.filter(item => item.id !== id);
       localStorage.setItem(libraryKey(me.id), JSON.stringify(next));
@@ -976,7 +979,7 @@ export default function EchoMusicPage() {
       <div className="absolute inset-0 bg-gradient-to-b from-[#100d12]/35 via-[#100d12]/60 to-[#100d12]/95" />
     </div>
     <header className="relative z-10 flex items-center justify-between">
-      <button type="button" onClick={() => { const a=activeAudio();if(a?.dataset.clipPreview==='true'){a.pause();delete a.dataset.clipPreview;}setPlayerOpen(false); }} aria-label={t("Volver al estudio")} className="grid h-11 w-11 place-items-center"><ChevronDown className="h-7 w-7" /></button>
+      <button type="button" onClick={() => { const a=activeAudio();if(a?.dataset.clipPreview==='true'){a.pause();delete a.dataset.clipPreview;delete a.dataset.clipEnd;}setPlayerOpen(false); }} aria-label={t("Volver al estudio")} className="grid h-11 w-11 place-items-center"><ChevronDown className="h-7 w-7" /></button>
       <span className="text-center text-sm font-semibold">ECHO Music · {loadingSharedId?(mt("Cargando audio…","Loading audio…")):selectedTrack?.status==='saved_audio'||audioUrl?(playing?t("Reproduciendo"):(mt("Canción","Track"))):t("Preparada")}</span>
       <button type="button" onClick={() => setPlayerOptionsOpen(true)} aria-label={mt("Más opciones","More options")} className="grid h-11 w-11 place-items-center"><MoreHorizontal className="h-6 w-6" /></button>
     </header>
@@ -1015,7 +1018,7 @@ export default function EchoMusicPage() {
         <div className="flex gap-2">{([15, 30] as const).map(seconds => <button key={seconds} type="button" onClick={() => { setClipLength(seconds); setClipStart(start => Math.min(start, Math.max(0, actualDuration - seconds))); }} className={`rounded-full px-4 py-2 text-sm ${clipLength === seconds ? 'bg-white text-black' : 'border border-white/30'}`}>{seconds} s</button>)}</div>
         <input type="range" aria-label={t("Inicio del fragmento")} min={0} max={Math.max(0, actualDuration - Math.min(clipLength, actualDuration))} step={1} value={clipStart} onChange={event => { const next = Number(event.target.value); setClipStart(next); const a=activeAudio();if(a)a.currentTime=next; setElapsed(next); }} className="w-full accent-white" />
         <p className="text-xs text-white/70">{t("Fragmento: ")}{formatTime(clipStart)} – {formatTime(clipEnd)}. {t("Los fragmentos de canciones publicadas se pueden adjuntar desde Crear publicación o historia.")}</p>
-        <button type="button" onClick={() => { const a=activeAudio();if(a){a.currentTime=clipStart;a.dataset.clipPreview='true';} setElapsed(clipStart); void activeAudio()?.play().catch(() => setPlaying(false)); }} className="rounded-lg border border-white/30 px-3 py-2 text-xs font-semibold">{t("Escuchar fragmento")}</button>
+        <button type="button" onClick={() => { const a=activeAudio();if(a){a.currentTime=clipStart;a.dataset.clipPreview='true';a.dataset.clipEnd=String(clipEnd);} setElapsed(clipStart); void activeAudio()?.play().catch(() => setPlaying(false)); }} className="rounded-lg border border-white/30 px-3 py-2 text-xs font-semibold">{t("Escuchar fragmento")}</button>
       </section>}</div></details>
       <details className="rounded-xl bg-white/5 p-4 text-xs text-white/75"><summary className="cursor-pointer font-semibold">{t("Ver prompt preparado")}</summary><p className="mt-3 whitespace-pre-wrap">{preview}</p></details>
         </div>
