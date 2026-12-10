@@ -555,3 +555,26 @@ html.theme-light .echo-phone :not(.phone-wallpaper) > time[class~="text-transpar
 .echo-phone .phone-v2-launcher button:focus-visible {outline:2px solid var(--phone-accent);outline-offset:3px}
 @media(max-height:640px){.echo-phone .phone-v2-page{padding-top:5px}.echo-phone .phone-v2-time{font-size:clamp(42px,9dvh,60px)}.echo-phone .phone-v2-page-content{max-width:320px;gap:10px}.echo-phone .phone-v2-clock{padding-bottom:4px}}
 @media(prefers-reduced-motion:reduce){.echo-phone .phone-v2-launcher *{scroll-behavior:auto!important;transition-duration:.01ms!important}}
+
+
+/* Compact desktop navigation from the ECHO Private reference. The rail opens
+   over the content, rather than shifting the feed on every hover. */
+@media(min-width:1024px){
+ .echo-v2-shell{display:grid;grid-template-columns:72px minmax(0,1fr)}
+ .echo-v2-shell .echo-v2-rail{width:72px;padding:24px 10px;z-index:45;background:hsl(var(--background));overflow-x:hidden;transition:width .16s ease}
+ .echo-v2-shell .echo-v2-rail:is(:hover,:focus-within){width:232px;box-shadow:12px 0 30px rgb(0 0 0 / .13)}
+ .echo-v2-rail a{white-space:nowrap;min-width:48px;overflow:hidden}
+ .echo-v2-rail a>span.relative{flex-shrink:0}
+ .echo-v2-rail .echo-v2-rail-label{visibility:hidden;opacity:0;white-space:nowrap;transition:opacity .12s}
+ .echo-v2-rail:is(:hover,:focus-within) .echo-v2-rail-label{visibility:visible;opacity:1}
+ .echo-v2-rail .echo-v2-rail-mark{display:block;font-family:Outfit,ui-rounded,system-ui,sans-serif;font-weight:600;font-size:33px;line-height:1.1;text-align:center}
+ .echo-v2-rail:is(:hover,:focus-within) .echo-v2-rail-mark{display:none}
+ .echo-v2-rail>a.echo-interface-wordmark{min-height:44px;padding-inline:10px}
+ .echo-v2-shell .echo-v2-context{display:none}
+}
+@media(min-width:1440px){
+ .echo-v2-shell{grid-template-columns:72px minmax(0,1fr) 260px}
+ .echo-v2-shell .echo-v2-context{display:flex}
+}
+@media(prefers-reduced-motion:reduce){.echo-v2-shell .echo-v2-rail,.echo-v2-rail .echo-v2-rail-label{transition:none}}
+.echo-v2-shell :is(button,a):focus-visible{outline:2px solid hsl(var(--primary));outline-offset:2px}
