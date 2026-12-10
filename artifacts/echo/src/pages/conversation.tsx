@@ -149,18 +149,20 @@ export default function ConversationPage() {
 
   useEffect(() => {
     if (!id || !user?.id) { setOtherTyping(false); return; }
-    let active = true;
+    let active = true, checking=false, wasTyping=false;
     const check = async () => {
+      if(checking||document.visibilityState==="hidden")return;
+      checking=true;
       try {
         const universeId = getActiveUniverseId(user.id);
-        const result = await customFetch<{ typing: boolean }>(`/api/autonomy/typing?${new URLSearchParams({ universeId, characterId: id })}`, { method: 'GET', responseType: 'json', cache: 'no-store' });
-        if (active) setOtherTyping(result.typing);
-      } catch { if (active) setOtherTyping(false); }
+        const result = await customFetch<{ typing: boolean;phase?:string }>(`/api/autonomy/typing?${new URLSearchParams({ universeId, characterId: id, identityId })}`, { method: 'GET', responseType: 'json', cache: 'no-store' });
+        if (active) {setOtherTyping(result.typing);if(wasTyping&&!result.typing||result.phase==="saving")void refreshDmRef.current().catch(()=>{});wasTyping=result.typing;}
+      } catch { if (active) setOtherTyping(false); } finally {checking=false;}
     };
     void check();
     const timer = window.setInterval(() => void check(), 2000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [id, user?.id]);
+  }, [id, user?.id, identityId]);
 
   const [kindroidFailure, setKindroidFailure] = useState<string | null>(null);
   const [recoveringKindroidReply, setRecoveringKindroidReply] = useState(false);
