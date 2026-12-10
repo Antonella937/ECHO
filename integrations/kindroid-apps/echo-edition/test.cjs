@@ -1368,3 +1368,17 @@ test("audio unlock respects enabled per-chat tones with global sound off",async(
  vm.runInContext('state.preferences.sound="chime"',ctx);
  assert.equal(vm.runInContext('notificationAudioWanted(state,"a")',ctx),true);
 });
+
+test("fast chat edits are scoped, idempotent and retain messages while pinning",()=>{
+ const core=require("./core.js"),s=core.validate(core.empty());
+ s.profiles.push({id:"owner",name:"Owner",bio:"",type:"user"},{id:"kin",name:"Kin",bio:"",type:"kin"},{id:"outsider",name:"Other",bio:"",type:"npc"});core.validate(s);
+ s.chats.push({id:"dm",kind:"dm",title:"Chat",context:"",members:["owner","kin"],messages:[]});
+ const c=s.chats[0],p={op:"send",channel:"dm",actor:"owner",messageId:"m1",text:"Hello",at:100};
+ assert.equal(core.applyFastChatEdit(s,p),true);assert.equal(core.applyFastChatEdit(s,p),false);assert.equal(c.messages.length,1);
+ assert.throws(()=>core.applyFastChatEdit(s,{...p,text:"Changed"}));assert.throws(()=>core.applyFastChatEdit(s,{...p,actor:"outsider",messageId:"m2"}));
+ assert.equal(core.directChatReply(s,"kin",c),true);assert.equal(core.directChatReply(s,"owner",c),false);
+ assert.equal(core.applyFastChatEdit(s,{op:"pin",channel:"dm",actor:"owner",pinned:true}),true);assert.deepEqual(c.pinnedBy,["owner"]);assert.equal(c.messages.length,1);
+ assert.equal(core.applyFastChatEdit(s,{op:"read",channel:"dm",actor:"kin",messageId:"m1"}),true);assert.equal(c.readBy[0].messageId,"m1");
+ assert.equal(core.applyFastChatEdit(s,{op:"read",channel:"dm",actor:"kin",messageId:"m1"}),false);
+ const ctx=screenModel();ctx.fixture=structuredClone(s);assert.equal(vm.runInContext('directChatReply(fixture,"kin",fixture.chats[0])',ctx),true);assert.equal(vm.runInContext('applyFastChatEdit(fixture,{op:"pin",channel:"dm",actor:"owner",pinned:false})',ctx),true);
+});
