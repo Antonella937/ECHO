@@ -120,7 +120,8 @@ export async function recoverKindroidDmFromHistory(ownerId: string, universeId: 
     owner_id=${ownerId} AND universe_id=${universeId} AND idempotency_key=${payloadKey(characterId,messageId)}
     AND character_id=${characterId} AND status='kindroid_payload' LIMIT 1`);
   const payloadHash=receipt.rows[0]?.context_hash;
-  const dispatchAt=new Date(String(receipt.rows[0]?.updated_at)).getTime();
+  const rawDispatchAt=receipt.rows[0]?.updated_at;
+  const dispatchAt=rawDispatchAt instanceof Date?rawDispatchAt.getTime():new Date(String(rawDispatchAt)).getTime();
   if(typeof payloadHash!=="string"||!Number.isFinite(dispatchAt))return "not_verified";
   const allowed=await db.execute(sql`SELECT 1 FROM echo_ai_autonomy_owners o
     JOIN echo_ai_autonomy_characters c ON c.owner_id=o.owner_id
