@@ -1,0 +1,50 @@
+"use strict";
+const http=require("node:http");
+const {auth,jobs}=require("./jobs.cjs");
+const {dispatcher}=require("./dispatch.cjs");
+const {createRequire}=require("node:module");
+const path=require("node:path");
+function makeServer({store,dispatch,operatorToken,bridgeToken}){
+ if(!operatorToken||operatorToken.length<32||!bridgeToken||bridgeToken.length<32||operatorToken===bridgeToken)throw Error("separate pilot tokens required");
+ const callback=new Set(["claim","result","uncertain"]);
+ const operator=new Set(["enqueue","dispatch","status"]);
+ return http.createServer(async(req,res)=>{
+  const send=(code,body)=>{res.writeHead(code,{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});res.end(JSON.stringify(body));};
+  if(req.method==="GET"&&req.url==="/healthz")return send(200,{status:"ok",mode:"isolated-pilot"});
+  const m=/^\/api\/bridge-pilot\/([a-z]+)$/.exec(req.url||"");
+  const op=m?.[1];
+  if(req.method!=="POST"||(!callback.has(op)&&!operator.has(op)))return send(404,{error:"not_found"});
+  if(!auth(req.headers.authorization,callback.has(op)?bridgeToken:operatorToken))return send(401,{error:"unauthorized"});
+  if(!/^application\/json(?:;|$)/i.test(req.headers["content-type"]||""))return send(415,{error:"json_required"});
+  try{
+   let size=0;const chunks=[];
+   for await(const chunk of req){size+=chunk.length;if(size>32768){send(413,{error:"too_large"});return;}chunks.push(chunk);}
+   const input=JSON.parse(Buffer.concat(chunks).toString("utf8"));
+   if(!input||typeof input!=="object"||Array.isArray(input))return send(400,{error:"invalid_input"});
+   if(op==="enqueue"){
+    if(typeof input.jobId!=="string")return send(400,{error:"job_id_required"});
+    const row=await store.enqueue(input.prompt,input.jobId);return send(202,row);
+   }
+   if(op==="status"){const row=await store.status(input.jobId);return send(row?200:404,row||{error:"not_found"});}
+   if(op==="dispatch")return send(200,await dispatch(input.jobId));
+   const result=await store.handle(op,input);return send(result.status==="busy"?409:200,result);
+  }catch{if(!res.headersSent)send(409,{error:"operation_unconfirmed"});}
+ });
+}
+async function start(){
+ if(process.env.ECHO_BRIDGE_PILOT!=="isolated")throw Error("pilot disabled");
+ if(!process.env.PILOT_DATABASE_URL||!process.env.PILOT_KINDROID_WEBHOOK)throw Error("pilot database and webhook required");
+ // Resolve the existing pinned workspace PostgreSQL dependency; never load production DB config.
+ const req=createRequire(path.resolve(__dirname,"../../../lib/db/package.json"));
+ const {Pool}=req("pg");
+ const pool=new Pool({connectionString:process.env.PILOT_DATABASE_URL,connectionTimeoutMillis:5000,statement_timeout:5000,max:4});
+ pool.on("error",()=>console.error("Pilot database idle connection error"));
+ await pool.query("SELECT id FROM echo_bridge_pilot_jobs LIMIT 0");
+ const store=jobs(pool,process.env.PILOT_KIN_ID,process.env.PILOT_WAKE_KEY);
+ const dispatch=dispatcher(process.env.PILOT_KINDROID_WEBHOOK,store);
+ const server=makeServer({store,dispatch,operatorToken:process.env.PILOT_OPERATOR_TOKEN,bridgeToken:process.env.PILOT_BRIDGE_TOKEN});
+ server.listen(Number(process.env.PORT||10000),"0.0.0.0");
+ process.on("SIGTERM",()=>server.close(()=>pool.end()));
+}
+module.exports={makeServer};
+if(require.main===module)start().catch(()=>{console.error("Pilot startup refused; check isolated configuration");process.exitCode=1;});
