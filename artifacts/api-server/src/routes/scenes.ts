@@ -167,11 +167,47 @@ scenesRouter.get("/scenes/:sceneId/events", async (req, res) => {
       AND universe_id = ${parsed.data.universeId} AND scene_id = ${sceneId.data} LIMIT 1`);
     const members = scenes.rows[0]?.participant_ids;
     if (!Array.isArray(members) || !members.includes(viewer.data)) { res.status(403).json({ error: "SCENE_VIEWER_NOT_ALLOWED" }); return; }
-    const rows = await db.execute(sql`SELECT event_id AS "eventId", actor_id AS "actorId", visibility, audience_ids AS "audienceIds", text, photo_path AS "photoPath", created_at AS "createdAt"
+    const rows = await db.execute(sql`SELECT event_id AS "eventId", actor_id AS "actorId", visibility, audience_ids AS "audienceIds", text, photo_path AS "photoPath", reactions, saved_by AS "savedByIds", created_at AS "createdAt"
       FROM echo_scene_events WHERE owner_id = ${req.userId!} AND universe_id = ${parsed.data.universeId}
       AND scene_id = ${sceneId.data} AND (text <> '' OR photo_path IS NOT NULL) ORDER BY created_at, event_id LIMIT 500`);
     res.json({ events: rows.rows.filter(row => row.visibility === "public" || row.actorId === viewer.data || (Array.isArray(row.audienceIds) ? row.audienceIds.includes(viewer.data) : false) || (row.visibility === "participants" && (!Array.isArray(row.audienceIds) || row.audienceIds.length === 0))) });
   } catch { res.status(503).json({ error: "SCENE_EVENTS_UNAVAILABLE" }); }
+});
+// Per-character favorites and reactions. Editing is limited to a safe local turn.
+scenesRouter.patch("/scenes/:sceneId/events/:eventId/actions",async(req,res)=>{
+ const p=scope.extend({actorId:id,reaction:z.enum(["❤️","😂","😮","😢","🔥","👍","🖤"]).optional(),favorite:z.boolean().optional(),text:z.string().trim().min(1).max(5000).optional()}).strict().refine(v=>[v.reaction,v.favorite,v.text].filter(x=>x!==undefined).length===1).safeParse(req.body);
+ const s=id.safeParse(req.params.sceneId),e=id.safeParse(req.params.eventId);
+ if(!p.success||!s.success||!e.success){res.status(400).json({error:"INVALID_MESSAGE_ACTION"});return;}
+ const {universeId,actorId,reaction,favorite,text}=p.data,ownerId=req.userId!,sceneId=s.data,eventId=e.data;
+ try{
+ const result=await db.transaction(async tx=>{
+  const [u]=await tx.select().from(echoUniversesTable).where(and(eq(echoUniversesTable.ownerId,ownerId),eq(echoUniversesTable.universeId,universeId))).for("update").limit(1);
+  if(!u||u.archivedAt||u.deletedAt||u.state.currentCharacterId!==actorId)return {status:403,error:"INVALID_IDENTITY"};
+  const scene=(await tx.execute(sql`SELECT participant_ids,status,turn_settings FROM echo_scenes WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId} FOR UPDATE`)).rows[0];
+  if(!scene||!Array.isArray(scene.participant_ids)||!scene.participant_ids.includes(actorId))return {status:403,error:"SCENE_VIEWER_NOT_ALLOWED"};
+  const target=(await tx.execute(sql`SELECT actor_id,visibility,audience_ids,text,reactions,saved_by FROM echo_scene_events WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId} AND event_id=${eventId} FOR UPDATE`)).rows[0];
+  const audience=Array.isArray(target?.audience_ids)?target.audience_ids:[];
+  if(!target||!(target.actor_id===actorId||target.visibility==="public"||audience.includes(actorId)||(target.visibility==="participants"&&!audience.length)))return {status:404,error:"MESSAGE_NOT_FOUND"};
+  if(text!==undefined){
+   if(target.actor_id!==actorId)return {status:403,error:"NOT_OWN_MESSAGE"};
+   const turn=(scene.turn_settings??{}) as {kindroidGroupId?:string};
+   if(scene.status!=="paused"||turn.kindroidGroupId||await hasSharedChannelBinding({ownerId,universeId,kind:"scene",channelId:sceneId}))return {status:409,error:"EDIT_LINKED_OR_ACTIVE_SCENE"};
+   const latest=(await tx.execute(sql`SELECT event_id FROM echo_scene_events WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId} ORDER BY created_at DESC,event_id DESC LIMIT 1`)).rows[0];
+   const memory=(await tx.execute(sql`SELECT 1 FROM echo_scene_memory WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId} LIMIT 1`)).rows[0];
+   const setup=(u.state.creatorSetup??{}) as Record<string,unknown>;
+   if(latest?.event_id!==eventId||memory||String(setup.universeTimeline??"").includes("[scene:"+sceneId+":"+eventId+"]"))return {status:409,error:"EDIT_HISTORY_OR_CANON"};
+   await tx.execute(sql`UPDATE echo_scene_events SET text=${text} WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId} AND event_id=${eventId}`);
+   return {status:200,text};
+  }
+  const reactions={...((target.reactions??{}) as Record<string,string>)};
+  const saved=new Set<string>(Array.isArray(target.saved_by)?target.saved_by.filter((x):x is string=>typeof x==="string"):[]);
+  if(reaction!==undefined){if(reactions[actorId]===reaction)delete reactions[actorId];else reactions[actorId]=reaction;}
+  if(favorite!==undefined){if(favorite)saved.add(actorId);else saved.delete(actorId);}
+  const savedByIds=[...saved];
+  await tx.execute(sql`UPDATE echo_scene_events SET reactions=${JSON.stringify(reactions)}::jsonb,saved_by=${JSON.stringify(savedByIds)}::jsonb WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId} AND event_id=${eventId}`);
+  return {status:200,reactions,savedByIds};
+ });res.status(result.status).json(result);
+ }catch{res.status(503).json({error:"MESSAGE_ACTION_FAILED"});}
 });
 scenesRouter.post("/scenes/:sceneId/events/:eventId/voice", async (req, res) => {
   const input = scope.extend({ viewerId: id }).strict().safeParse(req.body);
