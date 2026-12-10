@@ -181,10 +181,14 @@ export class UniverseSync {
   async sync() {
     if (this.stopped || !this.view.state || this.preparingImport) return;
     if (this.running) return this.running;
-    this.running = this.perform().finally(() => { this.running = null; });
+    this.running = this.drain().finally(() => { this.running = null; });
     return this.running;
   }
-  private async perform() {
+  private async drain() {
+    // Edits made during a save must not depend on the next polling interval.
+    while (!this.stopped && await this.perform()) { /* drain newer edits */ }
+  }
+  private async perform(): Promise<boolean | void> {
     this.view.busy = true; this.view.error = null; this.emit();
     let localRecoveryFailure: string | null = null;
     try {
@@ -202,8 +206,9 @@ export class UniverseSync {
           Object.keys(this.decisions).length === 0 &&
           same({ ...this.base, currentCharacterId: '' }, { ...this.view.state, currentCharacterId: '' });
         if (attempt === 0 && clean && !localRecoveryFailure && this.remoteRevision !== null && this.io === defaultIO) {
+          const probeGeneration = this.generation;
           const revision = await loadUniverseRevision(this.universeId);
-          if (revision === this.remoteRevision) {
+          if (revision === this.remoteRevision && probeGeneration === this.generation) {
             this.view.lastSavedAt = Date.now();
             return;
           }
@@ -265,7 +270,7 @@ export class UniverseSync {
           this.view.importVerified = true;
         }
         this.view.lastSavedAt = Date.now();
-        return;
+        return this.generation !== generation && !this.view.conflicts.length && !this.view.error;
       }
       throw new Error('Hay cambios simultáneos continuos. Tus cambios están conservados en este dispositivo; reintenta.');
     } catch (e) {
