@@ -1,3 +1,4 @@
+import { bridgeReplyId,bridgeTargetAnswered } from "../ai-engine/bridge-order";
 import { bridgeReceiptKey } from "../ai-engine/echo-bridge-dm";
 import { atelierLink, atelierSocialEnabled, isAtelierUniverse, isAtelierIncomingDm } from "../ai-engine/atelier-bridge";
 import { randomUUID } from "node:crypto";
@@ -86,7 +87,7 @@ export function incomingDmFingerprint(message: Message): string {
     message.musicTrackId ?? null, message.attachments ?? []]);
 }
 export function canCommitKindroidOwnerReply(state: SocialState, characterId: string,
-  opportunity: Opportunity, expectedFingerprint: string): boolean {
+  opportunity: Opportunity, expectedFingerprint: string, orderedBridge=false): boolean {
   const recipientId = opportunity.recipientId;
   if (opportunity.situation !== "dm" || !opportunity.messageId || opportunity.storyId ||
       !recipientId || recipientId !== state.primaryCharacterId) return false;
@@ -98,6 +99,7 @@ export function canCommitKindroidOwnerReply(state: SocialState, characterId: str
       incomingDmFingerprint(target) !== expectedFingerprint) return false;
   const targetTime = timeOf(target.createdAt);
   if (!Number.isFinite(targetTime)) return false;
+  if(orderedBridge)return !bridgeTargetAnswered(state.messages,target);
   // Do not deliver a stale or duplicate answer if this very thread advanced.
   return !state.messages.some(m => m.id !== target.id && m.threadId === target.threadId &&
     !m.storyId &&
@@ -435,7 +437,7 @@ export async function executeAutonomyDecision(input: {
     const receiptKey=rebaseKindroidReply?bridgeReceiptKey(input.characterId,input.opportunity.messageId!):null;
     const bridgeReceipt=receiptKey?await tx.execute(sql`SELECT status FROM echo_ai_autonomy_runs WHERE owner_id=${input.ownerId} AND universe_id=${universeId} AND idempotency_key=${receiptKey} AND status IN ('bridge_payload','bridge_delivered','bridge_cancelled') FOR UPDATE`):null;
     if(bridgeReceipt?.rows[0] && bridgeReceipt.rows[0].status!=="bridge_payload")return {status:"duplicate",reasonCode:"BRIDGE_ALREADY_RESOLVED"};
-    if (rebaseKindroidReply && !canCommitKindroidOwnerReply(state, input.characterId, input.opportunity, input.incomingFingerprint!)) {
+    if (rebaseKindroidReply && !canCommitKindroidOwnerReply(state, input.characterId, input.opportunity, input.incomingFingerprint!,bridgeReceipt?.rows[0]?.status==='bridge_payload')) {
       await tx.update(echoAutonomyRunsTable).set({
         status: "blocked", lastErrorCode: "DM_THREAD_CHANGED_OR_ALREADY_ANSWERED", finishedAt: now, updatedAt: now,
       }).where(eq(echoAutonomyRunsTable.id, run.id));
@@ -548,7 +550,9 @@ export async function executeAutonomyDecision(input: {
           !(atelier && atelierSocialEnabled())) {
         throw new SocialExecutionError("GALLERY_PHOTO_REQUIRED");
       }
-      mutation = applyAutonomyDecision(state, input.characterId, input.opportunity, input.decision, rebaseKindroidReply ? new Date() : now);
+      let firstId=true;
+      const idFactory=bridgeReceipt?.rows[0]?.status==='bridge_payload'?()=>{if(firstId){firstId=false;return bridgeReplyId(input.characterId,input.opportunity.messageId!);}return randomUUID();}:randomUUID;
+      mutation = applyAutonomyDecision(state, input.characterId, input.opportunity, input.decision, rebaseKindroidReply ? new Date() : now,idFactory);
     } catch (error) {
       const reasonCode = error instanceof SocialExecutionError ? error.reasonCode : "ACTION_REVALIDATION_FAILED";
       await tx.update(echoAutonomyRunsTable).set({
