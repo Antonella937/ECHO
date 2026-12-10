@@ -23,6 +23,8 @@ export const AUTONOMY_LIVE_EXECUTION_ENABLED = autonomyProductionGate() || AUTON
 export const DEFAULT_CHARACTER_CONTROL = {
   enabled: false,
   dmEnabled: false,
+  directReplyEnabled: false,
+  storyReplyEnabled: false,
   dmFrequency: "sometimes",
   dmMediaPreference: "text",
   dmInstructions: "",
