@@ -257,7 +257,7 @@ export function chooseAutonomyOpportunity(input: {
   // Reply to the latest unanswered incoming DM before considering unsolicited social activity.
   // All identities in a universe, including owner-controlled identities, can receive replies.
   const incoming = [...state.messages]
-    .filter((message) => message.recipientId === character.id &&
+    .filter((message) => !message.historyOnly && message.recipientId === character.id &&
       message.senderId !== character.id &&
       (!input.deferOwnerIncomingToQueue || message.senderId !== state.primaryCharacterId) &&
       (!input.allowedDmRecipientIds || input.allowedDmRecipientIds.has(message.senderId) || (input.allowOwnerIncomingReplies && message.senderId === state.primaryCharacterId)) &&
