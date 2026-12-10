@@ -10,6 +10,7 @@ import {
   type OwnerConsentAcknowledgement,
 } from '@workspace/api-client-react';
 import { Checkbox } from '@/components/ui/checkbox';
+import { EchoSplash } from '@/components/branding/echo-brand';
 
 export const ALPHA_CONSENT_TEXTS = {
   adultDeclared: 'Declaro que tengo 18 años o más y entiendo que ECHO es una plataforma destinada exclusivamente a personas adultas.',
@@ -97,7 +98,7 @@ export function AlphaConsentBoundary({ children }: { children: React.ReactNode }
     mutation: { onSuccess: data => { queryClient.setQueryData(queryKey, data); } },
   });
 
-  if (!isLoaded) return <Frame><div className="ep-complete" role="status" data-testid="status-consent-loading"><span className="ep-eyebrow">{t("Cargando…")}</span></div></Frame>;
+  if (!isLoaded) return <EchoSplash testId="status-consent-loading" />;
   if (!isSignedIn || !ownerId) return <>{children}</>;
   if (consent.isError) {
     return <Frame><div className="ep-complete" role="alert" data-testid="status-consent-load-error">
@@ -108,7 +109,7 @@ export function AlphaConsentBoundary({ children }: { children: React.ReactNode }
     </div></Frame>;
   }
   if (consent.isLoading || !consent.data) {
-    return <Frame><div className="ep-complete" role="status" data-testid="status-consent-loading"><span className="ep-eyebrow">{t("Cargando ECHO…")}</span></div></Frame>;
+    return <EchoSplash testId="status-consent-loading" />;
   }
   if (consent.data.draftAcknowledged) return <>{children}</>;
   const errorMessage = record.isError ? t('No se pudo registrar el borrador. Inténtalo de nuevo.') : null;
