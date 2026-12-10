@@ -103,9 +103,9 @@ async function start(){
  const memoryWorker=scanner(candidates,{onError:()=>console.warn("Pilot memory scan unconfirmed")});
  const push=process.env.PILOT_PUSH_ENABLED==="true"?pushStore(pool,process.env.PILOT_KIN_ID,process.env.PILOT_PUSH_OWNER_ID):null;
  const sendPush=push?transport({key:process.env.ECHO_ONESIGNAL_REST_API_KEY,ownerId:process.env.PILOT_PUSH_OWNER_ID}):null;
- let pushTimer=null,pushRunning=false,pushStopped=false;
- function kickPush(delay=0){if(!push||pushStopped||pushTimer!==null||pushRunning)return;pushTimer=setTimeout(()=>{pushTimer=null;void drainPush();},delay);}
- async function drainPush(){if(pushStopped||pushRunning)return;pushRunning=true;let pending=false;try{const row=await push.reserve();if(row)await push.finish(row,await sendPush(row));pending=await push.pending();}catch{pending=true;console.warn("Pilot push operation unconfirmed");}finally{pushRunning=false;if(pending)kickPush(5000);}}
+ let pushTimer=null,pushRunning=false,pushStopped=false,pushAgain=false;
+ function kickPush(delay=0){if(!push||pushStopped)return;if(pushRunning){pushAgain=true;return;}if(pushTimer!==null)return;pushTimer=setTimeout(()=>{pushTimer=null;void drainPush();},delay);}
+ async function drainPush(){if(pushStopped||pushRunning)return;pushRunning=true;let pending=false;try{const row=await push.reserve();if(row)await push.finish(row,await sendPush(row));pending=await push.pending();}catch{pending=true;console.warn("Pilot push operation unconfirmed");}finally{pushRunning=false;const again=pushAgain;pushAgain=false;if(again||pending)kickPush(again?0:5000);}}
  const server=makeServer({store,dispatch,operatorToken:process.env.PILOT_OPERATOR_TOKEN,bridgeToken:process.env.PILOT_BRIDGE_TOKEN,kickQueue:queue.kick,memory,candidates,kickMemory:memoryWorker.kick,push,kickPush});
  server.listen(Number(process.env.PORT||10000),"0.0.0.0");
  queue.kick();memoryWorker.kick();kickPush();
