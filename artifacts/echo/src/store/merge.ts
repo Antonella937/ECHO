@@ -7,7 +7,7 @@ export interface MergeConflict {
   remote: unknown;
 }
 export type Resolutions = Record<string, 'local' | 'remote'>;
-export const same = (a: unknown, b: unknown): boolean => JSON.stringify(a, stable) === JSON.stringify(b, stable);
+export const same = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a, stable) === JSON.stringify(b, stable);
 function stable(_key: string, value: unknown): unknown {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value;
@@ -114,9 +114,13 @@ export function mergeUniverse(
     }
     return conflict(b, l, r, path);
   }
-  const state = merge(base ?? undefined, local, remote, '') as SocialState;
+  const state = { ...merge(base ?? undefined, local, remote, '') as SocialState };
+  // The merge may reuse immutable input branches. Never push into either device's original arrays.
+  state.posts = [...state.posts];
+  state.characters = [...state.characters];
+  const postIds = new Set(state.posts.map(p => p.id));
   // A deletion must not silently hide a comment created on another device.
-  for (const postId of new Set(state.comments.filter(c => !state.posts.some(p => p.id === c.postId)).map(c => c.postId))) {
+  for (const postId of new Set(state.comments.filter(c => !postIds.has(c.postId)).map(c => c.postId))) {
     const path = `posts.${postId}`;
     const localPost = local.posts.find(p => p.id === postId);
     const remotePost = remote.posts.find(p => p.id === postId);
