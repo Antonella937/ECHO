@@ -1,3 +1,4 @@
+import {scanAutonomousWorld} from "./world-runtime";
 import {scanAutonomousTexts} from "./phone-text-autonomy";
 import {scanAutonomousInboxNote} from "./inbox-note-autonomy";
 import { nextBridgeTarget } from "../ai-engine/bridge-order";
@@ -578,6 +579,7 @@ export function startAutonomyBackgroundWorker() {
           return false;
         });
         if (secondaryClaimed) {
+        await scanAutonomousWorld().catch(()=>logger.warn("Autonomous World unavailable"));
         await scanAutonomousTexts().catch(()=>logger.warn("Autonomous Texts unavailable"));
         await scanAutonomousInboxNote().catch(()=>logger.warn("Autonomous inbox note unavailable"));
       if (true) {
