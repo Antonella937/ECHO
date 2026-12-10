@@ -583,6 +583,8 @@ function PhoneCalendar({ es, timezone, routine, universeId, characterId, events,
   const today = calendarToday(timezone);
   const [selected,setSelected] = useState(today);
   const [month,setMonth] = useState(today.slice(0,7));
+  const [cycleMarks,setCycleMarks]=useState<Record<string,'recorded'|'estimated'|'spotting'>>({});
+  useEffect(()=>{let active=true;setCycleMarks({});void customFetch<{marks:Record<string,'recorded'|'estimated'|'spotting'>}>('/api/character-phone/wellness/calendar?'+new URLSearchParams({universeId,characterId,month,today}),{responseType:'json'}).then(r=>{if(active)setCycleMarks(r.marks);}).catch(()=>{});return()=>{active=false;};},[universeId,characterId,month,today]);
   const [editor,setEditor] = useState<Entry | null>(null);
   const [direction,setDirection] = useState('');
   const [proposals,setProposals] = useState<CalendarProposal[]>([]);
@@ -662,7 +664,7 @@ function PhoneCalendar({ es, timezone, routine, universeId, characterId, events,
         {(es?['Lu','Ma','Mi','Ju','Vi','Sá','Do']:['M','T','W','T','F','S','S']).map((d,i)=><span key={i} className="py-2 text-[11px] text-white/45">{d}</span>)}
         {Array.from({length:offset},(_,i)=><span key={'blank'+i}/>)}
         {dates.map(day=><button type="button" key={day} aria-pressed={selected===day} aria-label={day} onClick={()=>{setSelected(day);setEditor(null);}} className={'phone-v2-calendar-day relative mx-auto flex h-11 w-full max-w-11 flex-col items-center justify-center rounded-full text-sm '+(selected===day?'phone-v2-calendar-selected':day===today?'phone-v2-calendar-today':'text-white/80')}>
-          {Number(day.slice(-2))}<span className="absolute bottom-1.5 flex gap-0.5">{Array.from(new Set(dayEvents(day).map(e=>e.category??'other'))).slice(0,3).map(c=><span key={c} className="size-1 rounded-full" style={{background:selected===day?'var(--phone-on-accent)':calendarColors[c]}}/>)}</span>
+          {Number(day.slice(-2))}{cycleMarks[day]&&<span aria-label={es?'Marca privada del ciclo':'Private cycle marker'} className={'absolute right-0 top-0 size-2 rounded-full '+(cycleMarks[day]==='recorded'?'bg-rose-500':cycleMarks[day]==='spotting'?'bg-purple-400':'border border-rose-400')}/>}<span className="absolute bottom-1.5 flex gap-0.5">{Array.from(new Set(dayEvents(day).map(e=>e.category??'other'))).slice(0,3).map(c=><span key={c} className="size-1 rounded-full" style={{background:selected===day?'var(--phone-on-accent)':calendarColors[c]}}/>)}</span>
         </button>)}
       </div>
     </div>
