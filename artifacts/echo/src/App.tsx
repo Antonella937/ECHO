@@ -33,20 +33,20 @@ import { MessageSoundObserver } from '@/components/echo/message-sound-observer';
 import { AppIconBadge } from '@/components/echo/app-icon-badge';
 import { FounderSurprise } from '@/components/echo/founder-surprise';
 import { AppearanceSync } from '@/components/echo/appearance-sync';
-const HashtagPage = lazy(() => import('@/pages/hashtag'));
-const SearchPage = lazy(() => import('@/pages/search'));
-import { AppSkeleton, InitialLoading, finishInitialLoading } from '@/components/echo/skeletons';
+import HashtagPage from '@/pages/hashtag';
+import SearchPage from '@/pages/search';
+import { RouteLoading, InitialLoading } from '@/components/echo/skeletons';
 import HomePage from '@/pages/home';
 const CharacterPhonePage = lazy(() => import('@/pages/character-phone'));
-const ProfilePage = lazy(() => import('@/pages/profile'));
-const PostPage = lazy(() => import('@/pages/post'));
+import ProfilePage from '@/pages/profile';
+import PostPage from '@/pages/post';
 const CreatePage = lazy(() => import('@/pages/create'));
-const NotificationsPage = lazy(() => import('@/pages/notifications'));
-const MessagesPage = lazy(() => import('@/pages/messages'));
+import NotificationsPage from '@/pages/notifications';
+import MessagesPage from '@/pages/messages';
 const ScenesPage = lazy(() => import('@/pages/scenes'));
-const ConversationPage = lazy(() => import('@/pages/conversation'));
+import ConversationPage from '@/pages/conversation';
 const GroupConversationPage = lazy(() => import('@/pages/group-conversation'));
-const SavedPage = lazy(() => import('@/pages/saved'));
+import SavedPage from '@/pages/saved';
 const SettingsPage = lazy(() => import('@/pages/settings'));
 const ImageStorageDiagnosticPage = lazy(() => import('@/pages/image-storage-diagnostic'));
 const EchoMusicPage = lazy(() => import('@/pages/echo-music'));
@@ -290,7 +290,6 @@ function CreatorHubDmObserver() {
 }
 
 function ProtectedRouter() {
-  useEffect(()=>{finishInitialLoading();},[]);
   const [location] = useLocation();
   const { user } = useUser();
   const pushUniverse = new URLSearchParams(window.location.search).get("pushUniverse");
@@ -308,7 +307,7 @@ function ProtectedRouter() {
       <FirstWelcomeDialog />
       <FounderSurprise />
       <RoutedErrorBoundary>
-        <Suspense fallback={<AppSkeleton />}>
+        <Suspense fallback={<RouteLoading />}>
         {wrongPushUniverse ? <section className="mx-auto max-w-md space-y-4 px-5 py-12 text-center" role="status"><h1 className="text-lg font-semibold">Este aviso pertenece a otro universo</h1><p className="text-sm text-muted-foreground">Cambiá al universo correspondiente desde Ajustes y volvé a abrir la notificación. No cambiamos tu universo automáticamente.</p><Link href="/settings" className="inline-block rounded-xl border border-border px-4 py-2 text-sm font-semibold">Ir a Ajustes</Link></section> : <Switch>
           <Route path="/" component={HomePage} />
           <Route path="/phone/:id" component={CharacterPhonePage} />
