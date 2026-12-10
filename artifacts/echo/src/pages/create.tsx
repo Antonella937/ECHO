@@ -1,11 +1,12 @@
 import { usePostComposeText } from '@/lib/post-compose-translations';
 import { useLanguage } from '@/lib/i18n';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useUser } from '@clerk/react';
 import { Link, useLocation, useSearch } from 'wouter';
-import { ChevronLeft, ChevronRight, ImagePlus, MapPin, Music2, Plus, RefreshCw, Sparkles, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, ImagePlus, MapPin, Music2, Plus, RefreshCw, Sparkles, Tag, Users, Settings2, X } from 'lucide-react';
 import { AccountMultiPicker } from '@/components/echo/account-multi-picker';
 import { MusicSelectorPreview } from '@/components/echo/music-selector-preview';
+import { FormattingToolbar } from '@/components/echo/formatting-toolbar';
 import { MentionSuggestions } from '@/components/echo/mention-suggestions';
 import { MAX_POST_MEDIA, validatePostMedia } from '@/domain/post-media';
 import type { PostMedia } from '@/domain/types';
@@ -20,6 +21,9 @@ import { customFetch } from '@workspace/api-client-react';
 import { getActiveUniverseId } from '@/store/persistence';
 
 type Mode = 'post' | 'story';
+function ComposeDisclosure({label,icon,summary,children}:{label:string;icon:ReactNode;summary?:string;children:ReactNode}){
+  return <details className="echo-compose-disclosure"><summary><span className="echo-compose-symbol">{icon}</span><span className="min-w-0 flex-1">{label}</span>{summary && <span className="max-w-[35%] truncate text-xs text-muted-foreground">{summary}</span>}<ChevronDown size={16} className="echo-compose-chevron shrink-0"/></summary><div className="echo-compose-content">{children}</div></details>;
+}
 
 export default function CreatePage() {
   const t = usePostComposeText();
@@ -104,6 +108,7 @@ export default function CreatePage() {
     return () => { active = false; };
   }, [galleryPhotoId, galleryIdentityMismatch, universeId, me.id, language, loadedGalleryPhoto]);
   const fileRef = useRef<HTMLInputElement>(null);
+  const captionRef = useRef<HTMLTextAreaElement>(null);
   /** null = append, number = replace that index */
   const replaceAt = useRef<number | null>(null);
   const image = items[0]?.url ?? null;
@@ -285,10 +290,10 @@ export default function CreatePage() {
   };
 
   return (
-    <div>
+    <div className="echo-v2-compose">
       <TopBar title={t(mode === 'story' ? 'Nueva historia' : 'Nueva publicación')} onBack={back} />
-      <form onSubmit={submit} className="px-4 pb-6 pt-4">
-        <div className="mb-5 grid grid-cols-2 rounded-2xl bg-card p-1" role="tablist" aria-label={t("Tipo de contenido")}>
+      <form onSubmit={submit} className="echo-compose-form px-4 pb-6 pt-3">
+        <div className="mb-3 grid grid-cols-2 rounded-2xl bg-secondary/50 p-1" role="tablist" aria-label={t("Tipo de contenido")}>
           {(['post', 'story'] as Mode[]).map((m) => (
             <button
               key={m}
@@ -305,7 +310,7 @@ export default function CreatePage() {
           ))}
         </div>
 
-        <div className="mb-5 flex items-center gap-3 rounded-2xl border border-border p-3">
+        <div className="mb-3 flex items-center gap-3 rounded-2xl border border-border/60 p-3">
           <CharacterAvatar character={me} size={40} className="shrink-0" />
           <div className="min-w-0 flex-1">
             <div className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">{t("Publicando como")}</div>
@@ -316,11 +321,11 @@ export default function CreatePage() {
           </Link>
         </div>
 
-        {mode === 'story' && <div className="mb-4 rounded-2xl border border-border bg-card/60 p-4" data-testid="story-audience">
+        {mode === 'story' && <div className="echo-compose-audience mb-3 rounded-2xl border border-border/60 p-3" data-testid="story-audience">
           <p className="text-sm font-semibold">{t("¿Quién puede ver esta historia?")}</p>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <button type="button" aria-pressed={!closeFriendsOnly} onClick={() => setCloseFriendsOnly(false)} className={cn('h-11 rounded-xl text-sm', !closeFriendsOnly ? 'bg-primary text-primary-foreground' : 'bg-secondary')} data-testid="button-story-audience-everyone">{t("Todos")}</button>
-            <button type="button" aria-pressed={closeFriendsOnly} onClick={() => setCloseFriendsOnly(true)} className={cn('h-11 rounded-xl text-sm', closeFriendsOnly ? 'bg-primary text-primary-foreground' : 'bg-secondary')} data-testid="button-story-audience-close-friends">★ {t("Mejores amigos")}</button>
+          <div className="flex flex-wrap gap-1.5">
+            <button type="button" aria-pressed={!closeFriendsOnly} onClick={() => setCloseFriendsOnly(false)} className={cn('min-h-9 rounded-full px-3 text-xs', !closeFriendsOnly ? 'bg-primary text-primary-foreground' : 'bg-secondary')} data-testid="button-story-audience-everyone">{t("Todos")}</button>
+            <button type="button" aria-pressed={closeFriendsOnly} onClick={() => setCloseFriendsOnly(true)} className={cn('min-h-9 rounded-full px-3 text-xs', closeFriendsOnly ? 'bg-primary text-primary-foreground' : 'bg-secondary')} data-testid="button-story-audience-close-friends">★ {t("Mejores amigos")}</button>
           </div>
           {closeFriendsOnly && <p className="mt-2 text-xs text-muted-foreground">{state.closeFriends?.[me.id]?.length ?? 0} {t('mejores amigos seleccionados. Podés editarlos en Ajustes.')}</p>}
         </div>}
@@ -371,7 +376,7 @@ export default function CreatePage() {
           </div>}
           <textarea aria-label={t("Descripción de imagen IA")} value={aiPrompt} onChange={e => { setAiPrompt(e.target.value.slice(0, 2000)); setAiPreview(false); setAiPrepared(null); setAiGeneratedPath(null); setAiTransferAcknowledged(false); }}
             rows={4} maxLength={2000} placeholder={`${t('Ej.:')} ${me.name} ${t('sacándose una selfie en el backstage después de un concierto, luz tenue, expresión espontánea.')}`}
-            className="mt-3 min-h-28 w-full resize-y rounded-xl border border-input bg-background px-3 py-3 text-sm focus:border-primary/60 focus:outline-none"
+            className="mt-3 min-h-28 w-full resize-none rounded-xl border border-input bg-background px-3 py-3 text-sm focus:border-primary/60 focus:outline-none"
             data-testid="input-ai-image-prompt" />
           <div className="mt-3 rounded-xl border border-border bg-background/40 p-3 text-xs">
             <div className="font-semibold">{t("Estilo:")} {t(({ natural: 'Realismo natural', phone: 'Cámara de celular', analog: 'Analógica / 35 mm', editorial: 'Editorial', cinematic: 'Cinematográfica' } as const)[state.imageStyle ?? 'natural'])}</div>
@@ -419,7 +424,7 @@ export default function CreatePage() {
             {firstIsVideo ? (
               <video src={previewUrl} onLoadedData={() => setLoadedPreviewUrl(previewUrl)} controls playsInline preload="metadata" className="mx-auto block h-[min(240px,34dvh)] w-full bg-black object-contain" data-testid="video-preview" />
             ) : (
-              <img src={previewUrl} onLoad={() => setLoadedPreviewUrl(previewUrl)} alt={items.length > 1 ? `${t('Vista previa, elemento 1 de')} ${items.length}` : t('Vista previa')} className={cn('mx-auto block object-cover', mode === 'story' ? 'aspect-[9/16] h-[min(240px,34dvh)] rounded-[18px]' : 'h-[min(240px,34dvh)] w-full')} data-testid="img-preview" />
+              <img src={previewUrl} onLoad={() => setLoadedPreviewUrl(previewUrl)} alt={items.length > 1 ? `${t('Vista previa, elemento 1 de')} ${items.length}` : t('Vista previa')} className={cn('mx-auto block object-cover', mode === 'story' ? 'aspect-[9/16] h-[min(320px,42dvh)] rounded-[18px] object-contain' : 'max-h-[min(360px,48dvh)] w-full object-contain')} data-testid="img-preview" />
             )}
             <button
               type="button"
@@ -436,7 +441,7 @@ export default function CreatePage() {
             type="button"
             disabled={busy}
             onClick={() => pick(null)}
-            className={cn('flex w-full flex-col items-center justify-center gap-3 rounded-[22px] border border-dashed border-[hsl(240_4%_24%)] bg-card/60 transition-colors hover:border-primary/50', 'h-[min(200px,30dvh)]')}
+            className={cn('flex w-full flex-col items-center justify-center gap-3 rounded-[22px] border border-dashed border-[hsl(240_4%_24%)] bg-card/60 transition-colors hover:border-primary/50', 'h-[min(150px,25dvh)]')}
             data-testid="button-pick-image"
           >
             <span className="grid h-12 w-12 place-items-center rounded-full bg-accent text-accent-foreground">
@@ -485,9 +490,10 @@ export default function CreatePage() {
           </div>
         )}
 
-        <label className="mt-5 block">
+        <label className="mt-4 block">
           <span className="sr-only">{t("Pie de foto")}</span>
           <textarea
+            ref={captionRef}
             value={caption}
             onChange={(e) => setCaption(e.target.value.slice(0, mode === 'story' ? 600 : 5000))}
             rows={4}
@@ -495,23 +501,23 @@ export default function CreatePage() {
             className="min-h-[76px] w-full resize-none rounded-2xl border border-input bg-card px-4 py-3 text-[15px] leading-relaxed placeholder:text-muted-foreground focus:border-primary/60 focus:outline-none"
             data-testid="input-caption"
           />
-          {mode !== "story" && <span className="mt-1 block text-right text-xs text-muted-foreground">{caption.length}/5000</span>}
         </label>
+        <div className="mt-1.5 flex items-center justify-between gap-2"><FormattingToolbar inputRef={captionRef} value={caption} onChange={setCaption} maxLength={mode === "story" ? 600 : 5000}/><span className="text-xs tabular-nums text-muted-foreground">{caption.length}/{mode === "story" ? 600 : 5000}</span></div>
         <MentionSuggestions text={caption} onPick={(t) => setCaption(t.slice(0, mode === 'story' ? 600 : 5000))} excludeId={me.id} className="mt-2" />
 
         {mode === 'story' && (
           <div className="mt-3 grid gap-3">
-            <AccountMultiPicker value={mentioned} onChange={setMentioned} label={t("Mencionar cuentas")} excludeId={me.id} max={50} testId="picker-story-mentions" />
+            <ComposeDisclosure label={t("Mencionar cuentas")} icon={<Tag size={18}/>} summary={mentioned.length?String(mentioned.length):undefined}><AccountMultiPicker value={mentioned} onChange={setMentioned} label={t("Mencionar cuentas")} excludeId={me.id} max={50} testId="picker-story-mentions" /></ComposeDisclosure>
             {universeId === '94a3f816-b207-4bb6-9e08-c3db955a82e8' && <div><AccountMultiPicker value={depicted} onChange={setDepicted} label="Quién aparece en la foto / Who is pictured" peopleOnly max={50} testId="picker-story-depicted" /><p className="mt-1 text-xs text-muted-foreground">Incluí tu personaje si aparece. No es lo mismo que mencionar o dar créditos.</p></div>}
-            <MusicSelectorPreview title={musicTitle} artist={musicArtist} onTitleChange={setMusicTitle} onArtistChange={setMusicArtist} story selectedTrack={selectedMusicTrack} onTrackChange={setSelectedMusicTrack} />
+            <ComposeDisclosure label="ECHO Music" icon={<Music2 size={18}/>} summary={selectedMusicTrack?.title || musicTitle}><MusicSelectorPreview title={musicTitle} artist={musicArtist} onTitleChange={setMusicTitle} onArtistChange={setMusicArtist} story selectedTrack={selectedMusicTrack} onTrackChange={setSelectedMusicTrack} /></ComposeDisclosure>
           </div>
         )}
 
-        {mode === 'post' && <div className="mt-3"><MusicSelectorPreview title={musicTitle} artist={musicArtist} onTitleChange={setMusicTitle} onArtistChange={setMusicArtist} story={false} selectedTrack={selectedMusicTrack} onTrackChange={setSelectedMusicTrack} /></div>}
+        {mode === 'post' && <div className="mt-3"><ComposeDisclosure label="ECHO Music" icon={<Music2 size={18}/>} summary={selectedMusicTrack?.title || musicTitle}><MusicSelectorPreview title={musicTitle} artist={musicArtist} onTitleChange={setMusicTitle} onArtistChange={setMusicArtist} story={false} selectedTrack={selectedMusicTrack} onTrackChange={setSelectedMusicTrack} /></ComposeDisclosure></div>}
 
         {mode === 'post' && (
           <>
-            <label className="mt-3 flex items-center gap-3 rounded-2xl border border-input bg-card px-4">
+            <div className="mt-3"><ComposeDisclosure label={t("Añadir ubicación")} icon={<MapPin size={18}/>} summary={location}><label className="flex items-center gap-3 rounded-xl border border-input px-3">
               <MapPin className="h-4 w-4 text-muted-foreground" strokeWidth={1.6} />
               <input
                 aria-label={t("Ubicación")}
@@ -521,13 +527,13 @@ export default function CreatePage() {
                 className="h-12 flex-1 bg-transparent text-[15px] placeholder:text-muted-foreground focus:outline-none"
                 data-testid="input-location"
               />
-            </label>
-            <div className="mt-3"><AccountMultiPicker value={tagged} onChange={setTagged} label={t("Etiquetar cuentas")} excludeId={me.id} testId="picker-post-tags" /></div>
+            </label></ComposeDisclosure></div>
+            <div className="mt-3"><ComposeDisclosure label={t("Etiquetar cuentas")} icon={<Tag size={18}/>} summary={tagged.length?String(tagged.length):undefined}><AccountMultiPicker value={tagged} onChange={setTagged} label={t("Etiquetar cuentas")} excludeId={me.id} testId="picker-post-tags" /></ComposeDisclosure></div>
             {universeId === '94a3f816-b207-4bb6-9e08-c3db955a82e8' && <div className="mt-3"><AccountMultiPicker value={depicted} onChange={setDepicted} label="Quién aparece en la publicación / Who is pictured" peopleOnly max={50} testId="picker-post-depicted" /><p className="mt-1 text-xs text-muted-foreground">Personajes que aparecen en al menos una foto, no créditos de diseño o fotografía.</p></div>}
-            <div className="mt-3"><AccountMultiPicker value={collaborators} onChange={setCollaborators} label={extra(0)} excludeId={me.id} max={10} testId="picker-post-collaborators" />
-              <p className="mt-1 text-xs text-muted-foreground">{extra(1)}</p>
+            <div className="mt-3"><ComposeDisclosure label={extra(0)} icon={<Users size={18}/>} summary={collaborators.length?String(collaborators.length):undefined}><AccountMultiPicker value={collaborators} onChange={setCollaborators} label={extra(0)} excludeId={me.id} max={10} testId="picker-post-collaborators" />
+              <p className="mt-1 text-xs text-muted-foreground">{extra(1)}</p></ComposeDisclosure>
             </div>
-            <section className="mt-3 rounded-2xl border border-border p-3">
+            <div className="mt-3"><ComposeDisclosure label={language==="es"?"Opciones adicionales":"Additional options"} icon={<Settings2 size={18}/>} summary={pollEnabled?extra(2):undefined}><section className="rounded-2xl border border-border p-3">
               <label className="flex items-center justify-between gap-3 text-sm font-medium">{extra(2)}<Switch checked={pollEnabled} onCheckedChange={setPollEnabled} /></label>
               {pollEnabled && <div className="mt-3 grid gap-2">
                 <input value={pollQuestion} onChange={e => setPollQuestion(e.target.value.slice(0, 200))} maxLength={200} placeholder={extra(3)} className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm" />
@@ -548,7 +554,7 @@ export default function CreatePage() {
                 <span className="text-xs text-muted-foreground">{t('Aparecerá en el círculo de')} {me.name.split(' ')[0]}{items.length > 1 ? t(' · se usa solo el primer archivo') : ''}</span>
               </span>
               <Switch checked={alsoStory} onCheckedChange={setAlsoStory} data-testid="switch-also-story" />
-            </label>
+            </label></ComposeDisclosure></div>
           </>
         )}
 
@@ -563,7 +569,7 @@ export default function CreatePage() {
         <button
           type="submit"
           disabled={mediaSource === 'ai' || !image || busy || galleryLoading || galleryIdentityMismatch || tooManyForStory || musicPartial}
-          className="tap mt-6 h-12 w-full rounded-2xl bg-primary text-[15px] font-semibold text-primary-foreground disabled:opacity-40"
+          className="tap mt-5 h-12 w-full rounded-[20px] bg-primary text-[15px] font-semibold text-primary-foreground disabled:opacity-40"
           data-testid="button-publish"
         >
           {t(mode === 'story' ? 'Publicar historia' : 'Publicar')}
