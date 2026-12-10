@@ -40,7 +40,7 @@ export async function recoverBridgeDm(ownerId:string,universeId:string,character
    await tx.execute(sql`UPDATE echo_ai_autonomy_runs SET status='bridge_cancelled',finished_at=now(),updated_at=now() WHERE owner_id=${ownerId} AND universe_id=${universeId} AND idempotency_key=${key}`);
    return "not_verified" as const;
   }
-  const opportunity={situation:"dm" as const,messageId,recipientId:target.senderId};
+  const opportunity={situation:"dm" as const,messageId,recipientId:target.senderId,reasonCode:"OPPORTUNITY_SELECTED" as const,reason:"Confirmed bridge response",localHour:0,timezone:"UTC"};
   if(!canCommitKindroidOwnerReply(state,characterId,opportunity,incomingDmFingerprint(target)))return "not_verified" as const;
   const permission=await tx.execute(sql`SELECT 1 FROM echo_kindroid_character_links WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND kin_id=${kinId} AND enabled=true AND NOT EXISTS(SELECT 1 FROM echo_dm_request_decisions WHERE owner_id=${ownerId} AND universe_id=${universeId} AND actor_id=${target.senderId} AND sender_id=${characterId} AND status='blocked')`);
   if(!permission.rows.length)return "not_verified" as const;
