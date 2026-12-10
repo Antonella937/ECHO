@@ -334,9 +334,7 @@ const kindroidHistoryChecks = new Map<string, number>();
 // A linked group message over the old limit was never sent by the old route.
 // Resume only the explicit rollout incident or new messages with durable part receipts.
 async function recoverLongKindroidGroupTurn():Promise<void>{
-  const cutoff=Date.parse(process.env.ECHO_NATIVE_GROUP_QUEUE_CUTOVER_AT??'');
-  const nativeQueue=process.env.ECHO_NATIVE_GROUP_QUEUE_ENABLED==='true'&&Number.isFinite(cutoff);
-  const since=new Date(nativeQueue?cutoff:0).toISOString();
+
   const pending=await db.execute(sql`SELECT g.owner_id,g.universe_id,g.id AS group_id,g.kindroid_group_id,g.participant_ids,m.id AS message_id,m.sender_id,m.body
     FROM echo_group_conversations g JOIN echo_universes u USING(owner_id,universe_id)
     JOIN echo_ai_autonomy_owners o ON o.owner_id=g.owner_id AND o.kill_switch_engaged=false
@@ -345,7 +343,8 @@ async function recoverLongKindroidGroupTurn():Promise<void>{
       ORDER BY created_at DESC,id DESC LIMIT 1) m
     WHERE g.kindroid_group_id IS NOT NULL AND g.universe_id='primary'
       AND u.archived_at IS NULL AND u.deleted_at IS NULL
-      AND m.sender_id=u.state->>'primaryCharacterId' AND (length(m.body)>1500 OR (${nativeQueue} AND m.created_at>=${since}::timestamptz AND length(m.body)>0 AND COALESCE(m.attachments,'[]'::jsonb)='[]'::jsonb))
+      AND m.sender_id=u.state->>'primaryCharacterId' AND length(m.body)>1500
+      AND NOT EXISTS(SELECT 1 FROM echo_ai_autonomy_runs r WHERE r.owner_id=g.owner_id AND r.universe_id=g.universe_id AND r.target_id=m.id AND r.status IN('group_owner_queued','group_owner_sent'))
       AND (g.autonomy_claim_until IS NULL OR g.autonomy_claim_until<now())
       AND m.created_at<now()-interval '2 minutes'
       AND (m.id='d8a6f180-9ff0-412d-a905-80642181cbfa' OR m.created_at>'2026-12-07 17:10:05+00')
@@ -367,6 +366,39 @@ async function recoverLongKindroidGroupTurn():Promise<void>{
     if(result.status!=="sent"||!("replyId" in result)||!result.replyId||!result.speakerId)break;
     previous={id:result.replyId,speakerId:result.speakerId};
   }
+}
+
+// Queue every new plain owner turn, not merely the latest turn. Never replay
+// legacy messages without the transactional queue marker.
+async function recoverNativeGroupQueue():Promise<void>{
+ if(process.env.ECHO_NATIVE_GROUP_QUEUE_ENABLED!=='true')return;
+ const pending=await db.execute(sql`SELECT r.idempotency_key,r.context_hash,r.status,g.owner_id,g.universe_id,g.id AS group_id,g.kindroid_group_id,g.participant_ids,m.id AS message_id,m.sender_id,m.body
+ FROM echo_ai_autonomy_runs r JOIN echo_group_messages m ON m.owner_id=r.owner_id AND m.universe_id=r.universe_id AND m.id=r.target_id
+ JOIN echo_group_conversations g ON g.owner_id=m.owner_id AND g.universe_id=m.universe_id AND g.id=m.group_id
+ JOIN echo_universes u ON u.owner_id=g.owner_id AND u.universe_id=g.universe_id
+ JOIN echo_ai_autonomy_owners o ON o.owner_id=g.owner_id AND o.kill_switch_engaged=false
+ WHERE r.status='group_owner_queued' AND g.universe_id='primary' AND g.kindroid_group_id IS NOT NULL
+ AND u.archived_at IS NULL AND u.deleted_at IS NULL AND COALESCE(u.state#>>'{settings,autonomyPaused}','false')<>'true'
+ AND m.sender_id=u.state->>'primaryCharacterId' AND g.participant_ids ? m.sender_id
+ AND (g.autonomy_claim_until IS NULL OR g.autonomy_claim_until<now())
+ AND NOT EXISTS(SELECT 1 FROM echo_group_messages earlier JOIN echo_ai_autonomy_runs q ON q.owner_id=earlier.owner_id AND q.universe_id=earlier.universe_id AND q.target_id=earlier.id
+ WHERE earlier.owner_id=m.owner_id AND earlier.universe_id=m.universe_id AND earlier.group_id=m.group_id AND q.status='group_owner_queued' AND (earlier.created_at,earlier.id)<(m.created_at,m.id))
+ AND NOT EXISTS(SELECT 1 FROM echo_ai_autonomy_runs q WHERE q.owner_id=r.owner_id AND q.universe_id=r.universe_id AND q.target_id=m.id AND q.status IN('group_part_ambiguous','group_part_dispatching'))
+ ORDER BY m.created_at,m.id LIMIT 1`);
+ const r=pending.rows[0];if(!r)return;
+ const owner=String(r.owner_id),universe=String(r.universe_id),group=String(r.group_id),message=String(r.message_id),actor=String(r.sender_id),body=String(r.body),kinGroup=String(r.kindroid_group_id);
+ if(createHash('sha256').update(JSON.stringify([kinGroup,body])).digest('hex')!==r.context_hash||await hasSecondaryKyruneParticipant(owner,universe,r.participant_ids))return;
+ if(!await deliverLongKindroidGroupMessage(owner,universe,group,message,kinGroup,actor,body))return;
+ await db.execute(sql`UPDATE echo_ai_autonomy_runs SET status='group_owner_sent',finished_at=now(),updated_at=now() WHERE owner_id=${owner} AND universe_id=${universe} AND idempotency_key=${String(r.idempotency_key)} AND status='group_owner_queued'`);
+ // A newer queued owner turn must reach Kindroid first. Generation is only
+ // allowed against the current latest confirmed turn, not each old message.
+ const latest=(await db.execute(sql`SELECT id FROM echo_group_messages WHERE owner_id=${owner} AND universe_id=${universe} AND group_id=${group} ORDER BY created_at DESC,id DESC LIMIT 1`)).rows[0];
+ if(latest?.id!==message)return;
+ const key="kindroid-group-turn:"+createHash("sha256").update(JSON.stringify([group,message])).digest("hex");
+ const claim=await db.execute(sql`INSERT INTO echo_ai_autonomy_runs(owner_id,universe_id,character_id,idempotency_key,status,situation,target_id,source_revision,attempt_count,created_at,updated_at)
+ VALUES(${owner},${universe},${actor},${key},'group_turn_started','group_dm',${message},(SELECT revision FROM echo_universes WHERE owner_id=${owner} AND universe_id=${universe}),1,now(),now()) ON CONFLICT(owner_id,universe_id,idempotency_key) DO NOTHING RETURNING id`);
+ if(!claim.rows.length)return;
+ await runGroupAutonomyOnce(owner,universe,group,false,undefined,message);
 }
 
 async function scanPendingKindroidDms(): Promise<void> {
@@ -474,6 +506,7 @@ export function startAutonomyBackgroundWorker() {
       await scanOrderedBridgeDm().catch(()=>logger.warn("Ordered bridge DM queue unavailable"));
       await scanPendingKindroidDms();
       await scanPendingSecondaryKyruneDms().catch(error=>logger.warn({code:error instanceof Error?error.name:"UNKNOWN"},"Secondary Kyrune DM recovery failed"));
+      await recoverNativeGroupQueue().catch(error=>logger.warn({code:error instanceof Error?error.name:'UNKNOWN'},'Native group queue recovery failed'));
       await recoverLongKindroidGroupTurn().catch(error=>logger.warn({code:error instanceof Error?error.message:"UNKNOWN"},"Long Kindroid group recovery failed"));
       return { status: "completed", evaluated: 0, executed: 0, noAction: 0, failed: 0 };
     },
