@@ -460,7 +460,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   const secretApp = screen === 'diary' ? <PhoneSecret account={account} universeId={universeId} es={es} legacy={phone.diary??[]} onExit={()=>open('home')}/> : null;
   if(secretApp) return secretApp;
   if(screen==='mail') return <PhoneMail account={account} universeId={universeId} es={es} initialPeer={phonePeer} onExit={()=>open('home')}/>;
-  if(screen==='messages') return <PhoneTexts account={account} universeId={universeId} es={es} initialPeer={phonePeer} onExit={()=>open('home')}/>;
+  if(screen==='messages') return <PhoneTexts ownerKey={ownerKey} account={account} universeId={universeId} es={es} initialPeer={phonePeer} onExit={()=>open('home')}/>;
   const commApp = screen === 'calls' ? <PhoneComms key={screen} account={account} universeId={universeId} es={es} mode={screen} initialPeer={phonePeer} onExit={()=>open('home')}/> : null;
   if (commApp) return commApp;
   if(screen==='gallery') return <PhoneGallery account={account} universeId={universeId} es={es} isActive={isActive} onExit={()=>open('home')} onWallpaper={ref=>{save({...phone,wallpaper:ref});}} onWidget={ref=>{save({...phone,widgetPhoto:ref});}} onActivate={()=>actions.switchIdentity(account.id)}/>;
