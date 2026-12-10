@@ -168,3 +168,24 @@ test("push endpoint is operator-only, explicitly requested and disabled without 
  finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
  }
 });
+
+test("ECHO memory uses authoritative context and exact unchanged source evidence",()=>{
+ const {buildEchoContext,turnProof,echoContext}=require("./server/memory.cjs");
+ const threadId="bbbb1111-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+ const evidence={source_job_id:id,source_status:"done",source_user:"We finished rehearsal.",source_answer:"Wonderful."};
+ const envelope=echoContext({threadId,message:"rehearsal",context:"Current ECHO dialogue",proofs:[{jobId:id,hash:turnProof(evidence.source_user,evidence.source_answer)}]});
+ const memories=[{...evidence,fact:"Confirmed rehearsal",pinned:true},{...evidence,source_user:"Rewound message",fact:"Stale fact",pinned:true},{fact:"Independent owner-approved fact",pinned:true},{fact:"Inactive fact",pinned:true,active:false}];
+ const prompt=buildEchoContext("rehearsal",envelope,memories);
+ assert.match(prompt,/Current ECHO dialogue/);assert.match(prompt,/Confirmed rehearsal/);assert.match(prompt,/Independent owner-approved fact/);
+ assert.doesNotMatch(prompt,/Stale fact|Inactive fact|Wonderful\./);
+ const rewound=buildEchoContext("rehearsal",{...envelope,proofs:[]},memories);
+ assert.doesNotMatch(rewound,/Confirmed rehearsal|Stale fact/);
+ assert.throws(()=>echoContext({threadId,message:"x",context:"ok",proofs:[{jobId:id,hash:"wrong"}]}));
+ assert.ok(buildEchoContext("x",{context:"x".repeat(6000),proofs:[]},Array.from({length:8},()=>({fact:"x".repeat(600),pinned:true}))).length<=7600);
+});
+test("ECHO memory endpoint requires operator token, not bridge callback token",async()=>{
+ const seen=[];const server=makeServer({store:{},dispatch:async()=>{},operatorToken:operator,bridgeToken:bridge,memory:{submitEcho:async input=>{seen.push(input);return {jobId:id,status:"queued"};}},kickQueue:()=>seen.push("kick")});
+ server.listen(0,"127.0.0.1");await once(server,"listening");const url="http://127.0.0.1:"+server.address().port+"/api/bridge-pilot/echo-memory-submit";
+ const post=token=>fetch(url,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({jobId:id})});
+ try{assert.equal((await post(bridge)).status,401);assert.equal(seen.length,0);assert.equal((await post(operator)).status,202);assert.deepEqual(seen,[{jobId:id},"kick"]);}finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
+});
