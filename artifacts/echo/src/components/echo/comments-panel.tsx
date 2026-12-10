@@ -45,7 +45,7 @@ export function CommentList({ postId, onReply, highlightId }: { postId: string; 
     );
 
   return (
-    <ul className="flex flex-col gap-5 py-2">
+    <ul className="flex flex-col gap-3.5 py-2">
       {roots.map((c) => (
         <CommentNode key={c.id} comment={c} replies={replies} onReply={onReply} highlightId={highlightId} depth={0} />
       ))}
@@ -69,7 +69,7 @@ function CommentNode({ comment, replies, onReply, highlightId }: { comment: Comm
     <li data-testid={`thread-comment-${comment.id}`} className="min-w-0">
       <CommentRow comment={comment} onReply={onReply} highlight={highlightId === comment.id} />
       {threadReplies.length > 0 && (
-        <ul className="mt-4 ml-8 min-w-0 flex flex-col gap-4 border-l border-border/70 pl-3">
+        <ul className="mt-3 ml-8 min-w-0 flex flex-col gap-3 pl-2">
           {threadReplies.map((reply) => (
             <li key={reply.id} className="min-w-0" data-testid={`thread-comment-${reply.id}`}>
               <CommentRow comment={reply} onReply={onReply} small highlight={highlightId === reply.id} />
@@ -96,7 +96,7 @@ function CommentRow({ comment, onReply, small, highlight }: { comment: Comment; 
   const canDelete = comment.authorId === me.id || state.posts.some(p => p.id === comment.postId && p.authorId === me.id);
   return (
     <div className={cn('flex gap-3 rounded-2xl transition-colors', highlight && 'bg-accent/50 -mx-2 p-2')} data-testid={`comment-${comment.id}`}>
-      {comment.guestHandle ? <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-secondary text-xs">♡</div> : author && <Link href={`/profile/${author.id}`} className="shrink-0" data-testid={`link-comment-author-${comment.id}`}><CharacterAvatar character={author} size={small ? 28 : 34} /></Link>}
+      {comment.guestHandle ? <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-secondary text-xs">♡</div> : author && <Link href={`/profile/${author.id}`} className="shrink-0" data-testid={`link-comment-author-${comment.id}`}><CharacterAvatar character={author} size={small ? 26 : 32} /></Link>}
       <div className="min-w-0 flex-1">
         <p className="text-[14px] leading-snug">
           {comment.guestHandle ? <span className="mr-1.5 font-semibold">@{comment.guestHandle}</span> : author && <Link href={`/profile/${author.id}`} className="mr-1.5 font-semibold">{author.handle}<VerifiedBadge account={author} className="ml-0.5 h-3.5 w-3.5 align-[-2px]" /></Link>}
@@ -231,7 +231,7 @@ export function CommentComposer({ postId, replyTo, onClearReply, autoFocus }: { 
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder={replyTo ? t('Escribe tu respuesta…') : `${t('Comentar como')} ${me.name.split(' ')[0]}…`}
-          className="min-h-11 min-w-0 flex-1 resize-y rounded-2xl border border-input bg-background px-4 py-3 text-[15px] placeholder:text-muted-foreground focus:border-primary/60 focus:outline-none"
+          className="min-h-11 min-w-0 flex-1 resize-none rounded-2xl border border-input bg-background px-4 py-3 text-[15px] placeholder:text-muted-foreground focus:border-primary/60 focus:outline-none"
           aria-label={t("Comentario")}
           data-testid="input-comment"
         />
