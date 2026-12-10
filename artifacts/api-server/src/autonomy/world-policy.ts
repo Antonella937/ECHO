@@ -1,0 +1,46 @@
+// Deterministic fictional movement. No provider calls or inferred locations.
+export type Place={id:string;name:string;world:'buenos-aires'|'seoul';x:number;y:number;kind?:string;rooms?:string[]};
+export type Position={character:string;from:string|null;to:string;start:number;end:number;route:'streets'|'flight';activity?:{label:string;room:string;at:number;until:number};sourceKey?:string;manualUntil?:number};
+export type Plan={id:string;character:string;placeId:string;title:string;start:number;end:number;kind:'event'|'flight';originId?:string;eventId?:string};
+export type Visit={id:string;character:string;placeId:string;arrivedAt:number;label?:string};
+export type World={places:Place[];positions:Position[];automation?:string[];agenda?:Plan[];visits?:Visit[]};
+type Routine={id?:string;title?:string;activity?:string;weekdays?:number[];start?:string;end?:string;location?:string;recurrence?:string;date?:string|null};
+export type Actor={id:string;archived?:boolean;configuration?:{routine?:{timezone?:string;entries?:Routine[]}}};
+const normalize=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+const zone=(city:Place['world'])=>city==='seoul'?'Asia/Seoul':'America/Argentina/Buenos_Aires';
+const minute=(v?:string)=>v&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v)?Number(v.slice(0,2))*60+Number(v.slice(3)):NaN;
+function local(now:number,tz:string){const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now).map(p=>[p.type,p.value]));const date=p.year+'-'+p.month+'-'+p.day;return {date,minute:Number(p.hour)*60+Number(p.minute),weekday:new Date(date+'T12:00:00Z').getUTCDay()||7};}
+export function worldDecision(w:World,actor:Actor,now:number):Position|undefined{
+ if(actor.archived||!w.automation?.includes(actor.id))return;
+ const p=w.positions.find(x=>x.character===actor.id);
+ if(!p||p.end>now||(p.manualUntil??0)>now||(p.activity?.until??0)>now)return;
+ const origin=w.places.find(x=>x.id===p.to);if(!origin)return;
+ // Explicit overlapping plans are ambiguous; do not choose one silently.
+ const due=(w.agenda??[]).filter(a=>a.character===actor.id&&a.start<=now&&a.end>now&&a.id!==p.sourceKey);
+ if(due.length>1)return;
+ const plan=due[0];
+ let dest:Place|undefined,label='',key='',until=0,flight=false;
+ if(plan){dest=w.places.find(x=>x.id===plan.placeId);if(!dest)return;
+  flight=plan.kind==='flight';
+  if(flight){if(plan.originId!==origin.id||origin.kind!=='airport'||dest.kind!=='airport'||origin.world===dest.world||now-plan.start>15*60000)return;return {character:actor.id,from:origin.id,to:dest.id,start:now,end:plan.end,route:'flight',sourceKey:plan.id};}
+  if(dest.world!==origin.world)return;
+  label=plan.title;key=plan.id;until=plan.end;
+ }else{
+  const routine=actor.configuration?.routine;let tz=zone(origin.world);
+  try{if(routine?.timezone&&new Intl.DateTimeFormat('en',{timeZone:routine.timezone}).resolvedOptions().timeZone!==new Intl.DateTimeFormat('en',{timeZone:tz}).resolvedOptions().timeZone)return;}catch{return;}
+  const clock=local(now,tz);
+  const candidates=(routine?.entries??[]).filter(r=>r.id&&r.title&&r.location&&(r.recurrence==='once'?r.date===clock.date:r.weekdays?.includes(clock.weekday))&&minute(r.start)<=clock.minute&&minute(r.end)>clock.minute);
+  if(candidates.length!==1)return;
+  const r=candidates[0];const matches=w.places.filter(x=>x.world===origin.world&&normalize(x.name)===normalize(r.location!));if(matches.length!==1)return;
+  dest=matches[0];label=(r.activity||r.title||'').trim().slice(0,120);key='routine:'+r.id+':'+clock.date;until=now+(minute(r.end)-clock.minute)*60000;
+ }
+ if(!dest||!label||p.sourceKey===key||key.length>240)return;
+ const travel=dest.id===origin.id?0:Math.max(5,Math.min(45,Math.ceil(Math.hypot(dest.x-origin.x,dest.y-origin.y)/2)));
+ const end=now+travel*60000;if(end>=until)return;
+ return {character:actor.id,from:origin.id,to:dest.id,start:now,end,route:'streets',sourceKey:key,activity:{label:label.slice(0,120),room:'',at:end,until}};
+}
+export function completedVisit(w:World,actor:string,now:number):Visit|undefined{
+ const p=w.positions.find(x=>x.character===actor);if(!p||p.end>now||!p.from||p.from===p.to||!w.places.some(x=>x.id===p.to))return;
+ const id=actor+':'+p.end+':'+p.to;if(id.length>300||w.visits?.some(v=>v.id===id))return;
+ return {id,character:actor,placeId:p.to,arrivedAt:p.end,...(p.activity?{label:p.activity.label}:{})};
+}
