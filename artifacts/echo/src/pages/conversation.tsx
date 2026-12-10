@@ -52,6 +52,7 @@ export default function ConversationPage() {
   const { id } = useParams<{ id: string }>();
   const { user } = useUser();
   const [otherTyping, setOtherTyping] = useState(false);
+  const [bridgePending,setBridgePending]=useState(false);
   const [aiPreferencesOpen, setAiPreferencesOpen] = useState(false);
   const { me, character, actions, state } = useSocial();
   const identityId = me.id;
@@ -122,7 +123,7 @@ export default function ConversationPage() {
   const [reacting, setReacting] = useState<string | null>(null);
   const [hiding, setHiding] = useState<string | null>(null);
   const rewindFrom = (anchorId:string) => {
-    if(!id||otherTyping)return;
+    if(!id||otherTyping||bridgePending)return;
     try {
       const tail=rewindTail(state,me.id,id,anchorId);
       if(!tail.length)return;
@@ -148,15 +149,16 @@ export default function ConversationPage() {
   }, [messages.length]);
 
   useEffect(() => {
-    if (!id || !user?.id) { setOtherTyping(false); return; }
-    let active = true, checking=false, wasTyping=false;
+    if (!id || !user?.id) { setOtherTyping(false);setBridgePending(false); return; }
+    let active = true, checking=false, wasTyping=false, lastPhase:string|undefined;
+    setOtherTyping(false);setBridgePending(false);
     const check = async () => {
       if(checking||document.visibilityState==="hidden")return;
       checking=true;
       try {
         const universeId = getActiveUniverseId(user.id);
         const result = await customFetch<{ typing: boolean;phase?:string }>(`/api/autonomy/typing?${new URLSearchParams({ universeId, characterId: id, identityId })}`, { method: 'GET', responseType: 'json', cache: 'no-store' });
-        if (active) {setOtherTyping(result.typing);if(wasTyping&&!result.typing||result.phase==="saving")void refreshDmRef.current().catch(()=>{});wasTyping=result.typing;}
+        if (active) {setOtherTyping(result.typing);setBridgePending(["queued","generating","saving","uncertain"].includes(result.phase??""));if((wasTyping&&!result.typing)||(result.phase==="saving"&&lastPhase!=="saving"))void refreshDmRef.current().catch(()=>{});wasTyping=result.typing;lastPhase=result.phase;}
       } catch { if (active) setOtherTyping(false); } finally {checking=false;}
     };
     void check();
@@ -445,7 +447,7 @@ export default function ConversationPage() {
                 navigate('/scenes?fromDm=1');
               }}
               onReply={() => setQuoteId(m.id)}
-              onRewind={i<messages.length-1&&!otherTyping?()=>rewindFrom(m.id):undefined}
+              onRewind={i<messages.length-1&&!otherTyping&&!bridgePending?()=>rewindFrom(m.id):undefined}
               onSave={() => { try { actions.toggleSaveMessage(m.id); } catch (e) { setError((e as Error).message); } }}
               onEdit={(value) => { try { actions.editMessage(m.id, value); } catch (e) { setError((e as Error).message); } }}
               onApplyTweak={(expected, value) => { try { actions.applyTweakedMessage(m.id, expected, value); return true; } catch (e) { setError((e as Error).message); return false; } }}
