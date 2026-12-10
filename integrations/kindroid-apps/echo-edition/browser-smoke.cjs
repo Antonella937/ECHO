@@ -22,7 +22,7 @@ async function checkPhoneGlass(frame){
  });
  assert.deepEqual(integration,{permissionRefresh:true,pages:[0,1]},"Phone notification back and live browser permission updates");
  const visual=await frame.evaluate(()=>{
-  const id="demo-mira";phone(id,1);liveCanonPage(id);
+  const id=state.profiles.find(p=>["kin","npc"].includes(p.type))?.id;if(!id)return null;phone(id,1);liveCanonPage(id);
   const page=document.querySelector("dialog .browser-page"),panel=page?.querySelector(".browser-ai-panel"),input=panel?.querySelector('input[type=text]');
   if(!panel||!input){exitPhone();return null;}
   const card=document.createElement("article");card.className="browser-card";const p=document.createElement("p");p.textContent="A long public reference for review. ".repeat(18);card.append(p);page.append(card);
