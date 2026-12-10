@@ -100,6 +100,7 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
   const [reply, setReply] = useState('');
   const [showViewers, setShowViewers] = useState(false);
   const [showComments, setShowComments] = useState(false);
+  const [showReactions, setShowReactions] = useState(false);
   const [publicDraft, setPublicDraft] = useState('');
   const [viewerFilter, setViewerFilter] = useState<'views' | 'likes'>('views');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -118,7 +119,7 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
   const liveStory = state.stories.find((s) => s.id === story.id) ?? story;
   const editingMetrics = editingMetricsId === story.id;
   const publicComments = visibleStoryComments(state, liveStory, me.id);
-  useEffect(() => { setShowComments(false); setPublicDraft(''); }, [story.id, me.id]);
+  useEffect(() => { setShowComments(false); setShowReactions(false); setPublicDraft(''); }, [story.id, me.id]);
   // A music story stays open for the full selected clip (15 or 30 seconds).
   // Stories without a valid music clip retain their standard duration.
   const storyDurationMs = liveStory.musicClip && (liveStory.musicClip.clipSeconds === 15 || liveStory.musicClip.clipSeconds === 30)
@@ -181,6 +182,7 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (editingMetrics) return;
+      if (showReactions) { if (e.key === 'Escape') setShowReactions(false); return; }
       if (showComments) { if (e.key === 'Escape') setShowComments(false); return; }
       if (document.activeElement === inputRef.current) {
         if (e.key === 'Escape') inputRef.current?.blur();
@@ -196,7 +198,7 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
       window.removeEventListener('keydown', onKey);
       document.body.style.overflow = '';
     };
-  }, [next, prev, onClose, editingMetrics, showComments]);
+  }, [next, prev, onClose, editingMetrics, showComments, showReactions]);
 
   // Grow the story composer up to six lines, then scroll inside it.
   // Unlike a single-line input, a textarea preserves paragraph breaks in DMs.
@@ -208,7 +210,7 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
   }, [reply, story.id]);
 
   const musicLoading = Boolean(liveStory.musicClip && (musicLoad?.id !== story.id || musicLoad.loading));
-  const isPaused = musicLoading || paused || replyFocused || reply.length > 0 || showViewers || showComments || showShare || editingMetrics || confirmDelete || (imageIsPrivate && imageUnavailable);
+  const isPaused = musicLoading || paused || replyFocused || reply.length > 0 || showViewers || showComments || showReactions || showShare || editingMetrics || confirmDelete || (imageIsPrivate && imageUnavailable);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -294,8 +296,8 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
 
   return (
     <motion.div
-      onTouchStart={(e) => { if (isMine && !showViewers && !showComments) swipeStartY.current = e.touches[0]?.clientY ?? null; }}
-      onTouchEnd={(e) => { if (isMine && !showComments && swipeStartY.current !== null && swipeStartY.current - (e.changedTouches[0]?.clientY ?? swipeStartY.current) > 65) { setViewerFilter('views'); setShowViewers(true); } swipeStartY.current = null; }}
+      onTouchStart={(e) => { if (isMine && !showViewers && !showComments && !showReactions) swipeStartY.current = e.touches[0]?.clientY ?? null; }}
+      onTouchEnd={(e) => { if (isMine && !showComments && !showReactions && swipeStartY.current !== null && swipeStartY.current - (e.changedTouches[0]?.clientY ?? swipeStartY.current) > 65) { setViewerFilter('views'); setShowViewers(true); } swipeStartY.current = null; }}
       className="echo-dark-surface fixed inset-0 z-[70] flex items-center justify-center bg-[hsl(240_8%_3%)] text-foreground"
       initial={{ opacity: 0, scale: 0.98 }}
       animate={{ opacity: 1, scale: 1 }}
@@ -565,15 +567,7 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
             </div>
           ) : (
             <div>
-            {active && (
-              <div className="mb-2 flex justify-center gap-1" role="group" aria-label={t("Reaccionar a la historia")}>
-                {STORY_REACTIONS.map((r, i) => (
-                  <button key={r} type="button" onClick={() => react(r)} aria-pressed={myReaction === r}
-                    className={cn('tap grid h-10 w-10 place-items-center rounded-full text-xl', myReaction === r ? 'bg-primary/30' : 'bg-[hsl(240_8%_3%/0.35)]')}
-                    data-testid={`button-story-reaction-${i}`}>{r}</button>
-                ))}
-              </div>
-            )}
+            {active && <button type="button" onClick={()=>{setShowComments(false);setShowReactions(true);}} className="mb-2 flex h-9 items-center gap-2 rounded-full bg-black/40 px-3 text-xs text-white backdrop-blur-md" data-testid="button-story-open-reactions"><span aria-hidden="true">😊</span>{t('Reacciones rápidas')}</button>}
             <MentionSuggestions text={reply} onPick={setReply} excludeId={me.id} className="mb-2" />
             <form onSubmit={submit} className="flex items-end gap-2">
               <textarea
@@ -609,6 +603,12 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
             </div>
           )}
         </div>
+        {showReactions && active && !isMine && canViewStory(liveStory,me.id,state) && <section role="dialog" aria-modal="true" aria-label={t('Reacciones rápidas')} className="absolute inset-x-0 bottom-0 z-40 rounded-t-[28px] border border-white/10 bg-card/95 p-4 pb-[max(env(safe-area-inset-bottom),16px)] shadow-2xl backdrop-blur-xl" data-testid="story-reactions-sheet">
+          <div className="mx-auto mb-2 h-1 w-9 rounded-full bg-muted-foreground/40"/>
+          <div className="flex items-center justify-between"><h2 className="font-semibold">{t('Reacciones rápidas')}</h2><button type="button" className="grid h-10 w-10 place-items-center rounded-full bg-secondary" aria-label={t('Cerrar')} onClick={()=>setShowReactions(false)}><X className="h-5 w-5"/></button></div>
+          <p className="mb-3 text-xs text-muted-foreground">{t('También llega como mensaje directo.')}</p>
+          <div className="flex flex-wrap justify-center gap-2" role="group" aria-label={t('Reaccionar a la historia')}>{STORY_REACTIONS.map((r,i)=><button key={r} type="button" onClick={()=>{react(r);setShowReactions(false);}} aria-pressed={myReaction===r} className={cn('grid h-12 w-12 place-items-center rounded-full text-2xl',myReaction===r?'bg-primary/30':'bg-secondary/70')} data-testid={`button-story-reaction-${i}`}>{r}</button>)}</div>
+        </section>}
         {showComments && canViewStory(liveStory, me.id, state) && <section role="dialog" aria-modal="true" aria-label={t('Comentarios públicos')} className="absolute inset-x-0 bottom-0 z-40 flex max-h-[72dvh] flex-col rounded-t-[28px] border border-white/10 bg-card/95 px-4 pb-[max(env(safe-area-inset-bottom),16px)] pt-3 shadow-2xl backdrop-blur-xl" data-testid="story-public-comments-sheet" onTouchStart={e=>e.stopPropagation()} onTouchEnd={e=>e.stopPropagation()}>
           <div className="mx-auto mb-2 h-1 w-9 rounded-full bg-muted-foreground/40"/>
           <div className="flex items-center justify-between gap-2 pb-2">
@@ -622,11 +622,12 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
               const author=character(comment.authorId);
               return author && <div className="flex items-start gap-2" key={comment.id}>
                 <CharacterAvatar character={author} size={34}/>
-                <div className="min-w-0 flex-1"><p className="text-xs font-semibold">{author.handle} <span className="font-normal text-muted-foreground">{timeAgo(comment.createdAt)}</span></p><p className="whitespace-pre-wrap break-words text-sm">{comment.text}</p></div>
+                <div className="min-w-0 flex-1"><p className="text-xs font-semibold">{author.handle} <span className="font-normal text-muted-foreground">{timeAgo(comment.createdAt)}</span></p><p className="whitespace-pre-wrap break-words text-sm"><SocialText text={comment.text} onNavigate={onClose}/></p></div>
                 {(isMine||comment.authorId===me.id)&&<button type="button" className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted-foreground" aria-label={t('Eliminar comentario')} onClick={()=>{if(window.confirm(t('¿Eliminar este comentario?')))try{actions.deleteStoryComment(story.id,comment.id);}catch(e){toast({title:(e as Error).message});}}}><Trash2 className="h-4 w-4"/></button>}
               </div>;
             })}
           </div>
+          {active && <MentionSuggestions text={publicDraft} onPick={setPublicDraft} excludeId={me.id} className="mb-2" />}
           {active && <form className="flex items-end gap-2 pt-2" onSubmit={e=>{e.preventDefault();if(!publicDraft.trim())return;try{actions.addStoryComment(story.id,publicDraft);setPublicDraft('');}catch(err){toast({title:(err as Error).message});}}}>
             <CharacterAvatar character={me} size={34}/>
             <textarea rows={1} maxLength={500} value={publicDraft} onChange={e=>setPublicDraft(e.target.value)} className="min-h-11 max-h-32 min-w-0 flex-1 resize-none rounded-3xl border border-border bg-secondary/70 px-4 py-3 text-base" placeholder={t('Agregar un comentario público…')} aria-label={t('Agregar un comentario público…')} data-testid="input-story-public-comment"/>
