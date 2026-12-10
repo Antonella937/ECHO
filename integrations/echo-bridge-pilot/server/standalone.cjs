@@ -32,6 +32,18 @@ function makeServer({store,dispatch,operatorToken,bridgeToken}){
  });
 }
 async function start(){
+ // The free deployment may be provisioned before Kindroid approval. In this
+ // mode no database is opened, no secrets are read and every job route is closed.
+ if(process.env.ECHO_BRIDGE_PILOT==="setup"){
+  const server=http.createServer((req,res)=>{
+   const health=req.method==="GET"&&req.url==="/healthz";
+   res.writeHead(health?200:503,{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});
+   res.end(JSON.stringify(health?{status:"ok",mode:"setup",generationEnabled:false}:{error:"pilot_disabled"}));
+  });
+  server.listen(Number(process.env.PORT||10000),"0.0.0.0");
+  process.on("SIGTERM",()=>server.close());
+  return;
+ }
  if(process.env.ECHO_BRIDGE_PILOT!=="isolated")throw Error("pilot disabled");
  if(!process.env.PILOT_DATABASE_URL||!process.env.PILOT_KINDROID_WEBHOOK)throw Error("pilot database and webhook required");
  // Resolve the existing pinned workspace PostgreSQL dependency; never load production DB config.
