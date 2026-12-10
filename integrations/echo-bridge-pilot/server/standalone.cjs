@@ -4,13 +4,19 @@ const {auth,jobs}=require("./jobs.cjs");
 const {dispatcher}=require("./dispatch.cjs");
 const {createRequire}=require("node:module");
 const path=require("node:path");
+const {readFileSync}=require("node:fs");
 function makeServer({store,dispatch,operatorToken,bridgeToken}){
  if(!operatorToken||operatorToken.length<32||!bridgeToken||bridgeToken.length<32||operatorToken===bridgeToken)throw Error("separate pilot tokens required");
  const callback=new Set(["claim","result","uncertain"]);
- const operator=new Set(["enqueue","dispatch","status"]);
+ const operator=new Set(["enqueue","followup","dispatch","status"]);
  return http.createServer(async(req,res)=>{
   const send=(code,body)=>{res.writeHead(code,{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});res.end(JSON.stringify(body));};
   if(req.method==="GET"&&req.url==="/healthz")return send(200,{status:"ok",mode:"isolated-pilot"});
+  if(req.method==="GET"&&(req.url==="/pilot"||req.url==="/pilot.js")){
+   const js=req.url==="/pilot.js";
+   res.writeHead(200,{"Content-Type":js?"text/javascript; charset=utf-8":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"});
+   return res.end(readFileSync(path.join(__dirname,js?"pilot.js":"pilot.html")));
+  }
   const m=/^\/api\/bridge-pilot\/([a-z]+)$/.exec(req.url||"");
   const op=m?.[1];
   if(req.method!=="POST"||(!callback.has(op)&&!operator.has(op)))return send(404,{error:"not_found"});
@@ -25,6 +31,7 @@ function makeServer({store,dispatch,operatorToken,bridgeToken}){
     if(typeof input.jobId!=="string")return send(400,{error:"job_id_required"});
     const row=await store.enqueue(input.prompt,input.jobId);return send(202,row);
    }
+   if(op==="followup"){if(typeof input.jobId!=="string")return send(400,{error:"job_id_required"});return send(202,await store.enqueueFollowup(input.jobId,input.previousJobId,input.message));}
    if(op==="status"){const row=await store.status(input.jobId);return send(row?200:404,row||{error:"not_found"});}
    if(op==="dispatch")return send(200,await dispatch(input.jobId));
    const result=await store.handle(op,input);return send(result.status==="busy"?409:200,result);
