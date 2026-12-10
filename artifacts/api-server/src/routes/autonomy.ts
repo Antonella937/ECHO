@@ -1,3 +1,5 @@
+import { bridgeTurnMatches } from "../ai-engine/echo-bridge-dm";
+import { hasBridgeDmReceipt } from "../autonomy/kindroid-dm-recovery";
 import { claimKindroidHistoryRead, backoffKindroidHistory } from "../lib/kindroid-history-budget";
 import {
   GetAutonomySettingsResponse,
@@ -256,6 +258,7 @@ router.post("/autonomy/recover-kindroid-reply", requireAuth, async (req, res): P
     if (!parsed.success) { res.status(404).json({ error: "UNIVERSE_NOT_FOUND" }); return; }
     const incoming = parsed.data.messages.find(m => m.id === messageId && m.recipientId === characterId);
     if (!incoming || incoming.senderId !== parsed.data.primaryCharacterId) { res.status(409).json({ error: "RECOVERY_MESSAGE_MISMATCH" }); return; }
+    if(bridgeTurnMatches({ownerId,universeId,characterId},incoming.createdAt)||await hasBridgeDmReceipt(ownerId,universeId,characterId,messageId)){res.status(409).json({error:"BRIDGE_RECOVERY_REQUIRED"});return;}
     const thread = parsed.data.messages.filter(m => m.threadId === incoming.threadId);
     const latest = [...thread].sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
     if (latest?.id !== messageId) { res.status(409).json({ error: "DM_ALREADY_ADVANCED" }); return; }
