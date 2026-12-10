@@ -679,3 +679,6 @@ html.theme-light .echo-phone :not(.phone-wallpaper) > time[class~="text-transpar
 .echo-phone .phone-v2-mail-row{border-bottom:1px solid var(--phone-line);padding:10px 0}
 .echo-phone .phone-v2-mail-row button[aria-pressed=true]{color:var(--phone-accent)}
 .echo-phone .phone-v2-contact-action span{max-width:100%;overflow-wrap:anywhere}
+
+.echo-phone .phone-v2-call-row{border-bottom:1px solid var(--phone-line);padding:10px 4px;min-height:62px}
+.echo-phone .phone-v2-call-nav{background:color-mix(in srgb,var(--phone-base) 90%,transparent)!important;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
