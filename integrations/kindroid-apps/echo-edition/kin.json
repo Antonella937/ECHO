@@ -1059,6 +1059,51 @@
       "by": [
         "user"
       ]
+    },
+    {
+      "name": "career_sync_config",
+      "description": "Owner links the fictional character to an explicitly selected public professional group, or clears the link.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "team": {
+            "type": "string",
+            "maxLength": 70
+          }
+        },
+        "required": [
+          "kinId",
+          "team"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "career_sync_refresh",
+      "description": "Collect public professional group updates for owner review; only approved group references may be shared.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "kinId"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
     }
   ],
   "grants": [
