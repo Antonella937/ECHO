@@ -1741,14 +1741,14 @@ function memeAutoCandidate(s,id,now=Date.now()){
  if(!autoAllowed(s,id,null,"meme_create")||!s.profiles.some(p=>p.id===id&&p.type==="kin")||s.phone.length>=MAX_CONTENT||s.receipts.length>=MAX_RECEIPTS||!autoBudget(s,now)||s.receipts.some(r=>r.author===id&&r.kind==="meme_create"&&now-r.at<DAY))return null;
  const p=s.profiles.find(p=>p.id===id);if(!memeAlbum(s,id)&&(p.galleryAlbums||[]).length>=MAX_ALBUMS)return null;
  const chats=s.chats.filter(c=>["dm","group","scene"].includes(c.kind)&&c.messages.length&&now-c.messages.at(-1).at<DAY&&c.messages.at(-1).at<=now&&autoAllowed(s,id,c)&&!voicePending(s,c,now)&&c.messages.length<MAX_CHAT);
- chats.sort((a,b)=>b.messages.at(-1).at-a.messages.at(-1).at);const c=chats[0];return c?{id,kind:"meme_create",target:c.id,anchor:chatAnchor(c)}:null;
+ chats.sort((a,b)=>b.messages.at(-1).at-a.messages.at(-1).at);const c=chats[0];return c?{id,kind:"meme_create",target:c.id,anchor:chatAnchor(c),audience:[...c.members]}:null;
 }
 function parseMemeAuto(raw){const v=String(raw||"").trim();if(v.toUpperCase()==="SKIP")return {skip:true};const m=v.match(/^(SAVE|SEND)\s*:\s*([^|\r\n]{1,90})\|([^|\r\n]{1,90})$/i);if(!m||!m[2].trim()||!m[3].trim())return null;return {send:m[1].toUpperCase()==="SEND",top:m[2].trim(),bottom:m[3].trim()};}
-function memeAutoRoute(s,task){const c=s.chats.find(c=>c.id===task.target);return c&&chatAnchor(c)===task.anchor&&autoAllowed(s,task.id,null,"meme_create")&&autoAllowed(s,task.id,c)&&c.messages.length<MAX_CHAT&&!voicePending(s,c)?c:null;}
+function memeAutoRoute(s,task){const c=s.chats.find(c=>c.id===task.target);return c&&chatAnchor(c)===task.anchor&&Array.isArray(task.audience)&&c.members.length===task.audience.length&&c.members.every(id=>task.audience.includes(id))&&autoAllowed(s,task.id,null,"meme_create")&&autoAllowed(s,task.id,c)&&c.messages.length<MAX_CHAT&&!voicePending(s,c)?c:null;}
 function applyMemeAuto(s,task,receipt,plan,image,now=Date.now(),makeId=uid){
  const q=s.receipts.find(r=>r.id===receipt&&r.kind==="meme_create"&&r.author===task.id&&r.status==="pending");if(!q)return false;
  const c=memeAutoRoute(s,task);if(!c||!plan){q.status="failed";return false;}if(plan.skip){q.status="done";return true;}
- if(!inlineImageOk(image)||s.phone.length>=MAX_CONTENT){q.status="failed";return false;}
+ if(!inlineImageOk(image)||s.phone.length>=MAX_CONTENT||(!memeAlbum(s,task.id)&&(s.profiles.find(p=>p.id===task.id)?.galleryAlbums||[]).length>=MAX_ALBUMS)){q.status="failed";return false;}
  const id=memeSave(s,task.id,image,plan.top+" / "+plan.bottom,makeId,now);
  if(plan.send&&autoAllowed(s,task.id,null,"gallery_chat")){
   const e=s.phone.find(e=>e.id===id&&e.author===task.id);c.messages.push({id:makeId(),author:task.id,text:"",images:[e.image],at:now,source:"auto",receipt:q.id});e.published="gallery_chat";
@@ -1760,7 +1760,7 @@ async function runMemeAuto(task){
  const c=memeAutoRoute(state,task);if(!c||!memeAutoCandidate(state,task.id)||state.receipts.some(r=>r.status==="pending"&&Date.now()-r.at<300000||r.auto&&Date.now()-r.at<state.autonomy.interval*60000))return;
  const receipt=uid(),id=task.id;autoRunning=true;
  try{
-  const reserved=await change(s=>{const next=memeAutoCandidate(s,id);if(!next||next.target!==task.target||next.anchor!==task.anchor||!memeAutoRoute(s,task))throw Error("Meme context changed");s.receipts.push({id:receipt,author:id,kind:"meme_create",channel:task.target,anchor:task.anchor,at:Date.now(),auto:true,status:"pending"});});
+  const reserved=await change(s=>{const next=memeAutoCandidate(s,id);if(!next||next.target!==task.target||next.anchor!==task.anchor||!memeAutoRoute(s,task)||s.receipts.some(r=>r.status==="pending"&&Date.now()-r.at<300000||r.auto&&Date.now()-r.at<s.autonomy.interval*60000))throw Error("Meme context changed");s.receipts.push({id:receipt,author:id,kind:"meme_create",channel:task.target,anchor:task.anchor,at:Date.now(),auto:true,status:"pending"});});
   if(!reserved)return;let plan=null,image=null;busy=true;
   try{const current=memeAutoRoute(state,task);if(current&&eligibleKin(id)){
    const rows=current.messages.slice(-6).map(m=>({speaker:profile(m.author).name,text:m.text.slice(0,240)}));const maySend=autoAllowed(state,id,null,"gallery_chat");
