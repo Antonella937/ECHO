@@ -2,7 +2,7 @@
 const test=require("node:test"), assert=require("node:assert/strict"), fs=require("node:fs"), os=require("node:os"), path=require("node:path"), cp=require("node:child_process");
 const dir=__dirname;
 test("manifest and sample are standalone and private",()=>{
- const m=JSON.parse(fs.readFileSync(path.join(dir,"kin.json")));assert.deepEqual(m.grants,["kin:read","kin:picture","kin:voice"]);assert.deepEqual(m.triggers,[{on:"schedule",cron:"0 */2 * * *",tz:"user"}]);assert.equal(m.run.entry,"node main.js");
+ const m=JSON.parse(fs.readFileSync(path.join(dir,"kin.json")));assert.deepEqual(m.grants,["kin:read","kin:picture","kin:voice","net:api.tavily.com","secret:tavily@api.tavily.com"]);assert.deepEqual(m.triggers,[{on:"schedule",cron:"0 */2 * * *",tz:"user"}]);assert.equal(m.run.entry,"node main.js");
  for(const s of m.screens)assert.ok(fs.existsSync(path.join(dir,s.entry)));
  const d=JSON.parse(fs.readFileSync(path.join(dir,"sample/universe.json")));assert.equal(d.version,1);assert.ok(d.posts.every(p=>d.profiles.some(a=>a.id===p.author)));
 });
@@ -1455,4 +1455,12 @@ test("Gotita renders all existing mood emotions locally without changing the jou
  assert.equal(new Set(svg).size,all.length);assert.match(vm.runInContext('moodMascotSVG("neutral",false)',ctx),/stroke-dasharray/);
  assert.equal(vm.runInContext('moodMascotSVG("unrecognized")',ctx),vm.runInContext('moodMascotSVG("neutral")',ctx));
  const code=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8");assert.doesNotMatch(code,/const moodFaces=/);assert.match(code,/moodMascot\(moodMeta\(e\)\.primary\)/);
+});
+
+test("Real web search is opt-in, separated from fictional history and bounded",()=>{
+ const c=require("./core.js"),s=c.validate(c.empty()),now=Date.now();s.profiles.push({id:"a",name:"Mar",bio:"",type:"kin"},{id:"b",name:"Noah",bio:"",type:"kin"});
+ assert.equal(c.webSearchAllowed(s,"a",now),false);s.profiles[0].phonePrefs={realWebSearch:true};assert.equal(c.webSearchAllowed(s,"a",now),true);assert.equal(c.webSearchAllowed(s,"b",now),false);
+ for(const q of ["secret@example.com","https://example.com","123456789","hi"])assert.equal(c.webQueryOk(q),false);
+ const row={title:"Public news",url:"https://example.com/news",snippet:"A public excerpt"};assert.equal(c.webSourceOk({...row,url:"javascript:alert(1)"}),false);assert.equal(c.webSearchRecord(s,"a","music news",[row],now,()=>"web-1"),true);assert.equal(s.phone[0].browser.source,"web");assert.equal(c.browserMetaOk(s.phone[0]),true);assert.equal(c.browserMetaOk({...s.phone[0],browser:{...s.phone[0].browser,source:"ai"}}),false);
+ for(let i=2;i<=5;i++)assert.equal(c.webSearchRecord(s,"a","music news "+i,[row],now,()=>"web-"+i),true);assert.equal(c.webSearchAllowed(s,"a",now),false);assert.equal(c.webSearchRecord(s,"b","public news",[row],now,()=>"bad"),false);c.validate(s);
 });
