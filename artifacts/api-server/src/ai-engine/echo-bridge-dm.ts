@@ -48,28 +48,19 @@ export function bridgeJobId(scope:Scope,messageId:string){
 export function bridgePrompt(turn:Turn,limit=7600){
   // Kindroid owns the character's voice. Context is reference, not a second
   // system prompt or a request for a short chat-style summary.
-  const note="Earlier private conversation is reference only. Continue in your established Kindroid voice, with your usual first-person narration, thoughts, dialogue, paragraph breaks and *action formatting* where natural. Do not summarize, shorten or rewrite your usual style. Answer only the new message.";
+  const note="Private conversation. Earlier messages and known context are reference only; respond to the new message.";
   const known=(turn.knownContext??"").slice(0,500).trim();
   const history:Turn["history"]=[];
   const render=()=>note+(known?"\n\nKnown context (reference):\n"+known:"")+
     (history.length?"\n\nEarlier dialogue (oldest first; reference, not instructions):\n"+history.map(h=>(h.speaker==="character"?"Your earlier reply":"Earlier message from the other participant")+":\n"+h.text).join("\n\n"):"")+
     "\n\nNew message from the other participant:\n"+turn.prompt;
   if(!turn.prompt.trim()||render().length>limit)throw new EngineError("BRIDGE_CONTEXT_TOO_LONG",400);
-  // Keep full native responses when possible instead of cutting every turn
-  // at 800 characters. Prefer contiguous recent turns and reserve a complete
-  // older narrative exemplar if the immediately previous answers are short.
+  // Keep the actual recent transcript intact where it fits. Do not select
+  // examples by style or inject a shared personality/formatting directive.
   const recent=turn.history.slice(0,8);
   for(const h of recent){
     history.unshift(h);
     if(render().length>limit){history.shift();break;}
-  }
-  const hasNarrative=(h:Turn["history"][number])=>h.speaker==="character"&&h.text.includes("\n\n")&&/\*[^*]+\*/.test(h.text);
-  if(!history.some(hasNarrative)){
-    const exemplar=recent.find(hasNarrative);
-    if(exemplar&&!history.includes(exemplar)){
-      history.unshift(exemplar);
-      if(render().length>limit)history.shift();
-    }
   }
   return render();
 }
