@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type UIEvent } from 'react';
 import { useUser } from '@clerk/react';
 import { customFetch } from '@workspace/api-client-react';
-import { CalendarDays, ChevronLeft, ChevronRight, Image, Mail, Music2, Settings, StickyNote, Trash2, Pencil, Sparkles, Grip, Check, Phone as PhoneIcon, Clock, Compass, MapPin, Mic, Bell, ContactRound, LockKeyhole, MessageCircle, Gift, Shirt, Smile, Heart } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Image, Mail, Music2, Settings, StickyNote, Trash2, Pencil, Sparkles, Grip, Check, Phone as PhoneIcon, Clock, Compass, MapPin, Mic, Bell, ContactRound, LockKeyhole, MessageCircle, Gift, Shirt, Smile, Heart, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat2, Search, Plus, ListMusic, X } from 'lucide-react';
 import { Link, useParams, useLocation } from 'wouter';
 import { TopBar, useBack } from '@/components/echo/top-bar';
 import { PhoneGallery, PhoneContacts, PhoneNotifications } from './phone-hub';
@@ -36,7 +36,7 @@ type Track = { id: string; title: string; artistName?: string | null; coverPath?
 type BottomWidget = 'photo' | 'music-widget';
 const canMoveToBottom = (item: HomeItem): item is BottomWidget => item === 'photo' || item === 'music-widget';
 
-type Phone = { layout?: HomeLayout; bottomWidgets?: BottomWidget[]; pulseHidden?: boolean; wallpaper?: string; widgetPhoto?: string; notes?: Entry[]; diary?: Entry[]; events?: Entry[]; lastTrack?: Track };
+type Phone = { musicFavorites?:string[]; musicPlaylists?:{id:string;name:string;trackIds:string[]}[]; layout?: HomeLayout; bottomWidgets?: BottomWidget[]; pulseHidden?: boolean; wallpaper?: string; widgetPhoto?: string; notes?: Entry[]; diary?: Entry[]; events?: Entry[]; lastTrack?: Track };
 type PulsePost = Entry & { characterId: string; parentId?: string; quoteId?: string };
 
 function readLocal<T>(key: string, fallback: T): T {
@@ -103,6 +103,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   const [loadingTrack, setLoadingTrack] = useState<string>();
   const trackRequest = useRef(0);
   const audioUrl = useRef<string | undefined>(undefined);
+  const player=useRef<HTMLAudioElement|null>(null);const [playing,setPlaying]=useState(false);const [elapsed,setElapsed]=useState(0);const [duration,setDuration]=useState(0);const [musicSearch,setMusicSearch]=useState('');const [musicTab,setMusicTab]=useState<'all'|'favorites'|'playlists'>('all');const [playlistId,setPlaylistId]=useState('');const [playlistName,setPlaylistName]=useState('');const [shuffle,setShuffle]=useState(false);const [repeat,setRepeat]=useState(false);const [musicMenu,setMusicMenu]=useState('');const nextTrack=useRef<()=>void>(()=>{});const phoneRef=useRef(phone);phoneRef.current=phone;
   const [uploadingImage, setUploadingImage] = useState(false);
 
   useEffect(() => {
@@ -112,6 +113,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   useEffect(() => () => {
     trackRequest.current++;
     draftRequest.current++;
+    player.current?.pause();if(player.current){player.current.src='';player.current=null;}
     if (audioUrl.current) URL.revokeObjectURL(audioUrl.current);
   }, []);
   useEffect(() => {
@@ -157,13 +159,6 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
     setPhonePeer('');
     setArranging(false);
     setSelectedItem(undefined);
-    if (screen === 'music') {
-      trackRequest.current++;
-      if (audioUrl.current) URL.revokeObjectURL(audioUrl.current);
-      audioUrl.current = undefined;
-      setAudio(undefined);
-      setLoadingTrack(undefined);
-    }
     setError('');
     resetDraft();
     setScreen(next);
@@ -183,12 +178,27 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
     try {
       const blob = await customFetch<Blob>(`/api/music/library/${encodeURIComponent(track.id)}/audio`, { responseType: 'blob' });
       if (request !== trackRequest.current) return;
+      if(!blob.size||!blob.type.startsWith('audio/'))throw Error('INVALID_AUDIO');
+      player.current?.pause();if(player.current)player.current.src='';
       if (audioUrl.current) URL.revokeObjectURL(audioUrl.current);
       audioUrl.current = URL.createObjectURL(blob);
-      setAudio({ track, url: audioUrl.current });
+      const p=new Audio(audioUrl.current);player.current=p;setElapsed(0);setDuration(0);
+      p.onplay=()=>{if(player.current===p){setPlaying(true);save({...phoneRef.current,lastTrack:track});}};
+      p.onpause=()=>{if(player.current===p)setPlaying(false);};p.ontimeupdate=()=>{if(player.current===p)setElapsed(p.currentTime);};p.onloadedmetadata=()=>{if(player.current===p)setDuration(Number.isFinite(p.duration)?p.duration:0);};p.onended=()=>{if(player.current===p){setPlaying(false);nextTrack.current();}};p.onerror=()=>{if(player.current===p){setPlaying(false);setError(es?'No se pudo reproducir el archivo.':'Could not play the audio.');}};
+      setAudio({ track, url: audioUrl.current });await p.play().catch(()=>{setPlaying(false);setError(es?'Tocá reproducir para continuar.':'Tap play to continue.');});
     } catch { if (request === trackRequest.current) setError(es ? 'No se pudo reproducir el tema.' : 'Could not play this track.'); }
     finally { if (request === trackRequest.current) setLoadingTrack(undefined); }
   }
+  const musicFavorites=phone.musicFavorites??[],playlists=phone.musicPlaylists??[];const playlist=playlists.find(p=>p.id===playlistId);
+  const musicQueue=tracks.filter(t=>musicTab==='favorites'?musicFavorites.includes(t.id):musicTab==='playlists'&&playlist?playlist.trackIds.includes(t.id):true);
+  const musicRows=musicQueue.filter(t=>(t.title+' '+(t.artistName??'')).toLowerCase().includes(musicSearch.trim().toLowerCase()));
+  function togglePlayer(){const p=player.current;if(!p){if(phone.lastTrack&&tracks.some(t=>t.id===phone.lastTrack?.id))void play(tracks.find(t=>t.id===phone.lastTrack?.id)!);return;}if(p.paused)void p.play().catch(()=>setError(es?'No se pudo reproducir.':'Could not play.'));else p.pause();}
+  function skipMusic(step:number,automatic=false){if(!musicQueue.length)return;const i=musicQueue.findIndex(t=>t.id===audio?.track.id);if(automatic&&repeat&&player.current){player.current.currentTime=0;void player.current.play().catch(()=>{});return;}if(automatic&&!shuffle&&i===musicQueue.length-1)return;const n=shuffle&&musicQueue.length>1?(Math.max(0,i)+1+Math.floor(Math.random()*(musicQueue.length-1)))%musicQueue.length:(i+step+musicQueue.length)%musicQueue.length;void play(musicQueue[n]);}
+  nextTrack.current=()=>skipMusic(1,true);
+  function favoriteTrack(id:string){save({...phoneRef.current,musicFavorites:musicFavorites.includes(id)?musicFavorites.filter(x=>x!==id):[...musicFavorites,id]});}
+  function addPlaylist(){const name=playlistName.trim();if(!name||playlists.length>=100)return;const p={id:crypto.randomUUID(),name,trackIds:[] as string[]};if(save({...phoneRef.current,musicPlaylists:[...playlists,p]})){setPlaylistId(p.id);setPlaylistName('');}}
+  function togglePlaylistTrack(id:string,trackId:string){save({...phoneRef.current,musicPlaylists:playlists.map(p=>p.id===id?{...p,trackIds:p.trackIds.includes(trackId)?p.trackIds.filter(x=>x!==trackId):[...p.trackIds,trackId]}:p)});}
+  const timeMusic=(n:number)=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');
   async function draftWithKindroid() {
     if (drafting || (screen !== 'pulse' && screen !== 'notes' && screen !== 'diary')) return;
     const request = ++draftRequest.current;
@@ -249,7 +259,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   };
   const labels = {
     home: account.name, settings: es ? 'Personalizar' : 'Customize', gallery: es ? 'Galería' : 'Gallery',
-    music: 'ECHO Studio', diary: es ? 'Diario privado' : 'Private diary', notes: es ? 'Notas' : 'Notes', calendar: es ? 'Calendario' : 'Calendar', pulse: 'Pulse', mail: 'Mail', messages: 'Texts', calls: es ? 'Llamadas' : 'Phone',
+    music: 'ECHO Music', diary: es ? 'Diario privado' : 'Private diary', notes: es ? 'Notas' : 'Notes', calendar: es ? 'Calendario' : 'Calendar', pulse: 'Pulse', mail: 'Mail', messages: 'Texts', calls: es ? 'Llamadas' : 'Phone',
   };
   const glass = 'border border-white/20 bg-white/[0.10] shadow-[inset_0_1px_0_rgb(255_255_255/0.10)] backdrop-blur-xl';
   const glassControl = `grid size-11 place-items-center rounded-full ${glass} hover:bg-white/20`;
@@ -267,7 +277,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
       : <Link href={action.href} className={className} aria-label={title}>{contents}</Link>;
   };
   const widgetImage = phone.widgetPhoto?.startsWith('data:') ? phone.widgetPhoto : phone.widgetPhoto ? resolve(phone.widgetPhoto) : '';
-  const trackCover = phone.lastTrack?.coverPath ? resolve(phone.lastTrack.coverPath) : '';
+  const displayTrack=audio?.track??phone.lastTrack;const trackCover = displayTrack?.coverPath ? resolve(displayTrack.coverPath) : '';
   const fieldClass = 'w-full rounded-xl border border-white/20 bg-black/20 px-3 py-2 text-sm';
   const primaryClass = 'rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50';
 
@@ -366,8 +376,8 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
       'music-widget': (
               <button type="button" onClick={() => open('music')} className={`phone-v2-widget flex aspect-square w-full min-w-0 flex-col justify-between p-3 text-left ${glass}`}>
                 {trackCover ? <img src={trackCover} alt="" className="size-10 rounded-lg object-cover" /> : <Music2 size={20} className="text-primary" />}
-                <span className="mt-2 block min-w-0"><span className="block truncate text-sm font-semibold">{phone.lastTrack?.title ?? 'ECHO Studio'}</span>
-                <span className="block truncate text-xs text-white/70">{phone.lastTrack ? (es ? 'Último tema' : 'Last played') : (es ? 'Biblioteca' : 'Library')}</span></span>
+                <span className="mt-2 block min-w-0"><span className="block truncate text-sm font-semibold">{displayTrack?.title ?? 'ECHO Music'}</span>
+                <span className="block truncate text-xs text-white/70">{displayTrack ? (playing?(es?'Reproduciendo':'Now playing'):(es?'Último tema':'Last played')) : (es ? 'Biblioteca' : 'Library')}</span></span>
               </button>
       ),
       pulse: tile(titles.pulse, <span aria-hidden="true" className="phone-app-letter">p</span>, 'pulse', dock),
@@ -500,15 +510,11 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
         {phone[field] && <button type="button" disabled={uploadingImage} className="text-sm text-primary" onClick={() => save({ ...phone, [field]: undefined })}>{es ? 'Quitar imagen' : 'Remove image'}</button>}
       </div>)}
     </div>}
-    {screen === 'music' && <section className="mt-4 space-y-4 px-2"><div><p className="text-xs uppercase tracking-widest text-white/50">{account.name} · {es ? 'Tu biblioteca' : 'Your library'}</p><h2 className="mt-2 font-display text-4xl">ECHO Studio</h2><p className="mt-2 text-sm text-white/50">{tracks.length} {es ? 'canciones guardadas' : 'saved tracks'}</p></div>
-      {audio && <div className={`space-y-2 rounded-2xl p-3 ${glass}`}>
-        <p className="text-sm font-semibold">{audio.track.title}</p>
-        <audio key={audio.url} src={audio.url} controls autoPlay className="w-full" onPlay={() => save({ ...phone, lastTrack: audio.track })} />
-      </div>}
-      {tracks.map(track => <button key={track.id} type="button" disabled={Boolean(loadingTrack)} onClick={() => void play(track)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm ${glass}`}>
-        <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-white/10">{track.coverPath ? <img src={resolve(track.coverPath)} alt="" className="h-full w-full object-cover"/> : <Music2 size={20} className="text-primary"/>}</span><span className="min-w-0 flex-1"><span className="block truncate font-semibold">{track.title}</span><span className="block truncate text-xs text-white/50">{track.artistName ?? account.name}</span></span><ChevronRight size={16} />
-      </button>)}
-      {!tracks.length && <p className="rounded-2xl border border-white/10 p-5 text-sm text-white/50">{es ? 'Todavía no hay canciones guardadas.' : 'No saved tracks yet.'}</p>}<button type="button" className="rounded-full bg-[#da8ba9] px-5 py-3 text-sm font-semibold text-[#211722]" onClick={()=>{if(!isActive) actions.switchIdentity(account.id);navigate('/music');}}>{es ? 'Abrir ECHO Studio' : 'Open ECHO Studio'}</button>
+    {screen === 'music' && <section className="phone-v2-music space-y-4 px-1"><div className="phone-v2-music-hero"><p className="text-xs opacity-65">{account.name} · {es?'Biblioteca privada':'Private library'}</p><h2 className="text-3xl font-semibold">ECHO Music</h2><p className="text-xs opacity-65">{tracks.length} {es?'canciones':'tracks'}</p></div>
+      {audio&&<div className="phone-v2-music-player space-y-3"><div className="mx-auto aspect-square w-full max-w-[280px] overflow-hidden rounded-2xl bg-white/10">{audio.track.coverPath?<img src={resolve(audio.track.coverPath)} alt="" className="h-full w-full object-cover"/>:<div className="grid h-full place-items-center"><Music2 size={60}/></div>}</div><div className="flex items-center gap-2"><div className="min-w-0 flex-1"><h3 className="truncate text-xl font-semibold">{audio.track.title}</h3><p className="truncate text-sm opacity-65">{audio.track.artistName??account.name}</p></div><button aria-label={es?'Favorito':'Favorite'} aria-pressed={musicFavorites.includes(audio.track.id)} onClick={()=>favoriteTrack(audio.track.id)}><Heart fill={musicFavorites.includes(audio.track.id)?'currentColor':'none'}/></button></div><input aria-label={es?'Progreso':'Progress'} type="range" min={0} max={Math.max(1,duration)} step={0.1} value={Math.min(elapsed,Math.max(1,duration))} disabled={!duration} onChange={e=>{if(player.current){player.current.currentTime=Number(e.target.value);setElapsed(player.current.currentTime);}}} className="w-full accent-white"/><div className="flex justify-between text-xs opacity-65"><span>{timeMusic(elapsed)}</span><span>{timeMusic(duration)}</span></div><div className="flex items-center justify-between gap-2"><button aria-label="Shuffle" aria-pressed={shuffle} onClick={()=>setShuffle(x=>!x)}><Shuffle size={20}/></button><button aria-label="Previous" onClick={()=>skipMusic(-1)}><SkipBack size={24}/></button><button aria-label={playing?'Pause':'Play'} className="grid size-14 place-items-center rounded-full bg-white text-black" onClick={togglePlayer}>{playing?<Pause/>:<Play/>}</button><button aria-label="Next" onClick={()=>skipMusic(1)}><SkipForward size={24}/></button><button aria-label="Repeat" aria-pressed={repeat} onClick={()=>setRepeat(x=>!x)}><Repeat2 size={20}/></button></div></div>}
+      <nav className="phone-v2-address-tabs flex gap-1 rounded-full p-1">{(['all','favorites','playlists'] as const).map((v,i)=><button key={v} className="flex-1 rounded-full py-2 text-xs" aria-pressed={musicTab===v} onClick={()=>{setMusicTab(v);setPlaylistId('');setMusicSearch('');}}>{es?['Biblioteca','Favoritas','Playlists'][i]:['Library','Favorites','Playlists'][i]}</button>)}</nav>
+      {musicTab==='playlists'&&!playlist?<div className="space-y-2"><div className="flex gap-2"><input className="min-w-0 flex-1 rounded-xl bg-white/10 px-3 text-sm" maxLength={80} placeholder={es?'Nueva playlist':'New playlist'} value={playlistName} onChange={e=>setPlaylistName(e.target.value)}/><button aria-label="Create playlist" className="rounded-full bg-white/10 p-3" onClick={addPlaylist}><Plus size={18}/></button></div>{playlists.map(p=><button key={p.id} className="phone-v2-music-row flex w-full items-center gap-3 text-left" onClick={()=>setPlaylistId(p.id)}><ListMusic size={25}/><span className="flex-1"><strong>{p.name}</strong><span className="block text-xs opacity-60">{p.trackIds.filter(id=>tracks.some(t=>t.id===id)).length} {es?'canciones':'tracks'}</span></span><ChevronRight size={16}/></button>)}</div>:<>{playlist&&<div className="flex items-center justify-between"><button onClick={()=>setPlaylistId('')}>‹ {playlist.name}</button><button className="text-xs text-rose-300" onClick={()=>{if(window.confirm(es?'¿Eliminar solo la playlist?':'Delete only this playlist?')){save({...phoneRef.current,musicPlaylists:playlists.filter(p=>p.id!==playlist.id)});setPlaylistId('');}}}><Trash2 size={17}/></button></div>}<label className="phone-v2-address-search flex items-center gap-2"><Search size={17}/><input type="search" value={musicSearch} onChange={e=>setMusicSearch(e.target.value)} className="min-w-0 flex-1 bg-transparent py-3 outline-none" placeholder={es?'Buscar canciones o artistas':'Search songs or artists'}/></label>{musicRows.map(track=><div key={track.id} className="phone-v2-music-row flex flex-wrap items-center gap-2"><button className="flex min-w-0 flex-1 items-center gap-3 text-left" disabled={Boolean(loadingTrack)} onClick={()=>audio?.track.id===track.id?togglePlayer():void play(track)}><span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-white/10">{track.coverPath?<img src={resolve(track.coverPath)} alt="" className="h-full w-full object-cover"/>:<Music2 size={20}/>}</span><span className="min-w-0 flex-1"><strong className="block truncate text-sm">{track.title}</strong><span className="block truncate text-xs opacity-60">{track.artistName??account.name}</span></span>{audio?.track.id===track.id&&playing?<Pause size={16}/>:<Play size={16}/>}</button><button aria-label="Favorite" aria-pressed={musicFavorites.includes(track.id)} onClick={()=>favoriteTrack(track.id)}><Heart size={17} fill={musicFavorites.includes(track.id)?'currentColor':'none'}/></button><button aria-label="Playlist actions" onClick={()=>setMusicMenu(musicMenu===track.id?'':track.id)}><Plus size={18}/></button>{musicMenu===track.id&&<div className="w-full space-y-2 rounded-xl bg-white/5 p-3">{playlists.map(p=><label key={p.id} className="flex gap-2 text-xs"><input type="checkbox" checked={p.trackIds.includes(track.id)} onChange={()=>togglePlaylistTrack(p.id,track.id)}/>{p.name}</label>)}{!playlists.length&&<p className="text-xs opacity-65">{es?'Creá una playlist primero.':'Create a playlist first.'}</p>}</div>}</div>)}{!musicRows.length&&<p className="py-6 text-center text-sm opacity-60">{es?'No hay canciones en esta sección.':'No songs here yet.'}</p>}</>}
+      <button type="button" className="rounded-full bg-white/10 px-5 py-3 text-sm font-semibold" onClick={()=>{player.current?.pause();if(!isActive)actions.switchIdentity(account.id);navigate('/music');}}>{es?'Abrir biblioteca completa · letras, créditos y compartir':'Open full library · lyrics, credits & sharing'}</button>
     </section>}
     {screen === 'calendar' ? <PhoneCalendar es={es} timezone={timeZone} routine={account.configuration?.routine?.entries ?? []} universeId={universeId} characterId={account.id} events={phone.events ?? []} onSave={events => save({ ...phone, events })} /> : screen === 'notes' ? <PhoneNotes es={es} timezone={timeZone} universeId={universeId} characterId={account.id} notes={phone.notes ?? []} onSave={notes => save({ ...phone, notes })} /> : (screen === 'pulse' || screen === 'diary') && <section className="mt-4 space-y-3">
       <form id="phone-entry-editor" onSubmit={publish} className={`space-y-2 rounded-2xl p-3 ${glass}`}>
