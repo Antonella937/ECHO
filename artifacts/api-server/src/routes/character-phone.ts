@@ -206,7 +206,8 @@ router.put("/character-phone/pulse", requireAuth, async (req,res)=>{
 
 const commDate = z.string().datetime({offset:true});
 const commContact = z.object({id:pulseId,owner:pulseId,name:z.string().trim().min(1).max(80),context:z.string().max(500)}).strict();
-const commMessage = z.object({id:pulseId,from:pulseId,to:pulseId,text:z.string().trim().min(1).max(3000),date:commDate}).strict();
+const textAudio=z.string().max(2048).regex(/^\/(?:api\/storage\/)?objects\/[A-Za-z0-9/_-][A-Za-z0-9/_.-]*$/).refine(s=>!s.includes('..'));
+const commMessage = z.object({id:pulseId,from:pulseId,to:pulseId,text:z.string().trim().max(3000),date:commDate,audioRef:textAudio.optional(),readAt:commDate.optional(),hiddenFor:z.array(pulseId).max(2).optional()}).strict().refine(m=>!!m.text||!!m.audioRef).refine(m=>(m.hiddenFor??[]).every(id=>id===m.from||id===m.to));
 const commCall = z.object({id:pulseId,from:pulseId,to:pulseId,date:commDate,kind:z.enum(["audio","video","voicemail"]),status:z.enum(["answered","missed","declined"]),seconds:z.number().int().min(0).max(86400),text:z.string().max(3000)}).strict();
 const contactFields=z.object({name:z.string().trim().min(1).max(80),surname:z.string().max(80),nickname:z.string().max(80),relationship:z.string().max(100),phone:z.string().max(80),email:z.string().max(150),location:z.string().max(100),birthday:z.string().max(20),note:z.string().max(500),echo:z.string().max(80),pulse:z.string().max(80),avatar:z.string().max(2048)}).strict();
 const commPrefs = z.object({pinned:z.array(pulseId).max(200),favorites:z.array(pulseId).max(200),aliases:z.record(pulseId,z.string().max(80)),details:z.record(pulseId,contactFields).optional(),hidden:z.array(pulseId).max(500).optional()}).strict();
@@ -241,6 +242,48 @@ router.put("/character-phone/comms",requireAuth,async(req,res)=>{
  res.json({revision:r.rows[0].revision,state});
  }catch{res.status(502).json({error:"COMMS_UNAVAILABLE"});}
 });
+
+// Texts mutations operate on the latest owner/universe record instead of replacing
+// the entire communications snapshot from a potentially stale browser.
+const textAction=z.object({universeId:pulseId,characterId:pulseId,peerId:pulseId,action:z.enum(['send','read','hide','typing']),id:pulseId.optional(),text:z.string().trim().max(3000).optional(),audioRef:textAudio.optional(),typing:z.boolean().optional()}).strict();
+const textTyping=new Map<string,number>();
+const typingKey=(owner:string,universe:string,a:string,b:string)=>JSON.stringify([owner,universe,a,b]);
+const canText=(s:z.infer<typeof commState>,a:string,b:string)=>{
+ const saved=(x:string,y:string)=>{const p=s.prefs[x];return !!p&&!p.hidden?.includes(y)&&!!(p.details?.[y]||p.aliases[y]||p.favorites.includes(y));};
+ return a!==b&&saved(a,b)&&saved(b,a);
+};
+router.get('/character-phone/texts',requireAuth,async(req,res)=>{
+ const q=z.object({universeId:pulseId,characterId:pulseId,peerId:pulseId.optional()}).safeParse(req.query);if(!q.success){res.sendStatus(400);return;}
+ try{const owner=req.userId!,{universeId,characterId,peerId}=q.data;const u=await readUniverse(owner,universeId);const chars=(u.state as {characters?:{id:string;archived?:boolean}[]}|null)?.characters??[];if(!chars.some(c=>c.id===characterId&&!c.archived)){res.sendStatus(404);return;}
+ const row=(await db.execute(sql`SELECT revision,state FROM echo_phone_comms WHERE owner_id=${owner} AND universe_id=${universeId}`)).rows[0];const parsed=commState.parse(row?.state??{contacts:[],messages:[],calls:[],prefs:{}});
+ const active=chars.filter(c=>!c.archived&&canText(parsed,characterId,c.id)).map(c=>c.id);
+ const now=Date.now();for(const [k,v] of textTyping)if(v<=now)textTyping.delete(k);
+ res.setHeader('Cache-Control','private, no-store');res.json({messages:parsed.messages.filter(m=>(m.from===characterId||m.to===characterId)&&!m.hiddenFor?.includes(characterId)),pinned:parsed.prefs[characterId]?.pinned??[],allowed:active,typing:!!peerId&&active.includes(peerId)&&(textTyping.get(typingKey(owner,universeId,peerId,characterId))??0)>now});
+ }catch{res.status(502).json({error:'TEXTS_UNAVAILABLE'});}
+});
+router.post('/character-phone/texts',requireAuth,async(req,res)=>{
+ const q=textAction.safeParse(req.body);if(!q.success){res.sendStatus(400);return;}
+ const {universeId,characterId,peerId,action,id,text,audioRef,typing}=q.data;const owner=req.userId!;
+ try{const u=await readUniverse(owner,universeId);const chars=(u.state as {characters?:{id:string;archived?:boolean}[]}|null)?.characters??[];if(characterId===peerId||!chars.some(c=>c.id===characterId&&!c.archived)){res.sendStatus(404);return;}
+ const activePeer=chars.some(c=>c.id===peerId&&!c.archived);
+ for(let attempt=0;attempt<4;attempt++){
+ const row=(await db.execute(sql`SELECT revision,state FROM echo_phone_comms WHERE owner_id=${owner} AND universe_id=${universeId}`)).rows[0];const s=commState.parse(row?.state??{contacts:[],messages:[],calls:[],prefs:{}});
+ const existing=s.messages.find(m=>m.id===id);const pair=(m:z.infer<typeof commMessage>)=>m.from===characterId&&m.to===peerId||m.to===characterId&&m.from===peerId;
+ if(action==='send'&&existing){if(existing.from!==characterId||existing.to!==peerId||existing.text!==(text??'')||existing.audioRef!==audioRef){res.sendStatus(409);return;}res.json({message:existing});return;}
+ if(action==='send'||action==='typing'){if(!activePeer||!canText(s,characterId,peerId)){res.status(403).json({error:'TEXTS_CONTACT_PERMISSION'});return;}}
+ if(action==='typing'){const k=typingKey(owner,universeId,characterId,peerId);if(typing){if(textTyping.size>=5000)for(const [key,v] of textTyping)if(v<=Date.now())textTyping.delete(key);if(textTyping.size<5000||textTyping.has(k))textTyping.set(k,Date.now()+8000);}else textTyping.delete(k);res.json({ok:true});return;}
+ let message:z.infer<typeof commMessage>|undefined;let messages=s.messages;const stamp=new Date().toISOString();
+ if(action==='send'){if(!id||(!text&&!audioRef)||messages.length>=3000){res.sendStatus(400);return;}message={id,from:characterId,to:peerId,text:text??'',date:stamp,...(audioRef?{audioRef}:{})};messages=[message,...messages];}
+ else if(action==='read'){messages=messages.map(m=>m.from===peerId&&m.to===characterId&&!m.readAt&&!m.hiddenFor?.includes(characterId)?{...m,readAt:stamp}:m);}
+ else if(action==='hide'){if(!existing||!pair(existing)){res.sendStatus(404);return;}messages=messages.map(m=>m.id===id?{...m,hiddenFor:[...new Set([...(m.hiddenFor??[]),characterId])]}:m);}
+ if(JSON.stringify(messages)===JSON.stringify(s.messages)){res.json({ok:true});return;}
+ const data=JSON.stringify({...s,messages});const result=row?await db.execute(sql`UPDATE echo_phone_comms SET state=${data}::jsonb,revision=revision+1,updated_at=now() WHERE owner_id=${owner} AND universe_id=${universeId} AND revision=${Number(row.revision)} RETURNING revision`):await db.execute(sql`INSERT INTO echo_phone_comms(owner_id,universe_id,state) VALUES (${owner},${universeId},${data}::jsonb) ON CONFLICT DO NOTHING RETURNING revision`);
+ if(result.rows[0]){if(action==='send')textTyping.delete(typingKey(owner,universeId,characterId,peerId));res.json({ok:true,message});return;}
+ }
+ res.status(409).json({error:'TEXTS_CONFLICT'});
+ }catch{res.status(502).json({error:'TEXTS_UNAVAILABLE'});}
+});
+
 const commDraft=z.object({universeId:pulseId,characterId:pulseId,peerId:pulseId,incoming:z.boolean(),kind:z.enum(["message","call"]),direction:z.string().max(500),draft:z.string().max(3000),history:z.array(z.object({incoming:z.boolean(),text:z.string().max(3000)})).max(12)}).strict();
 router.post("/character-phone/comms/draft",requireAuth,async(req,res)=>{
  const q=commDraft.safeParse(req.body);
