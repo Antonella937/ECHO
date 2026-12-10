@@ -1754,3 +1754,22 @@ test("long Kindroid group messages preserve every character in bounded chunks",(
  assert.ok(parts.every(p=>p.length<=1370));
  assert.deepEqual(splitKindroidGroupMessage("hello"),["hello"]);
 });
+
+
+import {orderedBridgeScopeMatches,orderedBridgeKinId,orderedBridgeTurnMatches,orderedBridgeCharacterIds,bridgeScopeMatches} from "../src/ai-engine/echo-bridge-dm";
+test("expanded native DM scopes keep Ask pilot, owner, Kin and cutover isolated",()=>{
+ const env={ECHO_BRIDGE_DM_ENABLED:"true",ECHO_BRIDGE_DM_GENERATION:"native",ECHO_BRIDGE_DM_OWNER_ID:"owner",ECHO_BRIDGE_DM_CHARACTER_ID:"pilot",ECHO_BRIDGE_DM_KIN_ID:"kin-pilot",ECHO_BRIDGE_DM_CUTOVER_AT:"2026-12-10T20:00:00Z",ECHO_NATIVE_DM_LINKS_JSON:JSON.stringify({mar:{kinId:"kin-mar",cutoverAt:"2026-12-10T23:00:00Z"},noah:{kinId:"kin-noah",cutoverAt:"2026-12-10T23:00:00Z"},alias:{kinId:"kin-pilot",cutoverAt:"2026-12-10T23:00:00Z"},a:{kinId:"duplicate",cutoverAt:"2026-12-10T23:00:00Z"},b:{kinId:"duplicate",cutoverAt:"2026-12-10T23:00:00Z"}})};
+ const mar={ownerId:"owner",universeId:"primary",characterId:"mar"};
+ assert.equal(orderedBridgeScopeMatches(mar,env),true);
+ assert.equal(bridgeScopeMatches(mar,env),false);
+ assert.equal(orderedBridgeKinId(mar,env),"kin-mar");
+ assert.equal(orderedBridgeTurnMatches(mar,"2026-12-10T22:59:59Z",env),false);
+ assert.equal(orderedBridgeTurnMatches(mar,"2026-12-10T23:00:00Z",env),true);
+ assert.equal(orderedBridgeScopeMatches({...mar,ownerId:"other"},env),false);
+ assert.equal(orderedBridgeScopeMatches({...mar,universeId:"apartment"},env),false);
+ assert.equal(orderedBridgeScopeMatches({...mar,characterId:"alias"},env),false);
+ assert.equal(orderedBridgeScopeMatches({...mar,characterId:"a"},env),false);
+ assert.equal(orderedBridgeScopeMatches(mar,{...env,ECHO_BRIDGE_DM_GENERATION:"ask"}),false);
+ assert.deepEqual(orderedBridgeCharacterIds(env),["pilot","mar","noah"]);
+ assert.deepEqual(orderedBridgeCharacterIds({...env,ECHO_NATIVE_DM_LINKS_JSON:"not json"}),["pilot"]);
+});
