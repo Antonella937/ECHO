@@ -319,7 +319,7 @@ router.post("/character-phone/memos/draft",requireAuth,async(req,res)=>{
 });
 
 
-const hubNotice=z.object({title:z.string().trim().min(1).max(160),text:z.string().max(500),app:z.enum(["messages","calls","pulse","echo","calendar","notes","diary","music","memos","places","gallery","browser","screen-time","contacts"]),date:commDate}).strict();
+const hubNotice=z.object({title:z.string().trim().min(1).max(160),text:z.string().max(500),app:z.enum(["mail","messages","calls","pulse","echo","calendar","notes","diary","music","memos","places","gallery","browser","screen-time","contacts"]),date:commDate}).strict();
 const hubState=z.object({albums:z.array(z.object({id:extraId,name:z.string().trim().min(1).max(80),photoIds:z.array(extraId).max(2000),coverId:extraId.optional()}).strict()).max(200),favorites:z.array(extraId).max(2000),read:z.array(z.string().max(400)).max(10000),dismissed:z.array(z.string().max(400)).max(10000),notices:z.array(hubNotice.extend({id:extraId})).max(500)}).strict().refine(v=>new Set(v.albums.map(a=>a.id)).size===v.albums.length&&new Set(v.notices.map(a=>a.id)).size===v.notices.length);
 const emptyHub={albums:[],favorites:[],read:[],dismissed:[],notices:[]};
 router.get("/character-phone/hub",requireAuth,async(req,res)=>{
