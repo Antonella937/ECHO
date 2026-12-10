@@ -1,5 +1,5 @@
 import { recoverBridgeDm } from "../autonomy/echo-bridge-recovery";
-import { bridgeScopeMatches,readBridgeResult,bridgeTurnMatches } from "../ai-engine/echo-bridge-dm";
+import { orderedBridgeScopeMatches,readBridgeResult,orderedBridgeTurnMatches } from "../ai-engine/echo-bridge-dm";
 import {isNativeBridgePayload,nativeBridgeJobStatus} from '../ai-engine/native-bridge-dm';
 import { hasBridgeDmReceipt } from "../autonomy/kindroid-dm-recovery";
 import { claimKindroidHistoryRead, backoffKindroidHistory } from "../lib/kindroid-history-budget";
@@ -142,7 +142,7 @@ router.get("/autonomy/typing",requireAuth,async(req,res):Promise<void>=>{
     FROM echo_universes u WHERE u.owner_id=${ownerId} AND u.universe_id=${universeId} AND u.archived_at IS NULL AND u.deleted_at IS NULL LIMIT 1`);
   const v=row.rows[0];
   if(!v||v.primary_id!==identityId||v.visible!==true){res.json({typing:false});return;}
-  if(!bridgeScopeMatches(scope)){res.json({typing:isAutonomyDmTyping(ownerId,universeId,characterId)});return;}
+  if(!orderedBridgeScopeMatches(scope)){res.json({typing:isAutonomyDmTyping(ownerId,universeId,characterId)});return;}
   if(typeof v.pending_id!=="string"||typeof v.kin_id!=="string"){res.json({typing:false});return;}
   const job=await db.execute(sql`SELECT prompt FROM echo_bridge_dm_outbox WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND message_id=${v.pending_id}`);
   const status=isNativeBridgePayload(job.rows[0]?.prompt)?await nativeBridgeJobStatus(scope,v.pending_id,v.kin_id):await readBridgeResult(scope,v.kin_id,v.pending_id);
@@ -285,7 +285,7 @@ router.post("/autonomy/recover-kindroid-reply", requireAuth, async (req, res): P
     if (!parsed.success) { res.status(404).json({ error: "UNIVERSE_NOT_FOUND" }); return; }
     const incoming = parsed.data.messages.find(m => m.id === messageId && m.recipientId === characterId);
     if (!incoming || incoming.senderId !== parsed.data.primaryCharacterId) { res.status(409).json({ error: "RECOVERY_MESSAGE_MISMATCH" }); return; }
-    if(bridgeTurnMatches({ownerId,universeId,characterId},incoming.createdAt)||await hasBridgeDmReceipt(ownerId,universeId,characterId,messageId)){const status=await recoverBridgeDm(ownerId,universeId,characterId,messageId);res.status(status==="recovered"?200:409).json({status,...(status==="recovered"?{}:{error:"BRIDGE_"+status.toUpperCase()})});return;}
+    if(orderedBridgeTurnMatches({ownerId,universeId,characterId},incoming.createdAt)||await hasBridgeDmReceipt(ownerId,universeId,characterId,messageId)){const status=await recoverBridgeDm(ownerId,universeId,characterId,messageId);res.status(status==="recovered"?200:409).json({status,...(status==="recovered"?{}:{error:"BRIDGE_"+status.toUpperCase()})});return;}
     const thread = parsed.data.messages.filter(m => m.threadId === incoming.threadId);
     const latest = [...thread].sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
     if (latest?.id !== messageId) { res.status(409).json({ error: "DM_ALREADY_ADVANCED" }); return; }
