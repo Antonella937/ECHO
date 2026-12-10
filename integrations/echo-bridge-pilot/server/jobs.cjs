@@ -4,7 +4,7 @@ const hash=s=>createHash("sha256").update(s).digest("hex");
 const validId=s=>typeof s==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(s);
 const validWake=s=>typeof s==="string"&&/^[a-f0-9]{64}$/.test(s);
 function auth(header,token){if(typeof header!=="string"||typeof token!=="string"||token.length<32)return false;return timingSafeEqual(Buffer.from(hash(header),"hex"),Buffer.from(hash("Bearer "+token),"hex"));}
-function jobs(pool,kinId,wakeKey){
+function jobs(pool,kinId,wakeKey,memory=null){
  if(typeof wakeKey!=="string"||wakeKey.length<32)throw Error("missing pilot wake key");
  const wakeFor=jobId=>createHmac("sha256",wakeKey).update("echo-bridge-wake-v1:"+jobId).digest("hex");
  if(!/^[A-Za-z0-9_-]{1,160}$/.test(kinId||""))throw Error("pilot Kin not configured");
@@ -35,7 +35,9 @@ function jobs(pool,kinId,wakeKey){
   const key=[input.jobId,hash(input.wake),kinId];
   if(op==="claim"){
    let claimed;
-   try{claimed=await pool.query("UPDATE echo_bridge_pilot_jobs SET status='started',claimed_at=now() WHERE id=$1 AND wake_hash=$2 AND kin_id=$3 AND status='queued' AND (NOT automatic OR NOT EXISTS (SELECT 1 FROM echo_bridge_pilot_jobs older WHERE older.kin_id=$3 AND older.automatic AND older.status='queued' AND (older.created_at,older.id)<(echo_bridge_pilot_jobs.created_at,echo_bridge_pilot_jobs.id))) RETURNING kin_id,prompt",key);}
+   const snapshot=memory?await memory.prepare(input.jobId,key[1]):null;
+   if(snapshot?.busy)return {status:"busy"};
+   try{claimed=await pool.query("UPDATE echo_bridge_pilot_jobs SET status='started',claimed_at=now(),prompt=COALESCE($4::text,prompt) WHERE id=$1 AND wake_hash=$2 AND kin_id=$3 AND status='queued' AND (NOT automatic OR NOT EXISTS (SELECT 1 FROM echo_bridge_pilot_jobs older WHERE older.kin_id=$3 AND older.automatic AND older.status='queued' AND (older.created_at,older.id)<(echo_bridge_pilot_jobs.created_at,echo_bridge_pilot_jobs.id))) RETURNING kin_id,prompt",[...key,snapshot?.prompt??null]);}
    catch(e){if(e.code==="23505")return {status:"busy"};throw e;}
    if(claimed.rows.length)return {status:"claimed",kinId:claimed.rows[0].kin_id,prompt:claimed.rows[0].prompt};
    const r=await pool.query("SELECT status FROM echo_bridge_pilot_jobs WHERE id=$1 AND wake_hash=$2 AND kin_id=$3",key);
