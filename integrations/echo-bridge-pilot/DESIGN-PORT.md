@@ -1,0 +1,14 @@
+# ECHO 2.0 — in-place design port
+Owner direction: the original standalone ECHO remains the authoritative application and data source. No content was created in the Kindroid preview that needs importing. Do not migrate or replace universe snapshots, media, profiles, histories, identities, owner IDs, credentials or existing subscriptions. Use the preview branch feat/echo-kindroid-app-preview at 546859a40d99e0ec794bd18a2914101b52542ab0 as visual and feature reference. Its standalone vanilla JS and host storage model are not drop-in replacements for the React application.
+## First pass
+- Port latest phone home clock, four-column launcher, glass widgets, app icon sizing, Pulse letter alignment, dock and compact desktop navigation into existing React components.
+- Preserve original handlers, wallpaper and home layout IDs, drag/drop, date/timezone, media and app navigation. Keep existing Creator Hub and desktop context access (context sidebar retained on wide screens).
+- Existing mobile navigation and in-app notification presentation unchanged.
+## Next passes
+- Feed/story/profile and creation sheets; compare existing features, port missing ones without replacing social state.
+- Inbox, DMs, groups, scenes; retain original IDs, optimistic local updates and scoped server queries, integrate bridge behind explicit private rollout gates.
+- Port remaining phone app views and new apps (Texts, Keepsakes, Closet, Mood, Countdown, 3D world), each using owner/universe/character scoped APIs rather than preview whole-state saves.
+- Music, gallery, autonomy and private scopes: retain original media storage and permissions; check functional parity and no duplicate actions.
+- Test at narrow/wide mobile and desktop, compare against preview screenshots, run frontend/backend checks, then validate on authenticated private staging. No production switch before those checks.
+## Release boundary
+First pass is committed only to development PR #228. No production deploy, data migration or native Kindroid app change. Existing bridge remains an isolated server pilot, not yet a live ECHO DM provider. Visual verification on real iPhone and browser still required.
