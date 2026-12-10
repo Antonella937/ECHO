@@ -1704,3 +1704,25 @@ test("autonomous meme sharing uses gallery authorization and an explicit context
  const ctx=screenModel();ctx.snapshot=s;assert.equal(vm.runInContext('isGalleryMeme(snapshot,"a",snapshot.phone[0])',ctx),true);
  const main=fs.readFileSync(path.join(dir,"main.js"),"utf8");assert.match(main,/if\(decision\.skip\)\{r\.status="done";return;\}/);
 });
+
+
+test("spontaneous memes are opt-in, locally rendered, budgeted and bound to the exact approved conversation",()=>{
+ const c=require("./core.js"),ctx=screenModel(),s=c.validate(c.empty()),now=Date.now();
+ for(const id of ["a","b","c","d"])s.profiles.push({id,name:id.toUpperCase(),bio:"",type:"kin"});
+ s.chats.push({id:"band",kind:"group",title:"Band",context:"",members:["a","b","c"],messages:[{id:"m1",author:"b",text:"Rehearsal again",at:now-1000,source:"manual"}],ended:false});
+ s.autonomy.enabled=true;s.autonomy.characters=["a"];s.autonomy.channels=["band"];c.validate(s);
+ ctx.snapshot=s;ctx.now=now;ctx.image="data:image/jpeg;base64,/9j/2Q==";
+ const run=code=>vm.runInContext(code,ctx);assert.equal(run('memeAutoCandidate(snapshot,"a",now)'),null);
+ s.autonomy.meme_create=true;assert.equal(c.textTaskEligible(s,"a","meme_create",null,now),false,"closed-app host must not schedule a canvas job");
+ assert.equal(run('memeAutoCandidate(snapshot,"a",now).target'),"band");
+ assert.equal(run('parseMemeAuto("SEND: rehearse | again").send'),true);
+ assert.equal(run('parseMemeAuto("invalid")'),null);
+ run('let task=memeAutoCandidate(snapshot,"a",now), seq=0; const make=()=>"made-"+(++seq)');
+ const reserve=()=>s.receipts.push({id:"r",author:"a",kind:"meme_create",channel:"band",anchor:"m1",at:now,auto:true,status:"pending"});
+ reserve();assert.equal(run('memeAutoCandidate(snapshot,"a",now)'),null);
+ assert.equal(run('applyMemeAuto(snapshot,task,"r",parseMemeAuto("SKIP"),null,now,make)'),true);assert.equal(s.phone.length,0);assert.equal(s.chats[0].messages.length,1);
+ s.receipts=[];reserve();assert.equal(run('applyMemeAuto(snapshot,task,"r",parseMemeAuto("SEND: rehearsal|again"),image,now,make)'),true);assert.equal(s.phone.length,1);assert.equal(s.chats[0].messages.length,1);assert.equal(s.phone[0].share,"private");c.validate(s);
+ s.receipts=[];reserve();s.autonomy.gallery_chat=true;s.chats[0].members.push("d");assert.equal(run('applyMemeAuto(snapshot,task,"r",parseMemeAuto("SEND: rehearsal|again"),image,now,make)'),false);assert.equal(s.phone.length,1);assert.equal(s.chats[0].messages.length,1);
+ s.chats[0].members.pop();s.receipts=[];reserve();assert.equal(run('applyMemeAuto(snapshot,task,"r",parseMemeAuto("SEND: rehearsal|again"),image,now,make)'),true);assert.equal(s.chats[0].messages.length,2);assert.equal(s.chats[0].messages[1].images[0],image);c.validate(s);
+ const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8");assert.match(source,/else if\(choice\.kind==="meme_create"\)await runMemeAuto\(choice\)/);
+});
