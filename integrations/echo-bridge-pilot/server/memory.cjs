@@ -31,7 +31,7 @@ function memoryStore(pool,kinId,wakeKey){
   return {jobId,status:r.rows.length?"queued":"existing"};
  }
  async function prepare(jobId,wakeHashValue){
-  const r=await pool.query("SELECT id,thread_id,raw_message,created_at FROM echo_bridge_pilot_jobs WHERE id=$1 AND wake_hash=$2 AND kin_id=$3 AND status='queued' AND thread_id IS NOT NULL",[jobId,wakeHashValue,kinId]);
+  const r=await pool.query("SELECT id,thread_id,raw_message,created_at::text AS created_at FROM echo_bridge_pilot_jobs WHERE id=$1 AND wake_hash=$2 AND kin_id=$3 AND status='queued' AND thread_id IS NOT NULL",[jobId,wakeHashValue,kinId]);
   const row=r.rows[0];if(!row)return null;
   const older=await pool.query("SELECT EXISTS(SELECT 1 FROM echo_bridge_pilot_jobs WHERE kin_id=$1 AND thread_id=$2 AND status IN ('queued','started') AND (created_at,id)<($3,$4)) AS blocked",[kinId,row.thread_id,row.created_at,row.id]);
   if(older.rows[0]?.blocked)return {busy:true};
