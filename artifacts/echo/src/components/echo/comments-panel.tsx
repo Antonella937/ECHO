@@ -113,7 +113,7 @@ function CommentRow({ comment, onReply, small, highlight }: { comment: Comment; 
           </button>}
         </div>
       </div>
-      {(canEdit || canDelete) && <div className="relative shrink-0"><button type="button" aria-label="Opciones del comentario" aria-expanded={menuOpen} data-testid={`comment-menu-${comment.id}`} className="grid h-11 w-8 place-items-center" onClick={() => setMenuOpen(v => !v)}><MoreHorizontal className="h-4 w-4" /></button>{menuOpen && <div className="absolute right-0 top-10 z-30 min-w-32 rounded-xl border border-border bg-background p-2 shadow-lg">{canEdit && <button type="button" className="block w-full rounded px-3 py-2 text-left text-sm" onClick={() => { setDraft(comment.text); setEditing(true); setMenuOpen(false); }}>Editar</button>}{canDelete && <button type="button" className="block w-full rounded px-3 py-2 text-left text-sm text-destructive" onClick={() => { setMenuOpen(false); if (window.confirm('¿Eliminar este comentario?')) { try { actions.deleteComment(comment.id); } catch (err) { setError((err as Error).message); } } }}>Eliminar</button>}</div>}</div>}
+      {(canEdit || canDelete) && <div className="relative shrink-0"><button type="button" aria-label="Opciones del comentario" aria-expanded={menuOpen} data-testid={`comment-menu-${comment.id}`} className="grid h-11 w-8 place-items-center" onClick={() => setMenuOpen(v => !v)}><MoreHorizontal className="h-4 w-4" /></button>{menuOpen && <div className="absolute right-0 top-10 z-30 min-w-32 rounded-2xl border border-border/60 bg-card/95 p-1.5 shadow-lg backdrop-blur-xl">{canEdit && <button type="button" className="block min-h-10 w-full rounded-xl px-3 py-2 text-left text-sm hover:bg-secondary/70" onClick={() => { setDraft(comment.text); setEditing(true); setMenuOpen(false); }}>Editar</button>}{canDelete && <button type="button" className="block w-full rounded px-3 py-2 text-left text-sm text-destructive" onClick={() => { setMenuOpen(false); if (window.confirm('¿Eliminar este comentario?')) { try { actions.deleteComment(comment.id); } catch (err) { setError((err as Error).message); } } }}>Eliminar</button>}</div>}</div>}
       <button
         onClick={() => actions.toggleCommentLike(comment.id)}
         className="tap -mr-2 grid h-11 w-11 shrink-0 place-items-center"
@@ -231,7 +231,7 @@ export function CommentComposer({ postId, replyTo, onClearReply, autoFocus }: { 
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder={replyTo ? t('Escribe tu respuesta…') : `${t('Comentar como')} ${me.name.split(' ')[0]}…`}
-          className="min-h-11 min-w-0 flex-1 resize-none rounded-2xl border border-input bg-background px-4 py-3 text-[15px] placeholder:text-muted-foreground focus:border-primary/60 focus:outline-none"
+          className="min-h-11 min-w-0 flex-1 resize-none rounded-[22px] border border-input/60 bg-secondary/60 px-4 py-3 text-base placeholder:text-muted-foreground focus:border-primary/60 focus:outline-none"
           aria-label={t("Comentario")}
           data-testid="input-comment"
         />
