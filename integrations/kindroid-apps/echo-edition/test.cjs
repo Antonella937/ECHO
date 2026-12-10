@@ -1726,3 +1726,18 @@ test("spontaneous memes are opt-in, locally rendered, budgeted and bound to the 
  s.chats[0].members.pop();s.receipts=[];reserve();assert.equal(run('applyMemeAuto(snapshot,task,"r",parseMemeAuto("SEND: rehearsal|again"),image,now,make)'),true);assert.equal(s.chats[0].messages.length,2);assert.equal(s.chats[0].messages[1].images[0],ctx.image);c.validate(s);
  const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8");assert.match(source,/else if\(choice\.kind==="meme_create"\)await runMemeAuto\(choice\)/);
 });
+
+
+test("shared notification render snapshot preserves counts and avoids rebuilding identical badges",()=>{
+ const c=require("./core.js"),s=c.validate(c.empty()),ctx=screenModel();const now=Date.now();
+ s.profiles.push({id:"a",name:"A",bio:"",type:"kin"},{id:"b",name:"B",bio:"",type:"kin"});
+ s.chats.push({id:"ab",title:"AB",kind:"dm",context:"",members:["a","b"],ended:false,messages:[{id:"m1",author:"b",text:"Hello",at:now,source:"manual"}]});
+ s.posts.push({id:"p",author:"a",text:"Post",images:["data:image/jpeg;base64,/9j/2Q=="],likes:["b"],comments:[],source:"manual",at:now});
+ ctx.snapshot=s;const counts=JSON.parse(vm.runInContext('JSON.stringify(unreadNoticeCounts(snapshot,"a"))',ctx));
+ assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(unreadNoticeCounts(snapshot,"a",notificationRows(snapshot,"a")))',ctx)),counts);
+ assert.equal(counts.messages,1);assert.equal(counts.social,1);
+ const badge={textContent:"1",label:"",getAttribute(){return this.label;},setAttribute(k,v){this.label=v;},remove(){this.removed=true;}};
+ ctx.badge=badge;ctx.node={querySelector(){return badge;},append(){throw Error("Existing badge must not be replaced");}};
+ vm.runInContext('addNoticeBadge(node,2)',ctx);assert.equal(badge.textContent,"2");assert.equal(badge.removed,undefined);
+ const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8");assert.match(source,/renderDesktopRail\(renderNoticeCounts\);renderDesktopDmShortcut\(renderNoticeCounts\)/);
+});
