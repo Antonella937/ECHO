@@ -1467,10 +1467,13 @@ test("Real web search is opt-in, separated from fictional history and bounded",(
 
 
 
-test("DM live web intent is bounded to recent incoming direct messages",()=>{
+test("Live web intent is bounded to incoming messages and manual group or scene turns",()=>{
  const m=require("./main.js"),chat={kind:"dm",messages:[{author:"user",text:"Viste lo que pasó en las noticias?"}]};
  assert.equal(m.dmWebCandidate(chat,"kin"),chat.messages[0].text);
  assert.equal(m.dmWebCandidate({...chat,kind:"group"},"kin"),null);
+ for(const kind of ["group","scene"])assert.equal(m.dmWebCandidate({kind,messages:[{...chat.messages[0],source:"manual"}]},"kin"),chat.messages[0].text);
+ assert.equal(m.dmWebCandidate({...chat,kind:"phone_text"},"kin"),chat.messages[0].text);
+ assert.equal(m.dmWebCandidate({kind:"phone_text",messages:[{...chat.messages[0],audio:"voice"}]},"kin"),null);
  assert.equal(m.dmWebCandidate(chat,"user"),null);
  assert.equal(m.dmWebCandidate({kind:"dm",messages:[...chat.messages,{author:"user",text:"Te quiero jajaja"}]},"kin"),null);
  assert.equal(m.dmWebCandidate({kind:"dm",messages:[{author:"user",text:"news "+"x".repeat(1200)}]},"kin"),null);
