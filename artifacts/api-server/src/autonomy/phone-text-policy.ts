@@ -20,3 +20,5 @@ export function phoneTextOpportunity(s:TextPolicyState,r:TextPolicyRoute,now:num
  if(r.start&&age>=3*TEXT_DAY)return {...base,direction:'If there is a natural reason to reach out, initiate a brief Texts conversation. Otherwise SKIP.'};
  return undefined;
 }
+
+export function groupTextAllowed(s:TextPermissionState,g:{members:string[]},active:Set<string>){return g.members.length>=3&&g.members.length<=8&&new Set(g.members).size===g.members.length&&g.members.every(a=>active.has(a)&&g.members.every(b=>a===b||canText(s,a,b)));}
