@@ -19,17 +19,18 @@ export function MusicPlayerProvider({children}:{children:ReactNode}){
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;request.current++;pending.current?.abort();release();};},[release]);
  useEffect(()=>{stop();},[universeId,stop]);
  useEffect(()=>{if(current.current&&current.current.actor!==me.id)stop();},[me.id,stop]);
+ useEffect(()=>{if(current.current&&!activeCharacters.current.includes(current.current.actor))stop();},[state.characters,stop]);
  const load=useCallback(async(track:MusicTrack,actor:string,tracks:MusicTrack[],autoplay=true)=>{
  if(track.status!=='saved_audio'||!activeCharacters.current.includes(actor))return false;
- const u=scope.current.universeId;const existing=current.current;queue.current=tracks.filter(t=>t.status==='saved_audio');
+ const u=scope.current.universeId,identity=scope.current.actor;const existing=current.current;queue.current=tracks.filter(t=>t.status==='saved_audio');
  if(existing?.track.id===track.id&&existing.actor===actor&&existing.universe===u&&audio.current){if(autoplay&&audio.current.paused)await audio.current.play().catch(()=>setError('Tap play to continue'));return true;}
  const seq=++request.current;pending.current?.abort();const controller=new AbortController();pending.current=controller;setLoading(track.id);setError('');
  try{const q=new URLSearchParams({universeId:u,characterId:actor});const blob=await customFetch<Blob>('/api/music/library/'+encodeURIComponent(track.id)+'/audio?'+q,{responseType:'blob',signal:controller.signal});
- if(!alive.current||seq!==request.current||scope.current.universeId!==u||!activeCharacters.current.includes(actor))return false;
+ if(!alive.current||seq!==request.current||scope.current.universeId!==u||(scope.current.actor!==identity&&scope.current.actor!==actor)||!activeCharacters.current.includes(actor))return false;
  if(!blob.size||!blob.type.startsWith('audio/'))throw Error('INVALID_AUDIO');release();
  const url=URL.createObjectURL(blob),a=new Audio(url),s={track,actor,universe:u,url};audio.current=a;current.current=s;setSession(s);setPlaying(false);setElapsed(0);setDuration(0);
  const valid=()=>audio.current===a;
- a.onplay=()=>{if(valid())setPlaying(true);};a.onpause=()=>{if(valid())setPlaying(false);};a.ontimeupdate=()=>{if(valid())setElapsed(a.currentTime);};a.onloadedmetadata=()=>{if(valid())setDuration(Number.isFinite(a.duration)?a.duration:0);};a.onerror=()=>{if(valid()){setPlaying(false);setError('Audio unavailable');}};a.onended=()=>{if(valid()){setPlaying(false);advance.current(1,true);}};
+ a.onplay=()=>{if(valid())setPlaying(true);};a.onpause=()=>{if(valid())setPlaying(false);};a.ontimeupdate=()=>{if(valid()){setElapsed(a.currentTime);const end=Number(a.dataset.clipEnd);if(a.dataset.clipPreview==='true'&&Number.isFinite(end)&&a.currentTime>=end){a.pause();delete a.dataset.clipPreview;delete a.dataset.clipEnd;}}};a.onloadedmetadata=()=>{if(valid())setDuration(Number.isFinite(a.duration)?a.duration:0);};a.onerror=()=>{if(valid()){setPlaying(false);setError('Audio unavailable');}};a.onended=()=>{if(valid()){setPlaying(false);if(a.dataset.clipPreview==='true'){delete a.dataset.clipPreview;delete a.dataset.clipEnd;return;}advance.current(1,true);}};
  if(autoplay)await a.play().catch(()=>{if(valid())setError('Tap play to continue');});return true;
  }catch{if(seq===request.current&&!controller.signal.aborted)setError('Audio unavailable');return false;}finally{if(seq===request.current){setLoading(null);pending.current=null;}}
  },[release]);
