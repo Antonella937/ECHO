@@ -1,12 +1,14 @@
 "use strict";
-const {randomUUID,randomBytes,createHash,timingSafeEqual}=require("node:crypto");
+const {randomUUID,createHash,createHmac,timingSafeEqual}=require("node:crypto");
 const hash=s=>createHash("sha256").update(s).digest("hex");
 const validId=s=>typeof s==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(s);
 const validWake=s=>typeof s==="string"&&/^[a-f0-9]{64}$/.test(s);
 function auth(header,token){if(typeof header!=="string"||typeof token!=="string"||token.length<32)return false;return timingSafeEqual(Buffer.from(hash(header),"hex"),Buffer.from(hash("Bearer "+token),"hex"));}
-function jobs(pool,kinId){
+function jobs(pool,kinId,wakeKey){
+ if(typeof wakeKey!=="string"||wakeKey.length<32)throw Error("missing pilot wake key");
+ const wakeFor=jobId=>createHmac("sha256",wakeKey).update("echo-bridge-wake-v1:"+jobId).digest("hex");
  if(!/^[A-Za-z0-9_-]{1,160}$/.test(kinId||""))throw Error("pilot Kin not configured");
- async function enqueue(prompt){if(typeof prompt!=="string"||!prompt.trim()||prompt.length>7900)throw Error("invalid prompt");const jobId=randomUUID(),wake=randomBytes(32).toString("hex");await pool.query("INSERT INTO echo_bridge_pilot_jobs(id,wake_hash,kin_id,prompt) VALUES($1,$2,$3,$4)",[jobId,hash(wake),kinId,prompt]);return {jobId,wake};}
+ async function enqueue(prompt){if(typeof prompt!=="string"||!prompt.trim()||prompt.length>7900)throw Error("invalid prompt");const jobId=randomUUID(),wake=wakeFor(jobId);await pool.query("INSERT INTO echo_bridge_pilot_jobs(id,wake_hash,kin_id,prompt) VALUES($1,$2,$3,$4)",[jobId,hash(wake),kinId,prompt]);return {jobId,wake};}
  async function handle(op,input){
   if(!validId(input?.jobId)||!validWake(input?.wake))return {status:"ignored"};
   const key=[input.jobId,hash(input.wake),kinId];
@@ -29,6 +31,7 @@ function jobs(pool,kinId){
   if(op==="uncertain"){await pool.query("UPDATE echo_bridge_pilot_jobs SET status='uncertain' WHERE id=$1 AND wake_hash=$2 AND kin_id=$3 AND status='started'",key);return {status:"ack"};}
   throw Error("unknown operation");
  }
- return {enqueue,handle};
+ async function wakeForQueuedJob(jobId){if(!validId(jobId))throw Error("invalid job");const r=await pool.query("SELECT status FROM echo_bridge_pilot_jobs WHERE id=$1 AND kin_id=$2",[jobId,kinId]);if(!r.rows.length||r.rows[0].status==="done")return null;return {jobId,wake:wakeFor(jobId)};}
+ return {enqueue,handle,wakeForQueuedJob};
 }
 module.exports={jobs,auth};
