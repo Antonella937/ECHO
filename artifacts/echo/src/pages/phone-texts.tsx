@@ -25,16 +25,16 @@ export default function PhoneTexts({ownerKey,account,universeId,es,onExit,initia
  async function refresh(force=false){if(fetching.current&&!force)return;fetching.current=true;const n=++seq.current,target=peerRef.current;try{const r=await customFetch<Snapshot>(api+'?'+new URLSearchParams({...key,...(target?{peerId:target}:{})}),{responseType:'json'});if(alive.current&&n===seq.current&&target===peerRef.current){setSnap(r);setLoaded(true);setPending(xs=>xs.filter(p=>!r.messages.some(m=>m.id===p.id)));}}catch{if(alive.current&&!loaded)setError(t('No se pudo cargar Texts.','Could not load Texts.'));}finally{if(n===seq.current)fetching.current=false;}}
  useEffect(()=>{alive.current=true;void refresh(true);const timer=window.setInterval(()=>{if(!document.hidden)void refresh();},2000);if(typeof BroadcastChannel!=='undefined'){sync.current=new BroadcastChannel(syncKey);sync.current.onmessage=()=>{if(!document.hidden)void refresh(true);};}const visible=()=>{if(!document.hidden)void refresh(true);};document.addEventListener('visibilitychange',visible);return()=>{alive.current=false;seq.current++;window.clearInterval(timer);sync.current?.close();sync.current=null;document.removeEventListener('visibilitychange',visible);cancelRecord.current=true;if(recorder.current?.state==='recording')recorder.current.stop();stream.current?.getTracks().forEach(x=>x.stop());if(recordTimer.current)clearTimeout(recordTimer.current);};},[universeId,actor]);
  useEffect(()=>{
- const controller=new AbortController();let retry:ReturnType<typeof setTimeout>|undefined;let eventTimer:ReturnType<typeof setTimeout>|undefined;
+ const controller=new AbortController();let retry:ReturnType<typeof setTimeout>|undefined;let disabled=false;let eventTimer:ReturnType<typeof setTimeout>|undefined;
  const reconnect=async()=>{if(controller.signal.aborted)return;try{
  const token=await getToken();if(!token||controller.signal.aborted)return;
  const response=await fetch(api+'/events?'+new URLSearchParams(key),{headers:{Authorization:'Bearer '+token,Accept:'text/event-stream'},cache:'no-store',signal:controller.signal});
- if(!response.ok||!response.body)return;const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';
+ if(response.status===503||response.status===404){disabled=true;return;}if(!response.ok||!response.body)return;const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';
  while(!controller.signal.aborted){const next=await reader.read();if(next.done)break;buffer+=decoder.decode(next.value,{stream:true});let pos:number;
  while((pos=buffer.indexOf('\n\n'))>=0){const frame=buffer.slice(0,pos);buffer=buffer.slice(pos+2);if(frame.includes('data: changed')&&!document.hidden&&!eventTimer)eventTimer=setTimeout(()=>{eventTimer=undefined;void refresh();},100);}
  if(buffer.length>8192)break;
  }await reader.cancel().catch(()=>{});
- }catch{}finally{if(!controller.signal.aborted)retry=setTimeout(()=>void reconnect(),5000);}};
+ }catch{}finally{if(!controller.signal.aborted&&!disabled)retry=setTimeout(()=>void reconnect(),5000);}};
  void reconnect();return()=>{controller.abort();if(retry)clearTimeout(retry);if(eventTimer)clearTimeout(eventTimer);};
  },[universeId,actor,getToken]);
  useEffect(()=>{void refresh(true);setMenu('');setDraft('');setShowAI(false);setClip(null);setKinClip(null);return()=>{if(peer)void action(peer,{action:'typing',typing:false}).catch(()=>{});};},[peer]);
