@@ -58,6 +58,7 @@ function GroupConversationView() {
   const composerRef = useAutosizeComposer(text);
   const [showMusicLibrary, setShowMusicLibrary] = useState(false);
   const [toolsOpen,setToolsOpen] = useState(false);
+  const [formattingOpen,setFormattingOpen]=useState(false);
   const [wallpaperOpen,setWallpaperOpen] = useState(false);
   const [eventsOpen,setEventsOpen] = useState(false);
   const cameraRef=useRef<HTMLInputElement>(null);
@@ -492,7 +493,7 @@ function GroupConversationView() {
       {messages.filter(m => m.pinnedAt).length > 0 && <div className="mb-3 rounded-xl bg-secondary/70 px-3 py-2 text-xs"><Pin className="mr-1 inline h-3 w-3" /> {messages.filter(m => m.pinnedAt).length} mensaje(s) fijado(s)</div>}
       {messages.map(m => <div key={m.id} className={`flex items-end gap-2 ${m.senderId === me.id ? 'justify-end' : 'justify-start'}`}>
         {m.senderId !== me.id && <div className="shrink-0"><CharacterAvatar character={character(m.senderId) ?? me} size={30} /></div>}
-        <div className={`min-w-0 max-w-[85%] rounded-[22px] px-4 py-2 ${m.senderId===me.id?"echo-chat-own rounded-br-md text-foreground":"echo-chat-peer rounded-bl-md text-white"}`}>
+        <div className={`min-w-0 max-w-[85%] rounded-[22px] px-3.5 py-3 leading-[1.55] ${m.senderId===me.id?"echo-chat-own rounded-br-md text-foreground":"echo-chat-peer rounded-bl-md text-white"}`}>
           {m.senderId !== me.id && <p className="mb-1 text-xs font-semibold">{character(m.senderId)?.name ?? 'Participante'}</p>}
           {m.text && <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-[15px]"><SocialText text={m.text} /></p>}
           {!!m.attachments?.length && <div className="mt-2 flex flex-col gap-2">{m.attachments.map(a => a.type === 'music' ? <div key={a.id} className="rounded-xl border border-border bg-card p-3 text-foreground">
@@ -561,8 +562,7 @@ function GroupConversationView() {
     </div>
     {wallpaperOpen&&<div className="relative z-40 mx-3 rounded-2xl border border-white/20 bg-background/90 p-3 backdrop-blur-xl"><div className="mb-2 flex justify-between text-sm"><strong>Apariencia del chat</strong><button type="button" onClick={()=>setWallpaperOpen(false)}>✕</button></div><label className="relative block cursor-pointer overflow-hidden rounded-xl border border-white/20 p-3 text-sm">{wallpaperUploading ? "Subiendo fondo..." : "Elegir foto de fondo"}<input type="file" accept="image/*" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" onChange={e=>{void changeWallpaper(e.target.files?.[0]);e.target.value='';}}/></label>{wallpaper&&<button type="button" onClick={()=>void changeWallpaper()} className="mt-2 text-xs">Quitar fondo</button>}</div>}
     {eventsOpen && group && id && group.participantIds.includes(me.id) && <div className="relative z-40 mx-3 max-h-[45dvh] overflow-y-auto rounded-2xl border border-white/20 bg-background/90 p-3 backdrop-blur-xl"><button type="button" onClick={()=>setEventsOpen(false)} className="mb-2 text-sm">✕ Cerrar acontecimientos</button><GroupCanonReview key={id} groupId={id} universeId={getActiveUniverseId(user?.id ?? '')} actorId={me.id} /></div>}
-    {canWriteToGroup && <form onSubmit={send} className="echo-chat-composer relative z-30 flex shrink-0 flex-wrap items-end gap-2 border-0 bg-transparent px-3 pb-[max(env(safe-area-inset-bottom),12px)] pt-3"><FormattingToolbar inputRef={composerRef} value={text} onChange={setText} maxLength={10000} className="w-full" />
-      <MemeMaker key={getActiveUniverseId(user?.id??"")+":"+me.id} universeId={getActiveUniverseId(user?.id??"")} characterId={me.id} es={language==="es"} disabled={sending||uploading||!canWriteToGroup} onUse={file=>{try{validateAttachments([file],pendingFiles.length);setPendingFiles(old=>[...old,file]);setError("");}catch(e){setError((e as Error).message);}}}/>
+    {canWriteToGroup && <form onSubmit={send} className="echo-chat-composer relative z-30 flex shrink-0 flex-wrap items-end gap-2 border-0 bg-transparent px-3 pb-[max(env(safe-area-inset-bottom),12px)] pt-3">{formattingOpen&&<FormattingToolbar inputRef={composerRef} value={text} onChange={setText} maxLength={10000} className="w-full" />}
       <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,audio/webm,audio/ogg,audio/mp4,audio/mpeg,audio/wav" multiple className="hidden" onChange={e => { const files = Array.from(e.target.files ?? []); try { validateAttachments(files, pendingFiles.length); setPendingFiles(old => [...old, ...files]); setError(''); } catch (err) { setError((err as Error).message); } e.target.value = ''; }} />
       <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e=>{const files=Array.from(e.target.files??[]);try{validateAttachments(files,pendingFiles.length);setPendingFiles(old=>[...old,...files]);setError('');}catch(err){setError((err as Error).message);}e.target.value='';}} />
       {!!pendingFiles.length && <div className="w-full min-w-0">
@@ -571,6 +571,8 @@ function GroupConversationView() {
       </div>}
       <div className="relative shrink-0">
         {toolsOpen&&<div role="menu" aria-label="Opciones del grupo" className="absolute bottom-full left-0 z-50 mb-3 w-[min(19rem,calc(100vw-2rem))] rounded-3xl border border-white/20 bg-background/90 p-2 shadow-2xl backdrop-blur-2xl">
+          <button type="button" role="menuitem" onClick={()=>{setToolsOpen(false);setFormattingOpen(v=>!v);}} className="block w-full rounded-2xl p-3 text-left text-sm hover:bg-white/10">Formato de texto</button>
+          <div className="echo-dm-meme-option"><MemeMaker key={getActiveUniverseId(user?.id??"")+":"+me.id} universeId={getActiveUniverseId(user?.id??"")} characterId={me.id} es={language==="es"} disabled={sending||uploading||!canWriteToGroup} onUse={file=>{try{validateAttachments([file],pendingFiles.length);setPendingFiles(old=>[...old,file]);setError("");}catch(e){setError((e as Error).message);}}}/></div>
           <button type="button" role="menuitem" onClick={()=>{setToolsOpen(false);setEventsOpen(true);}} className="block w-full rounded-2xl p-3 text-left text-sm hover:bg-white/10">♧ Acontecimientos del grupo</button>
           <button type="button" role="menuitem" onClick={()=>{setToolsOpen(false);setWallpaperOpen(true);}} className="block w-full rounded-2xl p-3 text-left text-sm hover:bg-white/10">◉ Apariencia del chat</button>
           <button type="button" role="menuitem" onClick={()=>{setToolsOpen(false);fileRef.current?.click();}} className="block w-full rounded-2xl p-3 text-left text-sm hover:bg-white/10">＋ Adjuntar fotos o archivos</button>
@@ -579,7 +581,7 @@ function GroupConversationView() {
         </div>}
         <button type="button" onClick={()=>setToolsOpen(v=>!v)} aria-label="Más opciones" aria-expanded={toolsOpen} className="grid h-11 w-11 place-items-center rounded-full border border-white/20 bg-background/40 backdrop-blur-xl"><Plus className={toolsOpen?'h-6 w-6 rotate-45':'h-6 w-6'}/></button>
       </div>
-      <textarea ref={composerRef} value={text} onChange={e => setText(e.target.value)} maxLength={10000} rows={1} placeholder="Mensaje al grupo…" className="box-border max-h-40 min-h-11 min-w-0 flex-1 resize-none overflow-y-auto rounded-3xl border border-white/20 bg-background/40 px-4 py-3 outline-none backdrop-blur-xl whitespace-pre-wrap" aria-label="Mensaje al grupo" />
+      <textarea ref={composerRef} value={text} onChange={e => setText(e.target.value)} maxLength={10000} rows={1} placeholder="Mensaje al grupo…" className="echo-dm-input box-border max-h-40 min-h-11 min-w-0 flex-1 resize-none overflow-y-auto rounded-[24px] border border-white/15 bg-background/60 px-3.5 py-2.5 text-base leading-[22px] outline-none whitespace-pre-wrap" aria-label="Mensaje al grupo" />
       {!text.trim()&&!pendingFiles.length&&!sending?<button type="button" onClick={()=>void recorder.start()} disabled={recorder.status!=="idle"||uploading} aria-label="Grabar nota de voz" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-white/20 bg-background/35 disabled:opacity-50"><Mic className="h-5 w-5"/></button>:<button type="submit" disabled={(!text.trim()&&!pendingFiles.length)||sending||uploading} aria-label="Enviar mensaje" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground disabled:opacity-50"><Send className="h-5 w-5"/></button>}
     </form>}
   </div>;
