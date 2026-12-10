@@ -18,7 +18,7 @@ export function worldDecision(w:World,actor:Actor,now:number):Position|undefined
  // Explicit overlapping plans are ambiguous; do not choose one silently.
  const due=(w.agenda??[]).filter(a=>a.character===actor.id&&a.start<=now&&a.end>now);
  if(due.length>1)return;
- const plan=due[0];if(plan?.id===p.sourceKey)return;
+ const plan=due[0];if(plan&&plan.id===p.sourceKey)return;
  let dest:Place|undefined,label='',key='',until=0,flight=false;
  if(plan){dest=w.places.find(x=>x.id===plan.placeId);if(!dest)return;
   flight=plan.kind==='flight';
