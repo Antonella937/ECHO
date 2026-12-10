@@ -1,6 +1,6 @@
 import { incomingDmFingerprint } from "../autonomy/executor";
 import { bridgeFingerprint } from "./echo-bridge-dm";
-import { bridgeScopeMatches, bridgeTurnMatches, echoBridgeDmProvider, bridgeMemoryEvidence } from "./echo-bridge-dm";
+import { bridgeScopeMatches, bridgeTurnMatches, echoBridgeDmProvider, bridgeMemoryEvidence, bridgeRecentHistory } from "./echo-bridge-dm";
 import { hybridPeerProvider } from "./hybrid-peer-bridge";
 import { characterEngine } from './character-engine';
 import { claimBridgeDmReceipt, kindroidDmDispatchReceipt } from '../autonomy/kindroid-dm-recovery';
@@ -904,7 +904,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
         if(bridgeTarget&&bridgeScopeMatches(bridgeScope)&&!Number.isFinite(Date.parse(process.env.ECHO_BRIDGE_DM_CUTOVER_AT??"")))throw new EngineError("BRIDGE_CUTOVER_INVALID",503);
         if(bridgeTarget&&bridgeTurnMatches(bridgeScope,requested.createdAt)){
           selectedProvider=echoBridgeDmProvider({...bridgeScope,kinId,messageId:requested.id,createdAt:requested.createdAt,prompt:outgoingPrompt,
-            history:activeThread.filter(m=>m.id!==requested.id&&!m.storyId&&!m.hiddenForIds?.includes(input.characterId)&&new Date(m.createdAt).getTime()<new Date(requested.createdAt).getTime()).slice(0,8).map(m=>({speaker:m.senderId===input.characterId?"character":"user",text:m.text})),
+            history:bridgeRecentHistory(bridgeScope,requested,thread),
             memory:bridgeMemoryEvidence(bridgeScope,requested,thread),
             knownContext:socialContext,beforeSubmit:(prompt,jobId)=>claimBridgeDmReceipt(ownerId,bridgeScope.universeId,input.characterId,requested.id,snapshot.revision,bridgeFingerprint(incomingDmFingerprint(requested)),kinId,jobId,prompt)});
         }else selectedProvider = kindroidDmProvider(outgoingPrompt, kinId,
