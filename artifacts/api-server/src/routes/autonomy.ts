@@ -1,5 +1,6 @@
 import { recoverBridgeDm } from "../autonomy/echo-bridge-recovery";
 import { bridgeScopeMatches,readBridgeResult,bridgeTurnMatches } from "../ai-engine/echo-bridge-dm";
+import {isNativeBridgePayload,nativeBridgeJobStatus} from '../ai-engine/native-bridge-dm';
 import { hasBridgeDmReceipt } from "../autonomy/kindroid-dm-recovery";
 import { claimKindroidHistoryRead, backoffKindroidHistory } from "../lib/kindroid-history-budget";
 import {
@@ -143,7 +144,8 @@ router.get("/autonomy/typing",requireAuth,async(req,res):Promise<void>=>{
   if(!v||v.primary_id!==identityId||v.visible!==true){res.json({typing:false});return;}
   if(!bridgeScopeMatches(scope)){res.json({typing:isAutonomyDmTyping(ownerId,universeId,characterId)});return;}
   if(typeof v.pending_id!=="string"||typeof v.kin_id!=="string"){res.json({typing:false});return;}
-  const status=await readBridgeResult(scope,v.kin_id,v.pending_id);
+  const job=await db.execute(sql`SELECT prompt FROM echo_bridge_dm_outbox WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND message_id=${v.pending_id}`);
+  const status=isNativeBridgePayload(job.rows[0]?.prompt)?await nativeBridgeJobStatus(scope,v.pending_id,v.kin_id):await readBridgeResult(scope,v.kin_id,v.pending_id);
   res.json({typing:status?.status==="started",phase:status?.status==="queued"?"queued":status?.status==="started"?"generating":status?.status==="done"?"saving":status?.status==="uncertain"?"uncertain":"unknown"});
  }catch{res.status(503).json({error:"TYPING_UNAVAILABLE"});}
 });
