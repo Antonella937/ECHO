@@ -148,3 +148,23 @@ test("candidate review is operator-only; completed callback acknowledges before 
  try{assert.equal((await post("memory-candidates",bridge)).status,401);assert.equal((await post("memory-review",bridge)).status,401);assert.equal((await post("memory-candidates",operator)).status,200);assert.equal((await post("result",bridge)).status,200);assert.deepEqual(seen,["saved","scan"]);}
  finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
 });
+
+test("OneSignal pilot targets only configured account, hides text, preserves idempotency on retries",async()=>{
+ const {transport}=require("./server/push.cjs"),calls=[];
+ const ownerId="user_synthetic",row={owner_id:ownerId,request_id:id};
+ const send=transport({key:"synthetic_secret",ownerId,request:async(url,opts)=>{calls.push({url,body:JSON.parse(opts.body)});return calls.length===1?new Response("{}",{status:429,headers:{"Retry-After":"120"}}):new Response(JSON.stringify({id:"synthetic-provider-id"}),{status:200});}});
+ assert.deepEqual(await send(row),{status:"retry",delay:120});assert.equal((await send(row)).status,"accepted");
+ assert.deepEqual(calls[0].body,calls[1].body);assert.deepEqual(calls[0].body.include_aliases,{external_id:[ownerId]});assert.equal(calls[0].body.idempotency_key,id);assert.ok(!JSON.stringify(calls).includes("synthetic_secret"));
+ await assert.rejects(send({...row,owner_id:"user_other"}));assert.equal(calls.length,2);
+ const empty=transport({key:"test",ownerId,request:async()=>new Response(JSON.stringify({id:""}))});assert.equal((await empty(row)).status,"no_subscription");
+});
+test("push endpoint is operator-only, explicitly requested and disabled without config",async()=>{
+ const seen=[];const make=push=>makeServer({store:{handle:async()=>({status:"done"})},dispatch:async()=>{},operatorToken:operator,bridgeToken:bridge,push,kickPush:()=>seen.push("kick")});
+ for(const enabled of [false,true]){
+ const server=make(enabled?{enqueue:async jobId=>{seen.push(jobId);return {status:"queued"};}}:null);server.listen(0,"127.0.0.1");await once(server,"listening");
+ const base="http://127.0.0.1:"+server.address().port+"/api/bridge-pilot/";
+ const post=(op,token)=>fetch(base+op,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({jobId:id})});
+ try{assert.equal((await post("push-test",bridge)).status,401);assert.equal((await post("result",bridge)).status,200);assert.equal(seen.length,0);assert.equal((await post("push-test",operator)).status,enabled?202:503);if(enabled)assert.deepEqual(seen,[id,"kick"]);}
+ finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
+ }
+});
