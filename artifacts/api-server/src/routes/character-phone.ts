@@ -350,9 +350,10 @@ router.post("/character-phone/hub/draft",requireAuth,async(req,res)=>{
 
 
 const secretFolder=z.object({id:extraId,name:z.string().trim().min(1).max(80)}).strict();
-const secretEntry=z.object({id:extraId,folderId:extraId,title:z.string().max(120),text:z.string().trim().min(1).max(6000),mood:z.string().max(80),date:calendarDay,createdAt:commDate,updatedAt:commDate,signature:z.string().max(100)}).strict();
+const secretDetail=z.object({weather:z.string().max(80).optional(),energy:z.string().max(80).optional(),tag:z.string().max(80).optional(),pinned:z.boolean().optional(),person:z.string().max(80).optional(),meaning:z.string().max(500).optional(),status:z.enum(["raw","evolving","almost"]).optional(),checklist:z.array(z.object({id:extraId,text:z.string().trim().min(1).max(160),done:z.boolean()}).strict()).max(20).optional(),recipient:z.string().max(100).optional(),reflection:z.string().max(500).optional(),symbols:z.string().max(240).optional(),sleep:z.enum(["poor","fair","good","restful"]).optional()}).strict();
+const secretEntry=z.object({detail:secretDetail.optional(),id:extraId,folderId:extraId,title:z.string().max(120),text:z.string().trim().max(6000),mood:z.string().max(80),date:calendarDay,createdAt:commDate,updatedAt:commDate,signature:z.string().max(100)}).strict().refine(e=>!!e.text.trim()||(e.folderId==="ideas"&&(!!e.title.trim()||!!e.detail?.checklist?.length)));
 const secretState=z.object({folders:z.array(secretFolder).max(100),entries:z.array(secretEntry).max(1000),imported:z.array(extraId).max(2000)}).strict().refine(s=>s.folders.some(f=>f.id==="diary")&&new Set(s.folders.map(f=>f.id)).size===s.folders.length&&new Set(s.entries.map(e=>e.id)).size===s.entries.length&&s.entries.every(e=>s.folders.some(f=>f.id===e.folderId)));
-const defaultSecret={folders:[{id:"diary",name:"Private Diary"},{id:"thoughts",name:"Inner Thoughts"},{id:"memories",name:"Memories"},{id:"ideas",name:"Unfinished Ideas"},{id:"letters",name:"Unsent Letters"}],entries:[],imported:[]};
+const defaultSecret={folders:[{id:"diary",name:"Private Diary"},{id:"thoughts",name:"Inner Thoughts"},{id:"memories",name:"Memories"},{id:"ideas",name:"Unfinished Ideas"},{id:"letters",name:"Unsent Letters"},{id:"dreams",name:"Dream Journal"}],entries:[],imported:[]};
 router.get("/character-phone/secret",requireAuth,async(req,res)=>{
  const q=extraKey.safeParse(req.query);if(!q.success){res.sendStatus(400);return;}
  try{const ownerId=req.userId!,{universeId,characterId}=q.data;if(!await extraAccount(ownerId,universeId,characterId)){res.sendStatus(404);return;}
