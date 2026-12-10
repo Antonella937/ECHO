@@ -102,7 +102,9 @@ async function execute(s:Scope,messageId:string,kinId:string):Promise<Result>{
 export async function nativeBridgeJobStatus(s:Scope,messageId:string,kinId:string){
  const row=await readJob(s,messageId);
  if(!row||!isNativeBridgePayload(row.prompt)||row.kin_id!==kinId)return null;
- return {status:row.native_state==="done"?"done":row.native_state==="sending"?"started":"queued"};
+ const age=Date.now()-new Date(String(row.native_sent_at??'')).getTime();
+ const uncertain=(row.native_state==='sending'&&age>=150000)||(row.native_state==='rejected'&&Number(row.native_attempts)>=3);
+ return {status:row.native_state==="done"?"done":uncertain?"uncertain":row.native_state==="sending"?"started":"queued"};
 }
 export function runNativeBridgeJob(s:Scope,messageId:string,kinId:string):Promise<Result>{
  const id=bridgeJobId(s,messageId);
