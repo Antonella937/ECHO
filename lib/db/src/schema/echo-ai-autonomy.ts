@@ -24,6 +24,8 @@ export const echoAutonomyCharactersTable = pgTable("echo_ai_autonomy_characters"
   characterId: text("character_id").notNull(),
   enabled: boolean("enabled").notNull().default(false),
   dmEnabled: boolean("dm_enabled").notNull().default(false),
+  directReplyEnabled: boolean("direct_reply_enabled").notNull().default(false),
+  storyReplyEnabled: boolean("story_reply_enabled").notNull().default(false),
   dmFrequency: text("dm_frequency").notNull().default("sometimes"),
   dmMediaPreference: text("dm_media_preference").notNull().default("text"),
   dmInstructions: text("dm_instructions").notNull().default(""),

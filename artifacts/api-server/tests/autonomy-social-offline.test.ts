@@ -115,6 +115,26 @@ test("linked Atelier characters can answer a first visible story without sending
   assert.equal(chooseAutonomyOpportunity({ ...options, state: replied.state }).situation, null);
 });
 
+test("owner direct replies, story replies and outreach use independent switches", () => {
+ const state=fixture();
+ const actor=state.characters.find(c=>c.id==="mar")!;
+ state.primaryCharacterId="noah";
+ state.messages=[{id:"owner-turn",threadId:"mar__noah",senderId:"noah",recipientId:"mar",text:"Hola",createdAt:NOW,storyId:null,postId:null,readBy:["noah"],origin:"user"}];
+ const base={state,character:actor,history:[],now:NOW,random:()=>0,lane:"dm" as const,
+ allowedDmRecipientIds:new Set(["noah"]),allowSocialActions:false,allowStoryInteractions:false,
+ allowOwnerStoryReplies:false,allowSpontaneousOutreach:false,allowOwnerSpontaneousDm:false,
+ targetIncomingMessageId:"owner-turn"};
+ assert.equal(chooseAutonomyOpportunity({...base,allowOwnerIncomingReplies:true}).messageId,"owner-turn");
+ assert.equal(chooseAutonomyOpportunity({...base,allowOwnerIncomingReplies:false,allowOwnerSpontaneousDm:true}).situation,null);
+ state.messages[0].historyOnly=true;
+ assert.equal(chooseAutonomyOpportunity({...base,allowOwnerIncomingReplies:true}).situation,null);
+ state.messages=[];
+ state.stories=[{id:"owner-story",authorId:"noah",image:"",caption:"coffee",createdAt:NOW,seenBy:[],origin:"user"}];
+ const storyBase={...base,targetIncomingMessageId:undefined,linkedStoryPeerId:"noah",allowOwnerIncomingReplies:false};
+ assert.equal(chooseAutonomyOpportunity({...storyBase,allowStoryInteractions:true,allowOwnerStoryReplies:true}).storyId,"owner-story");
+ assert.equal(chooseAutonomyOpportunity({...storyBase,allowStoryInteractions:true,allowOwnerStoryReplies:false}).situation,null);
+});
+
 test("an unseen followed story can be liked, and a restricted story cannot", () => {
   const state = fixture();
   state.stories = [{ id: "story", authorId: "noah", image: "asset:story", caption: "", createdAt: NOW, seenBy: [] }];

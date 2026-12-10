@@ -257,9 +257,10 @@ export function chooseAutonomyOpportunity(input: {
   // Reply to the latest unanswered incoming DM before considering unsolicited social activity.
   // All identities in a universe, including owner-controlled identities, can receive replies.
   const incoming = [...state.messages]
-    .filter((message) => message.recipientId === character.id &&
+    .filter((message) => !message.historyOnly && message.recipientId === character.id &&
       message.senderId !== character.id &&
       (!input.deferOwnerIncomingToQueue || message.senderId !== state.primaryCharacterId) &&
+      (message.senderId !== state.primaryCharacterId || input.allowOwnerIncomingReplies !== false) &&
       (!input.allowedDmRecipientIds || input.allowedDmRecipientIds.has(message.senderId) || (input.allowOwnerIncomingReplies && message.senderId === state.primaryCharacterId)) &&
       !message.hiddenForIds?.includes(character.id) &&
       (message.text.trim().length > 0 || (message.attachments?.length ?? 0) > 0 || Boolean(message.musicTrackId)) &&
@@ -317,6 +318,7 @@ export function chooseAutonomyOpportunity(input: {
     const following = new Set(state.follows[character.id] ?? []);
     const candidate = prioritizeHumanAccount(input.preferNewestStories ? [...state.stories].sort((a, b) => (asTime(b.createdAt) ?? 0) - (asTime(a.createdAt) ?? 0)) : [...state.stories].reverse(), state, story => story.authorId, random).find(story =>
       story.authorId !== character.id && following.has(story.authorId) &&
+      (story.authorId !== state.primaryCharacterId || input.allowOwnerStoryReplies !== false) &&
       // In-person narrative DMs have priority over a separate online story reply.
       // Keep passive views and reactions independent. Unknown mode does not block.
       (!input.preferNewestStories || story.authorId !== state.primaryCharacterId || recentEncounter(state,character.id,story.authorId,now).mode!=='in_person') &&

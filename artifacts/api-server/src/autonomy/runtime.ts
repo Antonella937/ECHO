@@ -4,7 +4,7 @@ import {scanAutonomousWorld} from "./world-runtime";
 import {scanAutonomousTexts} from "./phone-text-autonomy";
 import {scanAutonomousInboxNote} from "./inbox-note-autonomy";
 import { nextBridgeTarget } from "../ai-engine/bridge-order";
-import { scanBridgeReceipts,recoverBridgeDm } from "./echo-bridge-recovery";
+import { scanBridgeReceipts,recoverBridgeDm,cancelObsoleteBridgeReceipt } from "./echo-bridge-recovery";
 import { hasBridgeDmReceipt } from "./kindroid-dm-recovery";
 import { bridgeScopeMatches,bridgeTurnMatches } from "../ai-engine/echo-bridge-dm";
 import { characterEngine, hasSecondaryKyruneParticipant } from '../ai-engine/character-engine';
@@ -151,7 +151,12 @@ async function oldestBridgeTarget(ownerId:string,universeId:string,characterId:s
  const terminal=await db.execute(sql`SELECT target_id,status FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND status IN ('bridge_payload','bridge_delivered','bridge_cancelled') AND target_id IS NOT NULL`);
  const next=nextBridgeTarget(state.messages,state.primaryCharacterId,characterId,Date.parse(process.env.ECHO_BRIDGE_DM_CUTOVER_AT??""),new Set(terminal.rows.filter(r=>r.status!=='bridge_payload').map(r=>String(r.target_id))));
  const pending=terminal.rows.find(r=>r.status==='bridge_payload');
- return pending&&pending.target_id!==next?.id?undefined:next;
+ if(pending&&pending.target_id!==next?.id){
+   // Confirm against the latest persisted state before releasing the queue.
+   if(await cancelObsoleteBridgeReceipt(ownerId,universeId,characterId,String(pending.target_id)))return next;
+   return undefined;
+ }
+ return next;
 }
 async function scanOrderedBridgeDm(){
  const ownerId=process.env.ECHO_BRIDGE_DM_OWNER_ID,characterId=process.env.ECHO_BRIDGE_DM_CHARACTER_ID,universeId="primary";
@@ -184,7 +189,7 @@ export async function triggerImmediateDmReply(ownerId: string, universeId: strin
   const parsed = SaveUniverseBody.shape.state.safeParse(snapshot.state);
   if (!parsed.success) return;
   let incoming = parsed.data.messages.find(message => message.id === messageId);
-  if (!incoming || incoming.recipientId !== characterId) return;
+  if (!incoming || incoming.historyOnly || incoming.recipientId !== characterId) return;
   const ordered=kindroidLinked&&incoming.senderId===parsed.data.primaryCharacterId&&incoming.origin==="user"&&!incoming.storyId&&bridgeTurnMatches({ownerId,universeId,characterId},incoming.createdAt);
   if(ordered){const next=await oldestBridgeTarget(ownerId,universeId,characterId,parsed.data);if(!next)return;incoming=next;messageId=next.id;}
   const targetIncoming=incoming;
@@ -236,7 +241,7 @@ async function recoverPersistedDmOnce(includeLegacy: boolean): Promise<void> {
   // Preserve the explicit legacy allowlist; Kyrune additionally recovers opted-in
   // recent owner messages without requiring a Kindroid link or a per-DM env var.
   const legacy = includeLegacy && process.env.ECHO_DM_RECOVERY_ENABLED === "true" ? (process.env.ECHO_DM_RECOVERY_TARGETS ?? "").split(",").map(x=>x.trim()).filter(Boolean) : [];
-  const apartment = isApartment4BKyruneEnabled() ? (await listLiveOptInTargets()).filter(t=>(t.socialEnabled||t.dmEnabled)&&isApartment4BKyruneUniverse(t.ownerId,t.universeId)).map(t=>t.ownerId+":"+t.universeId+":"+t.characterId) : [];
+  const apartment = isApartment4BKyruneEnabled() ? (await listLiveOptInTargets()).filter(t=>t.directReplyEnabled&&isApartment4BKyruneUniverse(t.ownerId,t.universeId)).map(t=>t.ownerId+":"+t.universeId+":"+t.characterId) : [];
   const allowlist=[...new Set([...apartment,...legacy])];
   if(!allowlist.length)return;
   const cutoff = Date.now() - 48 * 60 * 60_000;
@@ -255,7 +260,7 @@ async function recoverPersistedDmOnce(includeLegacy: boolean): Promise<void> {
     if (!parsed.success) continue;
     const messages = parsed.data.messages;
     const candidates = messages.filter(message =>
-      message.recipientId === target.characterId &&
+      !message.historyOnly && message.recipientId === target.characterId &&
       message.senderId !== target.characterId &&
       (!isApartment4BKyruneUniverse(ownerId,universeId) || (message.senderId===parsed.data.primaryCharacterId && message.origin==="user" && new Date(message.createdAt).getTime()>=Date.now()-2*60*60_000)) &&
       !message.hiddenForIds?.includes(target.characterId) &&
@@ -372,7 +377,7 @@ async function scanPendingKindroidDms(): Promise<void> {
             CROSS JOIN LATERAL (
               SELECT msg AS m FROM jsonb_array_elements(u.state->'messages') msg
               WHERE msg->>'senderId'=u.state->>'primaryCharacterId' AND msg->>'recipientId'=k.character_id
-              AND msg->>'origin'='user' AND msg->>'storyId' IS NULL
+              AND msg->>'origin'='user' AND COALESCE(msg->>'historyOnly','false')<>'true' AND msg->>'storyId' IS NULL
               AND NOT (COALESCE(msg->'hiddenForIds', '[]'::jsonb) ? k.character_id)
               AND (msg->>'createdAt')::timestamptz > GREATEST(now()-interval '48 hours', '2026-12-07 15:40:00+00'::timestamptz)
               ORDER BY (msg->>'createdAt')::timestamptz DESC LIMIT 1
@@ -434,7 +439,7 @@ async function scanPendingSecondaryKyruneDms():Promise<void>{
     LEFT JOIN echo_dm_conversation_preferences p ON p.owner_id=u.owner_id AND p.universe_id=u.universe_id AND p.character_id=e.character_id
     CROSS JOIN LATERAL(SELECT msg AS m FROM jsonb_array_elements(u.state->'messages') msg
       WHERE msg->>'senderId'=u.state->>'primaryCharacterId' AND msg->>'recipientId'=e.character_id
-        AND msg->>'origin'='user' AND msg->>'storyId' IS NULL
+        AND msg->>'origin'='user' AND COALESCE(msg->>'historyOnly','false')<>'true' AND msg->>'storyId' IS NULL
         AND NOT (COALESCE(msg->'hiddenForIds','[]'::jsonb) ? e.character_id)
         AND (msg->>'createdAt')::timestamptz>GREATEST(e.updated_at,now()-interval '48 hours')
       ORDER BY (msg->>'createdAt')::timestamptz DESC LIMIT 1) latest

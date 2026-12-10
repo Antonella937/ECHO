@@ -947,6 +947,7 @@ export interface Message {
   /** @maxItems 2 */
   hiddenForIds?: string[];
   quoteMessageId?: string;
+  historyOnly?: boolean;
   /** @maxItems 5 */
   attachments?: MessageAttachment[];
   reactions?: SocialReaction[];

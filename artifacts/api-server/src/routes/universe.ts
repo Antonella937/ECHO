@@ -693,7 +693,7 @@ router.put("/universe", async (req, res): Promise<void> => {
   if (previousState.success && previous.revision === expectedRevision) {
     const oldIds = new Set(previousState.data.messages.map(message => message.id));
     const incoming = enrichedState.messages.filter(message =>
-      !oldIds.has(message.id) && message.senderId === enrichedState.currentCharacterId &&
+      !oldIds.has(message.id) && !message.historyOnly && message.origin === 'user' && message.senderId === enrichedState.currentCharacterId &&
       message.recipientId !== message.senderId &&
       (message.text.trim().length > 0 || (message.attachments?.length ?? 0) > 0 || Boolean(message.musicTrackId)) &&
       !message.hiddenForIds?.includes(message.recipientId));

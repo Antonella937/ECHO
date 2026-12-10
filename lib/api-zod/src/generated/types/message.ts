@@ -12,6 +12,7 @@ export interface Message {
   /** @maxItems 2 */
   hiddenForIds?: string[];
   quoteMessageId?: string;
+  historyOnly?: boolean;
   musicTrackId?: string;
   musicTitle?: string;
   /** @maxItems 5 */
