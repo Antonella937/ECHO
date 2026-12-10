@@ -619,12 +619,12 @@ router.post("/character-phone/hub/draft",requireAuth,async(req,res)=>{
  // Private fictional journals are separate from general phone state and model prompts.
 const wellnessLog=z.object({day:calendarDay,period:z.enum(["none","start","during","end"]),flow:z.enum(["","spotting","light","medium","heavy"]),symptoms:z.array(z.string().max(60)).max(30),temperature:z.number().min(30).max(45).nullable(),mucus:z.enum(["","dry","sticky","creamy","watery","egg-white"]),note:z.string().max(500)}).strict();
 const wellnessTest=z.object({id:extraId,day:calendarDay,type:z.enum(["ovulation","pregnancy"]),result:z.enum(["positive","negative","invalid","peak","high","low"]),note:z.string().max(500)}).strict();
-const cycleJournal=z.object({enabled:z.boolean(),length:z.number().int().min(15).max(90),periodLength:z.number().int().min(1).max(15),logs:z.array(wellnessLog).max(730),tests:z.array(wellnessTest).max(500)}).strict().refine(c=>c.periodLength<c.length&&new Set(c.logs.map(e=>e.day)).size===c.logs.length&&new Set(c.tests.map(e=>e.id)).size===c.tests.length);
+const cycleJournal=z.object({enabled:z.boolean(),showCalendar:z.boolean().default(false),length:z.number().int().min(15).max(90),periodLength:z.number().int().min(1).max(15),logs:z.array(wellnessLog).max(730),tests:z.array(wellnessTest).max(500)}).strict().refine(c=>c.periodLength<c.length&&new Set(c.logs.map(e=>e.day)).size===c.logs.length&&new Set(c.tests.map(e=>e.id)).size===c.tests.length);
 const pregnancyEntry=z.object({id:extraId,day:calendarDay,kind:z.enum(["diary","milestone","appointment","symptoms","memory"]),title:z.string().max(120),note:z.string().max(1900)}).strict();
 const pregnancyJournal=z.object({enabled:z.boolean(),episodes:z.array(z.object({id:extraId,baby:z.string().max(100),due:calendarDay,status:z.enum(["active","archived"]),entries:z.array(pregnancyEntry).max(500)}).strict()).max(20)}).strict().refine(p=>p.episodes.filter(e=>e.status==="active").length<=1&&new Set(p.episodes.map(e=>e.id)).size===p.episodes.length&&p.episodes.every(e=>new Set(e.entries.map(x=>x.id)).size===e.entries.length));
 const intimacyJournal=z.object({enabled:z.boolean(),linkCycle:z.boolean(),entries:z.array(z.object({id:extraId,day:calendarDay,kind:z.enum(["closeness","kiss","affection","intimate","memory","checkin","solo"]),partner:z.string().max(100),title:z.string().max(120),connection:z.enum(["","close","comfortable","neutral","uncertain","distant"]),note:z.string().max(500),archived:z.boolean(),adults:z.literal(true)}).strict()).max(500)}).strict().refine(p=>new Set(p.entries.map(e=>e.id)).size===p.entries.length);
 const wellnessState=z.object({cycle:cycleJournal,pregnancy:pregnancyJournal,intimacy:intimacyJournal}).strict();
-const defaultWellness={cycle:{enabled:false,length:28,periodLength:5,logs:[],tests:[]},pregnancy:{enabled:false,episodes:[]},intimacy:{enabled:false,linkCycle:false,entries:[]}};
+const defaultWellness={cycle:{enabled:false,showCalendar:false,length:28,periodLength:5,logs:[],tests:[]},pregnancy:{enabled:false,episodes:[]},intimacy:{enabled:false,linkCycle:false,entries:[]}};
 router.get("/character-phone/wellness",requireAuth,async(req,res)=>{
  const q=extraKey.safeParse(req.query);if(!q.success){res.sendStatus(400);return;}
  try{const ownerId=req.userId!,{universeId,characterId}=q.data;if(!await extraAccount(ownerId,universeId,characterId)){res.sendStatus(404);return;}
@@ -632,6 +632,20 @@ router.get("/character-phone/wellness",requireAuth,async(req,res)=>{
  res.setHeader("Cache-Control","private, no-store");res.json(r.rows[0]??{revision:0,state:defaultWellness});
  }catch{res.status(502).json({error:"WELLNESS_UNAVAILABLE"});}
 });
+// Return only consented day markers, never symptoms, notes, tests or intimate entries.
+router.get("/character-phone/wellness/calendar",requireAuth,async(req,res)=>{
+ const q=extraKey.extend({month:z.string().regex(/^\\d{4}-(0[1-9]|1[0-2])$/),today:calendarDay}).safeParse(req.query);if(!q.success){res.sendStatus(400);return;}
+ try{const ownerId=req.userId!,{universeId,characterId,month,today}=q.data;if(!await extraAccount(ownerId,universeId,characterId)){res.sendStatus(404);return;}
+ const row=(await db.execute(sql`SELECT state FROM echo_phone_wellness WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId}`)).rows[0];
+ const c=wellnessState.safeParse(row?.state??defaultWellness);const marks:Record<string,"recorded"|"estimated"|"spotting">={};
+ if(c.success&&c.data.cycle.enabled&&c.data.cycle.showCalendar){const cycle=c.data.cycle,dayMs=86400000,dayNum=(d:string)=>Date.parse(d+"T00:00:00Z")/dayMs,key=(n:number)=>new Date(n*dayMs).toISOString().slice(0,10),start=cycle.logs.filter(x=>x.period==="start"&&x.day<=today).map(x=>x.day).sort().at(-1);
+ if(start){const next=dayNum(start)+cycle.length;if(next>=dayNum(today))for(let i=0;i<cycle.periodLength;i++){const d=key(next+i);if(d.startsWith(month))marks[d]="estimated";}}
+ for(const x of cycle.logs)if(x.day.startsWith(month)){if(x.period!=="none")marks[x.day]="recorded";else if(x.flow==="spotting")marks[x.day]="spotting";}
+ }
+ res.setHeader("Cache-Control","private, no-store");res.json({marks});
+ }catch{res.status(502).json({error:"WELLNESS_CALENDAR_UNAVAILABLE"});}
+});
+
 router.put("/character-phone/wellness",requireAuth,async(req,res)=>{
  const q=extraKey.extend({revision:z.number().int().nonnegative(),state:wellnessState}).strict().safeParse(req.body);if(!q.success){res.status(400).json({error:"INVALID_WELLNESS"});return;}
  try{const ownerId=req.userId!,{universeId,characterId,revision,state}=q.data;if(!await extraAccount(ownerId,universeId,characterId)){res.sendStatus(404);return;}
