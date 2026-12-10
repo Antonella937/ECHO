@@ -1,3 +1,4 @@
+import MemeMaker from '@/components/echo/meme-maker';
 import { useAutosizeComposer } from '@/hooks/use-autosize-composer';
 import { DmAppearanceSettings, readDmAppearance, dmBackgroundStyle } from '@/components/echo/dm-appearance';
 import { DmVideoCall } from '@/components/echo/dm-video-call';
@@ -612,6 +613,7 @@ export default function ConversationPage() {
           {([...text.matchAll(SHARED_PROFILE)].map(match => state.characters.find(c => c.id === match[1])).filter((c): c is NonNullable<typeof c> => !!c)).map(c => <div key={c.id} className="mb-2 flex items-center justify-between rounded-2xl border border-border bg-card px-3 py-2 text-sm" data-testid="composer-shared-profile"><div><span className="block font-semibold">{c.name}</span><span className="text-xs text-muted-foreground">@{c.handle} · Se enviará junto con tu mensaje</span></div><button type="button" className="rounded-lg px-2 py-1 text-xs text-muted-foreground" onClick={()=>setText(prev=>prev.replace(`[ECHO_PROFILE:${c.id}]`, '').trim())}>Quitar</button></div>)}
            <FormattingToolbar inputRef={composerRef} value={text} onChange={setText} maxLength={10000} className="mb-1" />
           <div className="flex items-center gap-2 pb-1">
+            <MemeMaker key={getActiveUniverseId(user?.id??"")+":"+me.id} universeId={getActiveUniverseId(user?.id??"")} characterId={me.id} onUse={file=>addFiles([file])}/>
             <input ref={fileRef} type="file" multiple hidden accept="image/*,video/mp4,video/webm,audio/webm,audio/ogg,audio/mp4,audio/mpeg,audio/wav,audio/x-wav"
               onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = ''; }} data-testid="input-attachment-file" />
             <div className="relative shrink-0">
