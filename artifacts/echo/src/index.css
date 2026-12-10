@@ -682,3 +682,12 @@ html.theme-light .echo-phone :not(.phone-wallpaper) > time[class~="text-transpar
 
 .echo-phone .phone-v2-call-row{border-bottom:1px solid var(--phone-line);padding:10px 4px;min-height:62px}
 .echo-phone .phone-v2-call-nav{background:color-mix(in srgb,var(--phone-base) 90%,transparent)!important;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+
+/* Screen Time & fictional browser. */
+.echo-phone .phone-v2-usage-total,.echo-phone .phone-v2-browser-record{min-width:0;border:1px solid var(--phone-line);border-radius:22px;background:var(--phone-glass);padding:16px}
+.echo-phone .phone-v2-usage-total{background:linear-gradient(145deg,color-mix(in srgb,var(--phone-accent) 10%,var(--phone-glass)),var(--phone-glass))}
+.echo-phone .phone-v2-browser-record{overflow-wrap:anywhere}
+.echo-phone .phone-v2-browser-record>span:first-child{color:var(--phone-muted)}
+.echo-phone .phone-v2-browser-nav{border-top:1px solid var(--phone-line);background:color-mix(in srgb,var(--phone-base) 90%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.echo-phone .phone-v2-browser-nav>button{min-height:44px}
+.echo-phone .phone-v2-app[data-phone-app="screen-time"] input[type=date]{min-width:0;flex:1}
