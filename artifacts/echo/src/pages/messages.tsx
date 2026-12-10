@@ -12,6 +12,7 @@ import { useSocial } from '@/store/social-store';
 import { useThreads } from '@/hooks/use-social-selectors';
 import { TopBar } from '@/components/echo/top-bar';
 import { CharacterAvatar } from '@/components/echo/avatar';
+import { InboxNotes } from '@/components/echo/inbox-notes';
 import { Sheet } from '@/components/echo/sheet';
 import { timeAgo, useMediaResolver } from '@/lib/media';
 import { cn } from '@/lib/utils';
@@ -186,6 +187,7 @@ export default function MessagesPage() {
         }
       />
       <div className="echo-inbox-tabs mx-4 my-2 flex gap-1 rounded-2xl bg-secondary/50 p-1" role="tablist" aria-label={language==='es'?'Tipo de conversaciones':'Conversation type'}>{([{id:'inbox',label:language==='es'?'Mensajes':'Messages'},{id:'groups',label:language==='es'?'Grupos':'Groups'},{id:'scenes',label:language==='es'?'Escenas':'Scenes'}] as const).map(tab=><button key={tab.id} type="button" role="tab" aria-selected={view===tab.id} className={cn('min-h-10 flex-1 rounded-xl text-sm font-medium',view===tab.id?'bg-background text-foreground':'text-muted-foreground')} onClick={()=>tab.id==='scenes'?navigate('/scenes'):openView(tab.id)}>{tab.label}</button>)}</div>
+      {view==='inbox' && <InboxNotes/>}
       {view==='inbox' && <div className="flex justify-end px-5 py-1"><button type="button" onClick={()=>openView('requests')} className="text-xs font-semibold text-primary">{language==='es'?'Solicitudes':'Requests'}{requests.length>0?` (${requests.length})`:''}</button></div>}
       {view !== 'inbox' && view!=='groups' && <div className="px-4 pt-4"><h2 className="text-lg font-semibold">{({ requests: 'Solicitudes', archived: 'Archivados', favorites: 'Mensajes destacados', groups: 'Mis grupos', 'observer-groups': 'Grupos de espectadora', 'observer-dms': 'DMs de espectadora' } as Record<string,string>)[view] ?? 'Mensajes'}</h2></div>}
       {requestError && <p role="alert" className="px-4 py-2 text-xs text-destructive">{requestError}</p>}
