@@ -11,7 +11,7 @@ type Snap={revision:number;state:Secret};
 type Legacy={id:string;text:string;title?:string;date?:string;createdAt?:string;updatedAt?:string};
 const initial:Secret={folders:[{id:'diary',name:'Private Diary'},{id:'thoughts',name:'Inner Thoughts'},{id:'memories',name:'Memories'},{id:'ideas',name:'Unfinished Ideas'},{id:'letters',name:'Unsent Letters'},{id:'dreams',name:'Dream Journal'}],entries:[],imported:[]};
 const builtins=new Set(initial.folders.map(f=>f.id));
-const completeFolders=(s:Secret):Secret=>({...s,folders:[...s.folders,...initial.folders.filter(f=>!s.folders.some(x=>x.id===f.id))]});
+const completeFolders=(s:Secret):Secret=>({...s,folders:[...s.folders,...initial.folders.filter(f=>f.id==='dreams'&&!s.folders.some(x=>x.id===f.id))]});
 const hasContent=(p:Page)=>!!p.text.trim()||(p.folderId==='ideas'&&(!!p.title.trim()||!!p.detail?.checklist?.some(x=>x.text.trim())));
 const cleanDetail=(d?:Detail):Detail|undefined=>d?{...d,checklist:d.checklist?.filter(x=>x.text.trim()).map(x=>({...x,text:x.text.trim()}))}:undefined;
 const pin='1428';
