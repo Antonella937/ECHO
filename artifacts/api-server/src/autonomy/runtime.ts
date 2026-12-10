@@ -1,7 +1,7 @@
 import {scanAutonomousAffection} from "./phone-affection-runtime";
 import {scanAutonomousPublicCanon} from "./public-canon-runtime";
 import {scanAutonomousWorld} from "./world-runtime";
-import {scanAutonomousTexts} from "./phone-text-autonomy";
+import {scanAutonomousTexts,recoverSavedNativeTexts} from "./phone-text-autonomy";
 import {scanAutonomousInboxNote} from "./inbox-note-autonomy";
 import { nextBridgeTarget } from "../ai-engine/bridge-order";
 import { scanBridgeReceipts,recoverBridgeDm,cancelObsoleteBridgeReceipt } from "./echo-bridge-recovery";
@@ -505,6 +505,7 @@ export function startAutonomyBackgroundWorker() {
     enabled: AUTONOMY_LIVE_EXECUTION_ENABLED,
     intervalMs: 20_000,
     tick: async () => {
+      await recoverSavedNativeTexts().catch(()=>logger.warn("Native Texts checkpoint recovery unavailable"));
       await recoverSavedNativeSceneReplies().catch(()=>logger.warn("Native scene checkpoint recovery unavailable"));
       await scanBridgeReceipts().catch(()=>logger.warn("Bridge receipt recovery unavailable"));
       await scanOrderedBridgeDm().catch(()=>logger.warn("Ordered bridge DM queue unavailable"));
