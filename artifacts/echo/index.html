@@ -22,9 +22,23 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+      #echo-launch-overlay{position:fixed;inset:0;z-index:2147483647;background:#111113;color:#e5c5f6;display:grid;place-items:center;pointer-events:all;animation:none!important;transition:none!important;opacity:1!important;transform:none!important}
+      #echo-launch-overlay>img{display:block;border-radius:15px;width:64px;height:64px;animation:none!important;transition:none!important}
+      #echo-launch-overlay .echo-launch-progress{position:absolute;top:calc(50% + 52px);left:calc(50% - 9px);width:18px;height:18px;box-sizing:border-box;border:1.5px solid #6a5b77;border-top-color:#e5c5f6;border-radius:50%;animation:echo-startup-spin .85s linear infinite}
+      #echo-launch-overlay .echo-launch-caption{position:absolute;bottom:max(28px,calc(env(safe-area-inset-bottom,0px) + 20px));inset-inline:0;display:flex;flex-direction:column;align-items:center;gap:2px;font:600 25px/1 ui-rounded,system-ui,sans-serif;letter-spacing:-.045em}
+      #echo-launch-overlay small{font:italic 13px/1.2 Georgia,serif;color:#b5a6bf;letter-spacing:0}
+      @keyframes echo-startup-spin{to{transform:rotate(360deg)}}
+      @media(prefers-reduced-motion:reduce){#echo-launch-overlay .echo-launch-progress{animation:none}}
+    </style>
   </head>
-  <body>
-    <div id="root"><div role="status" aria-label="Cargando ECHO" style="position:relative;min-height:100dvh;display:grid;place-items:center;background:#111113;color:#e5c5f6"><div style="display:flex;flex-direction:column;align-items:center;gap:12px"><img src="%BASE_URL%icon.svg" alt="" width="64" height="64" style="border-radius:15px"><div style="position:absolute;bottom:max(28px,calc(env(safe-area-inset-bottom,0px) + 20px));inset-inline:0;display:flex;flex-direction:column;align-items:center;gap:2px"><span style="font:600 25px/1 ui-rounded,system-ui,sans-serif;letter-spacing:-.045em">Echo</span><small style="font:italic 13px/1.2 Georgia,serif;color:#b5a6bf">by Nela</small></div></div></div></div>
+  <body style="margin:0">
+    <div id="root"></div>
+    <div id="echo-launch-overlay" role="status" aria-label="Cargando ECHO" aria-busy="true">
+      <img src="%BASE_URL%icon.svg" alt="" width="64" height="64">
+      <span class="echo-launch-progress" aria-hidden="true"></span>
+      <div class="echo-launch-caption"><span>Echo</span><small>by Nela</small></div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
