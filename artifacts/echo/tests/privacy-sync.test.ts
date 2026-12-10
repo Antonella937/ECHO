@@ -227,3 +227,44 @@ test('Safari lleno al iniciar conserva el universo remoto visible', async () => 
   assert.equal(d.view.busy, false);
   assert.equal(h.server().posts[0].id, 'existing');
 });
+
+ 
+import { addStoryComment, removeStoryComment, visibleStoryComments } from '../src/domain/social-features';
+import type { Story } from '../src/domain/types';
+
+const storyTime = '2026-01-01T12:00:00.000Z';
+function storyFixture(): SocialState {
+  const s = fixture();
+  const story: Story = {id:'story-1',authorId:'nela',caption:'Hello',image:'asset:nela-avatar',createdAt:storyTime,seenBy:[],origin:'user',closeFriendsOnly:true,allowedViewerIds:['mar']};
+  return {...s, stories:[story],closeFriends:{nela:['mar']}};
+}
+const publicEntry = {id:'sc-1',authorId:'mar',text:'🔥',createdAt:storyTime};
+test('public story comments respect audience, create a notice, never send a DM',()=>{
+  const s=storyFixture();
+  const next=addStoryComment(s,'story-1','mar',publicEntry,Date.parse(storyTime));
+  assert.equal(next.messages.length,0);
+  assert.equal(next.notifications[0].kind,'story_comment');
+  assert.equal(visibleStoryComments(next,next.stories[0],'nela').length,1);
+  assert.equal(visibleStoryComments(next,next.stories[0],'noah').length,0);
+  assert.throws(()=>addStoryComment(s,'story-1','noah',{...publicEntry,authorId:'noah'},Date.parse(storyTime)));
+  assert.throws(()=>addStoryComment(s,'story-1','mar',publicEntry,Date.parse(storyTime)+86400000));
+  assert.throws(()=>removeStoryComment(next,'story-1','noah','sc-1'));
+  const deleted=removeStoryComment(next,'story-1','nela','sc-1');
+  assert.equal(deleted.stories[0].storyComments?.length,0);
+  assert.equal(deleted.notifications.length,0);
+});
+test('independent comments merge by ID from a legacy story without comments',()=>{
+  const s=storyFixture();
+  const left=addStoryComment(s,'story-1','mar',publicEntry,Date.parse(storyTime));
+  const right=addStoryComment(s,'story-1','nela',{...publicEntry,id:'sc-2',authorId:'nela'},Date.parse(storyTime));
+  const merged=mergeUniverse(s,left,right);
+  assert.equal(merged.conflicts.length,0);
+  assert.equal(merged.state.stories[0].storyComments?.length,2);
+});
+test('comment deletion is not resurrected by an unchanged peer',()=>{
+  const s=addStoryComment(storyFixture(),'story-1','mar',publicEntry,Date.parse(storyTime));
+  const remote=removeStoryComment(s,'story-1','nela','sc-1');
+  const merged=mergeUniverse(s,structuredClone(s),remote);
+  assert.equal(merged.conflicts.length,0);
+  assert.equal(merged.state.stories[0].storyComments?.length,0);
+});
