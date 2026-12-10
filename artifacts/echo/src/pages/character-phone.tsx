@@ -412,7 +412,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
         {backdrop}
         <header className="phone-v2-header flex shrink-0 items-center justify-between gap-2 px-4 py-2">
           <button type="button" onClick={back} aria-label={es ? 'Volver' : 'Back'} className={glassControl}><ChevronLeft size={20} /></button>
-          <span className="truncate text-sm font-medium">{arranging ? (es ? 'Organizar inicio' : 'Arrange home') : account.name}</span>{audio&&!arranging&&<button className={glassControl} onClick={togglePlayer} aria-label={playing?'Pause music':'Play music'}>{playing?<Pause size={18}/>:<Play size={18}/>}</button>
+          <span className="truncate text-sm font-medium">{arranging ? (es ? 'Organizar inicio' : 'Arrange home') : account.name}</span>{audio&&!arranging&&<button className={glassControl} onClick={togglePlayer} aria-label={playing?'Pause music':'Play music'}>{playing?<Pause size={18}/>:<Play size={18}/>}</button>}
           <button type="button" onClick={() => { setArranging(current => !current); setSelectedItem(undefined); }} aria-label={arranging ? (es ? 'Listo' : 'Done') : (es ? 'Organizar inicio' : 'Arrange home')} className={glassControl}>
             {arranging ? <Check size={18} /> : <Grip size={18} />}
           </button>
