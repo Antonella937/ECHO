@@ -2,6 +2,8 @@ import { useCreatorHubDmStatus, useCreatorHubDmCopy, markCreatorHubDmRead } from
 import { useOfficialAnnouncementText } from '@/lib/official-announcement-translations';
 import { useNotificationsText, useLocalizedNotificationExcerpt } from '@/lib/notifications-translations';
 import { VerifiedBadge } from '@/components/echo/verified-badge';
+import { GracefulImage } from '@/components/echo/graceful-image';
+import { ImageIcon, LoaderCircle } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useUser } from '@clerk/react';
 import { customFetch } from '@workspace/api-client-react';
@@ -47,6 +49,7 @@ export default function NotificationsPage() {
   const [creatorPosts, setCreatorPosts] = useState<Array<{ id: string; ownerId: string; displayName: string; title: string; body: string; createdAt: string }>>([]);
   const [creatorRead, setCreatorRead] = useState<string[]>([]);
   const [serverRead, setServerRead] = useState<string[]>([]);
+  const [activityFilter,setActivityFilter]=useState<'all'|'unread'|'social'|'messages'>('all');
   const [selectedFollowRequest, setSelectedFollowRequest] = useState<string | null>(null);
   const [officialSubscribed, setOfficialSubscribed] = useState(true);
   const [isOwner, setIsOwner] = useState(false);
@@ -95,8 +98,10 @@ export default function NotificationsPage() {
     () => groupNotifications(state.notifications.filter((n) => n.recipientId === me.id && (!n.id.startsWith('story-comment:') || state.stories.some(s=>s.id===n.storyId && canViewStory(s,me.id,state) && canViewStory(s,n.actorId,state))))),
     [state.notifications, state.stories, state.follows, state.closeFriends, state.characters, me.id],
   );
-  const unread = list.filter((n) => !n.read);
-  const read = list.filter((n) => n.read);
+  const isMessage=(n:Group)=>n.kind==='message'||n.kind==='story_reply';
+  const filtered=list.filter(n=>activityFilter==='all'||activityFilter==='unread'&&!n.read||activityFilter==='social'&&!isMessage(n)||activityFilter==='messages'&&isMessage(n));
+  const unread = filtered.filter(n=>!n.read);
+  const read = filtered.filter(n=>n.read);
 
   const open = (n: Group) => {
     n.ids.forEach((id) => { if (state.notifications.find((x) => x.id === id && !x.read)) actions.markNotificationRead(id); });
@@ -120,11 +125,14 @@ export default function NotificationsPage() {
         title={t("Avisos")}
         onBack={back}
         right={
-          <button disabled={unread.length === 0} onClick={actions.markAllNotificationsRead} className="h-10 rounded-full px-3 text-xs font-semibold text-primary disabled:cursor-default disabled:opacity-45" data-testid="button-mark-all-read">
+          <button disabled={!list.some(n=>!n.read)} onClick={actions.markAllNotificationsRead} className="h-10 rounded-full px-3 text-xs font-semibold text-primary disabled:cursor-default disabled:opacity-45" data-testid="button-mark-all-read">
               {t("Marcar todo como leído")}
           </button>
         }
       />
+      <div className="flex gap-2 overflow-x-auto px-4 pb-3 pt-4 [scrollbar-width:none]" role="group" aria-label={t('Avisos')}>
+        {([['all','Todos'],['unread','Sin leer'],['social','Interacciones'],['messages','Mensajes']] as const).map(([key,label])=><button key={key} type="button" aria-pressed={activityFilter===key} onClick={()=>setActivityFilter(key)} className={cn('shrink-0 rounded-full px-4 py-2 text-xs font-medium transition-colors',activityFilter===key?'bg-foreground text-background':'bg-secondary/65 text-muted-foreground hover:text-foreground')}>{t(label)}</button>)}
+      </div>
       {showSubscriptionIntro && !isOwner && <div className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-2xl border border-border/40 bg-card/70 p-3">
         <div><p className="text-sm font-semibold">📣 ECHO · {officialText.title}</p><p className="text-xs text-muted-foreground">{officialText.detail}</p></div>
         <button type="button" aria-pressed={officialSubscribed} onClick={() => {
@@ -166,7 +174,8 @@ export default function NotificationsPage() {
       {list.length === 0 && (isOwner || officialUpdates.length === 0) && creatorPosts.length === 0 && !(creatorDm.enabled && creatorDm.items.some(item => item.unread)) ? (
         <EmptyState title={t("Todo en calma")} body={t("Cuando alguien comente, responda o te escriba, aparecerá aquí.")} />
       ) : (
-        <div className="px-1 pt-3">
+        <div className="px-3 pb-6">
+          {filtered.length===0 && list.length>0 && <p className="px-4 py-12 text-center text-sm text-muted-foreground">{t("No hay avisos en esta categoría.")}</p>}
           {unread.length > 0 && (
             <>
               <h2 className="px-4 pb-1 pt-2 text-xs font-medium text-muted-foreground">{t("Nuevas")}</h2>
@@ -176,7 +185,7 @@ export default function NotificationsPage() {
           {read.length > 0 && (
             <>
               <h2 className="px-4 pb-1 pt-5 text-xs font-medium text-muted-foreground">{t("Anteriores")}</h2>
-              <ul className="opacity-80">{read.map((n) => <NotificationRow key={n.id} n={n} character={character} state={state} meId={me.id} respondFollowRequest={actions.respondFollowRequest} selectedFollowRequest={selectedFollowRequest} open={open} resolveMedia={resolveMedia} />)}</ul>
+              <ul>{read.map((n) => <NotificationRow key={n.id} n={n} character={character} state={state} meId={me.id} respondFollowRequest={actions.respondFollowRequest} selectedFollowRequest={selectedFollowRequest} open={open} resolveMedia={resolveMedia} />)}</ul>
             </>
           )}
         </div>
@@ -219,22 +228,27 @@ function NotificationRow({ n, character, state, meId, respondFollowRequest, sele
     const actor = character(n.actorId);
     const others = n.actorIds.filter((a) => a !== n.actorId).map(character).filter(Boolean);
     const post = n.postId ? state.posts.find((p) => p.id === n.postId) : undefined;
+    const story=n.storyId?state.stories.find(s=>s.id===n.storyId&&canViewStory(s,meId,state)):undefined;
+    const cover=post?postMedia(post).find(m=>m.type==='image')?.url:story&&!story.mediaMimeType?.startsWith('video/')?story.image:undefined;
+    const thumb=cover?resolveMedia(cover,post?{sourceType:'post',sourceContentId:post.id}:{sourceType:'story',sourceContentId:story!.id}):'';
     if (!actor) return null;
     return (
       <li>
-        <button onClick={() => open(n)} className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-secondary/60 active:bg-secondary/80" data-testid={`button-notification-${n.id}`}>
-          <span className="relative">
+        <button onClick={() => open(n)} className={cn("flex w-full items-start gap-3 rounded-2xl px-2 py-3 text-left transition-colors hover:bg-secondary/40 active:bg-secondary/60",!n.read&&"bg-secondary/30")} data-testid={`button-notification-${n.id}`}>
+          <span className="relative mt-0.5 shrink-0">
             <CharacterAvatar character={actor} size={44} />
             {others[0] && <CharacterAvatar character={others[0]} size={24} className="absolute -bottom-1 -right-1 rounded-full ring-2 ring-background" />}
           </span>
-          <span className="min-w-0 flex-1 text-[14px] leading-snug">
+          <span className="min-w-0 flex-1 text-[14px] leading-[1.4]">
+            <span className="block">
             <span className="font-semibold">{actor.handle}</span><VerifiedBadge account={actor} className="ml-0.5 h-3.5 w-3.5 align-[-2px]" />
             {others.length > 0 && <span className="text-foreground/85" data-testid={`text-notification-group-${n.id}`}>{others.length === 1 ? `${t(" y ")}${others[0]!.handle}` : `${t(" y ")}${others.length}${t(" más")}`}</span>}
             {others.length === 0 && n.count > 1 && <span className="text-muted-foreground"> ({n.count})</span>} <span className="text-foreground/85">{verb}</span>
-            {n.excerpt && !followRequestNotice && <span className="text-muted-foreground">: {localizeExcerpt(n.excerpt)}</span>}
-            <span className="ml-1.5 text-xs text-muted-foreground/80">{timeAgo(n.createdAt)}</span>
+            </span>
+            {n.excerpt && !followRequestNotice && n.kind!=='like' && n.kind!=='story_like' && <span className="mt-0.5 line-clamp-2 break-words text-[13px] text-muted-foreground">{localizeExcerpt(n.excerpt)}</span>}
+            <span className="mt-1 block text-[11px] text-muted-foreground/80">{timeAgo(n.createdAt)}</span>
           </span>
-          {post && postMedia(post).length > 0 && post.media?.[0]?.type !== 'video' && <img src={resolveMedia(post.image, { sourceType: 'post', sourceContentId: post.id })} alt="" className="h-11 w-11 shrink-0 rounded-lg object-cover" />}
+          {cover&&<GracefulImage key={thumb} src={thumb} alt="" containerClassName="size-11 shrink-0 self-center rounded-xl" className="absolute inset-0 size-full object-cover" fallback={<LoaderCircle className="size-4 motion-safe:animate-spin text-muted-foreground"/>} errorFallback={<ImageIcon className="size-4 text-muted-foreground"/>}/>}
           <span className={cn('h-2 w-2 shrink-0 rounded-full', n.read ? 'bg-transparent' : 'bg-primary')} aria-label={n.read ? undefined : t('Sin leer')} />
         </button>
         {pendingFollowRequest && <div className={cn("ml-[68px] mb-2 flex gap-2", requestExpanded && "rounded-xl border border-primary/50 bg-primary/5 p-2")} data-testid={`follow-request-actions-${n.actorId}`}>
