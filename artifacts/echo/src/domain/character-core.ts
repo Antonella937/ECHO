@@ -157,6 +157,7 @@ export function deleteUnusedAccount(state: SocialState, id: string): SocialState
     mentionedAccountIds: s.mentionedAccountIds?.filter(x => x !== id),
     allowedViewerIds: s.allowedViewerIds?.filter(x => x !== id),
     likes: s.likes?.filter(x => x !== id),
+    storyComments: s.storyComments?.filter(c => c.authorId !== id),
   }));
   const storyIds = new Set(stories.map(s => s.id));
   const follows = Object.fromEntries(Object.entries(state.follows)
