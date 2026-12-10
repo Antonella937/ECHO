@@ -267,6 +267,22 @@ export function applyAutonomyDecision(
     };
   }
 
+  if (decision.action === "draft" && decision.situation === "story_reaction") {
+    const target = state.stories.find(item => item.id === opportunity.storyId);
+    const author = target && state.characters.find(c => c.id === target.authorId && !c.archived);
+    if (process.env.ECHO_AUTONOMOUS_STORY_COMMENTS_ENABLED !== 'true' || !target || !author || author.privateAccount ||
+      target.closeFriendsOnly || target.repostOfStoryId || target.repostOfPostId ||
+      !recentWithin(target.createdAt, now, DAY_MS) || target.authorId === characterId ||
+      !state.follows[characterId]?.includes(target.authorId) || !text || text.length > 160 ||
+      /[\r\n]|https?:\/\/|\/objects\//i.test(text) || (target.storyComments ?? []).length >= 500 ||
+      target.storyComments?.some(c => c.authorId === characterId)) throw new SocialExecutionError("STORY_COMMENT_TARGET_UNAVAILABLE");
+    const entry = {id:idFactory(),authorId:characterId,text,createdAt:now};
+    const notice = actionNotification('story-comment:'+entry.id,target.authorId,characterId,'story_comment',text,now,null,null,target.id);
+    const handles = new Set([...text.matchAll(/(?:^|[^a-zA-Z0-9_])@([a-zA-Z0-9_][a-zA-Z0-9_.]{0,29})/g)].map(m=>m[1].replace(/\.+$/,'').toLowerCase()));
+    const mentions = state.characters.filter(c=>!c.archived && c.id!==characterId && c.id!==target.authorId && handles.has(c.handle.toLowerCase())).map(c=>actionNotification('story-comment:'+entry.id+':mention:'+c.id,c.id,characterId,'mention',text,now,null,null,target.id));
+    return {state:{...state,stories:state.stories.map(s=>s.id===target.id?{...s,seenBy:[...new Set([...s.seenBy,characterId])],storyComments:[...(s.storyComments??[]),entry]}:s),notifications:[...state.notifications,notice,...mentions]},changed:true,targetId:target.id};
+  }
+
   if (decision.action === "react" && decision.situation === "story_reaction") {
     const target = opportunity.storyId ? state.stories.find((item) => item.id === opportunity.storyId) : undefined;
     if (!target || !recentWithin(target.createdAt, now, DAY_MS) ||
