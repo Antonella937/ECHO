@@ -5,7 +5,8 @@ const uuid=v=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9
 function classify(value,speaker){
  if(typeof value!=="string"||!value.trim()||value.length>600)return null;
  const quote=value.trim();
- if(/[?¿]/u.test(quote)||/\b(?:if|maybe|perhaps|imagine|suppose|pretend|might|could|would|not|never|no|si|quiz[aá]s|tal vez|imagina|supongamos|podr[ií]a|nunca)\b/iu.test(quote))return null;
+ const evidence=quote.replace(/^no te olvides de que\s+/iu,"");
+ if(/[?¿]/u.test(quote)||/\b(?:if|maybe|perhaps|imagine|suppose|pretend|might|could|would|not|never|no|si|quiz[aá]s|tal vez|imagina|supongamos|podr[ií]a|nunca)\b/iu.test(evidence))return null;
  let kind=null;
  if(speaker==="user"&&/\b(?:remember that|keep in mind that|record[aá] que|acordate de que|acordate que|no te olvides de que|anot[aá] que)\b/iu.test(quote))kind="explicit_memory";
  else if(/\b(?:i promise|we agreed|i will|i'll|we will|we'll|te prometo|prometimos|acordamos|confirmamos|me comprometo)\b/iu.test(quote))kind="possible_commitment";
@@ -50,9 +51,9 @@ function candidateStore(pool,kinId){
  return {scan,list,review};
 }
 function scanner(store,{schedule=setTimeout,cancel=clearTimeout,onError=()=>{}}={}){
- let running=false,again=false,timer=null,stopped=false;
+ let running=false,again=false,timer=null,stopped=false,failures=0;
  function kick(delay=250){if(stopped)return;if(running){again=true;return;}if(timer!==null)return;timer=schedule(()=>{timer=null;void step();},delay);}
- async function step(){if(stopped||running)return;running=true;let count=0;try{count=await store.scan();}catch{onError();}finally{running=false;const more=again||count===8;again=false;if(more)kick();}}
+ async function step(){if(stopped||running)return;running=true;let count=0;try{count=await store.scan();failures=0;}catch{failures++;onError();}finally{running=false;const more=again||count===8;again=false;if(failures>0&&failures<=3)kick(1000*failures);else if(more)kick();}}
  function stop(){stopped=true;if(timer!==null)cancel(timer);timer=null;}
  return {kick,step,stop};
 }
