@@ -1,4 +1,4 @@
-import {bridgeTurnMatches} from "../ai-engine/echo-bridge-dm";
+import {orderedBridgeTurnMatches} from "../ai-engine/echo-bridge-dm";
 import {bridgeTargetAnswered} from "../ai-engine/bridge-order";
 import { characterEngine, supportsCharacterEngine } from '../ai-engine/character-engine';
 import { createHash } from "node:crypto";
@@ -503,7 +503,7 @@ export async function runAutonomyLiveCycle(
       }
     }
     const bridgeTarget=state.messages.find(m=>m.id===dependencies.targetIncomingMessageId);
-    const orderedBridgeTarget=!!bridgeTarget&&bridgeTarget.senderId===state.primaryCharacterId&&bridgeTarget.recipientId===character.id&&bridgeTarget.origin==='user'&&!bridgeTarget.storyId&&bridgeTurnMatches({ownerId,universeId,characterId:character.id},bridgeTarget.createdAt);
+    const orderedBridgeTarget=!!bridgeTarget&&bridgeTarget.senderId===state.primaryCharacterId&&bridgeTarget.recipientId===character.id&&bridgeTarget.origin==='user'&&!bridgeTarget.storyId&&orderedBridgeTurnMatches({ownerId,universeId,characterId:character.id},bridgeTarget.createdAt);
     const opportunity = chooseAutonomyOpportunity({
       state, character, history, now, random: dependencies.random,
       minCooldownMinutes: control.minCooldownMinutes, maxActionsPerDay: ownerId === "user_3LeoBfUicTthDVixNbkPlqXFkdZ" ? Number.POSITIVE_INFINITY : control.maxActionsPerDay, lane: dependencies.lane, dmFrequency: control.dmFrequency === 'frequently' || control.dmFrequency === 'rarely' ? control.dmFrequency : 'sometimes',
