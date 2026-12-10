@@ -1,3 +1,4 @@
+import { editPostComment } from '@/domain/post-comments';
 import { rewindDm } from '@/domain/dm-rewind';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { applyEvent, makeEvent, uid, type EventSource, type SocialEvent, type SocialEventPayload } from '@/domain/events';
@@ -348,10 +349,9 @@ export function SocialStoreProvider({ children, fallback, userId }: { children: 
         coordinator.current?.edit(state => ({ ...state, comments: [...state.comments, { id: uid('community'), postId, authorId: post.authorId, guestHandle: safeHandle, text: text.trim(), createdAt: new Date().toISOString(), parentId: null, replyToAuthorId: null, likes: [], origin: 'user' as const }] }));
       },
       editComment(commentId, text) {
-        const comment = cur().comments.find(c => c.id === commentId);
-        if (!comment || comment.authorId !== myId() || comment.guestHandle) throw new Error('Solo podés editar comentarios de tu identidad activa.');
-        if (!text.trim() || text.trim().length > 2000) throw new Error('El comentario debe tener entre 1 y 2000 caracteres.');
-        coordinator.current?.edit(s => ({ ...s, comments: s.comments.map(c => c.id === commentId ? { ...c, text: text.trim(), editedAt: new Date().toISOString() } : c) }));
+        const engine=coordinator.current;
+        if(!engine?.view.state||engine.view.conflicts.length||engine.view.importing)throw Error('Hay cambios pendientes. Conservá tu borrador e intentá nuevamente.');
+        engine.edit(s=>editPostComment(s,commentId,myId(),text));
       },
       deleteComment(commentId) {
         const comment = cur().comments.find(c => c.id === commentId);
