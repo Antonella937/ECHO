@@ -137,7 +137,7 @@ router.get("/autonomy/typing",requireAuth,async(req,res):Promise<void>=>{
   // every two seconds or query Kindroid while the conversation is idle.
   const row=await db.execute(sql`SELECT u.state->>'primaryCharacterId' AS primary_id,
     EXISTS(SELECT 1 FROM jsonb_array_elements(u.state->'characters') c WHERE c->>'id'=${characterId} AND COALESCE(c->>'archived','false')<>'true') AS visible,
-    (SELECT target_id FROM echo_ai_autonomy_runs WHERE owner_id=u.owner_id AND universe_id=u.universe_id AND character_id=${characterId} AND status='bridge_payload' AND created_at>now()-interval '5 minutes' ORDER BY created_at DESC LIMIT 1) AS pending_id,
+    (SELECT target_id FROM echo_ai_autonomy_runs WHERE owner_id=u.owner_id AND universe_id=u.universe_id AND character_id=${characterId} AND status='bridge_payload' ORDER BY created_at ASC LIMIT 1) AS pending_id,
     (SELECT kin_id FROM echo_kindroid_character_links WHERE owner_id=u.owner_id AND universe_id=u.universe_id AND character_id=${characterId} AND enabled=true LIMIT 1) AS kin_id
     FROM echo_universes u WHERE u.owner_id=${ownerId} AND u.universe_id=${universeId} AND u.archived_at IS NULL AND u.deleted_at IS NULL LIMIT 1`);
   const v=row.rows[0];
