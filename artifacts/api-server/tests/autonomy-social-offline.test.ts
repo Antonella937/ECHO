@@ -199,3 +199,27 @@ test("opt-in autonomous story comment is public, bounded and unique",()=>{
     assert.throws(()=>apply(s,op,d),SocialExecutionError);
   } finally {if(previous===undefined)delete process.env.ECHO_AUTONOMOUS_STORY_COMMENTS_ENABLED;else process.env.ECHO_AUTONOMOUS_STORY_COMMENTS_ENABLED=previous;}
 });
+
+import { canText, phoneTextOpportunity, textAnchor } from "../src/autonomy/phone-text-policy";
+test("Texts permission is mutual and a channel-only block denies both directions",()=>{
+ const prefs={a:{aliases:{b:"B"},favorites:[]},b:{aliases:{a:"A"},favorites:[]}};
+ assert.equal(canText({prefs},"a","b"),true);
+ assert.equal(canText({prefs:{a:prefs.a}},"a","b"),false);
+ assert.equal(canText({prefs,textBlocks:{b:["a"]}},"a","b"),false);
+ assert.equal(canText({prefs,textBlocks:{b:["a"]}},"b","a"),false);
+});
+test("Texts automation waits for an unanswered incoming message and cannot repeat daily",()=>{
+ const now=Date.parse("2026-12-10T12:00:00Z");
+ const prefs={a:{aliases:{b:"B"},favorites:[]},b:{aliases:{a:"A"},favorites:[]}};
+ const message={id:"m1",from:"b",to:"a",text:"hey",date:new Date(now-120000).toISOString()};
+ const s={prefs,messages:[message]};
+ const route={actor:"a",peer:"b",start:true,reply:true};
+ assert.equal(phoneTextOpportunity(s,route,now)?.anchor,"m1");
+ assert.equal(phoneTextOpportunity({...s,textAutoAttempts:[{actor:"a",at:new Date(now-1000).toISOString()}]},route,now),undefined);
+ assert.equal(phoneTextOpportunity({...s,messages:[{...message,hiddenFor:["a"]}]},route,now),undefined);
+ assert.equal(phoneTextOpportunity({...s,messages:[{...message,audioRef:"/objects/r2/x"}]},route,now),undefined);
+ assert.equal(phoneTextOpportunity({...s,messages:[{...message,from:"a",to:"b"}]},route,now),undefined);
+ assert.ok(phoneTextOpportunity({...s,messages:[]},route,now));
+ assert.notEqual(textAnchor(message),textAnchor({...message,text:"changed"}));
+ assert.notEqual(textAnchor(message),textAnchor({...message,hiddenFor:["a"]}));
+});
