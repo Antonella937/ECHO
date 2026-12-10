@@ -1530,3 +1530,21 @@ test("Live Canon is off when the web permission is absent and the browser expose
  for(const name of ["live_canon_config","live_canon_refresh","live_canon_review"])assert.ok(main.includes(name)&&app.includes(name));
  assert.ok(main.includes("core.liveCanonTransitionOk(current,next)"));assert.ok(main.includes("core.liveCanonContext(state,p.kinId)"));
 });
+
+
+
+test("Career Sync shares only approved group evidence among explicitly linked and permitted members",()=>{
+ const c=require("./core.js"),s=c.validate(c.empty()),now=Date.now();let seq=0;
+ for(const [id,name] of [["a","Artist One"],["b","Artist Two"],["c","Artist Three"]]){s.profiles.push({id,name,bio:"",type:"kin",phonePrefs:{realWebSearch:true}});assert.ok(c.liveCanonConfigure(s,id,name,true));}
+ assert.ok(c.careerSyncConfigure(s,"a","Public Band"));assert.ok(c.careerSyncConfigure(s,"b","Public Band"));assert.ok(c.careerSyncConfigure(s,"c","Other Band"));
+ const query=c.careerSyncQuery(s,"a",now);assert.match(query,/^Public Band/);
+ const row={title:"Public Band announces a release",url:"https://example.com/release",snippet:"Public Band announces a new single."};
+ assert.ok(c.careerSyncCollect(s,"a",query,[row,{...row,title:"Unrelated news",snippet:"Other artists",url:"https://example.com/other"}],now,()=> "career-"+ ++seq));
+ const item=s.profiles[0].liveCanon.items[0];assert.equal(s.profiles[0].liveCanon.items.length,1);assert.equal(c.careerSyncReferences(s,"b").length,0);assert.equal(c.careerSyncQuery(s,"b",now),null);
+ assert.ok(c.liveCanonReview(s,"a",item.id,"approved"));assert.equal(c.careerSyncReferences(s,"b").length,1);assert.equal(c.careerSyncReferences(s,"c").length,0);assert.match(c.liveCanonContext(s,"b"),/Public Band announces a release/);
+ assert.equal(s.profiles[1].liveCanon.items.length,0);assert.equal(s.phone.filter(x=>x.author==="b").length,0);
+ const personal=c.liveCanonQuery(s,"a",now);assert.ok(c.liveCanonCollect(s,"a",personal,[{title:"Artist One solo project",url:"https://example.com/solo",snippet:"Artist One solo project."}],now,()=> "career-"+ ++seq));assert.ok(c.liveCanonReview(s,"a",s.profiles[0].liveCanon.items[0].id,"approved"));assert.doesNotMatch(c.liveCanonContext(s,"b"),/solo project/);
+ assert.ok(c.liveCanonReview(s,"a",item.id,"dismissed"));assert.equal(c.careerSyncReferences(s,"b").length,0);assert.ok(c.liveCanonReview(s,"a",item.id,"approved"));
+ assert.ok(c.liveCanonConfigure(s,"b","Artist Two",false));assert.equal(c.careerSyncReferences(s,"b").length,0);assert.ok(c.liveCanonConfigure(s,"b","Artist Two",true));assert.ok(c.careerSyncConfigure(s,"b",""));assert.equal(c.careerSyncReferences(s,"b").length,0);
+ assert.ok(c.careerSyncConfigure(s,"a","Other Band"));assert.equal(s.profiles[0].liveCanon.items.some(x=>x.team),false);c.validate(s);
+});
