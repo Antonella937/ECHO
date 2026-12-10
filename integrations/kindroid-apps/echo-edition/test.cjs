@@ -1391,3 +1391,11 @@ test("general saves encode only changed records and preserve unrelated state",()
  assert.throws(()=>core.applyStateEditDelta(current,JSON.stringify({format:"echo-edit-delta-v1",ops:[["item","posts",999,{}]]})));
  const ctx=screenModel();ctx.current=current;ctx.next=next;assert.equal(vm.runInContext("stateEditDelta(current,next)",ctx),core.stateEditDelta(current,next));
 });
+
+
+test("co-located invitations require settled mutually authorized characters and never create a meeting",()=>{
+ const c=require("./core.js"),now=Date.parse("2026-12-10T15:00:00Z"),s={profiles:[{id:"a",name:"Mar",type:"kin"},{id:"b",name:"Noah",type:"kin"}],autonomy:{enabled:true,social_invite:true,world_memory:true,characters:["a","b"],channels:["chat"],rules:[],channelRules:[]},preferences:{language:"es"},places:[{id:"cafe",name:"Cafe",kind:"cafe"},{id:"home",name:"Home",kind:"home"}],positions:[{character:"a",to:"cafe",end:now-1800000},{character:"b",to:"cafe",end:now-1200000}],chats:[{id:"chat",kind:"dm",members:["a","b"],ended:false,messages:[{id:"msg",author:"b",source:"manual",at:now-1,text:"Hey"}]}],phone:[],receipts:[]};const copy=()=>structuredClone(s),raw=JSON.stringify({placeId:"cafe",encounter:true});
+ assert.equal(c.socialEncounterPlace(s,"a","chat",now).id,"cafe");
+ for(const change of [x=>x.positions[1].end=now+1,x=>x.positions[1].to="home",x=>x.profiles[1].type="user",x=>x.autonomy.rules=[{id:"b",disabled:["world_memory"],blockedPeers:[]}],x=>x.autonomy.rules=[{id:"b",disabled:[],blockedPeers:["a"]}],x=>x.autonomy.world_memory=false,x=>x.chats[0].kind="group",x=>x.places[0].kind="home"]){const q=copy();change(q);assert.equal(c.socialEncounterPlace(q,"a","chat",now),null);assert.equal(c.applySocialInvite(q,"a","chat",raw,now,"r",()=>"new"),false);}
+ const before=JSON.stringify(s.positions);assert.equal(c.applySocialInvite(s,"a","chat",raw,now,"r",()=>"new"),true);assert.match(s.chats[0].messages.at(-1).text,/ahora/);assert.equal(JSON.stringify(s.positions),before);assert.equal(s.phone.length,0);assert.equal(c.socialInviteEligible(s,"a","chat",now),false);
+});
