@@ -186,7 +186,8 @@ test("opt-in autonomous story comment is public, bounded and unique",()=>{
     const s=fixture();
     s.stories=[{id:"story-comment-test",authorId:"noah",image:"",caption:"Coffee",createdAt:NOW,seenBy:[],origin:"user"}];
     const op={situation:"story_reaction",storyId:"story-comment-test"} as Opportunity;
-    const d={...decision("draft","story_reaction","Coffee time! @nela"),reaction:null};
+    const mentioned=s.characters.find(c=>c.id==="nela")!;
+    const d={...decision("draft","story_reaction","Coffee time! @"+mentioned.handle),reaction:null};
     const out=apply(s,op,d);
     assert.equal(out.state.stories[0].storyComments?.[0].text,d.text);
     assert.equal(out.state.messages.length,0);
