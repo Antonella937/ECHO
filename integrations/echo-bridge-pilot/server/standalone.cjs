@@ -2,13 +2,14 @@
 const http=require("node:http");
 const {auth,jobs}=require("./jobs.cjs");
 const {dispatcher}=require("./dispatch.cjs");
+const {queueStore,worker}=require("./queue.cjs");
 const {createRequire}=require("node:module");
 const path=require("node:path");
 const {readFileSync}=require("node:fs");
-function makeServer({store,dispatch,operatorToken,bridgeToken}){
+function makeServer({store,dispatch,operatorToken,bridgeToken,kickQueue=()=>{}}){
  if(!operatorToken||operatorToken.length<32||!bridgeToken||bridgeToken.length<32||operatorToken===bridgeToken)throw Error("separate pilot tokens required");
  const callback=new Set(["claim","result","uncertain"]);
- const operator=new Set(["enqueue","followup","dispatch","status"]);
+ const operator=new Set(["enqueue","followup","submit","submit-followup","dispatch","status"]);
  return http.createServer(async(req,res)=>{
   const send=(code,body)=>{res.writeHead(code,{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});res.end(JSON.stringify(body));};
   if(req.method==="GET"&&req.url==="/healthz")return send(200,{status:"ok",mode:"isolated-pilot"});
@@ -17,7 +18,7 @@ function makeServer({store,dispatch,operatorToken,bridgeToken}){
    res.writeHead(200,{"Content-Type":js?"text/javascript; charset=utf-8":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"});
    return res.end(readFileSync(path.join(__dirname,js?"pilot.js":"pilot.html")));
   }
-  const m=/^\/api\/bridge-pilot\/([a-z]+)$/.exec(req.url||"");
+  const m=/^\/api\/bridge-pilot\/([a-z-]+)$/.exec(req.url||"");
   const op=m?.[1];
   if(req.method!=="POST"||(!callback.has(op)&&!operator.has(op)))return send(404,{error:"not_found"});
   if(!auth(req.headers.authorization,callback.has(op)?bridgeToken:operatorToken))return send(401,{error:"unauthorized"});
@@ -32,9 +33,14 @@ function makeServer({store,dispatch,operatorToken,bridgeToken}){
     const row=await store.enqueue(input.prompt,input.jobId);return send(202,row);
    }
    if(op==="followup"){if(typeof input.jobId!=="string")return send(400,{error:"job_id_required"});return send(202,await store.enqueueFollowup(input.jobId,input.previousJobId,input.message));}
+   if(op==="submit"||op==="submit-followup"){
+    if(typeof input.jobId!=="string")return send(400,{error:"job_id_required"});
+    const row=op==="submit"?await store.enqueue(input.prompt,input.jobId,true):await store.enqueueFollowup(input.jobId,input.previousJobId,input.message,true);
+    send(202,row);kickQueue();return;
+   }
    if(op==="status"){const row=await store.status(input.jobId);return send(row?200:404,row||{error:"not_found"});}
    if(op==="dispatch")return send(200,await dispatch(input.jobId));
-   const result=await store.handle(op,input);return send(result.status==="busy"?409:200,result);
+   const result=await store.handle(op,input);send(result.status==="busy"?409:200,result);if(op==="result"||op==="uncertain")kickQueue(1000);return;
   }catch{if(!res.headersSent)send(409,{error:"operation_unconfirmed"});}
  });
 }
@@ -71,12 +77,14 @@ async function start(){
  const {Pool}=req("pg");
  const pool=new Pool({connectionString:process.env.PILOT_DATABASE_URL,connectionTimeoutMillis:5000,statement_timeout:5000,max:4});
  pool.on("error",()=>console.error("Pilot database idle connection error"));
- await pool.query("SELECT id FROM echo_bridge_pilot_jobs LIMIT 0");
+ await pool.query("SELECT id,automatic,wake_attempts,recovery_attempts,next_wake_at FROM echo_bridge_pilot_jobs LIMIT 0");
  const store=jobs(pool,process.env.PILOT_KIN_ID,process.env.PILOT_WAKE_KEY);
  const dispatch=dispatcher(process.env.PILOT_KINDROID_WEBHOOK,store);
- const server=makeServer({store,dispatch,operatorToken:process.env.PILOT_OPERATOR_TOKEN,bridgeToken:process.env.PILOT_BRIDGE_TOKEN});
+ const queue=worker(queueStore(pool,process.env.PILOT_KIN_ID),dispatch,{onError:()=>console.warn("Pilot queue operation unconfirmed")});
+ const server=makeServer({store,dispatch,operatorToken:process.env.PILOT_OPERATOR_TOKEN,bridgeToken:process.env.PILOT_BRIDGE_TOKEN,kickQueue:queue.kick});
  server.listen(Number(process.env.PORT||10000),"0.0.0.0");
- process.on("SIGTERM",()=>server.close(()=>pool.end()));
+ queue.kick();
+ process.on("SIGTERM",()=>{queue.stop();server.close(()=>pool.end());});
 }
 module.exports={makeServer};
 if(require.main===module)start().catch(()=>{console.error("Pilot startup refused; check isolated configuration");process.exitCode=1;});
