@@ -15,14 +15,14 @@ const categories = [
   ['creatorHub', 'Creator Hub'],
 ] as const;
 export type PushCategory = typeof categories[number][0];
-export type PushPreferences = { enabled: boolean; categories: Record<PushCategory, boolean> };
-const defaults: PushPreferences = { enabled: false, categories: { messages: true, groups: true, likes: true, comments: true, mentions: true, creatorHub: true } };
+export type PushPreferences = { enabled: boolean; preview: boolean; categories: Record<PushCategory, boolean> };
+const defaults: PushPreferences = { enabled: false, preview: false, categories: { messages: true, groups: true, likes: true, comments: true, mentions: true, creatorHub: true } };
 export function readPushPreferences(ownerId: string): PushPreferences {
   try {
     const raw = localStorage.getItem('echo:push-preferences:' + ownerId);
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<PushPreferences>;
-    return { enabled: parsed.enabled === true, categories: { ...defaults.categories, ...parsed.categories } };
+    return { enabled: parsed.enabled === true, preview: parsed.preview === true, categories: { ...defaults.categories, ...parsed.categories } };
   } catch { return defaults; }
 }
 export function PushNotificationSettings() {
@@ -101,6 +101,7 @@ export function PushNotificationSettings() {
         <span className="flex items-center gap-2">{prefs.enabled ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />} {t("Activar avisos")}</span>
         <input type="checkbox" checked={prefs.enabled} onChange={e => { if (e.target.checked) { void request(); } else { const next = { ...prefs, enabled: false }; update(next); void syncCreatorHubPush(false).catch(() => setNotice(t("No se pudo desactivar el aviso de Creator Hub."))); void syncGroupPush(false).catch(() => setNotice("No se pudo desactivar el aviso de grupos.")); } }} className="h-5 w-5 accent-primary" />
       </label>
+      <label className="flex items-center justify-between gap-3 border-t border-border/50 pt-3 text-sm"><span><span className="block font-medium">Mostrar contenido en la pantalla bloqueada</span><span className="block text-xs text-muted-foreground">Si lo desactivás, solo aparece el nombre y un aviso genérico.</span></span><input type="checkbox" checked={prefs.preview} onChange={e=>update({...prefs,preview:e.target.checked})} className="h-5 w-5 accent-primary" /></label>
       {categories.map(([key, title]) => <label key={key} className="flex items-center justify-between gap-3 border-t border-border/50 pt-3 text-sm">
         <span>{key === 'creatorHub' ? creatorCopy.setting : t(title)}</span>
         <input type="checkbox" disabled={!prefs.enabled} checked={prefs.categories[key]} onChange={e => { const next = { ...prefs, categories: { ...prefs.categories, [key]: e.target.checked } }; update(next); if (key === "creatorHub") void syncCreatorHubPush(next.enabled && next.categories.creatorHub).catch(() => setNotice(t("No se pudo activar OneSignal."))); if (key === "groups") void syncGroupPush(next.enabled && next.categories.groups).catch(() => setNotice("No se pudo sincronizar la preferencia de grupos.")); }} className="h-5 w-5 accent-primary" />

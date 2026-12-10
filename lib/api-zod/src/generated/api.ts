@@ -1349,6 +1349,7 @@ export const GetUniverseResponse = zod.object({
   "origin": zod.string()
 })),
   "stories": zod.array(zod.object({
+  "storyComments": zod.array(zod.object({ "id": zod.string().min(1).max(160), "authorId": zod.string().min(1), "text": zod.string().min(1).max(500), "createdAt": zod.coerce.date() })).max(500).optional(),
   "musicClip": zod.object({
     "trackId": zod.string().uuid(),
     "title": zod.string().min(1).max(160),
@@ -1905,6 +1906,7 @@ export const SaveUniverseBody = zod.object({
   "origin": zod.string()
 })),
   "stories": zod.array(zod.object({
+  "storyComments": zod.array(zod.object({ "id": zod.string().min(1).max(160), "authorId": zod.string().min(1), "text": zod.string().min(1).max(500), "createdAt": zod.coerce.date() })).max(500).optional(),
   "musicClip": zod.object({
     "trackId": zod.string().uuid(),
     "title": zod.string().min(1).max(160),
@@ -2451,6 +2453,7 @@ export const SaveUniverseResponse = zod.object({
   "origin": zod.string()
 })),
   "stories": zod.array(zod.object({
+  "storyComments": zod.array(zod.object({ "id": zod.string().min(1).max(160), "authorId": zod.string().min(1), "text": zod.string().min(1).max(500), "createdAt": zod.coerce.date() })).max(500).optional(),
   "musicClip": zod.object({
     "trackId": zod.string().uuid(),
     "title": zod.string().min(1).max(160),
@@ -3045,6 +3048,7 @@ export const VerifyUniverseResponse = zod.object({
   "origin": zod.string()
 })),
   "stories": zod.array(zod.object({
+  "storyComments": zod.array(zod.object({ "id": zod.string().min(1).max(160), "authorId": zod.string().min(1), "text": zod.string().min(1).max(500), "createdAt": zod.coerce.date() })).max(500).optional(),
   "musicClip": zod.object({
     "trackId": zod.string().uuid(),
     "title": zod.string().min(1).max(160),
@@ -3912,6 +3916,7 @@ export const CreateCreatorUniverseBody = zod.object({
   "origin": zod.string()
 })),
   "stories": zod.array(zod.object({
+  "storyComments": zod.array(zod.object({ "id": zod.string().min(1).max(160), "authorId": zod.string().min(1), "text": zod.string().min(1).max(500), "createdAt": zod.coerce.date() })).max(500).optional(),
   "musicClip": zod.object({
     "trackId": zod.string().uuid(),
     "title": zod.string().min(1).max(160),
@@ -4456,6 +4461,7 @@ export const CreateCreatorUniverseResponse = zod.object({
   "origin": zod.string()
 })),
   "stories": zod.array(zod.object({
+  "storyComments": zod.array(zod.object({ "id": zod.string().min(1).max(160), "authorId": zod.string().min(1), "text": zod.string().min(1).max(500), "createdAt": zod.coerce.date() })).max(500).optional(),
   "musicClip": zod.object({
     "trackId": zod.string().uuid(),
     "title": zod.string().min(1).max(160),

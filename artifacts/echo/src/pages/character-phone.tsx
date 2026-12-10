@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type UIEvent } from 'react';
 import { useUser } from '@clerk/react';
+import {useMusicPlayer} from '@/store/music-player';
+import {useMusicCollection} from '@/store/music-collection';
 import { customFetch } from '@workspace/api-client-react';
-import { CalendarDays, ChevronLeft, ChevronRight, Image, Mail, Music2, Settings, StickyNote, Trash2, Pencil, Sparkles, Grip, Check, Phone as PhoneIcon, Clock, Compass, MapPin, Mic, Bell, ContactRound, LockKeyhole } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Image, Mail, Music2, Settings, StickyNote, Trash2, Pencil, Sparkles, Grip, Check, Phone as PhoneIcon, Clock, Compass, MapPin, Mic, Bell, ContactRound, LockKeyhole, MessageCircle, Gift, Shirt, Smile, Heart, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat2, Search, Plus, ListMusic, X } from 'lucide-react';
 import { Link, useParams, useLocation } from 'wouter';
 import { TopBar, useBack } from '@/components/echo/top-bar';
 import { PhoneGallery, PhoneContacts, PhoneNotifications } from './phone-hub';
@@ -10,15 +12,21 @@ import { compressImage, useMediaResolver } from '@/lib/media';
 import { useSocial } from '@/store/social-store';
 import PhonePulse from './phone-pulse';
 import PhoneComms from './phone-comms';
+import PhoneTexts from './phone-texts';
+import PhoneMail from './phone-mail';
 import PhoneExtras from './phone-extras';
 import PhoneMemos from './phone-memos';
 import PhoneSecret from './phone-secret';
+import PhoneKeepsakes from './phone-keepsakes';
+import PhoneCloset from './phone-closet';
+import PhoneFeelings from './phone-feelings';
+import PhoneWorld from './phone-world';
 
-type Screen = 'home' | 'settings' | 'gallery' | 'music' | 'notes' | 'calendar' | 'pulse' | 'diary' | 'messages' | 'calls' | 'screen-time' | 'browser' | 'places' | 'memos' | 'notifications' | 'contacts';
+type Screen = 'home' | 'settings' | 'gallery' | 'music' | 'notes' | 'calendar' | 'pulse' | 'diary' | 'mail' | 'messages' | 'calls' | 'screen-time' | 'browser' | 'places' | 'memos' | 'notifications' | 'contacts' | 'keepsakes' | 'closet' | 'mood' | 'countdown' | 'saved-places' | 'cycle' | 'pregnancy' | 'intimacy';
 const defaultLayout = {
   first: ['clock', 'photo', 'music-widget'],
-  second: ['pulse', 'notes', 'diary', 'calendar', 'settings', 'calls', 'screen-time', 'browser', 'places', 'memos', 'notifications', 'contacts'],
-  dock: ['messages', 'echo', 'gallery', 'music'],
+  second: ['pulse', 'notes', 'diary', 'calendar', 'settings', 'calls', 'screen-time', 'browser', 'places', 'memos', 'notifications', 'contacts', 'messages', 'keepsakes', 'closet', 'mood', 'countdown'],
+  dock: ['mail', 'echo', 'gallery', 'music'],
 } as const;
 type Region = keyof typeof defaultLayout;
 type HomeItem = (typeof defaultLayout)[Region][number];
@@ -31,7 +39,7 @@ type Track = { id: string; title: string; artistName?: string | null; coverPath?
 type BottomWidget = 'photo' | 'music-widget';
 const canMoveToBottom = (item: HomeItem): item is BottomWidget => item === 'photo' || item === 'music-widget';
 
-type Phone = { layout?: HomeLayout; bottomWidgets?: BottomWidget[]; pulseHidden?: boolean; wallpaper?: string; widgetPhoto?: string; notes?: Entry[]; diary?: Entry[]; events?: Entry[]; lastTrack?: Track };
+type Phone = { musicFavorites?:string[]; musicPlaylists?:{id:string;name:string;trackIds:string[]}[]; layout?: HomeLayout; bottomWidgets?: BottomWidget[]; pulseHidden?: boolean; wallpaper?: string; widgetPhoto?: string; notes?: Entry[]; diary?: Entry[]; events?: Entry[]; lastTrack?: Track };
 type PulsePost = Entry & { characterId: string; parentId?: string; quoteId?: string };
 
 function readLocal<T>(key: string, fallback: T): T {
@@ -63,11 +71,15 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   const back = useBack();
   const resolve = useMediaResolver();
   const key = `${ownerKey}:${account.id}`;
+  const {user}=useUser();const globalPlayer=useMusicPlayer();
   const pulseKey = `${ownerKey}:pulse`;
   const [phone, setPhone] = useState(() => readLocal<Phone>(key, {}));
   const [pulse, setPulse] = useState(() => readLocal<PulsePost[]>(pulseKey, []));
   const [screen, setScreen] = useState<Screen>('home');
+  const collection=useMusicCollection(user?.id??'',universeId,account.id,screen==='music');
   const [phonePeer,setPhonePeer]=useState('');
+  const [outfitSeed,setOutfitSeed]=useState<{day:string;eventId?:string}>();
+  const [keepsakeSeed,setKeepsakeSeed]=useState<{title:string;day:string;note:string;eventId?:string}>();
   const [arranging, setArranging] = useState(false);
   const [selectedItem, setSelectedItem] = useState<HomeItem>();
   const movedByPointer = useRef(false);
@@ -75,7 +87,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   const [dragPreview, setDragPreview] = useState<{ item: HomeItem; x: number; y: number }>();
   const savedLayout = phone.layout ?? defaultLayout;
   const layout: HomeLayout = {first:[...savedLayout.first],second:[...savedLayout.second],dock:[...savedLayout.dock]};
-  for (const item of ['calls','screen-time','browser','places','memos','notifications','contacts'] as const) if (!regions.some(region=>layout[region].includes(item))) layout.second.push(item);
+  for (const item of ['calls','screen-time','browser','places','memos','notifications','contacts','mail','messages','keepsakes','closet','mood','countdown'] as const) if (!regions.some(region=>layout[region].includes(item))) layout.second.push(item);
   const [showPage, setShowPage] = useState(0);
   const pager = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(() => new Date());
@@ -92,10 +104,9 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   const [response, setResponse] = useState<{ id: string; kind: 'reply' | 'quote' } | null>(null);
   const [galleryPhotos, setGalleryPhotos] = useState<{ id: string; mediaRef: string }[]>([]);
   const [tracks, setTracks] = useState<Track[]>([]);
-  const [audio, setAudio] = useState<{ track: Track; url: string }>();
-  const [loadingTrack, setLoadingTrack] = useState<string>();
-  const trackRequest = useRef(0);
-  const audioUrl = useRef<string | undefined>(undefined);
+  const audio=globalPlayer.session?.actor===account.id&&globalPlayer.session.universe===universeId?globalPlayer.session:undefined;
+  const playing=!!audio&&globalPlayer.playing,elapsed=audio?globalPlayer.elapsed:0,duration=audio?globalPlayer.duration:0,loadingTrack=globalPlayer.loading,shuffle=globalPlayer.shuffle,repeat=globalPlayer.repeat;
+  const [musicSearch,setMusicSearch]=useState('');const [musicTab,setMusicTab]=useState<'all'|'favorites'|'playlists'>('all');const [playlistId,setPlaylistId]=useState('');const [playlistName,setPlaylistName]=useState('');const [musicMenu,setMusicMenu]=useState('');const phoneRef=useRef(phone);phoneRef.current=phone;
   const [uploadingImage, setUploadingImage] = useState(false);
 
   useEffect(() => {
@@ -103,9 +114,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
     return () => window.clearInterval(timer);
   }, []);
   useEffect(() => () => {
-    trackRequest.current++;
     draftRequest.current++;
-    if (audioUrl.current) URL.revokeObjectURL(audioUrl.current);
   }, []);
   useEffect(() => {
     if (screen !== 'settings') return;
@@ -120,16 +129,13 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
     if (screen !== 'music') return;
     let active = true;
     const load = async () => {
-      const [own, saved] = await Promise.all([
-        customFetch<{ items: Track[] }>('/api/music/library', { responseType: 'json' }),
-        customFetch<{ items: Track[] }>(`/api/music/library/character/${encodeURIComponent(account.id)}`, { responseType: 'json' }),
-      ]);
-      if (active) setTracks([...new Map([...saved.items, ...own.items.filter(item => item.characterId === account.id)]
-        .filter(item => item.status === 'saved_audio' && item.audioPath).map(item => [item.id, item])).values()]);
+      const q=new URLSearchParams({universeId,characterId:account.id});
+      const result=await customFetch<{items:Track[]}>('/api/music/library/scoped?'+q,{responseType:'json'});
+      if(active)setTracks(result.items.filter(item=>item.status==='saved_audio'&&!!item.audioPath));
     };
     void load().catch(() => { if (active) setError(es ? 'No se pudo cargar la biblioteca.' : 'Could not load the library.'); });
     return () => { active = false; };
-  }, [screen, account.id, es]);
+  }, [screen, account.id, universeId, es]);
 
   function save(next: Phone) {
     try { localStorage.setItem(key, JSON.stringify(next)); setPhone(next); setError(''); return true; }
@@ -146,16 +152,10 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
     setResponse(null);
   }
   function open(next: Screen) {
+    setOutfitSeed(undefined);setKeepsakeSeed(undefined);
     setPhonePeer('');
     setArranging(false);
     setSelectedItem(undefined);
-    if (screen === 'music') {
-      trackRequest.current++;
-      if (audioUrl.current) URL.revokeObjectURL(audioUrl.current);
-      audioUrl.current = undefined;
-      setAudio(undefined);
-      setLoadingTrack(undefined);
-    }
     setError('');
     resetDraft();
     setScreen(next);
@@ -168,19 +168,17 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
     catch { setError(es ? 'No se pudo abrir la imagen.' : 'Could not open the image.'); }
     finally { setUploadingImage(false); }
   }
-  async function play(track: Track) {
-    const request = ++trackRequest.current;
-    setLoadingTrack(track.id);
-    setError('');
-    try {
-      const blob = await customFetch<Blob>(`/api/music/library/${encodeURIComponent(track.id)}/audio`, { responseType: 'blob' });
-      if (request !== trackRequest.current) return;
-      if (audioUrl.current) URL.revokeObjectURL(audioUrl.current);
-      audioUrl.current = URL.createObjectURL(blob);
-      setAudio({ track, url: audioUrl.current });
-    } catch { if (request === trackRequest.current) setError(es ? 'No se pudo reproducir el tema.' : 'Could not play this track.'); }
-    finally { if (request === trackRequest.current) setLoadingTrack(undefined); }
-  }
+  const musicFavorites=collection.value.favorites,playlists=collection.value.playlists;const playlist=playlists.find(p=>p.id===playlistId);
+  const musicQueue=musicTab==='playlists'&&playlist?playlist.trackIds.flatMap(id=>tracks.filter(t=>t.id===id)):tracks.filter(t=>musicTab==='favorites'?musicFavorites.includes(t.id):true);
+  const musicRows=musicQueue.filter(t=>(t.title+' '+(t.artistName??'')).toLowerCase().includes(musicSearch.trim().toLowerCase()));
+  async function play(track:Track){setError('');if(!await globalPlayer.load(track,account.id,musicQueue))setError(es?'No se pudo reproducir el tema.':'Could not play this track.');}
+  function togglePlayer(){if(audio)globalPlayer.toggle();else if(phone.lastTrack&&tracks.some(t=>t.id===phone.lastTrack?.id))void play(tracks.find(t=>t.id===phone.lastTrack?.id)!);}
+  function skipMusic(n:number){if(audio)globalPlayer.skip(n);}
+  function favoriteTrack(id:string){void collection.change({action:'favorite',trackId:id,on:!musicFavorites.includes(id)});}
+  async function addPlaylist(){const name=playlistName.trim();if(!name||playlists.length>=100)return;const id=crypto.randomUUID();if(await collection.change({action:'create',id,name})){setPlaylistId(id);setPlaylistName('');}}
+  function togglePlaylistTrack(id:string,trackId:string){const p=playlists.find(x=>x.id===id);if(p)void collection.change({action:'membership',id,trackId,on:!p.trackIds.includes(trackId)});}
+  useEffect(()=>{if(audio&&playing&&phoneRef.current.lastTrack?.id!==audio.track.id)save({...phoneRef.current,lastTrack:audio.track});},[audio?.track.id,playing]);
+  const timeMusic=(n:number)=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');
   async function draftWithKindroid() {
     if (drafting || (screen !== 'pulse' && screen !== 'notes' && screen !== 'diary')) return;
     const request = ++draftRequest.current;
@@ -240,8 +238,8 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
     catch { return new Intl.DateTimeFormat(language, options).format(value); }
   };
   const labels = {
-    home: account.name, settings: es ? 'Personalizar' : 'Customize', gallery: es ? 'Galería' : 'Gallery',
-    music: 'ECHO Studio', diary: es ? 'Diario privado' : 'Private diary', notes: es ? 'Notas' : 'Notes', calendar: es ? 'Calendario' : 'Calendar', pulse: 'Pulse', messages: es ? 'Mensajes' : 'Messages', calls: es ? 'Llamadas' : 'Phone',
+    cycle:'Your Cycle',pregnancy:'Pregnancy Journal',intimacy:'Intimacy Tracker',home: account.name, settings: es ? 'Personalizar' : 'Customize', gallery: es ? 'Galería' : 'Gallery',
+    music: 'ECHO Music', diary: es ? 'Diario privado' : 'Private diary', notes: es ? 'Notas' : 'Notes', calendar: es ? 'Calendario' : 'Calendar', pulse: 'Pulse', mail: 'Mail', messages: 'Texts', calls: es ? 'Llamadas' : 'Phone',
   };
   const glass = 'border border-white/20 bg-white/[0.10] shadow-[inset_0_1px_0_rgb(255_255_255/0.10)] backdrop-blur-xl';
   const glassControl = `grid size-11 place-items-center rounded-full ${glass} hover:bg-white/20`;
@@ -250,7 +248,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
     {phone.wallpaper && <img src={phone.wallpaper.startsWith('data:') ? phone.wallpaper : resolve(phone.wallpaper)} alt="" className="pointer-events-none absolute inset-0 -z-10 h-full w-full object-cover opacity-80" />}
     {phone.wallpaper && <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-b from-black/35 via-black/10 to-black/40" />}
   </>;
-  const appIcon = `phone-app-icon grid size-12 place-items-center rounded-2xl ${glass}`;
+  const appIcon = `phone-app-icon grid place-items-center ${glass}`;
   const tile = (title: string, icon: React.ReactNode, action: Screen | { href: string }, dock = false) => {
     const contents = <><span className={appIcon}>{icon}</span>{!dock && <span className="text-xs">{title}</span>}</>;
     const className = 'flex w-full min-w-0 flex-col items-center gap-1.5 text-center';
@@ -259,14 +257,14 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
       : <Link href={action.href} className={className} aria-label={title}>{contents}</Link>;
   };
   const widgetImage = phone.widgetPhoto?.startsWith('data:') ? phone.widgetPhoto : phone.widgetPhoto ? resolve(phone.widgetPhoto) : '';
-  const trackCover = phone.lastTrack?.coverPath ? resolve(phone.lastTrack.coverPath) : '';
+  const displayTrack=audio?.track??phone.lastTrack;const trackCover = displayTrack?.coverPath ? resolve(displayTrack.coverPath) : '';
   const fieldClass = 'w-full rounded-xl border border-white/20 bg-black/20 px-3 py-2 text-sm';
   const primaryClass = 'rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50';
 
   const titles: Record<HomeItem, string> = {
     clock: es ? 'Reloj' : 'Clock', photo: es ? 'Foto' : 'Photo', 'music-widget': labels.music,
     pulse: labels.pulse, notes: labels.notes, diary: 'Secret Space', calendar: labels.calendar,
-    settings: labels.settings, messages: labels.messages, calls: labels.calls, 'screen-time': es ? 'Tiempo de pantalla' : 'Screen Time', browser: es ? 'Navegador' : 'Browser', places: es ? 'Lugares' : 'Places', memos: 'Voice Memos', notifications: es ? 'Notificaciones' : 'Notifications', contacts: es ? 'Contactos' : 'Contacts', echo: 'ECHO', gallery: labels.gallery, music: labels.music,
+    settings: labels.settings, mail: labels.mail, messages: labels.messages, calls: labels.calls, 'screen-time': es ? 'Tiempo de pantalla' : 'Screen Time', browser: es ? 'Navegador' : 'Browser', places: 'World', memos: 'Voice Memos', notifications: es ? 'Notificaciones' : 'Notifications', contacts: es ? 'Contactos' : 'Contacts', keepsakes: 'Keepsakes', closet: 'Closet', mood: 'Mood', countdown: 'Countdown', echo: 'ECHO', gallery: labels.gallery, music: labels.music,
   };
   function moveItem(item: HomeItem, destination: Region, target?: HomeItem, bottom = false) {
     const source = regions.find(region => (layout[region] as readonly HomeItem[]).includes(item));
@@ -299,7 +297,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   }
 
   function wrapItem(item: HomeItem, region: Region, contents: React.ReactNode) {
-    const width = region === 'dock' ? '' : item === 'clock' ? 'col-span-6' : isWidget(item) ? 'col-span-3' : 'col-span-2';
+    const width = region === 'dock' ? '' : item === 'clock' ? 'col-span-8' : isWidget(item) ? 'col-span-4' : 'col-span-2';
     return <div key={item} data-phone-item={item} data-phone-region={region} className={`relative min-w-0 ${width}`}>
       <div inert={arranging}>{contents}</div>
       {arranging && <button type="button" aria-pressed={selectedItem === item} aria-label={`${es ? 'Mover' : 'Move'} ${titles[item]}`}
@@ -344,22 +342,22 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   function renderItem(item: HomeItem, region: Region) {
     const dock = region === 'dock';
     const content: Record<HomeItem, React.ReactNode> = {
-      clock: <>
-            <time className="block w-fit origin-left scale-x-[0.79] bg-[linear-gradient(155deg,rgba(255,255,255,0.82),rgba(228,208,239,0.32)_47%,rgba(255,255,255,0.58))] bg-clip-text font-[family-name:system-ui] text-6xl font-semibold leading-none tracking-[-0.045em] text-transparent lining-nums tabular-nums [-webkit-text-stroke:0.65px_rgba(255,255,255,0.58)] drop-shadow-[0_2px_5px_rgba(15,9,24,0.32)]">
+      clock: <div className="phone-v2-clock">
+            <time className="phone-v2-time">
               {formatTime({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}
             </time>
-            <p className="mt-1 text-sm text-white/75">{formatTime({ weekday: 'long', day: 'numeric', month: 'long' })}</p>
-      </>,
+            <p className="phone-v2-date">{formatTime({ weekday: 'long', day: 'numeric', month: 'long' })}</p>
+      </div>,
       photo: (
-              <button type="button" onClick={() => open(phone.widgetPhoto ? 'gallery' : 'settings')} className={`relative grid w-full aspect-square place-items-center overflow-hidden rounded-2xl ${glass}`} aria-label={phone.widgetPhoto ? labels.gallery : es ? 'Elegir foto del widget' : 'Choose widget photo'}>
+              <button type="button" onClick={() => open(phone.widgetPhoto ? 'gallery' : 'settings')} className={`phone-v2-widget relative grid w-full aspect-square place-items-center overflow-hidden ${glass}`} aria-label={phone.widgetPhoto ? labels.gallery : es ? 'Elegir foto del widget' : 'Choose widget photo'}>
                 {phone.widgetPhoto ? <img src={widgetImage || undefined} alt="" className="absolute inset-0 h-full w-full object-cover" /> : <Image size={23} />}
               </button>
       ),
       'music-widget': (
-              <button type="button" onClick={() => open('music')} className={`flex aspect-square w-full min-w-0 flex-col justify-between rounded-2xl p-3 text-left ${glass}`}>
+              <button type="button" onClick={() => open('music')} className={`phone-v2-widget flex aspect-square w-full min-w-0 flex-col justify-between p-3 text-left ${glass}`}>
                 {trackCover ? <img src={trackCover} alt="" className="size-10 rounded-lg object-cover" /> : <Music2 size={20} className="text-primary" />}
-                <span className="mt-2 block min-w-0"><span className="block truncate text-sm font-semibold">{phone.lastTrack?.title ?? 'ECHO Studio'}</span>
-                <span className="block truncate text-xs text-white/70">{phone.lastTrack ? (es ? 'Último tema' : 'Last played') : (es ? 'Biblioteca' : 'Library')}</span></span>
+                <span className="mt-2 block min-w-0"><span className="block truncate text-sm font-semibold">{displayTrack?.title ?? 'ECHO Music'}</span>
+                <span className="block truncate text-xs text-white/70">{displayTrack ? (playing?(es?'Reproduciendo':'Now playing'):(es?'Último tema':'Last played')) : (es ? 'Biblioteca' : 'Library')}</span></span>
               </button>
       ),
       pulse: tile(titles.pulse, <span aria-hidden="true" className="phone-app-letter">p</span>, 'pulse', dock),
@@ -367,7 +365,8 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
       diary: tile(titles.diary, <LockKeyhole size={20} />, 'diary', dock),
       calendar: tile(titles.calendar, <CalendarDays size={20} />, 'calendar', dock),
       settings: tile(titles.settings, <Settings size={20} />, 'settings', dock),
-      messages: tile(titles.messages, <Mail size={20} />, 'messages', dock),
+      mail: tile(titles.mail, <Mail size={20} />, 'mail', dock),
+      messages: tile(titles.messages, <MessageCircle size={20} />, 'messages', dock),
       calls: tile(titles.calls, <PhoneIcon size={20} />, 'calls', dock),
       'screen-time': tile(titles['screen-time'], <Clock size={20}/>, 'screen-time', dock),
       browser: tile(titles.browser, <Compass size={20}/>, 'browser', dock),
@@ -375,6 +374,10 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
       memos: tile(titles.memos, <Mic size={20}/>, 'memos', dock),
       notifications: tile(titles.notifications, <Bell size={20}/>, 'notifications', dock),
       contacts: tile(titles.contacts, <ContactRound size={20}/>, 'contacts', dock),
+      keepsakes: tile(titles.keepsakes, <Gift size={20}/>, 'keepsakes', dock),
+      closet: tile(titles.closet, <Shirt size={20}/>, 'closet', dock),
+      mood: tile(titles.mood, <Smile size={20}/>, 'mood', dock),
+      countdown: tile(titles.countdown, <Heart size={20}/>, 'countdown', dock),
       echo: <button type="button" aria-label="ECHO" className="flex w-full min-w-0 flex-col items-center gap-1.5 text-center" onClick={()=>{if(!isActive) actions.switchIdentity(account.id); navigate('/');}}><span className={appIcon}><span aria-hidden="true" className="phone-app-letter">e</span></span>{!dock&&<span className="text-xs">ECHO</span>}</button>,
       gallery: tile(titles.gallery, <Image size={21} />, 'gallery', dock),
       music: tile(titles.music, <Music2 size={20} />, 'music', dock),
@@ -382,13 +385,14 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
     return item === 'pulse' && phone.pulseHidden ? null : wrapItem(item, region, content[item]);
   }
 
+  function renderPhoneScreen(){
   if (screen === 'home') return (
-    <main className="mx-auto h-[100dvh] w-full sm:max-w-[520px] sm:p-3">
+    <main className="phone-v2-launcher mx-auto h-[100dvh] w-full sm:max-w-[640px] sm:p-3">
       <div className={`relative isolate flex h-full min-h-0 flex-col overflow-hidden bg-[#15121a] pt-safe text-white sm:rounded-[2rem] sm:border sm:border-white/10 ${phone.wallpaper ? 'phone-wallpaper' : ''}`}>
         {backdrop}
-        <header className="flex shrink-0 items-center justify-between gap-2 px-4 py-2">
+        <header className="phone-v2-header flex shrink-0 items-center justify-between gap-2 px-4 py-2">
           <button type="button" onClick={back} aria-label={es ? 'Volver' : 'Back'} className={glassControl}><ChevronLeft size={20} /></button>
-          <span className="truncate text-sm font-medium">{arranging ? (es ? 'Organizar inicio' : 'Arrange home') : account.name}</span>
+          <span className="truncate text-sm font-medium">{arranging ? (es ? 'Organizar inicio' : 'Arrange home') : account.name}</span>{audio&&!arranging&&<button className={glassControl} onClick={togglePlayer} aria-label={playing?'Pause music':'Play music'}>{playing?<Pause size={18}/>:<Play size={18}/>}</button>}
           <button type="button" onClick={() => { setArranging(current => !current); setSelectedItem(undefined); }} aria-label={arranging ? (es ? 'Listo' : 'Done') : (es ? 'Organizar inicio' : 'Arrange home')} className={glassControl}>
             {arranging ? <Check size={18} /> : <Grip size={18} />}
           </button>
@@ -400,20 +404,20 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
         }} className="flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none]">
           {(['first', 'second'] as const).map(region => <section key={region} data-phone-region={region}
             aria-label={region === 'first' ? (es ? 'Inicio' : 'Home') : (es ? 'Aplicaciones' : 'Apps')}
-            className="w-full shrink-0 snap-start overflow-y-auto px-5 py-[clamp(12px,4dvh,36px)]">
-            <div className="flex min-h-full flex-col gap-4">
-              <div className="grid grid-cols-6 items-start gap-x-3 gap-y-5">
+            className="phone-v2-page w-full shrink-0 snap-start overflow-y-auto px-5">
+            <div className="phone-v2-page-content flex min-h-full flex-col gap-4">
+              <div className="grid grid-cols-8 items-start gap-x-3 gap-y-5">
                 {layout[region].filter(item => !isAtBottom(item)).map(item => renderItem(item, region))}
                 {arranging && <button type="button" data-phone-region={region} disabled={!selectedItem} onClick={() => selectedItem && moveItem(selectedItem, region)}
-                  className="col-span-6 min-h-10 rounded-xl border border-dashed border-white/30 px-2 text-xs text-white/75 disabled:opacity-50">
+                  className="col-span-8 min-h-10 rounded-xl border border-dashed border-white/30 px-2 text-xs text-white/75 disabled:opacity-50">
                   {es ? 'Mover arriba' : 'Move to top'}
                 </button>}
               </div>
-              <div data-phone-region={region} data-phone-bottom="" className="mt-auto grid grid-cols-6 items-end gap-3">
+              <div data-phone-region={region} data-phone-bottom="" className="mt-auto grid grid-cols-8 items-end gap-3">
                 {layout[region].filter(isAtBottom).map(item => renderItem(item, region))}
                 {arranging && <button type="button" disabled={!selectedItem || !canMoveToBottom(selectedItem)}
                   onClick={() => selectedItem && moveItem(selectedItem, region, undefined, true)}
-                  className="col-span-6 min-h-10 rounded-xl border border-dashed border-white/30 px-2 text-xs text-white/75 disabled:opacity-50">
+                  className="col-span-8 min-h-10 rounded-xl border border-dashed border-white/30 px-2 text-xs text-white/75 disabled:opacity-50">
                   {es ? 'Mover widget abajo' : 'Move widget to bottom'}
                 </button>}
               </div>
@@ -431,7 +435,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
             {arranging ? (es ? `Pantalla ${index + 1}` : `Page ${index + 1}`) : <span className={`size-1.5 rounded-full ${showPage === index ? 'bg-primary' : 'bg-white/45'}`} />}
           </button>)}
         </nav>
-        <div data-phone-region="dock" className={`mx-4 mb-[max(12px,env(safe-area-inset-bottom))] mt-1 grid min-h-16 shrink-0 grid-cols-4 gap-2 rounded-3xl p-2 ${glass}`}>
+        <div data-phone-region="dock" className={`phone-v2-dock mx-auto mb-[max(12px,env(safe-area-inset-bottom))] mt-1 grid min-h-16 shrink-0 grid-cols-4 gap-2 p-2 ${glass}`}>
           {layout.dock.map(item => renderItem(item, 'dock'))}
           {arranging && layout.dock.length < 4 && <button type="button" aria-label={es ? 'Mover al dock' : 'Move to dock'} disabled={!selectedItem || isWidget(selectedItem)}
             onClick={() => selectedItem && moveItem(selectedItem, 'dock')} className="rounded-xl border border-dashed border-white/30 text-lg">+</button>}
@@ -444,18 +448,24 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   const entries = screen === 'calendar' ? [...(phone.events ?? [])].sort((first, second) => (first.date ?? '').localeCompare(second.date ?? '')) : (screen === 'diary' ? phone.diary : phone.notes) ?? [];
   const pulseApp = screen === 'pulse' ? <PhonePulse account={account} es={es} universeId={universeId} legacyKey={pulseKey} onExit={()=>open('home')} /> : null;
   if (pulseApp) return pulseApp;
-  const secretApp = screen === 'diary' ? <PhoneSecret account={account} universeId={universeId} es={es} legacy={phone.diary??[]} onExit={()=>open('home')}/> : null;
+  const secretApp = screen === 'diary' || screen==='cycle' || screen==='pregnancy' || screen==='intimacy' ? <PhoneSecret key={screen} account={account} universeId={universeId} es={es} legacy={phone.diary??[]} initialWellness={screen==='diary'?undefined:screen} onExit={()=>open(screen==='diary'?'home':'calendar')}/> : null;
   if(secretApp) return secretApp;
-  const commApp = screen === 'messages' || screen === 'calls' ? <PhoneComms key={screen} account={account} universeId={universeId} es={es} mode={screen} initialPeer={phonePeer} onExit={()=>open('home')}/> : null;
+  if(screen==='mail') return <PhoneMail account={account} universeId={universeId} es={es} initialPeer={phonePeer} onExit={()=>open('home')}/>;
+  if(screen==='messages') return <PhoneTexts ownerKey={ownerKey} account={account} universeId={universeId} es={es} initialPeer={phonePeer} onExit={()=>open('home')}/>;
+  const commApp = screen === 'calls' ? <PhoneComms key={screen} account={account} universeId={universeId} es={es} mode={screen} initialPeer={phonePeer} onExit={()=>open('home')}/> : null;
   if (commApp) return commApp;
   if(screen==='gallery') return <PhoneGallery account={account} universeId={universeId} es={es} isActive={isActive} onExit={()=>open('home')} onWallpaper={ref=>{save({...phone,wallpaper:ref});}} onWidget={ref=>{save({...phone,widgetPhoto:ref});}} onActivate={()=>actions.switchIdentity(account.id)}/>;
+  if(screen==='mood'||screen==='countdown') return <PhoneFeelings key={screen} mode={screen} account={account} universeId={universeId} es={es} events={phone.events??[]} track={phone.lastTrack} onExit={()=>open('home')} onPlan={(day,eventId)=>{open('closet');setOutfitSeed({day,eventId});}} onKeep={(title,day,note,eventId)=>{open('keepsakes');setKeepsakeSeed({title,day,note,eventId});}}/>;
+  if(screen==='closet') return <PhoneCloset initialPlan={outfitSeed} account={account} universeId={universeId} es={es} events={phone.events??[]} onExit={()=>open('home')}/>;
+  if(screen==='keepsakes') return <PhoneKeepsakes initialMemory={keepsakeSeed} account={account} universeId={universeId} es={es} events={phone.events??[]} onExit={()=>open('home')}/>;
   if(screen==='contacts') return <PhoneContacts account={account} universeId={universeId} es={es} onExit={()=>open('home')} onOpen={(app,peer)=>{open(app);setPhonePeer(peer);}}/>;
-  if(screen==='notifications') return <PhoneNotifications account={account} universeId={universeId} es={es} onExit={()=>open('home')} onOpen={app=>{if(app==='echo'){if(!isActive)actions.switchIdentity(account.id);navigate('/');}else open(app);}} localNotices={[...(phone.events??[]).filter(e=>e.date&&e.date>=new Date().toISOString().slice(0,10)).map(e=>({id:'calendar:'+e.id,title:e.title||e.text,text:[e.date,e.start].filter(Boolean).join(' · '),app:'calendar' as const,date:e.date??''})),...(phone.notes??[]).map(e=>({id:'note:'+e.id+':'+(e.updatedAt??e.createdAt??''),title:es?'Nota guardada':'Note saved',text:e.title||e.text,app:'notes' as const,date:e.updatedAt??e.createdAt??e.date??''})),...(phone.lastTrack?[{id:'music:'+phone.lastTrack.id,title:es?'Último tema reproducido':'Last track played',text:phone.lastTrack.title,app:'music' as const,date:''}]:[])]}/>;
+  if(screen==='notifications') return <PhoneNotifications wallpaper={phone.wallpaper} account={account} universeId={universeId} es={es} onExit={()=>open('home')} onOpen={app=>{if(app==='echo'){if(!isActive)actions.switchIdentity(account.id);navigate('/');}else open(app);}} localNotices={[...(phone.events??[]).filter(e=>e.date&&e.date>=new Date().toISOString().slice(0,10)).map(e=>({id:'calendar:'+e.id,title:e.title||e.text,text:[e.date,e.start].filter(Boolean).join(' · '),app:'calendar' as const,date:e.date??''})),...(phone.notes??[]).map(e=>({id:'note:'+e.id+':'+(e.updatedAt??e.createdAt??''),title:es?'Nota guardada':'Note saved',text:e.title||e.text,app:'notes' as const,date:e.updatedAt??e.createdAt??e.date??''})),...(phone.lastTrack?[{id:'music:'+phone.lastTrack.id,title:es?'Último tema reproducido':'Last track played',text:phone.lastTrack.title,app:'music' as const,date:''}]:[])]}/>;
   if (screen === 'memos') return <PhoneMemos characterId={account.id} name={account.name} es={es} universeId={universeId} onExit={()=>open('home')}/>;
-  if (screen === 'screen-time' || screen === 'browser' || screen === 'places') return <PhoneExtras key={screen} account={account} es={es} universeId={universeId} mode={screen} onExit={()=>open('home')}/>;
-  return <main className="relative isolate mx-auto min-h-[100dvh] max-w-[520px] px-4 pb-[max(20px,env(safe-area-inset-bottom))] pt-safe text-white">
+  if(screen==='places') return <PhoneWorld key={key} account={account} universeId={universeId} es={es} events={phone.events??[]} onExit={()=>open('home')} onSavedPlaces={()=>open('saved-places')} onPlanOutfit={(day,eventId)=>{setOutfitSeed({day,eventId});open('closet');}} onKeepVisit={(title,day,note)=>{setKeepsakeSeed({title,day,note});open('keepsakes');}}/>;
+  if (screen === 'screen-time' || screen === 'browser' || screen === 'saved-places') return <PhoneExtras key={screen} account={account} es={es} universeId={universeId} mode={screen==='saved-places'?'places':screen} onExit={()=>open(screen==='saved-places'?'places':'home')}/>;
+  return <main data-phone-app={screen} className="phone-v2-app relative isolate mx-auto min-h-[100dvh] max-w-[520px] px-4 pb-[max(20px,env(safe-area-inset-bottom))] pt-safe text-white">
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 phone-default-backdrop" />
-    <header className={`sticky top-[env(safe-area-inset-top)] z-10 mt-2 flex items-center gap-3 px-2 py-1.5 ${screen === 'notes' ? 'border-b border-white/10 bg-[#191722]' : 'rounded-2xl '+glass}`}>
+    <header className={`sticky top-[env(safe-area-inset-top)] z-10 mt-2 flex items-center gap-3 px-2 py-1.5 phone-v2-app-header`}>
       <button type="button" onClick={() => open('home')} aria-label={es ? 'Volver al inicio' : 'Back to home'} className={glassControl}><ChevronLeft size={20} /></button>
       <div className="min-w-0">
         <h1 className="truncate text-sm font-semibold">{labels[screen]}</h1>
@@ -482,17 +492,13 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
         {phone[field] && <button type="button" disabled={uploadingImage} className="text-sm text-primary" onClick={() => save({ ...phone, [field]: undefined })}>{es ? 'Quitar imagen' : 'Remove image'}</button>}
       </div>)}
     </div>}
-    {screen === 'music' && <section className="mt-4 space-y-4 px-2"><div><p className="text-xs uppercase tracking-widest text-white/50">{account.name} · {es ? 'Tu biblioteca' : 'Your library'}</p><h2 className="mt-2 font-display text-4xl">ECHO Studio</h2><p className="mt-2 text-sm text-white/50">{tracks.length} {es ? 'canciones guardadas' : 'saved tracks'}</p></div>
-      {audio && <div className={`space-y-2 rounded-2xl p-3 ${glass}`}>
-        <p className="text-sm font-semibold">{audio.track.title}</p>
-        <audio key={audio.url} src={audio.url} controls autoPlay className="w-full" onPlay={() => save({ ...phone, lastTrack: audio.track })} />
-      </div>}
-      {tracks.map(track => <button key={track.id} type="button" disabled={Boolean(loadingTrack)} onClick={() => void play(track)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm ${glass}`}>
-        <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-white/10">{track.coverPath ? <img src={resolve(track.coverPath)} alt="" className="h-full w-full object-cover"/> : <Music2 size={20} className="text-primary"/>}</span><span className="min-w-0 flex-1"><span className="block truncate font-semibold">{track.title}</span><span className="block truncate text-xs text-white/50">{track.artistName ?? account.name}</span></span><ChevronRight size={16} />
-      </button>)}
-      {!tracks.length && <p className="rounded-2xl border border-white/10 p-5 text-sm text-white/50">{es ? 'Todavía no hay canciones guardadas.' : 'No saved tracks yet.'}</p>}<button type="button" className="rounded-full bg-[#da8ba9] px-5 py-3 text-sm font-semibold text-[#211722]" onClick={()=>{if(!isActive) actions.switchIdentity(account.id);navigate('/music');}}>{es ? 'Abrir ECHO Studio' : 'Open ECHO Studio'}</button>
+    {screen === 'music' && <section className="phone-v2-music space-y-4 px-1">{(collection.error||globalPlayer.error)&&<p role="alert" className="text-xs text-rose-300">{collection.error||globalPlayer.error}</p>}<div className="phone-v2-music-hero"><p className="text-xs opacity-65">{account.name} · {es?'Biblioteca privada':'Private library'}</p><h2 className="text-3xl font-semibold">ECHO Music</h2><p className="text-xs opacity-65">{tracks.length} {es?'canciones':'tracks'}</p></div>
+      {audio&&<div className="phone-v2-music-player space-y-3"><div className="mx-auto aspect-square w-full max-w-[280px] overflow-hidden rounded-2xl bg-white/10">{audio.track.coverPath?<img src={resolve(audio.track.coverPath)} alt="" className="h-full w-full object-cover"/>:<div className="grid h-full place-items-center"><Music2 size={60}/></div>}</div><div className="flex items-center gap-2"><div className="min-w-0 flex-1"><h3 className="truncate text-xl font-semibold">{audio.track.title}</h3><p className="truncate text-sm opacity-65">{audio.track.artistName??account.name}</p></div><button disabled={!collection.ready||collection.busy} aria-label={es?'Favorito':'Favorite'} aria-pressed={musicFavorites.includes(audio.track.id)} onClick={()=>favoriteTrack(audio.track.id)}><Heart fill={musicFavorites.includes(audio.track.id)?'currentColor':'none'}/></button></div><input aria-label={es?'Progreso':'Progress'} type="range" min={0} max={Math.max(1,duration)} step={0.1} value={Math.min(elapsed,Math.max(1,duration))} disabled={!duration} onChange={e=>globalPlayer.seek(Number(e.target.value))} className="w-full accent-white"/><div className="flex justify-between text-xs opacity-65"><span>{timeMusic(elapsed)}</span><span>{timeMusic(duration)}</span></div><div className="flex items-center justify-between gap-2"><button aria-label="Shuffle" aria-pressed={shuffle} onClick={()=>globalPlayer.setShuffle(!shuffle)}><Shuffle size={20}/></button><button aria-label="Previous" onClick={()=>skipMusic(-1)}><SkipBack size={24}/></button><button aria-label={playing?'Pause':'Play'} className="grid size-14 place-items-center rounded-full bg-white text-black" onClick={togglePlayer}>{playing?<Pause/>:<Play/>}</button><button aria-label="Next" onClick={()=>skipMusic(1)}><SkipForward size={24}/></button><button aria-label="Repeat" aria-pressed={repeat} onClick={()=>globalPlayer.setRepeat(!repeat)}><Repeat2 size={20}/></button></div></div>}
+      <nav className="phone-v2-address-tabs flex gap-1 rounded-full p-1">{(['all','favorites','playlists'] as const).map((v,i)=><button key={v} className="flex-1 rounded-full py-2 text-xs" aria-pressed={musicTab===v} onClick={()=>{setMusicTab(v);setPlaylistId('');setMusicSearch('');}}>{es?['Biblioteca','Favoritas','Playlists'][i]:['Library','Favorites','Playlists'][i]}</button>)}</nav>
+      {musicTab==='playlists'&&!playlist?<div className="space-y-2"><div className="flex gap-2"><input className="min-w-0 flex-1 rounded-xl bg-white/10 px-3 text-sm" maxLength={80} placeholder={es?'Nueva playlist':'New playlist'} value={playlistName} onChange={e=>setPlaylistName(e.target.value)}/><button disabled={!collection.ready||collection.busy} aria-label="Create playlist" className="rounded-full bg-white/10 p-3" onClick={addPlaylist}><Plus size={18}/></button></div>{playlists.map(p=><button key={p.id} className="phone-v2-music-row flex w-full items-center gap-3 text-left" onClick={()=>setPlaylistId(p.id)}><ListMusic size={25}/><span className="flex-1"><strong>{p.name}</strong><span className="block text-xs opacity-60">{p.trackIds.filter(id=>tracks.some(t=>t.id===id)).length} {es?'canciones':'tracks'}</span></span><ChevronRight size={16}/></button>)}</div>:<>{playlist&&<div className="flex items-center justify-between"><button onClick={()=>setPlaylistId('')}>‹ {playlist.name}</button><button className="text-xs text-rose-300" onClick={()=>{if(window.confirm(es?'¿Eliminar solo la playlist?':'Delete only this playlist?')){void collection.change({action:'delete',id:playlist.id}).then(ok=>{if(ok)setPlaylistId('');});}}}><Trash2 size={17}/></button></div>}<label className="phone-v2-address-search flex items-center gap-2"><Search size={17}/><input type="search" value={musicSearch} onChange={e=>setMusicSearch(e.target.value)} className="min-w-0 flex-1 bg-transparent py-3 outline-none" placeholder={es?'Buscar canciones o artistas':'Search songs or artists'}/></label>{musicRows.map(track=><div key={track.id} className="phone-v2-music-row flex flex-wrap items-center gap-2"><button className="flex min-w-0 flex-1 items-center gap-3 text-left" disabled={Boolean(loadingTrack)} onClick={()=>audio?.track.id===track.id?togglePlayer():void play(track)}><span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-white/10">{track.coverPath?<img src={resolve(track.coverPath)} alt="" className="h-full w-full object-cover"/>:<Music2 size={20}/>}</span><span className="min-w-0 flex-1"><strong className="block truncate text-sm">{track.title}</strong><span className="block truncate text-xs opacity-60">{track.artistName??account.name}</span></span>{audio?.track.id===track.id&&playing?<Pause size={16}/>:<Play size={16}/>}</button><button disabled={!collection.ready||collection.busy} aria-label="Favorite" aria-pressed={musicFavorites.includes(track.id)} onClick={()=>favoriteTrack(track.id)}><Heart size={17} fill={musicFavorites.includes(track.id)?'currentColor':'none'}/></button><button aria-label="Playlist actions" onClick={()=>setMusicMenu(musicMenu===track.id?'':track.id)}><Plus size={18}/></button>{musicMenu===track.id&&<div className="w-full space-y-2 rounded-xl bg-white/5 p-3">{playlists.map(p=><label key={p.id} className="flex gap-2 text-xs"><input type="checkbox" disabled={!collection.ready||collection.busy} checked={p.trackIds.includes(track.id)} onChange={()=>togglePlaylistTrack(p.id,track.id)}/>{p.name}</label>)}{!playlists.length&&<p className="text-xs opacity-65">{es?'Creá una playlist primero.':'Create a playlist first.'}</p>}</div>}</div>)}{!musicRows.length&&<p className="py-6 text-center text-sm opacity-60">{es?'No hay canciones en esta sección.':'No songs here yet.'}</p>}</>}
+      <button type="button" className="rounded-full bg-white/10 px-5 py-3 text-sm font-semibold" onClick={()=>{if(!isActive)actions.switchIdentity(account.id);navigate('/music?view=library');}}>{es?'Abrir biblioteca completa · letras, créditos y compartir':'Open full library · lyrics, credits & sharing'}</button>
     </section>}
-    {screen === 'calendar' ? <PhoneCalendar es={es} timezone={timeZone} routine={account.configuration?.routine?.entries ?? []} universeId={universeId} characterId={account.id} events={phone.events ?? []} onSave={events => save({ ...phone, events })} /> : screen === 'notes' ? <PhoneNotes es={es} timezone={timeZone} universeId={universeId} characterId={account.id} notes={phone.notes ?? []} onSave={notes => save({ ...phone, notes })} /> : (screen === 'pulse' || screen === 'diary') && <section className="mt-4 space-y-3">
+    {screen === 'calendar' ? <><div className="mb-3 grid grid-cols-2 gap-2"><button type="button" className="rounded-2xl border border-white/15 p-3 text-sm" onClick={()=>open('cycle')}>Your Cycle</button><button type="button" className="rounded-2xl border border-white/15 p-3 text-sm" onClick={()=>open('pregnancy')}>Pregnancy Journal</button></div><PhoneCalendar es={es} timezone={timeZone} routine={account.configuration?.routine?.entries ?? []} universeId={universeId} characterId={account.id} events={phone.events ?? []} onSave={events => save({ ...phone, events })} /></> : screen === 'notes' ? <PhoneNotes es={es} timezone={timeZone} universeId={universeId} characterId={account.id} notes={phone.notes ?? []} onSave={notes => save({ ...phone, notes })} /> : (screen === 'pulse' || screen === 'diary') && <section className="mt-4 space-y-3">
       <form id="phone-entry-editor" onSubmit={publish} className={`space-y-2 rounded-2xl p-3 ${glass}`}>
         {pulseTarget && <div className="flex justify-between gap-2 text-xs text-muted-foreground">
           <span className="truncate">{response?.kind === 'reply' ? (es ? 'En respuesta a' : 'Replying to') : (es ? 'Citando' : 'Quoting')} @{character(pulseTarget.characterId)?.handle}</span>
@@ -553,6 +559,9 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
       }) : null}
     </section>}
   </main>;
+  }
+  return <>{renderPhoneScreen()}{audio&&screen!=='music'&&screen!=='messages'&&screen!=='home'&&<aside className="phone-v2-music-mini" aria-label={es?'Reproductor de música':'Music player'}><button className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={()=>open('music')}><span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-md bg-white/10">{trackCover?<img src={trackCover} alt="" className="h-full w-full object-cover"/>:<Music2 size={17}/>}</span><span className="min-w-0 flex-1"><strong className="block truncate text-xs">{audio.track.title}</strong><span className="block truncate text-[10px] opacity-65">{audio.track.artistName??account.name}</span></span></button><button aria-label={playing?'Pause':'Play'} onClick={togglePlayer}>{playing?<Pause size={18}/>:<Play size={18}/>}</button><button aria-label="Next" onClick={()=>skipMusic(1)}><SkipForward size={18}/></button><button aria-label="Close player" onClick={globalPlayer.stop}><X size={16}/></button></aside>}</>;
+
 }
 
 
@@ -574,6 +583,8 @@ function PhoneCalendar({ es, timezone, routine, universeId, characterId, events,
   const today = calendarToday(timezone);
   const [selected,setSelected] = useState(today);
   const [month,setMonth] = useState(today.slice(0,7));
+  const [cycleMarks,setCycleMarks]=useState<Record<string,'recorded'|'estimated'|'spotting'>>({});
+  useEffect(()=>{let active=true;setCycleMarks({});void customFetch<{marks:Record<string,'recorded'|'estimated'|'spotting'>}>('/api/character-phone/wellness/calendar?'+new URLSearchParams({universeId,characterId,month,today}),{responseType:'json'}).then(r=>{if(active)setCycleMarks(r.marks);}).catch(()=>{});return()=>{active=false;};},[universeId,characterId,month,today]);
   const [editor,setEditor] = useState<Entry | null>(null);
   const [direction,setDirection] = useState('');
   const [proposals,setProposals] = useState<CalendarProposal[]>([]);
@@ -643,17 +654,17 @@ function PhoneCalendar({ es, timezone, routine, universeId, characterId, events,
       </div>}
     </article>;
   }
-  return <section className="mt-6 space-y-4 pb-4">
+  return <section className="phone-v2-calendar mt-4 space-y-4 pb-4">
     <div className="flex items-center justify-between gap-2">
-      <div><h2 className="font-[family-name:Instrument_Serif,Georgia,serif] text-4xl capitalize">{new Intl.DateTimeFormat(lang,{month:'long',year:'numeric',timeZone:'UTC'}).format(first)}</h2><p className="mt-1 text-xs text-white/55">{timezone|| (es?'Hora local':'Local time')}</p></div>
+      <div><h2 className="font-display text-3xl font-semibold tracking-tight capitalize">{new Intl.DateTimeFormat(lang,{month:'long',year:'numeric',timeZone:'UTC'}).format(first)}</h2><p className="mt-1 text-xs text-white/55">{timezone|| (es?'Hora local':'Local time')}</p></div>
       <div className="flex gap-1"><button aria-label={es?'Mes anterior':'Previous month'} className="grid size-10 place-items-center rounded-full border border-white/15" onClick={()=>move(-1)}><ChevronLeft size={18}/></button><button aria-label={es?'Mes siguiente':'Next month'} className="grid size-10 place-items-center rounded-full border border-white/15" onClick={()=>move(1)}><ChevronRight size={18}/></button></div>
     </div>
     <div className={panel}>
-      <div className="grid grid-cols-7 gap-y-1 text-center">
+      <div className="grid grid-cols-7 gap-1 text-center">
         {(es?['Lu','Ma','Mi','Ju','Vi','Sá','Do']:['M','T','W','T','F','S','S']).map((d,i)=><span key={i} className="py-2 text-[11px] text-white/45">{d}</span>)}
         {Array.from({length:offset},(_,i)=><span key={'blank'+i}/>)}
-        {dates.map(day=><button type="button" key={day} aria-pressed={selected===day} aria-label={day} onClick={()=>{setSelected(day);setEditor(null);}} className={'relative mx-auto flex h-11 w-full max-w-11 flex-col items-center justify-center rounded-full text-sm '+(selected===day?'bg-[#df8fae] text-[#20121a]':day===today?'border border-[#df8fae] text-white':'text-white/80')}>
-          {Number(day.slice(-2))}<span className="absolute bottom-1.5 flex gap-0.5">{Array.from(new Set(dayEvents(day).map(e=>e.category??'other'))).slice(0,3).map(c=><span key={c} className="size-1 rounded-full" style={{background:selected===day?'var(--phone-on-accent)':calendarColors[c]}}/>)}</span>
+        {dates.map(day=><button type="button" key={day} aria-pressed={selected===day} aria-label={day} onClick={()=>{setSelected(day);setEditor(null);}} className={'phone-v2-calendar-day relative mx-auto flex h-11 w-full max-w-11 flex-col items-center justify-center rounded-full text-sm '+(selected===day?'phone-v2-calendar-selected':day===today?'phone-v2-calendar-today':'text-white/80')}>
+          {Number(day.slice(-2))}{cycleMarks[day]&&<span aria-label={es?'Marca privada del ciclo':'Private cycle marker'} className={'absolute right-0 top-0 size-2 rounded-full '+(cycleMarks[day]==='recorded'?'bg-rose-500':cycleMarks[day]==='spotting'?'bg-purple-400':'border border-rose-400')}/>}<span className="absolute bottom-1.5 flex gap-0.5">{Array.from(new Set(dayEvents(day).map(e=>e.category??'other'))).slice(0,3).map(c=><span key={c} className="size-1 rounded-full" style={{background:selected===day?'var(--phone-on-accent)':calendarColors[c]}}/>)}</span>
         </button>)}
       </div>
     </div>
@@ -700,7 +711,6 @@ function PhoneNotes({es,timezone,universeId,characterId,notes,onSave}: {
   useEffect(()=>()=>{request.current++;},[]);
   const field='w-full min-w-0 rounded-xl border border-white/15 bg-[#252330] px-3 py-3 text-white placeholder:text-white/40';
   const panel='rounded-[26px] border border-white/10 bg-white/[0.045] p-4';
-  const serif='font-[family-name:Instrument_Serif,Georgia,serif]';
   const color=(n:Entry)=>noteColors.find(c=>c===n.color)??noteColors[0];
   const kind=(n:Entry)=>n.noteType??(n.title?'note':'quick');
   const title=(n:Entry)=>n.title?.trim()||n.text.split('\n')[0];
@@ -739,7 +749,7 @@ function PhoneNotes({es,timezone,universeId,characterId,notes,onSave}: {
     finally{if(current===request.current)setBusy(false);}
   }
   const visible=notes.filter(n=>kind(n)===tab&&(title(n)+' '+n.text).toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>(b.updatedAt??b.createdAt??b.date??'').localeCompare(a.updatedAt??a.createdAt??a.date??''));
-  return <section className="mt-6 space-y-5 pb-8 text-[#eee9e4]">
+  return <section className="phone-v2-notes mt-4 space-y-4 pb-8 text-[#eee9e4]">
     {editor?<form onSubmit={saveNote} className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <button type="button" onClick={closeNote} className="flex items-center gap-1 py-2 text-sm text-white/65"><ChevronLeft size={18}/>{es?'Notas':'Notes'}</button>
@@ -749,11 +759,14 @@ function PhoneNotes({es,timezone,universeId,characterId,notes,onSave}: {
       <div className="flex gap-2">
         {(['quick','note'] as const).map(t=><button key={t} type="button" disabled={busy} aria-pressed={editor.noteType===t} className={'rounded-full border px-4 py-2 text-sm '+(editor.noteType===t?'border-[#df8fae] text-[#df8fae]':'border-white/15 text-white/65')} onClick={()=>setEditor({...editor,noteType:t})}>{t==='quick'?'Quick Notes':'Notes'}</button>)}
       </div>
-      <input className={serif+' w-full bg-transparent py-2 text-3xl outline-none placeholder:text-white/35'} aria-label={es?'Título':'Title'} placeholder={es?'Título (opcional)':'Title (optional)'} maxLength={100} disabled={busy} value={editor.title??''} onChange={e=>setEditor({...editor,title:e.target.value})}/>
+      <div className="phone-v2-note-paper" style={{borderColor:color(editor)+'66',background:`color-mix(in srgb, ${color(editor)} 9%, var(--phone-glass))`}}>
+      <input className="phone-v2-note-title w-full bg-transparent py-2 text-xl outline-none" aria-label={es?'Título':'Title'} placeholder={es?'Título (opcional)':'Title (optional)'} maxLength={100} disabled={busy} value={editor.title??''} onChange={e=>setEditor({...editor,title:e.target.value})}/>
       <div className="flex items-center gap-3" aria-label={es?'Color de nota':'Note color'}>
         {noteColors.map((c,i)=><button type="button" key={c} disabled={busy} aria-label={(es?'Color ':'Color ')+(i+1)} aria-pressed={color(editor)===c} className="grid size-9 place-items-center rounded-full border border-white/15" style={{background:c,color:'#21131b'}} onClick={()=>setEditor({...editor,color:c})}>{color(editor)===c&&<Check size={17}/>}</button>)}
       </div>
-      <textarea className={field+' resize-y text-base leading-relaxed'} rows={editor.noteType==='note'?12:5} maxLength={editor.noteType==='note'?6000:Math.max(500,editor.text.length)} required disabled={busy} placeholder={es?'Escribí algo…':'Write something…'} value={editor.text} onChange={e=>setEditor({...editor,text:e.target.value})}/>
+      <textarea className="phone-v2-note-body w-full resize-none bg-transparent text-base leading-relaxed outline-none" rows={editor.noteType==='note'?12:5} maxLength={editor.noteType==='note'?6000:Math.max(500,editor.text.length)} required disabled={busy} placeholder={es?'Escribí algo…':'Write something…'} value={editor.text} onChange={e=>setEditor({...editor,text:e.target.value})}/>
+      <p className="text-right text-xs text-white/45">{editor.text.length} / {editor.noteType==='note'?6000:Math.max(500,editor.text.length)}</p>
+      </div>
       <button type="button" className="flex items-center gap-2 text-sm text-[#df8fae]" aria-expanded={showAI} onClick={()=>setShowAI(x=>!x)}><Sparkles size={17}/>{es?'Escribir con IA':'Write with AI'}</button>
       {showAI&&<div className={panel+' space-y-3'}>
         <input className={field} maxLength={300} disabled={busy} value={direction} onChange={e=>setDirection(e.target.value)} placeholder={es?'¿Sobre qué escribir?':'What should this note be about?'}/>
@@ -762,23 +775,23 @@ function PhoneNotes({es,timezone,universeId,characterId,notes,onSave}: {
       {notes.some(n=>n.id===editor.id)&&<button type="button" disabled={busy} className="flex items-center gap-2 text-sm text-white/55" onClick={()=>{if(window.confirm(es?'¿Eliminar esta nota?':'Delete this note?')&&onSave(notes.filter(n=>n.id!==editor.id)))closeNote();}}><Trash2 size={16}/>{es?'Eliminar nota':'Delete note'}</button>}
     </form>:<>
       <div className="flex items-end justify-between gap-4">
-        <div><p className="mb-2 text-sm text-white/45">{tab==='quick'?'the loose pieces':'organized thoughts'}</p><h2 className={serif+' text-5xl leading-none'}>{tab==='quick'?'Quick Notes':'Notes'}</h2></div>
+        <div><p className="mb-1 text-xs text-white/45">{tab==='quick'?'the loose pieces':'organized thoughts'}</p><h2 className="font-display text-3xl font-semibold tracking-tight">{tab==='quick'?'Quick Notes':'Notes'}</h2></div>
         <button type="button" aria-label={es?'Nueva nota':'New note'} className="grid size-12 shrink-0 place-items-center rounded-full bg-[#df8fae] text-3xl font-light text-[#21131b]" onClick={()=>openNote()}>+</button>
       </div>
       <div className="flex gap-1 rounded-full border border-white/10 bg-white/[0.04] p-1">
         {(['quick','note'] as const).map(t=><button type="button" key={t} aria-pressed={tab===t} className={'flex-1 rounded-full px-3 py-2 text-sm '+(tab===t?'bg-white/10 text-[#eee9e4]':'text-white/50')} onClick={()=>setTab(t)}>{t==='quick'?'Quick Notes':'Notes'}</button>)}
       </div>
-      {notes.length>4&&<input className={field} aria-label={es?'Buscar notas':'Search notes'} placeholder={es?'Buscar…':'Search…'} value={query} onChange={e=>setQuery(e.target.value)}/>}
-      <div className="space-y-3">
-        {visible.map(n=><button type="button" key={n.id} onClick={()=>openNote(n)} className={panel+' flex w-full items-start gap-3 text-left'}>
-          <span className="mt-2 size-2.5 shrink-0 rounded-full" style={{background:color(n)}}/>
-          <span className="min-w-0 flex-1">
-            <span className={'block whitespace-pre-wrap break-words '+(tab==='note'?serif+' text-2xl leading-snug':'text-base leading-relaxed')}>{tab==='quick'?(n.title||n.text):title(n)}</span>
+      {notes.length>0&&<input type="search" className={field} aria-label={es?'Buscar notas':'Search notes'} placeholder={es?'Buscar…':'Search…'} value={query} onChange={e=>setQuery(e.target.value)}/>}
+      <div className={tab==='quick'?'grid grid-cols-2 gap-3':'space-y-2'}>
+        {visible.map(n=><button type="button" key={n.id} onClick={()=>openNote(n)} className={tab==='quick'?'phone-v2-postit flex min-h-[128px] w-full flex-col gap-2 text-left':'phone-v2-long-note flex w-full items-start gap-3 text-left'} style={{borderColor:color(n)+'55',background:`color-mix(in srgb, ${color(n)} ${tab==='quick'?18:6}%, var(--phone-glass))`}}>
+          <span className="mt-1 size-2.5 shrink-0 rounded-full" style={{background:color(n)}}/>
+          <span className="w-full min-w-0 flex-1">
+            <span className={'block whitespace-pre-wrap break-words '+(tab==='note'?'text-base font-semibold leading-snug':'line-clamp-5 text-sm leading-relaxed')}>{tab==='quick'?(n.title||n.text):title(n)}</span>
             <span className="mt-2 block text-xs text-white/40">{tab==='note'?n.text.split('\n').length+' '+(es?'líneas':'lines')+' · ':''}{stamp(n)}</span>
             {(tab==='note'||n.title)&&<span className="mt-3 block truncate text-sm text-white/45">{n.text}</span>}
-          </span><ChevronRight className="mt-1 shrink-0 text-white/30" size={17}/>
+          </span>{tab==='note'&&<ChevronRight className="mt-1 shrink-0 text-white/30" size={17}/>}
         </button>)}
-        {!visible.length&&<p className="rounded-[26px] border border-dashed border-white/15 p-6 text-sm leading-relaxed text-white/50">{query?(es?'No hay coincidencias.':'No matches.'):(es?'Todavía no hay notas acá. Tocá + para crear una.':'Nothing here yet. Tap + to write a note.')}</p>}
+        {!visible.length&&<p className="col-span-full rounded-[26px] border border-dashed border-white/15 p-6 text-sm leading-relaxed text-white/50">{query?(es?'No hay coincidencias.':'No matches.'):(es?'Todavía no hay notas acá. Tocá + para crear una.':'Nothing here yet. Tap + to write a note.')}</p>}
       </div>
     </>}
     {error&&<p role="alert" className="text-sm text-rose-300">{error}</p>}

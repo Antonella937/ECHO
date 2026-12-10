@@ -64,11 +64,11 @@ export function Shell({ children }: { children: ReactNode }) {
   const friends = (state.follows[me.id] ?? []).map(character).filter(Boolean);
 
   return (
-    <div className="grain min-h-[100dvh] bg-background text-foreground lg:grid lg:grid-cols-[248px_minmax(0,1fr)] xl:grid-cols-[248px_minmax(0,1fr)_300px]">
+    <div className="echo-v2-shell grain min-h-[100dvh] bg-background text-foreground">
       {/* Desktop rail */}
-      <aside className="sticky top-0 hidden h-[100dvh] min-h-0 flex-col overflow-y-auto border-r border-border/70 px-4 py-8 lg:flex">
-        <Link href="/" className="echo-interface-wordmark px-3 text-foreground" data-testid="link-wordmark-rail">
-          Echo
+      <aside className="echo-v2-rail sticky top-0 hidden h-[100dvh] min-h-0 flex-col overflow-y-auto border-r border-border/70 px-4 py-8 lg:flex">
+        <Link href="/" className="echo-interface-wordmark px-3 text-foreground" aria-label="ECHO" data-testid="link-wordmark-rail">
+          <span className="echo-v2-rail-mark" aria-hidden="true">e</span><span className="echo-v2-rail-label">Echo</span>
         </Link>
         <nav className="mt-10 flex flex-col gap-1">
           {items.map((it) => {
@@ -81,34 +81,36 @@ export function Shell({ children }: { children: ReactNode }) {
                   'flex h-12 items-center gap-4 rounded-2xl px-3 text-[15px] transition-colors hover:bg-secondary',
                   active ? 'font-semibold text-foreground' : 'text-muted-foreground',
                 )}
+                aria-label={it.label}
                 data-testid={`link-rail-${it.label.toLowerCase()}`}
               >
                 <span className="relative">
                   <it.icon className="h-6 w-6" strokeWidth={active ? 2 : 1.6} />
                   {!!it.badge && <Dot />}
                 </span>
-                {it.label}
+                <span className="echo-v2-rail-label">{it.label}</span>
               </Link>
             );
           })}
           <Link
             href="/saved"
             className={cn('flex h-12 items-center gap-4 rounded-2xl px-3 text-[15px] hover:bg-secondary', location === '/saved' ? 'font-semibold' : 'text-muted-foreground')}
-            data-testid="link-rail-saved"
+            aria-label={t("saved")} data-testid="link-rail-saved"
           >
-            <Bookmark className="h-6 w-6" strokeWidth={1.6} /> {t('saved')}
+            <Bookmark className="h-6 w-6 shrink-0" strokeWidth={1.6} /> <span className="echo-v2-rail-label">{t('saved')}</span>
           </Link>
           <Link
             href={`/profile/${me.id}`}
             className={cn('flex h-12 items-center gap-4 rounded-2xl px-3 text-[15px] hover:bg-secondary', profileActive ? 'font-semibold' : 'text-muted-foreground')}
-            data-testid="link-rail-profile"
+            aria-label={t("profile")} data-testid="link-rail-profile"
           >
-            <CharacterAvatar character={me} size={26} /> {t('profile')}
+            <CharacterAvatar character={me} size={26} /> <span className="echo-v2-rail-label">{t('profile')}</span>
           </Link>
         </nav>
         <div className="mt-auto">
-          <Link href="/settings" className="flex h-12 items-center gap-4 rounded-2xl px-3 text-[15px] text-muted-foreground hover:bg-secondary" data-testid="link-rail-settings">
-            <Settings className="h-6 w-6" strokeWidth={1.6} /> {t('settings')}
+          <Link href="/creator-hub" aria-label="Creator Hub" className="flex h-12 items-center gap-4 rounded-2xl px-3 text-[15px] text-muted-foreground hover:bg-secondary"><Palette className="h-6 w-6 shrink-0" strokeWidth={1.6}/><span className="echo-v2-rail-label">Creator Hub</span></Link>
+          <Link href="/settings" className="flex h-12 items-center gap-4 rounded-2xl px-3 text-[15px] text-muted-foreground hover:bg-secondary" aria-label={t("settings")} data-testid="link-rail-settings">
+            <Settings className="h-6 w-6 shrink-0" strokeWidth={1.6} /> <span className="echo-v2-rail-label">{t('settings')}</span>
           </Link>
         </div>
       </aside>
@@ -116,7 +118,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <main className={cn('mx-auto min-w-0 w-full max-w-[520px] lg:max-w-[600px]', !inConversation && 'pb-nav lg:pb-10')}>{children}</main>
 
       {/* Desktop right column */}
-      <aside className="sticky top-0 hidden h-[100dvh] min-h-0 flex-col gap-6 overflow-y-auto px-6 py-10 xl:flex">
+      <aside className="echo-v2-context sticky top-0 hidden h-[100dvh] min-h-0 flex-col gap-6 overflow-y-auto px-6 py-10 xl:flex">
         <div className="rounded-3xl border border-card-border bg-card p-4">
           <div className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">{shared("Publicando como")}</div>
           <Link href={`/profile/${me.id}`} className="mt-3 flex items-center gap-3" data-testid="link-current-identity">

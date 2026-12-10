@@ -127,7 +127,10 @@ export interface Comment {
   origin: ContentOrigin;
 }
 
+export interface StoryComment { id: string; authorId: CharacterId; text: string; createdAt: ISODate }
+
 export interface Story {
+  storyComments?: StoryComment[];
   mediaMimeType?: string;
   /** Original story identifier for attributed reposts; permission checks must follow the source. */
   repostOfStoryId?: string;
@@ -182,6 +185,7 @@ export type NotificationKind =
   | 'mention'
   | 'message'
   | 'story_reply'
+  | 'story_comment'
   | 'story_like'
   | 'follow'
   | 'collaboration_invite'

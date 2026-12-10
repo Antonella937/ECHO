@@ -77,8 +77,9 @@ export async function previewDecision(provider: TextProvider, state: SocialState
     if (!validated.success) throw new EngineError('INVALID_MODEL_DECISION', 502);
     const decision = validated.data;
     if (decision.galleryPhotoId && ((input.situation !== 'post' && !(flexibleNarrative && input.situation==='dm' && !input.storyId)) || decision.action !== 'draft' || !galleryContext.some(photo => photo.id === decision.galleryPhotoId))) throw new EngineError('INVALID_GALLERY_PHOTO_SELECTION', 502);
-    const limit = limits[input.situation as 'post' | 'comment' | 'dm'];
-    const textSituation = ['post', 'comment', 'dm'].includes(input.situation);
+    const publicStory = input.situation === 'story_reaction' && provider.name === 'kindroid' && process.env.ECHO_AUTONOMOUS_STORY_COMMENTS_ENABLED === 'true';
+    const limit = publicStory ? 160 : limits[input.situation as 'post' | 'comment' | 'dm'];
+    const textSituation = publicStory || ['post', 'comment', 'dm'].includes(input.situation);
     const likeSituation = ['like_post', 'like_comment'].includes(input.situation);
     const reactionSituation = ['story_reaction', 'dm_reaction'].includes(input.situation);
     const allowedReactions = ['❤', '😂', '😮', '😢', '🔥', '👏'];

@@ -1,0 +1,22 @@
+{
+  "kin": 1,
+  "name": "ECHO Bridge — Private Pilot",
+  "purpose": "Generar respuestas privadas de un único Kin para ECHO y entregar el resultado al servidor autorizado, sin modificar su chat nativo.",
+  "triggers": [
+    {
+      "on": "inbound",
+      "via": "webhook",
+      "id": "turn"
+    }
+  ],
+  "run": {
+    "entry": "node main.js",
+    "timeout": "2m"
+  },
+  "grants": [
+    "inbound:turn",
+    "kin:read",
+    "net:echo-bridge-hyunnn-pilot.onrender.com",
+    "secret:bridge@echo-bridge-hyunnn-pilot.onrender.com"
+  ]
+}

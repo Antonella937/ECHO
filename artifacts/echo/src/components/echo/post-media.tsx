@@ -74,7 +74,7 @@ export function PostMediaView({ postId, media, alt, eager, onTap, overlay }: Pro
   const imageFallback = <span className="flex flex-col items-center gap-2 text-muted-foreground/55"><ImageIcon className="h-8 w-8" strokeWidth={1.2} /><span className="text-xs">Imagen no disponible</span></span>;
   if (count <= 1 && media[0]?.type === 'video') {
     return (
-      <div className="relative w-full overflow-hidden bg-card sm:rounded-[22px]">
+      <div className="echo-v2-media relative w-full overflow-hidden bg-card">
         <PostVideo key={media[0].id} postId={postId} media={media[0]} alt={alt} testId={`video-post-${postId}`} />
         {overlay}
       </div>
@@ -83,7 +83,7 @@ export function PostMediaView({ postId, media, alt, eager, onTap, overlay }: Pro
 
   if (count <= 1) {
     return (
-      <div className="relative w-full overflow-hidden bg-card sm:rounded-[22px]"><button onClick={onTap} className="relative block w-full overflow-hidden" aria-label="Doble toque para indicar que te gusta" data-testid={`button-image-${postId}`}>
+      <div className="echo-v2-media relative w-full overflow-hidden bg-card"><button onClick={onTap} className="relative block w-full overflow-hidden" aria-label="Doble toque para indicar que te gusta" data-testid={`button-image-${postId}`}>
         <GracefulImage key={resolveMedia(media[0]?.url ?? '')} src={resolveMedia(media[0]?.url ?? '')} alt={alt} loading={eager ? 'eager' : 'lazy'} fetchPriority={eager ? 'high' : 'auto'} draggable={false} containerClassName={`w-full ${fit && imageRatios[media[0]?.id ?? ''] ? '' : 'aspect-[4/5]'}`} containerStyle={fittedAspect(media[0]?.id ?? '')} onLoad={event => rememberRatio(media[0]?.id ?? '', event.currentTarget)} className={`absolute inset-0 h-full w-full ${fit ? 'object-contain' : 'object-cover'}`} fallback={<span className="absolute inset-0 animate-pulse bg-card" />} errorFallback={imageFallback} data-testid={`img-post-${postId}`} />
         {overlay}
       </button><button type="button" onClick={() => setFit(v => !v)} aria-label={fit ? "Ampliar foto" : "Ver foto completa"} title={fit ? "Ampliar foto" : "Ver foto completa"} className="absolute bottom-3 right-3 z-10 grid h-9 w-9 place-items-center rounded-full bg-black/65 text-white" data-testid={`button-post-fit-${postId}`}>{fit ? <Shrink className="h-4 w-4" /> : <Expand className="h-4 w-4" />}</button></div>
@@ -98,7 +98,7 @@ export function PostMediaView({ postId, media, alt, eager, onTap, overlay }: Pro
   };
 
   return (
-    <div className="relative w-full overflow-hidden bg-card sm:rounded-[22px]" role="region" aria-roledescription="carrusel" aria-label={`Carrusel de ${count} elementos`} data-testid={`carousel-post-${postId}`}>
+    <div className="echo-v2-media relative w-full overflow-hidden bg-card" role="region" aria-roledescription="carrusel" aria-label={`Carrusel de ${count} elementos`} data-testid={`carousel-post-${postId}`}>
       <div
         ref={scroller}
         onPointerDown={() => (downLeft.current = scroller.current?.scrollLeft ?? 0)}
@@ -146,9 +146,9 @@ export function PostMediaView({ postId, media, alt, eager, onTap, overlay }: Pro
           <span className="grid h-8 w-8 place-items-center rounded-full bg-[hsl(240_8%_3%/0.7)] backdrop-blur"><ChevronRight className="h-4 w-4" /></span>
         </button>
       )}
-      <div className="pointer-events-none absolute inset-x-0 bottom-2.5 flex justify-center gap-1" aria-hidden>
+      <div className="pointer-events-none absolute bottom-2.5 left-1/2 flex -translate-x-1/2 justify-center gap-1 rounded-full bg-black/55 px-2 py-1.5" aria-hidden>
         {media.map((m, i) => (
-          <span key={m.id} className={cn('h-1.5 w-1.5 rounded-full transition-opacity', i === index ? 'bg-primary opacity-100' : 'bg-foreground opacity-40')} />
+          <span key={m.id} className={cn('h-1.5 w-1.5 rounded-full transition-opacity', i === index ? 'bg-white opacity-100' : 'bg-white opacity-40')} />
         ))}
       </div>
     </div>

@@ -1,3 +1,5 @@
+import {bridgeTurnMatches} from "../ai-engine/echo-bridge-dm";
+import {bridgeTargetAnswered} from "../ai-engine/bridge-order";
 import { characterEngine, supportsCharacterEngine } from '../ai-engine/character-engine';
 import { createHash } from "node:crypto";
 import { atelierLink, isAtelierUniverse, atelierSocialEnabled, isAtelierIncomingDm } from '../ai-engine/atelier-bridge';
@@ -501,6 +503,8 @@ export async function runAutonomyLiveCycle(
         if (row.situation && row.target_id) dispatchedKindroidStories.add(`${row.situation}:${row.target_id}`);
       }
     }
+    const bridgeTarget=state.messages.find(m=>m.id===dependencies.targetIncomingMessageId);
+    const orderedBridgeTarget=!!bridgeTarget&&bridgeTarget.senderId===state.primaryCharacterId&&bridgeTarget.recipientId===character.id&&bridgeTarget.origin==='user'&&!bridgeTarget.storyId&&bridgeTurnMatches({ownerId,universeId,characterId:character.id},bridgeTarget.createdAt);
     const opportunity = chooseAutonomyOpportunity({
       state, character, history, now, random: dependencies.random,
       minCooldownMinutes: control.minCooldownMinutes, maxActionsPerDay: ownerId === "user_3LeoBfUicTthDVixNbkPlqXFkdZ" ? Number.POSITIVE_INFINITY : control.maxActionsPerDay, lane: dependencies.lane, dmFrequency: control.dmFrequency === 'frequently' || control.dmFrequency === 'rarely' ? control.dmFrequency : 'sometimes',
@@ -514,6 +518,7 @@ export async function runAutonomyLiveCycle(
       preferNewestStories: apartment4B,
       allowOwnerSpontaneousDm: control.dmEnabled,
       targetIncomingMessageId: dependencies.targetIncomingMessageId,
+      orderedBridgeTarget,
       ignoreStoryRepliesForIncoming: kindroidLinked || characterKyrune,
       deferOwnerIncomingToQueue: kindroidLinked && !dependencies.targetIncomingMessageId,
       dispatchedKindroidStories,
@@ -521,12 +526,12 @@ export async function runAutonomyLiveCycle(
     if (dependencies.targetIncomingMessageId) {
       const target = state.messages.find(message => message.id === dependencies.targetIncomingMessageId);
       const targetTime = target ? new Date(target.createdAt).getTime() : NaN;
-      const alreadyAnswered = target && state.messages.some(message =>
+      const alreadyAnswered = target && (orderedBridgeTarget ? bridgeTargetAnswered(state.messages,target) : state.messages.some(message =>
         message.threadId === target.threadId &&
         message.senderId === character.id &&
         message.recipientId === target.senderId &&
         (!(apartment4B || atelier || kindroidLinked || characterKyrune) || !message.storyId) &&
-        new Date(message.createdAt).getTime() > targetTime);
+        new Date(message.createdAt).getTime() > targetTime));
       // Never redirect a targeted incoming-DM trigger to another conversation.
       if (!target || target.recipientId !== character.id ||
           opportunity.situation !== "dm" || opportunity.recipientId !== target.senderId ||

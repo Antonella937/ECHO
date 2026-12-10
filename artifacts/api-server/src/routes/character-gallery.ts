@@ -1,14 +1,16 @@
 import { Router, type IRouter } from "express";
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
-import { db, echoCharacterGalleryTable, echoUniversesTable } from "@workspace/db";
+import { db, echoCharacterGalleryTable, echoUniversesTable, echoMediaTable } from "@workspace/db";
 import { requireAuth } from "../middlewares/requireAuth";
 import { visionService } from "../vision/service";
+import { fetchStored } from "./supabase-storage";
+import { validMediaHeader } from "../lib/mediaSafety";
 
 const id = z.string().min(1).max(120);
 const scope = z.object({ universeId: id, characterId: id });
 const placement = z.enum(["both", "feed", "story", "chat"]);
-const create = scope.extend({ placement: placement.default("both"), mediaRef: z.string().min(1).max(2048), reusable: z.boolean().default(false), reserved: z.boolean().default(false), description: z.string().max(500).default("") }).strict();
+const create = scope.extend({ placement: placement.default("both"), mediaRef: z.string().min(1).max(2048), reusable: z.boolean().default(false), reserved: z.boolean().default(true), description: z.string().max(500).default("") }).strict();
 const change = z.object({ placement: placement.optional(), reusable: z.boolean().optional(), reserved: z.boolean().optional(), description: z.string().max(500).optional() }).strict().refine(v => v.placement !== undefined || v.reusable !== undefined || v.reserved !== undefined || v.description !== undefined);
 const router: IRouter = Router();
 router.use("/character-gallery", requireAuth);
@@ -27,9 +29,14 @@ router.get("/character-gallery", async (req,res):Promise<void> => {
 });
 router.post("/character-gallery", async (req,res):Promise<void> => {
   const parsed=create.safeParse(req.body);
-  if(!parsed.success || !parsed.data.mediaRef || parsed.data.mediaRef.includes("..")){res.status(400).json({error:"INVALID_GALLERY_PHOTO"});return;}
+  if(!parsed.success || !/^\/objects\/(?:uploads|r2)\/[0-9a-f-]{36}$/i.test(parsed.data.mediaRef)){res.status(400).json({error:"INVALID_GALLERY_PHOTO"});return;}
   try{
     if(!await belongs(req.userId!,parsed.data.universeId,parsed.data.characterId)){res.status(404).json({error:"CHARACTER_NOT_FOUND"});return;}
+    const [media]=await db.select({path:echoMediaTable.objectPath}).from(echoMediaTable).where(and(eq(echoMediaTable.ownerId,req.userId!),eq(echoMediaTable.objectPath,parsed.data.mediaRef))).limit(1);
+    if(!media){res.status(403).json({error:'GALLERY_MEDIA_NOT_OWNED'});return;}
+    const stored=await fetchStored(media.path);const mime=(stored.headers.get('content-type')??'').split(';')[0].toLowerCase();const length=Number(stored.headers.get('content-length')??0);
+    if(!stored.ok||!['image/jpeg','image/png','image/webp'].includes(mime)||length>15*1024*1024){await stored.body?.cancel();res.status(400).json({error:'INVALID_GALLERY_IMAGE'});return;}
+    const reader=stored.body?.getReader();if(!reader){res.status(400).json({error:'INVALID_GALLERY_IMAGE'});return;}let prefix=Buffer.alloc(0);try{while(prefix.length<64){const part=await reader.read();if(part.done)break;prefix=Buffer.concat([prefix,Buffer.from(part.value.subarray(0,64-prefix.length))]);}}finally{await reader.cancel().catch(()=>{});}if(!validMediaHeader(prefix,mime)){res.status(400).json({error:'INVALID_GALLERY_IMAGE'});return;}
     const [photo]=await db.insert(echoCharacterGalleryTable).values({...parsed.data,ownerId:req.userId!}).returning();res.status(201).json({photo});
   }catch{res.status(503).json({error:"GALLERY_UNAVAILABLE"});}
 });

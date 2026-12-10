@@ -1,3 +1,6 @@
+import { recoverBridgeDm } from "../autonomy/echo-bridge-recovery";
+import { bridgeScopeMatches,readBridgeResult,bridgeTurnMatches } from "../ai-engine/echo-bridge-dm";
+import { hasBridgeDmReceipt } from "../autonomy/kindroid-dm-recovery";
 import { claimKindroidHistoryRead, backoffKindroidHistory } from "../lib/kindroid-history-budget";
 import {
   GetAutonomySettingsResponse,
@@ -29,7 +32,7 @@ import {
   updateOwnerKillSwitch,
   completeDryRun,
 } from "../autonomy/repository";
-import { runAutonomyDryRun } from "../autonomy/service";
+import { isAutonomyDmTyping,runAutonomyDryRun } from "../autonomy/service";
 import { triggerImmediateDmReply } from "../autonomy/runtime";
 import { executeAutonomyDecision } from "../autonomy/executor";
 import type { Opportunity } from "../autonomy/policy";
@@ -122,6 +125,29 @@ async function ownerSettings(ownerId: string, universeId = "primary") {
   });
 }
 
+// The existing frontend polls this endpoint; keep it read-only and scoped.
+router.get("/autonomy/typing",requireAuth,async(req,res):Promise<void>=>{
+ res.setHeader("Cache-Control","private, no-store");
+ const {universeId,characterId,identityId}=req.query;
+ if(typeof universeId!=="string"||typeof characterId!=="string"||typeof identityId!=="string"||[universeId,characterId,identityId].some(v=>!v||v.length>120)){res.status(400).json({error:"INVALID_TYPING_SCOPE"});return;}
+ try{
+  const ownerId=req.userId!,scope={ownerId,universeId,characterId};
+  // Only project identity and an active receipt; do not deserialize the universe
+  // every two seconds or query Kindroid while the conversation is idle.
+  const row=await db.execute(sql`SELECT u.state->>'primaryCharacterId' AS primary_id,
+    EXISTS(SELECT 1 FROM jsonb_array_elements(u.state->'characters') c WHERE c->>'id'=${characterId} AND COALESCE(c->>'archived','false')<>'true') AS visible,
+    (SELECT target_id FROM echo_ai_autonomy_runs WHERE owner_id=u.owner_id AND universe_id=u.universe_id AND character_id=${characterId} AND status='bridge_payload' AND created_at>now()-interval '5 minutes' ORDER BY created_at DESC LIMIT 1) AS pending_id,
+    (SELECT kin_id FROM echo_kindroid_character_links WHERE owner_id=u.owner_id AND universe_id=u.universe_id AND character_id=${characterId} AND enabled=true LIMIT 1) AS kin_id
+    FROM echo_universes u WHERE u.owner_id=${ownerId} AND u.universe_id=${universeId} AND u.archived_at IS NULL AND u.deleted_at IS NULL LIMIT 1`);
+  const v=row.rows[0];
+  if(!v||v.primary_id!==identityId||v.visible!==true){res.json({typing:false});return;}
+  if(!bridgeScopeMatches(scope)){res.json({typing:isAutonomyDmTyping(ownerId,universeId,characterId)});return;}
+  if(typeof v.pending_id!=="string"||typeof v.kin_id!=="string"){res.json({typing:false});return;}
+  const status=await readBridgeResult(scope,v.kin_id,v.pending_id);
+  res.json({typing:status?.status==="started",phase:status?.status==="queued"?"queued":status?.status==="started"?"generating":status?.status==="done"?"saving":status?.status==="uncertain"?"uncertain":"unknown"});
+ }catch{res.status(503).json({error:"TYPING_UNAVAILABLE"});}
+});
+
 // Owner-scoped recent Kindroid DM failure, never exposes provider secrets or other users' runs.
 router.get("/autonomy/dm-error", requireAuth, async (req, res): Promise<void> => {
   res.setHeader("Cache-Control", "private, no-store");
@@ -151,7 +177,7 @@ router.get("/autonomy/dm-error", requireAuth, async (req, res): Promise<void> =>
       gte(echoAutonomyRunsTable.createdAt, new Date(Date.now() - 15 * 60_000)),
     )).orderBy(desc(echoAutonomyRunsTable.createdAt)).limit(1);
     const allowed = new Set(["KINDROID_TIMEOUT_RETRY_MANUALLY","KINDROID_CONNECTION_RETRY_MANUALLY",
-      "KINDROID_REQUEST_FAILED_RETRY_MANUALLY","KINDROID_RATE_LIMITED","KINDROID_GENERATION_FAILED","KINDROID_MESSAGE_TOO_LONG"]);
+      "KINDROID_REQUEST_FAILED_RETRY_MANUALLY","KINDROID_RATE_LIMITED","KINDROID_GENERATION_FAILED","KINDROID_MESSAGE_TOO_LONG","BRIDGE_DELIVERY_UNCONFIRMED","BRIDGE_INVALID_RESPONSE","BRIDGE_SCOPE_OR_CONFIG_INVALID","BRIDGE_CONTEXT_TOO_LONG","BRIDGE_DM_ALREADY_RESERVED"]);
     // An old failure must never be shown as the status of a newer DM.
     const latestThreadMessage = parsed.data.state.messages
       .filter(m => m.senderId === characterId || m.recipientId === characterId)
@@ -189,6 +215,7 @@ router.get("/autonomy/kindroid-pending-reply", requireAuth, async (req, res): Pr
       .sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     const latest = thread[0];
     if (!latest || latest.recipientId !== characterId) { res.json({ status: "no_pending_dm" }); return; }
+    if(await hasBridgeDmReceipt(ownerId,universeId,characterId,latest.id)){res.json({status:"bridge_pending",messageId:latest.id});return;}
     const key = process.env.ECHO_KINDROID_API_KEY;
     if (!key) { res.status(503).json({ error: "KINDROID_KEY_MISSING" }); return; }
     let cursor: number | undefined = Math.floor(new Date(latest.createdAt).getTime() / 1000) - 300;
@@ -256,6 +283,7 @@ router.post("/autonomy/recover-kindroid-reply", requireAuth, async (req, res): P
     if (!parsed.success) { res.status(404).json({ error: "UNIVERSE_NOT_FOUND" }); return; }
     const incoming = parsed.data.messages.find(m => m.id === messageId && m.recipientId === characterId);
     if (!incoming || incoming.senderId !== parsed.data.primaryCharacterId) { res.status(409).json({ error: "RECOVERY_MESSAGE_MISMATCH" }); return; }
+    if(bridgeTurnMatches({ownerId,universeId,characterId},incoming.createdAt)||await hasBridgeDmReceipt(ownerId,universeId,characterId,messageId)){const status=await recoverBridgeDm(ownerId,universeId,characterId,messageId);res.status(status==="recovered"?200:409).json({status,...(status==="recovered"?{}:{error:"BRIDGE_"+status.toUpperCase()})});return;}
     const thread = parsed.data.messages.filter(m => m.threadId === incoming.threadId);
     const latest = [...thread].sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
     if (latest?.id !== messageId) { res.status(409).json({ error: "DM_ALREADY_ADVANCED" }); return; }

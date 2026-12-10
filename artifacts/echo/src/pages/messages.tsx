@@ -5,13 +5,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { customFetch } from '@workspace/api-client-react';
 import { useUser } from '@clerk/react';
 import { getActiveUniverseId } from '@/store/persistence';
-import { Link, useLocation } from 'wouter';
+import { Link, useLocation, useSearch } from 'wouter';
 import { Bookmark, PenSquare, Search, X, Users, Archive, BellOff, MoreHorizontal, Pin, Eye } from 'lucide-react';
 import { VerifiedBadge } from '@/components/echo/verified-badge';
 import { useSocial } from '@/store/social-store';
 import { useThreads } from '@/hooks/use-social-selectors';
 import { TopBar } from '@/components/echo/top-bar';
 import { CharacterAvatar } from '@/components/echo/avatar';
+import { InboxNotes } from '@/components/echo/inbox-notes';
 import { Sheet } from '@/components/echo/sheet';
 import { timeAgo, useMediaResolver } from '@/lib/media';
 import { cn } from '@/lib/utils';
@@ -35,6 +36,7 @@ function GroupInboxAvatar({ avatar, name, resolveMedia }: { avatar?: string | nu
 
 export default function MessagesPage() {
   const t = useMessagesText();
+  const language = useLanguage();
   const resolveMedia = useMediaResolver();
   const { user, isLoaded, isSignedIn } = useUser();
   const { me, state, character, actions } = useSocial();
@@ -98,7 +100,7 @@ export default function MessagesPage() {
     const interval = window.setInterval(() => { if (document.visibilityState === "visible") void load(); }, 20000);
     return () => { active = false; window.clearInterval(interval); };
   }, [isLoaded, isSignedIn, user?.id, me.id, groupCacheKey, groupComposer, groupRefresh]);
-  const [showSaved, setShowSaved] = useState(() => new URLSearchParams(window.location.search).get('view') === 'favorites' || new URLSearchParams(window.location.search).get('tab') === 'favorites');
+  
   const savedMessages = useMemo(() => state.messages.filter(m => m.savedByIds?.includes(me.id) && !m.hiddenForIds?.includes(me.id) && (m.senderId === me.id || m.recipientId === me.id)).sort((a,b) => b.createdAt.localeCompare(a.createdAt)), [state.messages, me.id]);
   const threads = useThreads();
   const followed = new Set(state.follows[me.id] ?? []);
@@ -110,17 +112,19 @@ export default function MessagesPage() {
   const visibleThreads = threads.filter(({ other }) => requestDecisions[other.id] !== 'rejected' && requestDecisions[other.id] !== 'blocked' && !requests.some(r => r.other.id === other.id));
   const [composing, setComposing] = useState(false);
   const [, navigate] = useLocation();
-  const view = new URLSearchParams(window.location.search).get('view') ?? 'inbox';
+  const search = useSearch();
+  const view = new URLSearchParams(search).get('view') ?? (new URLSearchParams(search).get('tab') === 'favorites' ? 'favorites' : 'inbox');
   const pinStorageKey = user?.id ? `echo:pinned:${user.id}:${getActiveUniverseId(user.id)}:${me.id}` : '';
   useEffect(() => { try { setPinnedIds(pinStorageKey ? JSON.parse(localStorage.getItem(pinStorageKey) || '[]') : []); } catch { setPinnedIds([]); } }, [pinStorageKey]);
   const togglePin = (id: string) => { setPinnedIds(previous => { const next = previous.includes(id) ? previous.filter(item => item !== id) : [...previous, id]; if (pinStorageKey) localStorage.setItem(pinStorageKey, JSON.stringify(next)); return next; }); };
-  const openView = (next: string) => { setMenuOpen(false); setShowSaved(next === 'favorites'); navigate(next === 'inbox' ? '/messages' : `/messages?view=${next}`); };
+  const openView = (next: string) => { setMenuOpen(false); navigate(next === 'inbox' ? '/messages' : `/messages?view=${next}`); };
   const orderedThreads = [...visibleThreads].sort((a,b) => Number(pinnedIds.includes(b.other.id)) - Number(pinnedIds.includes(a.other.id)));
   const inboxGroups = groups.filter(g => g.participantIds.includes(me.id));
+  const activeGroups = inboxGroups.filter(g => !g.archived);
   // The authenticated group API already includes observer-enabled groups; keep them out of the ordinary inbox.
   const observerGroups = groups.filter(g => !g.participantIds.includes(me.id) && g.participantIds.length >= 3);
   const observerDms = groups.filter(g => !g.participantIds.includes(me.id) && g.participantIds.length === 2);
-  const backToInbox = () => { if (view !== 'inbox' || showSaved) openView('inbox'); else navigate('/'); };
+  const backToInbox = () => { if (view !== 'inbox') openView('inbox'); else navigate('/'); };
 
 
   const renderThreads = (threads: typeof orderedThreads) => (
@@ -156,7 +160,7 @@ export default function MessagesPage() {
   );
 
   return (
-    <div>
+    <div className="echo-v2-inbox">
       <TopBar
         title={t("Mensajes")}
         onBack={backToInbox}
@@ -164,29 +168,32 @@ export default function MessagesPage() {
         right={
           <div className="flex items-center gap-1">
           <div className="relative">
-            <button type="button" aria-label="Más opciones de mensajes" aria-expanded={menuOpen} onClick={() => setMenuOpen(v => !v)} className="tap flex h-11 w-11 items-center justify-center rounded-full bg-secondary"><MoreHorizontal className="h-5 w-5" /></button>
-            {menuOpen && <div className="absolute right-0 top-12 z-50 w-60 rounded-2xl border border-border bg-background p-2 shadow-xl">
+            <button type="button" aria-label="Más opciones de mensajes" aria-expanded={menuOpen} onClick={() => setMenuOpen(v => !v)} className="tap flex h-11 w-11 items-center justify-center rounded-full"><MoreHorizontal className="h-5 w-5" /></button>
+            {menuOpen && <div className="echo-inbox-menu absolute right-0 top-12 z-50 w-60 rounded-2xl border border-border/60 bg-background/90 p-2 shadow-xl backdrop-blur-xl">
               {([{ id: 'requests', label: 'Solicitudes' }, { id: 'archived', label: 'Archivados' }, { id: 'favorites', label: 'Mensajes destacados' }, { id: 'groups', label: 'Mis grupos' }, { id: 'observer-groups', label: 'Grupos de espectadora' }, { id: 'observer-dms', label: 'DMs de espectadora' }, { id: 'scenes', label: 'ECHO Scenes' }] as const).map(item => <button key={item.id} type="button" onClick={() => item.id === 'scenes' ? (setMenuOpen(false), navigate('/scenes')) : openView(item.id)} className="flex min-h-11 w-full items-center rounded-xl px-3 text-left text-sm hover:bg-secondary">{item.label}</button>)}
               <button type="button" onClick={() => { setMenuOpen(false); setGroupComposer(true); }} className="flex min-h-11 w-full items-center rounded-xl px-3 text-left text-sm hover:bg-secondary">Nuevo grupo</button>
             </div>}
           </div>
           <button
-            onClick={() => setComposing(true)}
-            aria-label={t("Nueva conversación")}
-            className="tap flex h-11 items-center gap-2 rounded-full bg-secondary px-4 text-sm font-semibold hover:bg-secondary/80"
+            onClick={() => view === "groups" ? setGroupComposer(true) : setComposing(true)}
+            aria-label={view === "groups" ? (language === "es" ? "Nuevo grupo" : "New group") : t("Nueva conversación")}
+            className="tap grid h-11 w-11 place-items-center rounded-full hover:bg-secondary/80"
             data-testid="button-new-conversation"
           >
             <PenSquare className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8} />
-            <span className="hidden min-[380px]:inline">{t("Nueva")}</span>
+            
           </button>
           </div>
         }
       />
-      {view !== 'inbox' && <div className="px-4 pt-4"><h2 className="text-lg font-semibold">{({ requests: 'Solicitudes', archived: 'Archivados', favorites: 'Mensajes destacados', groups: 'Mis grupos', 'observer-groups': 'Grupos de espectadora', 'observer-dms': 'DMs de espectadora' } as Record<string,string>)[view] ?? 'Mensajes'}</h2></div>}
+      <div className="echo-inbox-tabs mx-4 my-2 flex gap-1 rounded-2xl bg-secondary/50 p-1" role="tablist" aria-label={language==='es'?'Tipo de conversaciones':'Conversation type'}>{([{id:'inbox',label:language==='es'?'Mensajes':'Messages'},{id:'groups',label:language==='es'?'Grupos':'Groups'},{id:'scenes',label:language==='es'?'Escenas':'Scenes'}] as const).map(tab=><button key={tab.id} type="button" role="tab" aria-selected={view===tab.id} className={cn('min-h-10 flex-1 rounded-xl text-sm font-medium',view===tab.id?'bg-background text-foreground':'text-muted-foreground')} onClick={()=>tab.id==='scenes'?navigate('/scenes'):openView(tab.id)}>{tab.label}</button>)}</div>
+      {view==='inbox' && <InboxNotes/>}
+      {view==='inbox' && <div className="flex justify-end px-5 py-1"><button type="button" onClick={()=>openView('requests')} className="text-xs font-semibold text-primary">{language==='es'?'Solicitudes':'Requests'}{requests.length>0?` (${requests.length})`:''}</button></div>}
+      {view !== 'inbox' && view!=='groups' && <div className="px-4 pt-4"><h2 className="text-lg font-semibold">{({ requests: 'Solicitudes', archived: 'Archivados', favorites: 'Mensajes destacados', groups: 'Mis grupos', 'observer-groups': 'Grupos de espectadora', 'observer-dms': 'DMs de espectadora' } as Record<string,string>)[view] ?? 'Mensajes'}</h2></div>}
       {requestError && <p role="alert" className="px-4 py-2 text-xs text-destructive">{requestError}</p>}
       {groupLoadError && <div role="alert" className="mx-4 my-2 flex items-center justify-between gap-3 rounded-xl border border-destructive/30 p-3 text-xs"><span>No se pudieron cargar los grupos. Tus conversaciones no se borraron.</span><button type="button" onClick={() => setGroupRefresh(v => v + 1)} className="shrink-0 rounded-lg bg-secondary px-3 py-2 font-semibold">Reintentar</button></div>}
       {requestLoading && view === 'requests' && <p role="status" className="px-4 py-2 text-xs text-muted-foreground">Cargando solicitudes…</p>}
-      {view === 'observer-dms' ? <section className="px-2 pt-4"><ul>{observerDms.map(group => <li key={group.id}><Link href={`/messages/group/${group.id}?from=observer-dms`} className="flex min-h-[72px] items-center gap-3 rounded-2xl px-3 py-3 hover:bg-secondary/60"><GroupInboxAvatar avatar={group.avatar} name={group.name} resolveMedia={resolveMedia} /><div><p className="font-semibold">{group.name}</p><p className="text-xs text-muted-foreground">{group.participantIds.map(id => character(id)?.name ?? id).join(', ')}</p></div><Eye className="ml-auto h-4 w-4" /></Link></li>)}</ul>{observerDms.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">No hay DMs de espectadora para mostrar.</p>}</section> : view === 'observer-groups' || view === 'groups' ? <section className="px-2 pt-4"><ul>{(view === 'groups' ? inboxGroups : observerGroups).map(group => <li key={group.id}><Link href={`/messages/group/${group.id}?from=${view}`} className="flex min-h-[72px] items-center gap-3 rounded-2xl px-3 py-3 hover:bg-secondary/60"><GroupInboxAvatar avatar={group.avatar} name={group.name} resolveMedia={resolveMedia} /><div><p className="font-semibold">{group.name}</p><p className="text-xs text-muted-foreground">{group.participantIds.map(id => character(id)?.name ?? id).join(', ')}</p></div>{view === 'observer-groups' && <Eye className="ml-auto h-4 w-4"/>}</Link></li>)}</ul>{(view === 'groups' ? inboxGroups : observerGroups).length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">No hay grupos para mostrar.</p>}</section> : showSaved || view === 'favorites' ? (
+      {view === 'observer-dms' ? <section className="px-2 pt-4"><ul>{observerDms.map(group => <li key={group.id}><Link href={`/messages/group/${group.id}?from=observer-dms`} className="flex min-h-[72px] items-center gap-3 rounded-2xl px-3 py-3 hover:bg-secondary/60"><GroupInboxAvatar avatar={group.avatar} name={group.name} resolveMedia={resolveMedia} /><div><p className="font-semibold">{group.name}</p><p className="text-xs text-muted-foreground">{group.participantIds.map(id => character(id)?.name ?? id).join(', ')}</p></div><Eye className="ml-auto h-4 w-4" /></Link></li>)}</ul>{observerDms.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">No hay DMs de espectadora para mostrar.</p>}</section> : view === 'observer-groups' || view === 'groups' ? <section className="px-2 pt-4"><ul>{(view === 'groups' ? activeGroups : observerGroups).map(group => <li key={group.id}><Link href={`/messages/group/${group.id}?from=${view}`} className="flex min-h-[72px] items-center gap-3 rounded-2xl px-3 py-3 hover:bg-secondary/60"><GroupInboxAvatar avatar={group.avatar} name={group.name} resolveMedia={resolveMedia} /><div><p className="font-semibold">{group.name}</p><p className="text-xs text-muted-foreground">{group.participantIds.map(id => character(id)?.name ?? id).join(', ')}</p></div>{view === 'observer-groups' && <Eye className="ml-auto h-4 w-4"/>}{view === 'groups' && !group.muted && !!group.unreadCount && <span aria-label={`${group.unreadCount} mensajes sin leer`} className="ml-auto grid h-6 min-w-6 shrink-0 place-items-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground">{group.unreadCount>99?'99+':group.unreadCount}</span>}{view === 'groups' && group.muted && <BellOff className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" aria-label="Silenciado"/>}</Link></li>)}</ul>{(view === 'groups' ? activeGroups : observerGroups).length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">No hay grupos para mostrar.</p>}</section> : view === 'favorites' ? (
         <section className="px-3 pt-4" data-testid="list-saved-messages">
           <div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-semibold">{t('Mensajes favoritos')}</h2><span className="text-xs text-muted-foreground">{savedMessages.length}</span></div>
           {savedMessages.length === 0 ? <p className="py-12 text-center text-sm text-muted-foreground">{t('Todavía no guardaste ningún mensaje. Tocá el marcador de un mensaje para encontrarlo aquí.')}</p> : (
@@ -197,7 +204,7 @@ export default function MessagesPage() {
             </li>; })}</ul>
           )}
         </section>
-      ) : (view === 'requests' ? !requestLoading && requests.length === 0 : view === 'archived' ? inboxGroups.filter(g => g.archived).length === 0 : view === 'inbox' ? orderedThreads.length === 0 && inboxGroups.filter(g => !g.archived).length === 0 : true) ? (
+      ) : (view === 'requests' ? !requestLoading && requests.length === 0 : view === 'archived' ? inboxGroups.filter(g => g.archived).length === 0 : view === 'inbox' ? orderedThreads.length === 0 : true) ? (
         <div className="flex flex-col items-center px-8 py-20 text-center" data-testid="empty-messages">
           <div className="mb-5 grid h-16 w-16 place-items-center rounded-full border border-dashed border-primary/40 text-primary">
             <PenSquare className="h-6 w-6" strokeWidth={1.5} />
@@ -217,13 +224,11 @@ export default function MessagesPage() {
       ) : (
         <ul className="px-1 pt-3" data-testid="list-threads">
           {view === 'inbox' && renderThreads(orderedThreads.filter(thread => pinnedIds.includes(thread.other.id)))}
-          {view !== 'requests' && (view === 'archived' ? inboxGroups.filter(group => group.archived) : view === 'inbox' ? inboxGroups.filter(group => !group.archived) : []).map(group => <li key={group.id}><Link href={`/messages/group/${group.id}`} className="flex min-h-[72px] items-center gap-3.5 rounded-2xl px-3 py-3 hover:bg-secondary/60"><GroupInboxAvatar avatar={group.avatar} name={group.name} resolveMedia={resolveMedia} /><div className="min-w-0 flex-1"><p className="truncate font-semibold">{group.name}</p><p className="truncate text-xs text-muted-foreground">{group.participantIds.map(id => character(id)?.name ?? id).join(", ")}</p></div>{!group.muted && !!group.unreadCount && <span aria-label={`${group.unreadCount} mensajes sin leer`} className="grid h-6 min-w-6 shrink-0 place-items-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground">{group.unreadCount > 99 ? "99+" : group.unreadCount}</span>}{group.muted && <BellOff className="h-4 w-4 shrink-0 text-muted-foreground" aria-label="Silenciado" />}</Link></li>)}
+          {view !== 'requests' && (view === 'archived' ? inboxGroups.filter(group => group.archived) : []).map(group => <li key={group.id}><Link href={`/messages/group/${group.id}`} className="flex min-h-[72px] items-center gap-3.5 rounded-2xl px-3 py-3 hover:bg-secondary/60"><GroupInboxAvatar avatar={group.avatar} name={group.name} resolveMedia={resolveMedia} /><div className="min-w-0 flex-1"><p className="truncate font-semibold">{group.name}</p><p className="truncate text-xs text-muted-foreground">{group.participantIds.map(id => character(id)?.name ?? id).join(", ")}</p></div>{!group.muted && !!group.unreadCount && <span aria-label={`${group.unreadCount} mensajes sin leer`} className="grid h-6 min-w-6 shrink-0 place-items-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground">{group.unreadCount > 99 ? "99+" : group.unreadCount}</span>}{group.muted && <BellOff className="h-4 w-4 shrink-0 text-muted-foreground" aria-label="Silenciado" />}</Link></li>)}
           {view === 'inbox' ? renderThreads(orderedThreads.filter(thread => !pinnedIds.includes(thread.other.id))) : view === 'requests' ? renderThreads(requests) : null}
         </ul>
       )}
-      <p className="px-6 pt-6 text-center text-[11.5px] leading-relaxed text-muted-foreground/70">
-        {t('Los personajes con autonomía activada pueden responderte por aquí. Las respuestas pueden tardar unos minutos.')}
-      </p>
+      
       <NewConversationSheet open={composing} onClose={() => setComposing(false)} />
       <NewGroupSheet open={groupComposer} onClose={() => setGroupComposer(false)} />
     </div>

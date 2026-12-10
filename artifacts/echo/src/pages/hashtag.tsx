@@ -18,9 +18,9 @@ export default function HashtagPage() {
     <div>
       <TopBar title={`#${tag}`} onBack={back} />
       <div className="flex items-center gap-4 px-5 py-6">
-        <span className="grid h-16 w-16 place-items-center rounded-full bg-accent text-accent-foreground"><Hash className="h-7 w-7" strokeWidth={1.6} /></span>
+        <span className="grid h-16 w-16 place-items-center rounded-[22px] border border-border/40 bg-secondary/70 text-primary"><Hash className="h-7 w-7" strokeWidth={1.6} /></span>
         <div>
-          <h1 className="font-display text-xl font-medium" data-testid="text-hashtag">#{tag}</h1>
+          <h1 className="break-all font-display text-xl font-semibold tracking-tight" data-testid="text-hashtag">#{tag}</h1>
           <p className="text-sm text-muted-foreground" data-testid="text-hashtag-count">{posts.length} {posts.length === 1 ? 'publicación' : 'publicaciones'}</p>
         </div>
       </div>

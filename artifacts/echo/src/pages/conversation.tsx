@@ -1,3 +1,4 @@
+import MemeMaker from '@/components/echo/meme-maker';
 import { useAutosizeComposer } from '@/hooks/use-autosize-composer';
 import { DmAppearanceSettings, readDmAppearance, dmBackgroundStyle } from '@/components/echo/dm-appearance';
 import { DmVideoCall } from '@/components/echo/dm-video-call';
@@ -15,6 +16,7 @@ import { getActiveUniverseId } from '@/store/persistence';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useParams } from 'wouter';
 import { Clapperboard, Copy, Check, ChevronLeft, CornerUpLeft, Headphones, MoreHorizontal, Bookmark, Pencil, Sparkles, Mic, Plus, Camera, ImagePlus, Music2, Palette, Send, Smile, Square, Smartphone, Trash2, Video, X } from 'lucide-react';
+import { rewindTail } from '@/domain/dm-rewind';
 import { useSocial } from '@/store/social-store';
 import { useStoryViewer } from '@/components/echo/story-viewer';
 import { canViewStory, isStoryActive } from '@/domain/social-features';
@@ -47,10 +49,16 @@ function splitVoiceTranscript(text: string, hasAudio: boolean): { visibleText: s
 interface Pending { key: string; kind: MessageAttachment['type']; preview: string; name: string; uploading: boolean; file: File | Blob; durationSeconds?: number; attachment?: MessageAttachment; transcript?: string; transcriptionWarning?: string; error?: string }
 
 export default function ConversationPage() {
+  const {id}=useParams<{id:string}>();const {me,universeId}=useSocial();const {user}=useUser();
+  return <ConversationView key={JSON.stringify([user?.id,universeId,me.id,id])}/>;
+}
+function ConversationView() {
   const t = useConversationText();
   const { id } = useParams<{ id: string }>();
   const { user } = useUser();
   const [otherTyping, setOtherTyping] = useState(false);
+  const [bridgePending,setBridgePending]=useState(false);
+  const [bridgePhase,setBridgePhase]=useState<string|undefined>();
   const [aiPreferencesOpen, setAiPreferencesOpen] = useState(false);
   const { me, character, actions, state } = useSocial();
   const identityId = me.id;
@@ -120,7 +128,19 @@ export default function ConversationPage() {
   const [recordingTip, setRecordingTip] = useState(false);
   const [reacting, setReacting] = useState<string | null>(null);
   const [hiding, setHiding] = useState<string | null>(null);
+  const rewindFrom = (anchorId:string) => {
+    if(!id||otherTyping||bridgePending)return;
+    try {
+      const tail=rewindTail(state,me.id,id,anchorId);
+      if(!tail.length)return;
+      if(!window.confirm(`Rewind: conservar este mensaje y eliminar ${tail.length} posteriores de este chat en ECHO. No modifica el historial nativo de Kindroid ni sus recuerdos. ¿Continuar?`))return;
+      actions.rewindMessage(id,anchorId,tail);if(quoteId&&tail.includes(quoteId))setQuoteId(null);
+    }catch(e){setError((e as Error).message);}
+  };
   const endRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const followLatest = useRef(true);
+  useEffect(()=>{followLatest.current=true;},[id,identityId]);
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const pendingRef = useRef(pending); pendingRef.current = pending;
@@ -134,23 +154,26 @@ export default function ConversationPage() {
   }, [unreadCount, id, me.id, actions]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: 'end' });
-  }, [messages.length]);
+    if(followLatest.current)endRef.current?.scrollIntoView({ block: 'end' });
+  }, [messages.length,id,identityId]);
 
   useEffect(() => {
-    if (!id || !user?.id) { setOtherTyping(false); return; }
-    let active = true;
+    if (!id || !user?.id) { setOtherTyping(false);setBridgePending(false);setBridgePhase(undefined); return; }
+    let active = true, checking=false, wasTyping=false, lastPhase:string|undefined;
+    setOtherTyping(false);setBridgePending(false);setBridgePhase(undefined);
     const check = async () => {
+      if(checking||document.visibilityState==="hidden")return;
+      checking=true;
       try {
         const universeId = getActiveUniverseId(user.id);
-        const result = await customFetch<{ typing: boolean }>(`/api/autonomy/typing?${new URLSearchParams({ universeId, characterId: id })}`, { method: 'GET', responseType: 'json', cache: 'no-store' });
-        if (active) setOtherTyping(result.typing);
-      } catch { if (active) setOtherTyping(false); }
+        const result = await customFetch<{ typing: boolean;phase?:string }>(`/api/autonomy/typing?${new URLSearchParams({ universeId, characterId: id, identityId })}`, { method: 'GET', responseType: 'json', cache: 'no-store' });
+        if (active) {setOtherTyping(result.typing);setBridgePhase(result.phase);setBridgePending(["queued","generating","saving","uncertain"].includes(result.phase??""));if((wasTyping&&!result.typing)||(result.phase==="saving"&&lastPhase!=="saving"))void refreshDmRef.current().catch(()=>{});wasTyping=result.typing;lastPhase=result.phase;}
+      } catch { if (active) setOtherTyping(false); } finally {checking=false;}
     };
     void check();
     const timer = window.setInterval(() => void check(), 2000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [id, user?.id]);
+  }, [id, user?.id, identityId]);
 
   const [kindroidFailure, setKindroidFailure] = useState<string | null>(null);
   const [recoveringKindroidReply, setRecoveringKindroidReply] = useState(false);
@@ -161,19 +184,25 @@ export default function ConversationPage() {
     if (!latest || latest.senderId !== identityId || latest.recipientId !== id) return;
     setRecoveringKindroidReply(true); setKindroidRecoveryNotice(null);
     try {
+      if(bridgePhase==="uncertain"||bridgePhase==="unknown"){
+        await customFetch("/api/autonomy/recover-kindroid-reply",{method:"POST",responseType:"json",body:JSON.stringify({universeId:getActiveUniverseId(user.id),characterId:id,messageId:latest.id})});
+        await refreshDmRef.current();setKindroidRecoveryNotice("Respuesta recuperada sin volver a generar.");return;
+      }
       await customFetch('/api/autonomy/retry-dm-reply', {
         method: 'POST', responseType: 'json',
         body: JSON.stringify({ universeId: getActiveUniverseId(user.id), characterId: id, messageId: latest.id }),
       });
       setKindroidRecoveryNotice('Reintento solicitado. No se creó otro mensaje en ECHO.');
     } catch {
-      setKindroidRecoveryNotice('No se pudo solicitar el reintento.');
+      setKindroidRecoveryNotice(bridgePhase==='uncertain'||bridgePhase==='unknown'?'La respuesta todavía no pudo confirmarse. No se volvió a generar.':'No se pudo solicitar el reintento.');
     } finally { setRecoveringKindroidReply(false); }
   };
   useEffect(() => {
     if (!id || !user?.id) { setKindroidFailure(null); return; }
-    let active = true;
+    let active = true, checking=false;
     const check = async () => {
+      if(!active||checking||document.visibilityState==='hidden')return;
+      checking=true;
       try {
         const params = new URLSearchParams({ universeId: getActiveUniverseId(user.id), characterId: id });
         const result = await customFetch<{ error: { code: string; at: string } | null }>(
@@ -185,7 +214,8 @@ export default function ConversationPage() {
           : code?.startsWith('KINDROID_')
             ? 'Kindroid no pudo responder. Revisá la conexión antes de enviar otro mensaje; ECHO no lo reenvió automáticamente.'
             : null);
-      } catch { if (active) setKindroidFailure(null); }
+      } catch { /* Keep the last confirmed error during a transient network failure. */ }
+      finally {checking=false;}
     };
     void check();
     const timer = window.setInterval(() => void check(), 5000);
@@ -342,6 +372,7 @@ export default function ConversationPage() {
     try {
       const spoken = pending.filter(p => p.transcript).map(p => `[Transcripción de nota de voz]: ${p.transcript}`).join('\n');
       const messageText = [text.trim(), spoken].filter(Boolean).join('\n\n');
+      followLatest.current=true;
       actions.sendMessage(other.id, messageText, { ...(quoted ? { quoteMessageId: quoted.id } : {}), ...(ready.length ? { attachments: ready } : {}) });
       pending.forEach(p => URL.revokeObjectURL(p.preview));
       setText(''); setPending([]); setQuoteId(null); setVoiceRequest(false); setError(null);
@@ -366,7 +397,7 @@ export default function ConversationPage() {
   }, [id, messages.length]);
 
   return (
-    <div className="relative isolate flex h-[100dvh] min-h-0 min-w-0 flex-col overflow-hidden bg-transparent">
+    <div className="echo-v2-chat relative isolate flex h-[100dvh] min-h-0 min-w-0 flex-col overflow-hidden bg-transparent">
       {appearance.background !== "none" && <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0" style={{...dmBackgroundStyle(wallpaperAppearance),backgroundPosition:"center",backgroundSize:"cover",backgroundRepeat:"no-repeat"}} />}
       <header className="relative z-30 border-0 bg-transparent pt-safe">
         <div className="relative flex h-[76px] items-center justify-between gap-2 px-3">
@@ -399,7 +430,7 @@ export default function ConversationPage() {
 
       {showAiPreferences && <DmAiPreferencesPanel open={aiPreferencesOpen} onClose={() => setAiPreferencesOpen(false)} characterId={other.id} universeId={user?.id ? getActiveUniverseId(user.id) : 'primary'} peers={state.characters.filter(c => !c.archived).map(c => ({ id: c.id, name: c.name }))} />}
 
-      <div className="relative z-10 min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain bg-transparent px-3 pb-4 pt-6 sm:px-4 [scrollbar-color:theme(colors.muted.foreground)_transparent] [scrollbar-width:thin]" data-testid="list-conversation-messages">
+      <div ref={scrollRef} onScroll={()=>{const el=scrollRef.current;if(el)followLatest.current=el.scrollHeight-el.scrollTop-el.clientHeight<100;}} className="relative z-10 min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain bg-transparent px-3 pb-4 pt-6 sm:px-4 [scrollbar-color:theme(colors.muted.foreground)_transparent] [scrollbar-width:thin]" data-testid="list-conversation-messages">
         <div className="mb-8 flex flex-col items-center text-center">
           <CharacterAvatar character={other} size={72} />
           <div className="mt-3 inline-flex items-center gap-1.5 font-display text-lg">{other.name}<VerifiedBadge account={other} /></div>
@@ -433,6 +464,7 @@ export default function ConversationPage() {
                 navigate('/scenes?fromDm=1');
               }}
               onReply={() => setQuoteId(m.id)}
+              onRewind={i<messages.length-1&&!otherTyping&&!bridgePending?()=>rewindFrom(m.id):undefined}
               onSave={() => { try { actions.toggleSaveMessage(m.id); } catch (e) { setError((e as Error).message); } }}
               onEdit={(value) => { try { actions.editMessage(m.id, value); } catch (e) { setError((e as Error).message); } }}
               onApplyTweak={(expected, value) => { try { actions.applyTweakedMessage(m.id, expected, value); return true; } catch (e) { setError((e as Error).message); return false; } }}
@@ -447,7 +479,7 @@ export default function ConversationPage() {
         {otherTyping && (
           <div className="mt-2 flex items-center gap-2" role="status" aria-label={`${other.name} ${t("está escribiendo")}`} data-testid="dm-typing-indicator">
             <CharacterAvatar character={other} size={26} />
-            <div className="flex items-center gap-1 rounded-[20px] rounded-bl-md bg-secondary px-4 py-3" aria-hidden="true">
+            <div className="echo-chat-typing flex items-center gap-1 rounded-[20px] rounded-bl-md px-4 py-3" aria-hidden="true">
               {[0, 1, 2].map(i => <span key={i} className="h-2 w-2 animate-bounce rounded-full bg-muted-foreground" style={{ animationDelay: `${i * 160}ms`, animationDuration: "900ms" }} />)}
             </div>
           </div>
@@ -456,7 +488,8 @@ export default function ConversationPage() {
       </div>
 
 
-    <form onSubmit={submit} className="relative bottom-[var(--echo-keyboard-inset,0px)] z-40 border-0 bg-transparent px-3 pb-safe pt-2" data-testid="form-composer">
+    <form onSubmit={submit} className="echo-chat-composer relative bottom-[var(--echo-keyboard-inset,0px)] z-40 border-0 bg-transparent px-3 pb-safe pt-2" data-testid="form-composer">
+        {(bridgePhase==="uncertain"||bridgePhase==="unknown")&&<div role="status" className="mb-2 rounded-xl bg-secondary px-3 py-2 text-xs">La respuesta todavía no está confirmada. ECHO conserva el mensaje original.<button type="button" disabled={recoveringKindroidReply} onClick={()=>void retryKindroidReply()} className="mt-1 block font-semibold underline">Consultar respuesta guardada</button></div>}
         {kindroidFailure && (
           <div role="alert" className="mb-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive" data-testid="kindroid-dm-error">
             {kindroidFailure}
@@ -518,7 +551,7 @@ export default function ConversationPage() {
                   placeholder={t("Escribí acá lo que dijiste si la transcripción falló…")}
                   onChange={e => setPending(items => items.map(item =>
                     item.key === p.key ? { ...item, transcript: e.target.value, transcriptionWarning: undefined } : item))}
-                  className="w-full resize-y rounded-lg border border-input bg-background p-2 text-sm focus:border-primary/60 focus:outline-none"
+                  className="w-full resize-none rounded-lg border border-input bg-background p-2 text-sm focus:border-primary/60 focus:outline-none"
                   data-testid={`input-voice-transcript-${p.key}`}
                 />
                 <p className="mt-1 text-[11px] text-muted-foreground">
@@ -591,6 +624,7 @@ export default function ConversationPage() {
           {([...text.matchAll(SHARED_PROFILE)].map(match => state.characters.find(c => c.id === match[1])).filter((c): c is NonNullable<typeof c> => !!c)).map(c => <div key={c.id} className="mb-2 flex items-center justify-between rounded-2xl border border-border bg-card px-3 py-2 text-sm" data-testid="composer-shared-profile"><div><span className="block font-semibold">{c.name}</span><span className="text-xs text-muted-foreground">@{c.handle} · Se enviará junto con tu mensaje</span></div><button type="button" className="rounded-lg px-2 py-1 text-xs text-muted-foreground" onClick={()=>setText(prev=>prev.replace(`[ECHO_PROFILE:${c.id}]`, '').trim())}>Quitar</button></div>)}
            <FormattingToolbar inputRef={composerRef} value={text} onChange={setText} maxLength={10000} className="mb-1" />
           <div className="flex items-center gap-2 pb-1">
+            <MemeMaker key={getActiveUniverseId(user?.id??"")+":"+me.id} universeId={getActiveUniverseId(user?.id??"")} characterId={me.id} onUse={file=>addFiles([file])}/>
             <input ref={fileRef} type="file" multiple hidden accept="image/*,video/mp4,video/webm,audio/webm,audio/ogg,audio/mp4,audio/mpeg,audio/wav,audio/x-wav"
               onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = ''; }} data-testid="input-attachment-file" />
             <div className="relative shrink-0">
@@ -651,12 +685,13 @@ function summarize(m: Message, t: (key: string) => string): string {
   return t('Mensaje');
 }
 
-function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names, isLastMine, reacting, onToggleReacting, onReact, onReply, onCreateScene, onJump, hiding, onToggleHiding, onHide, canListen, listening, onListen, onRequestVoice, onSave, onEdit, onApplyTweak, universeId }: {
+function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names, isLastMine, reacting, onToggleReacting, onReact, onReply, onCreateScene, onJump, hiding, onToggleHiding, onHide, canListen, listening, onListen, onRequestVoice, onRewind, onSave, onEdit, onApplyTweak, universeId }: {
   m: Message; layout: 'chat' | 'narrative'; mine: boolean; meId: string; otherId: string; showTime: boolean; state: ReturnType<typeof useSocial>['state'];
   quoted: Message | null | undefined; names: Record<string, string>; isLastMine: boolean; reacting: boolean;
   onToggleReacting(): void; onReact(v: string): void; onReply(): void; onCreateScene(): void; onJump(id: string): void;
   hiding: boolean; onToggleHiding(): void; onHide(): void;
   canListen: boolean; listening: boolean; onListen(): void; onRequestVoice(): void;
+  onRewind?:()=>void;
   onSave(): void; onEdit(value: string): void;
   onApplyTweak(expected: string, value: string): boolean; universeId: string;
 }) {
@@ -720,7 +755,7 @@ function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names
   const [copied, setCopied] = useState(false);
   const cleanVisibleText = visibleText.replace(SHARED_PROFILE, '').trim();
   return (
-    <li onContextMenu={(e) => { e.preventDefault(); if (window.matchMedia('(min-width: 640px)').matches) { clearPress(); setMenuOpen(true); } }} onTouchStart={(e) => { const touch = e.touches[0]; if (touch) { clearPress(); gesture.current = { x: touch.clientX, y: touch.clientY, opened: false, swiped: false }; } }} onTouchEnd={(e) => { const touch = e.changedTouches[0]; if (touch) endGesture(touch.clientX, touch.clientY); else clearPress(); }} onTouchCancel={() => { clearPress(); gesture.current = null; }} onTouchMove={(e) => { const touch = e.touches[0]; if (touch) moveGesture(touch.clientX, touch.clientY); }} className={cn('fade-up group flex min-w-0 max-w-full flex-col transition-shadow', mine ? 'items-end' : 'items-start')} data-testid={`message-${m.id}`} data-message-id={m.id}>
+    <li onContextMenu={(e) => { e.preventDefault(); if (window.matchMedia('(min-width: 640px)').matches) { clearPress(); setMenuOpen(true); } }} onTouchStart={(e) => { const touch = e.touches[0]; if (touch && !(e.target as HTMLElement).closest("button,a,input,textarea,video,audio,details")) startGesture(touch.clientX,touch.clientY); }} onTouchEnd={(e) => { const touch = e.changedTouches[0]; if (touch) endGesture(touch.clientX, touch.clientY); else clearPress(); }} onTouchCancel={() => { clearPress(); gesture.current = null; }} onTouchMove={(e) => { const touch = e.touches[0]; if (touch) moveGesture(touch.clientX, touch.clientY); }} className={cn('fade-up group flex min-w-0 max-w-full flex-col transition-shadow', mine ? 'items-end' : 'items-start')} data-testid={`message-${m.id}`} data-message-id={m.id}>
       {showTime && <span className="my-3 self-center text-[11px] text-muted-foreground">{timeAgo(m.createdAt)}</span>}
       {m.storyId && (
         <div className={cn('mb-1 flex flex-col gap-1', mine ? 'items-end' : 'items-start')}>
@@ -750,12 +785,12 @@ function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names
         </button>
       )}
       {editing && <form onSubmit={(e) => { e.preventDefault(); if (!draft.trim()) return; onEdit(draft); setEditing(false); }} className="my-2 flex w-full max-w-xl flex-col gap-2 rounded-xl border border-primary/40 bg-card p-3" data-testid={`edit-message-${m.id}`}>
-        <textarea autoFocus maxLength={10000} value={draft} onChange={e => setDraft(e.target.value)} className="min-h-20 w-full resize-y rounded-lg border border-input bg-background p-2 text-sm" aria-label={t('Editar mensaje')} />
+        <textarea autoFocus maxLength={10000} value={draft} onChange={e => setDraft(e.target.value)} className="min-h-20 w-full resize-none rounded-lg border border-input bg-background p-2 text-sm" aria-label={t('Editar mensaje')} />
         <div className="flex justify-end gap-2"><button type="button" onClick={() => setEditing(false)} className="rounded-lg bg-secondary px-3 py-2 text-xs">{t('Cancelar')}</button><button type="submit" disabled={!draft.trim()} className="rounded-lg bg-primary px-3 py-2 text-xs text-primary-foreground disabled:opacity-50">{t('Guardar cambios')}</button></div>
       </form>}
       {tweakOpen && <div className="my-2 w-full max-w-xl space-y-2 rounded-xl border border-primary/40 bg-card p-3" data-testid={`tweak-message-${m.id}`}>
         <label className="block text-xs font-semibold">{t('Instrucciones para la IA')}</label>
-        <textarea maxLength={1200} value={tweakInstruction} onChange={e => setTweakInstruction(e.target.value)} placeholder={t('¿Qué querés cambiar de esta respuesta?')} className="min-h-20 w-full resize-y rounded-lg border border-input bg-background p-2 text-sm" />
+        <textarea maxLength={1200} value={tweakInstruction} onChange={e => setTweakInstruction(e.target.value)} placeholder={t('¿Qué querés cambiar de esta respuesta?')} className="min-h-20 w-full resize-none rounded-lg border border-input bg-background p-2 text-sm" />
         {tweakBusy && <p role="status" className="text-xs text-muted-foreground">{t('Generando ajuste…')}</p>}
         {tweakError && <p role="alert" className="text-xs text-destructive">{t('No se pudo generar el ajuste. Intentá nuevamente.')}</p>}
         {tweakPreview && <div className="rounded-xl bg-secondary p-3"><p className="mb-1 text-xs font-semibold">{t('Vista previa')}</p><p className="whitespace-pre-wrap text-sm"><SocialText text={tweakPreview} /></p></div>}
@@ -771,13 +806,13 @@ function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names
           <p
             className={cn(
               'min-w-0 max-w-[92%] sm:max-w-[calc(100%-7rem)] whitespace-pre-wrap break-words [overflow-wrap:anywhere] px-4 py-2.5 text-[15px] leading-snug', layout==='narrative'?'rounded-lg border-l-2 border-primary/60 bg-card/90 italic leading-relaxed backdrop-blur-md':'rounded-[22px]',
-              mine ? 'rounded-br-md border border-white/15 bg-black/30 text-white shadow-sm backdrop-blur-md' : 'rounded-bl-md border border-white/15 bg-black/30 text-white shadow-sm backdrop-blur-md',
+              mine ? 'echo-chat-own rounded-br-md text-foreground' : 'echo-chat-peer rounded-bl-md text-white',
             )}
           >
             <SocialText text={cleanVisibleText} />
           </p>
         )}
-        <span className="flex max-w-full shrink-0 flex-wrap gap-0.5 opacity-60 transition-opacity group-hover:opacity-100">
+        <span className="echo-chat-legacy-actions hidden max-w-full shrink-0 flex-wrap gap-0.5">
           {canListen && <button type="button" disabled={listening} onClick={onListen} aria-label={t(listening ? "Generando voz" : "Escuchar mensaje")} title={t("Escuchar con la voz elegida")} className="tap grid h-8 w-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary disabled:opacity-50" data-testid={`button-listen-${m.id}`}><Headphones className="h-4 w-4" /></button>}
           {!mine && !!cleanVisibleText && <button type="button" onClick={() => { void navigator.clipboard.writeText(cleanVisibleText).then(() => setCopied(true)).catch(() => setCopied(false)); }} aria-label={copied ? 'Copiado' : 'Copiar respuesta'} title={copied ? 'Copiado' : 'Copiar respuesta'} className="tap grid h-8 w-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary" data-testid={`button-copy-${m.id}`}>{copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}</button>}
           <button type="button" onClick={onCreateScene} aria-label={t("Crear escena desde aquí")} title={t("Crear escena desde aquí")} className="tap grid h-8 w-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary" data-testid={`button-scene-${m.id}`}><Clapperboard className="h-4 w-4" /></button>
@@ -788,6 +823,7 @@ function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names
           {mine && <button type="button" onClick={() => { setDraft(m.text); setEditing(true); }} aria-label={t('Editar mensaje')} title={t('Editar mensaje')} className="tap grid h-8 w-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary" data-testid={`button-edit-${m.id}`}><Pencil className="h-4 w-4" /></button>}
           <button type="button" onClick={onToggleHiding} aria-label={t("Eliminar para mí")} title={t("Eliminar para mí")} aria-expanded={hiding} className="tap grid h-8 w-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary" data-testid={`button-hide-${m.id}`}><Trash2 className="h-4 w-4" /></button>
         </span>
+        <button type="button" onClick={()=>setMenuOpen(v=>!v)} aria-label={t("Opciones del mensaje")} aria-expanded={menuOpen} className="echo-chat-more grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted-foreground" data-testid={`button-message-menu-${m.id}`}><MoreHorizontal size={16}/></button>
       </div>
       {m.attachments?.length ? (
         <div className={cn('mt-1 flex flex-col gap-1.5', mine ? 'items-end' : 'items-start')}>
@@ -795,15 +831,18 @@ function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names
         </div>
       ) : null}
       {menuOpen && (
-        <div role="menu" aria-label={t("Opciones del mensaje")} className="mt-1 flex max-w-[90vw] flex-wrap gap-1 rounded-2xl border border-border bg-card p-2 shadow-lg" data-testid={`menu-message-${m.id}`}>
+        <div role="menu" aria-label={t("Opciones del mensaje")} className="echo-chat-message-menu mt-1 flex w-[min(250px,85vw)] flex-col gap-0.5 rounded-2xl p-2 shadow-lg" data-testid={`menu-message-${m.id}`}>
+          {!!cleanVisibleText && <button type="button" onClick={()=>{void navigator.clipboard.writeText(cleanVisibleText).then(()=>{setCopied(true);setMenuOpen(false);}).catch(()=>setCopied(false));}} className="rounded-xl bg-secondary px-3 py-2 text-xs">{copied?"Copiado":"Copiar"}</button>}
           {canListen && <button type="button" disabled={listening} onClick={() => { setMenuOpen(false); onListen(); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t("Escuchar con su voz")}</button>}
           {!mine && <button type="button" onClick={() => { setMenuOpen(false); onRequestVoice(); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t("Pedir respuesta en audio")}</button>}
           <button type="button" onClick={() => { setMenuOpen(false); onReply(); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t("Responder")}</button>
           <button type="button" onClick={() => { setMenuOpen(false); onCreateScene(); }} className="rounded-xl bg-secondary px-3 py-2 text-xs" data-testid={`create-scene-from-${m.id}`}>{t("Crear escena desde aquí")}</button>
           <button type="button" onClick={() => { setMenuOpen(false); onToggleReacting(); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t("Reaccionar")}</button>
+          {onRewind&&<button type="button" onClick={()=>{setMenuOpen(false);onRewind();}} className="rounded-xl px-3 py-2 text-xs text-destructive">Rewind</button>}
           <button type="button" onClick={() => { setMenuOpen(false); onSave(); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t(m.savedByIds?.includes(meId) ? 'Quitar de favoritos' : 'Guardar en favoritos')}</button>
           {!mine && m.origin !== 'user' && <button type="button" onClick={() => { setMenuOpen(false); setTweakOpen(true); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t('Ajustar con IA')}</button>}
           {mine && <button type="button" onClick={() => { setMenuOpen(false); setDraft(m.text); setEditing(true); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t('Editar mensaje')}</button>}
+          <button type="button" onClick={()=>{setMenuOpen(false);onToggleHiding();}} className="rounded-xl px-3 py-2 text-xs text-destructive">{t("Eliminar para mí")}</button>
           <button type="button" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-2 text-xs">{t("Cerrar")}</button>
         </div>
       )}

@@ -1,5 +1,5 @@
 import { validatePostMedia } from './post-media';
-import type { Character, Notification, Post, SocialReaction, SocialState, Story, StoryHighlight } from './types';
+import type { Character, Notification, Post, SocialReaction, SocialState, Story, StoryComment, StoryHighlight } from './types';
 import { getOrderedPinnedPosts, applyPinnedOrder, getOrderedHighlights, applyHighlightOrder } from './social-ordering';
 export { getOrderedPinnedPosts, movePinnedPost, getOrderedHighlights, moveHighlight, highlightCover } from './social-ordering';
 
@@ -120,4 +120,30 @@ export function groupNotifications(notifications: Notification[]) {
     }
   }
   return [...groups.values()];
+}
+
+/** Public means visible to this story's eligible audience, never a DM. */
+export function visibleStoryComments(state: SocialState, story: Story, viewer: string): StoryComment[] {
+  if (!state.characters.some(c => c.id === viewer && !c.archived) || !canViewStory(story, viewer, state)) return [];
+  return (story.storyComments ?? []).filter(c => state.characters.some(a => a.id === c.authorId) && canViewStory(story, c.authorId, state))
+    .sort((a,b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+}
+export function addStoryComment(state: SocialState, storyId: string, actor: string, comment: StoryComment, now = Date.now()): SocialState {
+  const story = state.stories.find(s => s.id === storyId);
+  const text = comment.text.trim();
+  if (!story || !isStoryActive(story, now) || !canViewStory(story, actor, state) || !state.characters.some(c => c.id === actor && !c.archived) || comment.authorId !== actor) throw Error('No podés comentar esta historia.');
+  if (!text || text.length > 500 || !comment.id || comment.id.length > 160 || !Number.isFinite(Date.parse(comment.createdAt))) throw Error('Comentario inválido.');
+  const comments = story.storyComments ?? [];
+  if (comments.some(c => c.id === comment.id)) return state;
+  if (comments.length >= 500) throw Error('Esta historia alcanzó el límite de comentarios.');
+  const entry = {...comment, text};
+  const notice: Notification = { id: 'story-comment:' + comment.id, recipientId: story.authorId, actorId: actor, kind: 'story_comment', postId: null, commentId: null, storyId, excerpt: text.slice(0,180), createdAt: comment.createdAt, read: false };
+  const mentions: Notification[] = mentionIds(text,state.characters).filter(id => id !== actor && id !== story.authorId && state.characters.some(c=>c.id===id&&!c.archived) && canViewStory(story,id,state)).map(id=>({...notice,id:'story-comment:'+comment.id+':mention:'+id,recipientId:id,kind:'mention'}));
+  return {...state, stories: state.stories.map(s => s.id === storyId ? {...s, storyComments: [...comments, entry]} : s), notifications: [...(actor === story.authorId ? [] : [notice]),...mentions,...state.notifications]};
+}
+export function removeStoryComment(state: SocialState, storyId: string, actor: string, commentId: string): SocialState {
+  const story = state.stories.find(s => s.id === storyId);
+  const comment = story?.storyComments?.find(c => c.id === commentId);
+  if (!story || !comment || !canViewStory(story, actor, state) || !state.characters.some(c => c.id === actor && !c.archived) || (actor !== story.authorId && actor !== comment.authorId)) throw Error('No podés eliminar este comentario.');
+  return {...state, stories: state.stories.map(s => s.id === storyId ? {...s, storyComments: (s.storyComments ?? []).filter(c => c.id !== commentId)} : s), notifications: state.notifications.filter(n => n.id !== 'story-comment:' + commentId && !n.id.startsWith('story-comment:' + commentId + ':mention:'))};
 }

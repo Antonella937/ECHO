@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useLanguage } from '@/lib/i18n';
 import { musicDetailsText } from '@/lib/music-details-translations';
 import { useUser } from '@clerk/react';
+import {useMusicPlayer} from '@/store/music-player';
+import {useMusicCollection} from '@/store/music-collection';
 
-import { Music2, LockKeyhole, WandSparkles, ChevronDown, Play, Pause, Upload, Library, Trash2, Disc3, Download, SkipBack, SkipForward, Shuffle, Repeat2, MoreHorizontal, X, Mic2, Share2, Lock } from 'lucide-react';
+import { Music2, LockKeyhole, WandSparkles, ChevronDown, Play, Pause, Upload, Library, Trash2, Disc3, Download, SkipBack, SkipForward, Shuffle, Repeat2, MoreHorizontal, X, Mic2, Share2, Lock, Heart, ListMusic, Plus } from 'lucide-react';
 import { TopBar, useBack } from '@/components/echo/top-bar';
 import { customFetch } from '@workspace/api-client-react';
 import { useSocial } from '@/store/social-store';
@@ -194,6 +196,7 @@ export default function EchoMusicPage() {
   const mt = (es:string,en:string)=>musicDetailsText(interfaceLanguage,es,en);
   const { me, universeId, state: socialState } = useSocial();
   const { user } = useUser();
+  const global=useMusicPlayer();const collection=useMusicCollection(user?.id??'',universeId,me.id);const [followGlobal,setFollowGlobal]=useState(()=>global.session?.actor===me.id&&global.session.universe===universeId);const [collectionView,setCollectionView]=useState<'all'|'favorites'|'playlists'>('all');const [playlistId,setPlaylistId]=useState('');const [playlistName,setPlaylistName]=useState('');const [collectionMenu,setCollectionMenu]=useState('');
   const [musicAccess, setMusicAccess] = useState<'loading' | 'active' | 'inactive' | 'error'>('loading');
   const [paidTestEnabled, setPaidTestEnabled] = useState(false);
   const [generationJob, setGenerationJob] = useState<string | null>(null);
@@ -210,6 +213,10 @@ export default function EchoMusicPage() {
   }, []);
   const resolvePrivateAudio = useMediaResolver();
   const audioRef = useRef<HTMLAudioElement>(null);
+  const globalSession=followGlobal&&global.session?.actor===me.id&&global.session.universe===universeId?global.session:null;
+  const activeAudio=()=>globalSession?global.element():audioRef.current;
+  const globalElement=global.element;const cleanupAudio=useRef(globalElement);cleanupAudio.current=globalElement;
+  useEffect(()=>()=>{const a=cleanupAudio.current();if(a?.dataset.clipPreview==='true'){a.pause();delete a.dataset.clipPreview;delete a.dataset.clipEnd;}},[]);
   const objectUrlRef = useRef<string | null>(null);
   const [localAudioUrl, setLocalAudioUrl] = useState<string | null>(null);
   const [localAudioError, setLocalAudioError] = useState('');
@@ -226,7 +233,7 @@ export default function EchoMusicPage() {
       setLocalAudioError(t("Elegí un archivo de audio compatible de hasta 30 MB."));
       return;
     }
-    audioRef.current?.pause();
+    global.stop();setFollowGlobal(false);audioRef.current?.pause();
     if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
     const url = URL.createObjectURL(file);
     objectUrlRef.current = url;
@@ -241,7 +248,7 @@ export default function EchoMusicPage() {
     setPlaying(false);
     setPlayerOpen(true);
   }
-  const [playerOpen, setPlayerOpen] = useState(false);
+  const [playerOpen, setPlayerOpen] = useState(()=>!!new URLSearchParams(window.location.search).get('track')&&!!global.session&&global.session.actor===me.id);
   const [playerOptionsOpen, setPlayerOptionsOpen] = useState(false);
   const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
   const [shuffleTracks, setShuffleTracks] = useState(false);
@@ -316,7 +323,7 @@ export default function EchoMusicPage() {
   function startArtistEdit(item:MusicDraftRecord){setArtistEdit(item);setArtistEditBio(item.artistBio??profileTrack?.artistBio??item.trackDetails?.artistBio??'');setArtistEditLogo(item.artistLogoPath??profileTrack?.artistLogoPath??null);setArtistEditFile(null);setArtistError('');}
   async function saveArtistProfile(){if(!artistEdit||artistSaving)return;setArtistSaving(true);setArtistError('');try{let logo=artistEditLogo;if(artistEditFile){const uploaded=await uploadPrivateFile(artistEditFile);if(uploaded.type!=='image')throw Error('INVALID_ARTIST_LOGO');logo=uploaded.url;}const saved=await customFetch<{artistBio:string;artistLogoPath:string|null}>('/api/music/library/'+encodeURIComponent(artistEdit.id)+'/artist-profile',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({bio:artistEditBio,logoPath:logo}),responseType:'json'});setLibrary(old=>old.map(item=>artistKey(item.artistName||me.name)===artistKey(artistEdit.artistName||me.name)?{...item,...saved}:item));setArtistEdit(null);}catch(error){setArtistError(error instanceof Error?error.message:'ARTIST_PROFILE_UNAVAILABLE');}finally{setArtistSaving(false);}}
 
-  const [studioTab, setStudioTab] = useState<'create' | 'library'>('create');
+  const [studioTab, setStudioTab] = useState<'create' | 'library'>('library');
   const [libraryFilter, setLibraryFilter] = useState<'saved_audio' | 'draft'>('saved_audio');
   const [librarySearch, setLibrarySearch] = useState('');
   const [importTrackFile, setImportTrackFile] = useState<File | null>(null);
@@ -353,18 +360,18 @@ export default function EchoMusicPage() {
   }, [me.id]);
   useEffect(() => {
     let active = true;
-    void customFetch<{ items: Array<MusicDraftRecord & { createdAt: string }> }>('/api/music/library', { responseType: 'json' })
+    void customFetch<{ items: Array<MusicDraftRecord & { createdAt: string }> }>('/api/music/library/scoped?'+new URLSearchParams({universeId,characterId:me.id}), { responseType: 'json' })
       .then(result => {
         if (!active) return;
         setCloudLibraryAvailable(true);
-        const cloudItems = result.items.filter(item => item.characterId === me.id);
+        const cloudItems = result.items;
         setLibrary(current => {
           const merged = [...cloudItems, ...current.filter(local => !cloudItems.some(remote => remote.id === local.id))].slice(0, 100);
           return merged;
         });
       }).catch(() => { if (active) setCloudLibraryAvailable(false); });
     return () => { active = false; };
-  }, [me.id]);
+  }, [me.id,universeId]);
   async function togglePublish(item: MusicDraftRecord) {
     if (publishingId || item.status !== 'saved_audio') return;
     setPublishingId(item.id); setLibraryError('');
@@ -379,7 +386,7 @@ export default function EchoMusicPage() {
   }
   async function playSharedTrack(item: typeof publishedTracks[number]) {
     if (loadingSharedId) return;
-    setLoadingSharedId(item.id); setLibraryError(''); setPlaybackError('');
+    setLoadingSharedId(item.id); setLibraryError(''); setPlaybackError('');global.stop();setFollowGlobal(false);audioRef.current?.pause();
     try {
       const blob = await customFetch<Blob>('/api/music/published/' + encodeURIComponent(item.id) + '/audio', { responseType: 'blob' });
       if (!blob.type.startsWith('audio/')) throw new Error('Formato de audio no compatible');
@@ -508,6 +515,7 @@ export default function EchoMusicPage() {
     } finally { setImportTrackBusy(false); }
   }
   function deleteDraft(id: string) {
+    if(global.session?.track.id===id)global.stop();
     try {
       const next = library.filter(item => item.id !== id);
       localStorage.setItem(libraryKey(me.id), JSON.stringify(next));
@@ -515,8 +523,9 @@ export default function EchoMusicPage() {
       void customFetch('/api/music/library/' + encodeURIComponent(id), { method: 'DELETE', responseType: 'json' }).catch(() => setLibraryError(t("Eliminado de este dispositivo, pero no se pudo sincronizar la eliminación.")));
     } catch { setLibraryError(t("No se pudo eliminar el borrador.")); }
   }
-  const audioUrl = resolvedSavedAudio || localAudioUrl;
-  const filteredLibrary = library.filter(item => item.status === libraryFilter && item.title.toLocaleLowerCase().includes(librarySearch.trim().toLocaleLowerCase())).sort((a,b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  const audioUrl = globalSession?.url || resolvedSavedAudio || localAudioUrl;
+  const playlist=collection.value.playlists.find(p=>p.id===playlistId);
+  const filteredLibrary = library.filter(item => item.status === libraryFilter && (item.title+' '+(item.artistName??'')).toLocaleLowerCase().includes(librarySearch.trim().toLocaleLowerCase())&&(libraryFilter==='draft'||collectionView==='all'||(collectionView==='favorites'?collection.value.favorites.includes(item.id):!!playlist?.trackIds.includes(item.id)))).sort((a,b) => collectionView==='playlists'&&playlist?playlist.trackIds.indexOf(a.id)-playlist.trackIds.indexOf(b.id):Date.parse(b.createdAt)-Date.parse(a.createdAt));
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [voiceSource, setVoiceSource] = useState<MusicDraftRecord | null>(null);
   const [voiceStart, setVoiceStart] = useState(0);
@@ -677,48 +686,24 @@ export default function EchoMusicPage() {
     } catch (error) { setLibraryError(error instanceof Error ? error.message : 'COVER_UPLOAD_FAILED'); }
     finally { setCoverUploadingId(null); }
   }
+  const playableTracks = library.filter(item => item.status === 'saved_audio' && !!item.audioPath);
   async function openLibraryItem(item: MusicDraftRecord) {
-    if (loadingSharedId) return;
-    audioRef.current?.pause();
-    setLibraryError(''); setPlaybackError('');
-    setSharedTrack(null); setSelectedTrackId(item.id);
-    setTitle(item.title); setPreview(item.prompt); setDurationSeconds(item.durationSeconds);
-    setElapsed(0); setActualDuration(0); setClipStart(0);
-    // Generated music uses an authenticated server stream, not a legacy
-    // /objects/uploads path. Fetch with Clerk auth before opening the player.
-    if (item.status === 'saved_audio') {
-      setLoadingSharedId(item.id); setSavedAudioPath(null); setLocalAudioUrl(null); setSelectedAudioFile(null); setPlayerOpen(true);
-      try {
-        const blob = await customFetch<Blob>(
-          '/api/music/library/' + encodeURIComponent(item.id) + '/audio',
-          { responseType: 'blob' },
-        );
-        if (!blob.size || !blob.type.startsWith('audio/')) throw new Error('INVALID_LIBRARY_AUDIO');
-        if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
-        const url = URL.createObjectURL(blob);
-        objectUrlRef.current = url;
-        setSavedAudioPath(null); setLocalAudioUrl(url); setSelectedAudioFile(null);
-        setPlayerOpen(true);
-      } catch (error) {
-        setPlaybackError(error instanceof Error?error.message:t("No se pudo cargar el audio compartido."));
-      } finally { setLoadingSharedId(null); }
+    if(loadingSharedId)return;
+    setLibraryError('');setPlaybackError('');setSharedTrack(null);setSelectedTrackId(item.id);setTitle(item.title);setPreview(item.prompt);setDurationSeconds(item.durationSeconds);setClipStart(0);
+    if(item.status==='saved_audio'){
+      audioRef.current?.pause();setFollowGlobal(true);setSavedAudioPath(null);setLocalAudioUrl(null);setSelectedAudioFile(null);setPlayerOpen(true);setLoadingSharedId(item.id);
+      try{const queue=libraryFilter==='saved_audio'&&filteredLibrary.some(t=>t.id===item.id)?filteredLibrary:playableTracks;if(!await global.load(item,me.id,queue,false))setPlaybackError('Audio unavailable');}finally{setLoadingSharedId(null);}
       return;
     }
-    setSavedAudioPath(item.audioPath ?? null); setLocalAudioUrl(null); setSelectedAudioFile(null);
-    setPlayerOpen(true);
+    global.stop();setFollowGlobal(false);audioRef.current?.pause();setElapsed(0);setActualDuration(0);setSavedAudioPath(item.audioPath??null);setLocalAudioUrl(null);setSelectedAudioFile(null);setPlayerOpen(true);
   }
-  const playableTracks = library.filter(item => item.status === 'saved_audio' && !!item.audioPath);
-  function skipTrack(direction: -1 | 1) {
-    if (playableTracks.length < 2) return;
-    const current = playableTracks.findIndex(item => item.id === selectedTrackId);
-    const nextIndex = shuffleTracks
-      ? (current + 1 + Math.floor(Math.random() * (playableTracks.length - 1))) % playableTracks.length
-      : (current + direction + playableTracks.length) % playableTracks.length;
-    void openLibraryItem(playableTracks[nextIndex]);
-  }
+  function skipTrack(direction:-1|1){if(globalSession){global.skip(direction);return;}if(playableTracks.length<2)return;const i=playableTracks.findIndex(t=>t.id===selectedTrackId);void openLibraryItem(playableTracks[(i+direction+playableTracks.length)%playableTracks.length]);}
   const [playing, setPlaying] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [actualDuration, setActualDuration] = useState(0);
+  useEffect(()=>{if(!globalSession)return;setSelectedTrackId(globalSession.track.id);setSharedTrack(null);setTitle(globalSession.track.title);setClipStart(0);},[globalSession?.track.id]);
+  useEffect(()=>{if(globalSession){setPlaying(global.playing);setElapsed(global.elapsed);setActualDuration(global.duration);}},[globalSession?.track.id,global.playing,global.elapsed,global.duration]);
+  useEffect(()=>{if(globalSession&&global.error)setPlaybackError(global.error);},[global.error,globalSession?.track.id]);
   const [clipStart, setClipStart] = useState(0);
   const [clipLength, setClipLength] = useState<15 | 30>(15);
   const clipEnd = Math.min(actualDuration || 0, clipStart + clipLength);
@@ -987,13 +972,14 @@ export default function EchoMusicPage() {
         </form>
       </div>;
   const artistEditor=artistEdit&&<div className="fixed inset-0 z-[130] flex items-end justify-center bg-black/75" onClick={()=>!artistSaving&&setArtistEdit(null)}><form onClick={event=>event.stopPropagation()} onSubmit={event=>{event.preventDefault();void saveArtistProfile();}} className="max-h-[85dvh] w-full max-w-xl space-y-4 overflow-y-auto rounded-t-3xl bg-[#252327] p-5 pb-[calc(env(safe-area-inset-bottom,0px)+24px)] text-white" role="dialog" aria-modal="true"><div className="flex items-center justify-between"><h2 className="font-bold">{mt("Editar artista","Edit artist")} · {artistEdit.artistName||me.name}</h2><button type="button" disabled={artistSaving} onClick={()=>setArtistEdit(null)}><X/></button></div><label className="block space-y-2 text-sm"><span>{mt("Biografía","Biography")}</span><textarea autoFocus rows={5} maxLength={3000} value={artistEditBio} onChange={event=>setArtistEditBio(event.target.value)} className="w-full rounded-xl bg-white/10 p-3"/></label><label className="block rounded-xl border border-white/25 p-3 text-sm">{artistEditFile?.name||(mt("Subir logo de la banda","Upload band logo"))}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={artistSaving} className="block mt-2 w-full text-xs" onChange={event=>{const file=event.target.files?.[0];if(file&&file.size<=10*1024*1024&&['image/jpeg','image/png','image/webp'].includes(file.type)){setArtistEditFile(file);setArtistError('');}else if(file)setArtistError('JPG / PNG / WebP · max 10 MB');}}/></label>{artistEditLogo&&<button type="button" className="text-xs text-violet-300" onClick={()=>{setArtistEditLogo(null);setArtistEditFile(null);}}>{mt("Quitar logo","Remove logo")}</button>}<p className="text-xs text-white/65">{mt("Se reutiliza en todas las canciones de este artista.","Reused across all songs by this artist.")}</p>{artistError&&<p role="alert" className="text-red-300 text-sm">{artistError}</p>}<button type="submit" disabled={artistSaving} className="w-full rounded-xl bg-primary p-3 font-semibold text-primary-foreground disabled:opacity-50">{artistSaving?'…':mt("Guardar artista","Save artist")}</button></form></div>;
+  function renderMusicScreen(){
   if (musicAccess === 'active' && playerOpen) return <div className="relative flex min-h-[100dvh] flex-col overflow-x-hidden bg-[#100d12] px-6 pb-[calc(env(safe-area-inset-bottom,0px)+42px)] pt-[calc(env(safe-area-inset-top,0px)+22px)] text-white">
     <div className="pointer-events-none absolute inset-x-0 top-0 h-[100dvh] overflow-hidden" aria-hidden="true">
       {coverUrl && <div className="absolute inset-0 bg-cover bg-center opacity-75 scale-105" style={{ backgroundImage: `url("${coverUrl}")` }} />}
       <div className="absolute inset-0 bg-gradient-to-b from-[#100d12]/35 via-[#100d12]/60 to-[#100d12]/95" />
     </div>
     <header className="relative z-10 flex items-center justify-between">
-      <button type="button" onClick={() => { audioRef.current?.pause(); setPlaying(false); setPlayerOpen(false); }} aria-label={t("Volver al estudio")} className="grid h-11 w-11 place-items-center"><ChevronDown className="h-7 w-7" /></button>
+      <button type="button" onClick={() => { const a=activeAudio();if(a?.dataset.clipPreview==='true'){a.pause();delete a.dataset.clipPreview;delete a.dataset.clipEnd;}setPlayerOpen(false); }} aria-label={t("Volver al estudio")} className="grid h-11 w-11 place-items-center"><ChevronDown className="h-7 w-7" /></button>
       <span className="text-center text-sm font-semibold">ECHO Music · {loadingSharedId?(mt("Cargando audio…","Loading audio…")):selectedTrack?.status==='saved_audio'||audioUrl?(playing?t("Reproduciendo"):(mt("Canción","Track"))):t("Preparada")}</span>
       <button type="button" onClick={() => setPlayerOptionsOpen(true)} aria-label={mt("Más opciones","More options")} className="grid h-11 w-11 place-items-center"><MoreHorizontal className="h-6 w-6" /></button>
     </header>
@@ -1001,19 +987,19 @@ export default function EchoMusicPage() {
       {coverUrl ? <img src={coverUrl} alt={t("Portada de ")+title} className="mx-auto h-auto w-auto max-w-full max-h-[46dvh] rounded-sm object-contain shadow-2xl" onError={()=>{if(selectedTrack?.coverPath)setCoverLoadError(true);}}/>:selectedTrack?.coverPath?<div className="mx-auto grid aspect-square w-full max-w-[240px] place-items-center rounded-xl bg-white/5"><Music2 className="h-10 w-10 text-white/50"/><p className="text-xs text-white/60">{coverLoadError?(mt("No se pudo cargar la portada","Artwork unavailable")):(mt("Cargando portada…","Loading cover…"))}</p></div>:null}{coverLoadError&&selectedTrackId&&<button type="button" onClick={()=>setCoverRetry(n=>n+1)} className="mx-auto text-xs text-violet-300">{mt("Reintentar portada","Retry artwork")}</button>}
       <div><h1 className="text-2xl font-bold">{title}</h1><p className="mt-1 text-sm text-white/70">{currentArtist} · ECHO Music</p></div>
       <div>
-        <input type="range" min={0} max={Math.max(actualDuration, 1)} step={0.1} value={Math.min(elapsed, Math.max(actualDuration, 1))} disabled={!audioUrl || !actualDuration} onChange={event => { const audio = audioRef.current; if (audio) { audio.currentTime = Number(event.target.value); setElapsed(audio.currentTime); } }} aria-label={t("Progreso de la canción")} className="w-full accent-white disabled:opacity-40" />
+        <input type="range" min={0} max={Math.max(actualDuration, 1)} step={0.1} value={Math.min(elapsed, Math.max(actualDuration, 1))} disabled={!audioUrl || !actualDuration} onChange={event => { const audio = activeAudio(); if (audio) { audio.currentTime = Number(event.target.value); setElapsed(audio.currentTime); } }} aria-label={t("Progreso de la canción")} className="w-full accent-white disabled:opacity-40" />
         <div className="mt-1 flex justify-between text-xs text-white/65"><span>{formatTime(elapsed)}</span><span>{audioUrl && actualDuration ? formatTime(actualDuration) : '--:--'}</span></div>
         {playbackError&&<div role="alert" className="mt-3 rounded-xl bg-black/50 p-3 text-sm"><p>{mt("No se pudo cargar el audio.","Could not load audio.")} {playbackError}</p>{selectedTrackId&&selectedTrack&&<button type="button" className="mt-2 rounded-full border border-white/40 px-4 py-2" onClick={()=>void openLibraryItem(selectedTrack)}>{mt("Reintentar","Retry")}</button>}</div>}
         <div className="mt-6 flex items-center justify-between gap-2">
-          <button type="button" onClick={() => setShuffleTracks(value => !value)} aria-label={mt("Aleatorio","Shuffle")} aria-pressed={shuffleTracks} className={shuffleTracks ? 'text-[#e3a0b6]' : 'text-white/65'}><Shuffle className="h-5 w-5" /></button>
+          <button type="button" onClick={() => {setShuffleTracks(value => !value);global.setShuffle(!global.shuffle);}} aria-label={mt("Aleatorio","Shuffle")} aria-pressed={globalSession?global.shuffle:shuffleTracks} className={(globalSession?global.shuffle:shuffleTracks) ? 'text-[#e3a0b6]' : 'text-white/65'}><Shuffle className="h-5 w-5" /></button>
           <button type="button" disabled={playableTracks.length < 2} onClick={() => skipTrack(-1)} aria-label={mt("Canción anterior","Previous track")} className="disabled:opacity-30"><SkipBack className="h-7 w-7 fill-current" /></button>
-          <button type="button" disabled={!audioUrl} onClick={() => { const audio = audioRef.current; if (!audio) return; if (audio.paused) void audio.play().catch(error => {setPlaying(false);setPlaybackError(error instanceof Error?error.message:'PLAYBACK_FAILED');}); else audio.pause(); }} aria-label={playing ? t("Pausar") : t("Reproducir")} className="grid h-16 w-16 place-items-center rounded-full bg-white text-black disabled:opacity-40">{playing ? <Pause className="h-8 w-8 fill-current" /> : <Play className="ml-1 h-8 w-8 fill-current" />}</button>
+          <button type="button" disabled={!audioUrl} onClick={() => { const audio = activeAudio(); if (!audio) return; if (audio.paused) void audio.play().catch(error => {setPlaying(false);setPlaybackError(error instanceof Error?error.message:'PLAYBACK_FAILED');}); else audio.pause(); }} aria-label={playing ? t("Pausar") : t("Reproducir")} className="grid h-16 w-16 place-items-center rounded-full bg-white text-black disabled:opacity-40">{playing ? <Pause className="h-8 w-8 fill-current" /> : <Play className="ml-1 h-8 w-8 fill-current" />}</button>
           <button type="button" disabled={playableTracks.length < 2} onClick={() => skipTrack(1)} aria-label={mt("Siguiente canción","Next track")} className="disabled:opacity-30"><SkipForward className="h-7 w-7 fill-current" /></button>
-          <button type="button" onClick={() => setRepeatTrack(value => !value)} aria-label={mt("Repetir canción","Repeat track")} aria-pressed={repeatTrack} className={repeatTrack ? 'text-[#e3a0b6]' : 'text-white/65'}><Repeat2 className="h-5 w-5" /></button>
+          <button type="button" onClick={() => {setRepeatTrack(value => !value);global.setRepeat(!global.repeat);}} aria-label={mt("Repetir canción","Repeat track")} aria-pressed={globalSession?global.repeat:repeatTrack} className={(globalSession?global.repeat:repeatTrack) ? 'text-[#e3a0b6]' : 'text-white/65'}><Repeat2 className="h-5 w-5" /></button>
         </div>
       </div>
     </div>
-    {selectedTrack && <div className="relative z-10 mx-auto w-full max-w-lg"><MusicTrackDetails key={selectedTrack.id} details={selectedTrack.trackDetails} title={selectedTrack.title} dnaImage={dnaImage} dnaArtistAvatar={bandAvatarUrl} editDna={selectedTrackId?()=>{setDnaError('');setDnaEditorOpen(true);}:undefined} syncLyrics={selectedTrackId&&selectedTrack.trackDetails?.lyrics?()=>void syncSavedLyrics(selectedTrack):undefined} syncing={playerSync?.id===selectedTrack.id&&playerSync.busy} syncNote={playerSync?.id===selectedTrack.id?playerSync.note:''} contributorImage={contributorImage} artist={currentArtist} cover={artistLogoUrl} artistBio={selectedTrack.artistBio??profileTrack?.artistBio??selectedTrack.trackDetails?.artistBio} editArtist={selectedTrackId&&library.some(item=>item.id===selectedTrackId)?()=>startArtistEdit(selectedTrack):undefined} elapsed={elapsed} seek={time=>{if(audioRef.current&&Number.isFinite(audioRef.current.duration)){audioRef.current.currentTime=Math.min(time,audioRef.current.duration);setElapsed(audioRef.current.currentTime);}}} es={interfaceLanguage==='es'} edit={selectedTrackId&&library.some(item=>item.id===selectedTrackId)?section=>{setPlayerOptionsOpen(false);startEditingTrack(selectedTrack,section??null);}:undefined} related={library.filter(item=>item.id!==selectedTrack.id&&item.status==='saved_audio'&&(item.artistName||me.name)===currentArtist)} onRelated={id=>{const track=library.find(item=>item.id===id);if(track)void openLibraryItem(track);}} /></div>}
+    {selectedTrack && <div className="relative z-10 mx-auto w-full max-w-lg"><MusicTrackDetails key={selectedTrack.id} details={selectedTrack.trackDetails} title={selectedTrack.title} dnaImage={dnaImage} dnaArtistAvatar={bandAvatarUrl} editDna={selectedTrackId&&selectedTrack.characterId===me.id?()=>{setDnaError('');setDnaEditorOpen(true);}:undefined} syncLyrics={selectedTrackId&&selectedTrack.characterId===me.id&&selectedTrack.trackDetails?.lyrics?()=>void syncSavedLyrics(selectedTrack):undefined} syncing={playerSync?.id===selectedTrack.id&&playerSync.busy} syncNote={playerSync?.id===selectedTrack.id?playerSync.note:''} contributorImage={contributorImage} artist={currentArtist} cover={artistLogoUrl} artistBio={selectedTrack.artistBio??profileTrack?.artistBio??selectedTrack.trackDetails?.artistBio} editArtist={selectedTrackId&&selectedTrack.characterId===me.id&&library.some(item=>item.id===selectedTrackId)?()=>startArtistEdit(selectedTrack):undefined} elapsed={elapsed} seek={time=>{const a=activeAudio();if(a&&Number.isFinite(a.duration)){a.currentTime=Math.min(time,a.duration);setElapsed(a.currentTime);}}} es={interfaceLanguage==='es'} edit={selectedTrackId&&selectedTrack.characterId===me.id&&library.some(item=>item.id===selectedTrackId)?section=>{setPlayerOptionsOpen(false);startEditingTrack(selectedTrack,section??null);}:undefined} related={library.filter(item=>item.id!==selectedTrack.id&&item.status==='saved_audio'&&(item.artistName||me.name)===currentArtist)} onRelated={id=>{const track=library.find(item=>item.id===id);if(track)void openLibraryItem(track);}} /></div>}
     {trackEditor}{artistEditor}
     {dnaEditorOpen&&selectedTrackId&&<div className="fixed inset-0 z-[135] flex items-end justify-center bg-black/75" onClick={()=>!dnaBusy&&setDnaEditorOpen(false)}><section role="dialog" aria-modal="true" aria-label="Song DNA" onClick={event=>event.stopPropagation()} className="max-h-[85dvh] w-full max-w-xl space-y-4 overflow-y-auto rounded-t-3xl bg-[#252327] p-5 pb-[calc(env(safe-area-inset-bottom,0px)+24px)]"><div className="flex items-center justify-between"><h2 className="text-lg font-bold">{mt("Editar fotos de Song DNA","Edit Song DNA photos")}</h2><button type="button" disabled={!!dnaBusy} onClick={()=>setDnaEditorOpen(false)}><X/></button></div><p className="text-sm text-white/65">{mt("Estas fotos son exclusivas de esta canción. No cambian los perfiles ni el logo de la banda.","Photos are specific to this song and do not change profiles or the band logo.")}</p>{dnaNames.map((name,i)=>{const custom=dnaImage(name),image=custom||(i===0?bandAvatarUrl:contributorImage(name));return <div key={name} className="flex gap-3 items-center border-b border-white/10 pb-3"><div className="h-16 w-16 shrink-0 overflow-hidden rounded-full bg-white/10 grid place-items-center">{image?<img src={image} alt={name} className="h-full w-full object-cover"/>:<span>{name.charAt(0)}</span>}</div><div className="min-w-0 flex-1"><p className="font-semibold text-sm">{name}</p><label className="mt-2 block cursor-pointer text-xs text-violet-300">{dnaBusy===name?(mt("Guardando…","Saving…")):(mt("Cambiar foto","Change photo"))}<input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp" disabled={!!dnaBusy} onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void saveDnaPortrait(name,file);}}/></label>{selectedTrack?.dnaPortraits?.[name.trim().toLowerCase()]&&<button type="button" disabled={!!dnaBusy} onClick={()=>void saveDnaPortrait(name,null)} className="mt-2 text-xs text-white/60">{mt("Restaurar foto original","Restore default photo")}</button>}</div></div>;})}{dnaError&&<p role="alert" className="text-red-300 text-sm">{dnaError}</p>}<button type="button" disabled={!!dnaBusy} onClick={()=>setDnaEditorOpen(false)} className="w-full rounded-xl bg-primary p-3 font-semibold text-primary-foreground">{mt("Listo","Done")}</button></section></div>}
     {playerOptionsOpen && <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/70" onClick={() => setPlayerOptionsOpen(false)}>
@@ -1030,15 +1016,15 @@ export default function EchoMusicPage() {
       <details className="rounded-xl border border-white/15 p-3 text-sm"><summary className="cursor-pointer font-semibold">{t("Elegir fragmento para compartir")}</summary><div className="mt-3">{audioUrl && actualDuration > 0 && <section className="rounded-xl border border-white/20 bg-white/10 p-4 space-y-3">
         <p className="text-sm font-semibold">{t("Elegir fragmento para compartir")}</p>
         <div className="flex gap-2">{([15, 30] as const).map(seconds => <button key={seconds} type="button" onClick={() => { setClipLength(seconds); setClipStart(start => Math.min(start, Math.max(0, actualDuration - seconds))); }} className={`rounded-full px-4 py-2 text-sm ${clipLength === seconds ? 'bg-white text-black' : 'border border-white/30'}`}>{seconds} s</button>)}</div>
-        <input type="range" aria-label={t("Inicio del fragmento")} min={0} max={Math.max(0, actualDuration - Math.min(clipLength, actualDuration))} step={1} value={clipStart} onChange={event => { const next = Number(event.target.value); setClipStart(next); if (audioRef.current) audioRef.current.currentTime = next; setElapsed(next); }} className="w-full accent-white" />
+        <input type="range" aria-label={t("Inicio del fragmento")} min={0} max={Math.max(0, actualDuration - Math.min(clipLength, actualDuration))} step={1} value={clipStart} onChange={event => { const next = Number(event.target.value); setClipStart(next); const a=activeAudio();if(a)a.currentTime=next; setElapsed(next); }} className="w-full accent-white" />
         <p className="text-xs text-white/70">{t("Fragmento: ")}{formatTime(clipStart)} – {formatTime(clipEnd)}. {t("Los fragmentos de canciones publicadas se pueden adjuntar desde Crear publicación o historia.")}</p>
-        <button type="button" onClick={() => { if (audioRef.current) { audioRef.current.currentTime = clipStart; audioRef.current.dataset.clipPreview = 'true'; } setElapsed(clipStart); void audioRef.current?.play().catch(() => setPlaying(false)); }} className="rounded-lg border border-white/30 px-3 py-2 text-xs font-semibold">{t("Escuchar fragmento")}</button>
+        <button type="button" onClick={() => { const a=activeAudio();if(a){a.currentTime=clipStart;a.dataset.clipPreview='true';a.dataset.clipEnd=String(clipEnd);} setElapsed(clipStart); void activeAudio()?.play().catch(() => setPlaying(false)); }} className="rounded-lg border border-white/30 px-3 py-2 text-xs font-semibold">{t("Escuchar fragmento")}</button>
       </section>}</div></details>
       <details className="rounded-xl bg-white/5 p-4 text-xs text-white/75"><summary className="cursor-pointer font-semibold">{t("Ver prompt preparado")}</summary><p className="mt-3 whitespace-pre-wrap">{preview}</p></details>
         </div>
       </section>
     </div>}
-    <audio ref={audioRef} src={audioUrl ?? undefined} preload="metadata" onLoadedMetadata={event => {setActualDuration(event.currentTarget.duration);setPlaybackError('');}} onError={()=>{if(audioUrl){setPlaying(false);setPlaybackError(mt("No se pudo reproducir este archivo.","Could not decode this audio."));}}} onTimeUpdate={event => { const time = event.currentTarget.currentTime; setElapsed(time); if (event.currentTarget.dataset.clipPreview === 'true' && time >= clipEnd) { event.currentTarget.pause(); delete event.currentTarget.dataset.clipPreview; } }} onPlay={() => { setPlaying(true); if(selectedTrackId&&selectedTrack?.id===selectedTrackId&&selectedTrack.status==='saved_audio'&&selectedTrack.trackDetails?.lyrics&&parseLyrics(selectedTrack.trackDetails.lyrics).timed===0&&!syncInFlight.current&&!autoSyncAttempts.current.has(selectedTrack.id)){autoSyncAttempts.current.add(selectedTrack.id);void syncSavedLyrics(selectedTrack);} if(selectedTrack?.status==='saved_audio' && selectedTrack.characterId===me.id){try{const key='echo:phone:'+(user?.id??'local')+':'+universeId+':'+me.id;const prev=JSON.parse(localStorage.getItem(key)??'{}')??{};localStorage.setItem(key,JSON.stringify({...prev,lastTrack:selectedTrack}));}catch{/* playback continues even when storage unavailable */}} }} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); if (repeatTrack && audioRef.current) { audioRef.current.currentTime = 0; void audioRef.current.play().catch(() => setPlaying(false)); } else if (playableTracks.length > 1 && selectedTrackId) skipTrack(1); }} />
+
   </div>;
   if (musicAccess !== 'active') return <div>
     <TopBar title="ECHO Music" onBack={back} />
@@ -1075,7 +1061,7 @@ export default function EchoMusicPage() {
         </section>}
     </main>
   </div>;
-  return <div><TopBar title="ECHO Music Studio" onBack={back} /><main className="mx-auto max-w-2xl space-y-5 px-4 pb-20 pt-5">
+  return <div><TopBar title="ECHO Music Studio" onBack={back} /><main className="mx-auto max-w-2xl space-y-5 px-4 pb-40 pt-5">
     {paidTestEnabled && <section className="rounded-2xl border border-primary/40 bg-card p-4">
       <h2 className="text-base font-semibold">{interfaceLanguage === 'es' ? 'Prueba de generación Mureka' : 'Mureka generation test'}</h2>
       <p className="mt-1 text-xs text-muted-foreground">{interfaceLanguage === 'es' ? 'Prueba única para la fundadora. Una solicitud paga, con confirmación antes de enviarla.' : 'One-time founder test. One paid request, with confirmation.'}</p>
@@ -1099,6 +1085,7 @@ export default function EchoMusicPage() {
         <button type="button" onClick={() => setLibraryFilter('saved_audio')} className={`rounded-xl px-3 py-3 text-sm font-semibold ${libraryFilter === 'saved_audio' ? 'bg-primary text-primary-foreground' : 'bg-secondary'}`}>{t("Canciones guardadas")}</button>
         <button type="button" onClick={() => setLibraryFilter('draft')} className={`rounded-xl px-3 py-3 text-sm font-semibold ${libraryFilter === 'draft' ? 'bg-primary text-primary-foreground' : 'bg-secondary'}`}>{t("Borradores")}</button>
       </div>
+      {libraryFilter==='saved_audio'&&<section className="space-y-3 rounded-2xl border border-border bg-card/60 p-3"><div className="flex gap-1 rounded-full bg-secondary/70 p-1">{(['all','favorites','playlists'] as const).map((v,i)=><button key={v} aria-pressed={collectionView===v} className={'flex-1 rounded-full px-2 py-2 text-xs '+(collectionView===v?'bg-card font-semibold shadow-sm':'text-muted-foreground')} onClick={()=>{setCollectionView(v);setPlaylistId('');}}>{interfaceLanguage==='es'?['Todas','Favoritas','Playlists'][i]:['All','Favorites','Playlists'][i]}</button>)}</div>{collection.error&&<p role="alert" className="text-xs text-destructive">{collection.error}</p>}{collectionView==='playlists'&&!playlist&&<><form className="flex gap-2" onSubmit={e=>{e.preventDefault();const name=playlistName.trim();if(!name)return;const id=crypto.randomUUID();void collection.change({action:'create',id,name}).then(ok=>{if(ok){setPlaylistId(id);setPlaylistName('');}});}}><input className="min-w-0 flex-1 rounded-xl bg-secondary px-3 py-2 text-sm" placeholder={mt('Nueva playlist','New playlist')} maxLength={80} value={playlistName} onChange={e=>setPlaylistName(e.target.value)}/><button disabled={!collection.ready||collection.busy||!playlistName.trim()} aria-label={mt('Crear playlist','Create playlist')} className="rounded-full bg-primary p-3 text-primary-foreground disabled:opacity-40"><Plus size={18}/></button></form>{collection.value.playlists.map(p=><button key={p.id} className="flex w-full items-center gap-3 rounded-xl bg-secondary/50 p-3 text-left" onClick={()=>setPlaylistId(p.id)}><ListMusic size={22}/><span className="flex-1"><strong className="block text-sm">{p.name}</strong><span className="text-xs text-muted-foreground">{p.trackIds.length} {mt('canciones','tracks')}</span></span></button>)}</>}{playlist&&collectionView==='playlists'&&<div className="flex items-center gap-2"><button className="min-w-0 flex-1 truncate text-left text-sm font-semibold" onClick={()=>setPlaylistId('')}>‹ {playlist.name}</button><button disabled={collection.busy} aria-label={mt('Renombrar playlist','Rename playlist')} onClick={()=>{const name=window.prompt(mt('Nombre de la playlist','Playlist name'),playlist.name)?.trim();if(name&&name.length<=80)void collection.change({action:'rename',id:playlist.id,name});}}>{mt('Renombrar','Rename')}</button><button disabled={collection.busy} aria-label={mt('Eliminar playlist','Delete playlist')} onClick={()=>{if(window.confirm(mt('¿Eliminar solo la playlist?','Delete only the playlist?')))void collection.change({action:'delete',id:playlist.id}).then(ok=>{if(ok)setPlaylistId('');});}}><Trash2 size={18}/></button></div>}</section>}
       {importTrackOpen && <div className="fixed inset-0 z-[110] flex items-end justify-center bg-black/75" onClick={() => !importTrackBusy && setImportTrackOpen(false)}>
         <section role="dialog" aria-modal="true" aria-label={interfaceLanguage === 'es' ? 'Subir canción' : 'Upload track'} onClick={event => event.stopPropagation()} className="w-full max-w-xl space-y-4 rounded-t-3xl border border-border bg-[#252327] px-5 pb-[calc(env(safe-area-inset-bottom,0px)+24px)] pt-5">
           <div className="flex items-center justify-between"><h2 className="font-semibold">{interfaceLanguage === 'es' ? 'Subir canción a mi biblioteca' : 'Upload to my library'}</h2><button type="button" disabled={importTrackBusy} onClick={() => setImportTrackOpen(false)} aria-label="Cerrar"><X className="h-5 w-5" /></button></div>
@@ -1117,8 +1104,10 @@ export default function EchoMusicPage() {
           <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-md bg-secondary">{coverFor(item) ? <img src={coverFor(item)} alt="" className="h-full w-full object-cover" /> : <Music2 className="h-7 w-7 text-primary" />}</div>
           <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{item.title}</p><p className="mt-1 truncate text-xs text-muted-foreground">{item.artistName || me.name} · {item.status === 'saved_audio' ? t("Audio guardado") : t("Prompt preparado")} · {formatTime(item.durationSeconds)}</p></div>
         </button>
+        {item.status==='saved_audio'&&<><button type="button" disabled={!collection.ready||collection.busy} aria-label={mt('Favorito','Favorite')} aria-pressed={collection.value.favorites.includes(item.id)} onClick={()=>void collection.change({action:'favorite',trackId:item.id,on:!collection.value.favorites.includes(item.id)})}><Heart size={19} fill={collection.value.favorites.includes(item.id)?'currentColor':'none'} className={collection.value.favorites.includes(item.id)?'text-primary':''}/></button><button type="button" aria-label={mt('Agregar a playlist','Add to playlist')} onClick={()=>setCollectionMenu(item.id)}><ListMusic size={19}/></button></>}
         <button type="button" onClick={() => setTrackMenuId(item.id)} aria-label={interfaceLanguage === 'es' ? 'Opciones de ' + item.title : 'Options for ' + item.title} className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-secondary"><MoreHorizontal className="h-6 w-6" /></button>
       </article>)}</div>}
+      {collectionMenu&&<div className="fixed inset-0 z-[105] flex items-end justify-center bg-black/70" onClick={()=>setCollectionMenu('')}><section role="dialog" aria-modal="true" aria-label={mt('Playlists','Playlists')} onClick={e=>e.stopPropagation()} className="w-full max-w-xl space-y-3 rounded-t-3xl bg-card p-5 pb-10"><div className="flex justify-between"><h2 className="font-semibold">{mt('Agregar a playlist','Add to playlist')}</h2><button aria-label="Close" onClick={()=>setCollectionMenu('')}><X size={19}/></button></div>{collection.value.playlists.map(p=><label key={p.id} className="flex items-center gap-3 rounded-xl bg-secondary/50 p-3 text-sm"><input type="checkbox" disabled={!collection.ready||collection.busy} checked={p.trackIds.includes(collectionMenu)} onChange={e=>void collection.change({action:'membership',id:p.id,trackId:collectionMenu,on:e.target.checked})}/>{p.name}</label>)}{!collection.value.playlists.length&&<p className="text-sm text-muted-foreground">{mt('Creá una playlist primero.','Create a playlist first.')}</p>}</section></div>}
       {trackMenuId && (() => {
         const item = library.find(track => track.id === trackMenuId);
         if (!item) return null;
@@ -1130,12 +1119,12 @@ export default function EchoMusicPage() {
             <div className="flex items-center gap-3 border-b border-white/10 px-5 py-5"><div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-lg bg-secondary">{coverFor(item) ? <img src={coverFor(item)} alt="" className="h-full w-full object-cover" /> : <Music2 className="h-7 w-7 text-primary" />}</div><div className="min-w-0 flex-1"><p className="truncate font-semibold">{item.title}</p><p className="text-xs text-muted-foreground">{item.artistName || me.name} · {formatTime(item.durationSeconds)}</p></div><button type="button" onClick={() => setTrackMenuId(null)} aria-label={interfaceLanguage === 'es' ? 'Cerrar' : 'Close'} className="grid h-10 w-10 place-items-center"><X className="h-5 w-5" /></button></div>
             <div className="max-h-[65dvh] overflow-y-auto">
               <label className="flex cursor-pointer items-center gap-4 px-5 py-4 text-sm font-medium"><Upload className="h-5 w-5" /><span>{coverUploadingId === item.id ? (interfaceLanguage === 'es' ? 'Subiendo portada…' : 'Uploading artwork…') : (interfaceLanguage === 'es' ? 'Importar portada' : 'Upload cover art')}</span><input type="file" accept="image/jpeg,image/png,image/webp" disabled={!!coverUploadingId} className="sr-only" onChange={event => { void uploadTrackCover(item, event.target.files?.[0]); event.target.value = ''; }} /></label>
-              {menuAction(interfaceLanguage === 'es' ? 'Editar canción, letra y créditos' : 'Edit song, lyrics and credits', <Music2 className="h-5 w-5" />, () => startEditingTrack(item))}
+              {item.characterId===me.id&&menuAction(interfaceLanguage === 'es' ? 'Editar canción, letra y créditos' : 'Edit song, lyrics and credits', <Music2 className="h-5 w-5" />, () => startEditingTrack(item))}
               {menuAction(interfaceLanguage === 'es' ? 'Abrir reproductor' : 'Open player', <Play className="h-5 w-5" />, () => void openLibraryItem(item))}
-              {generated && menuAction(t("Guardar voz"), <Mic2 className="h-5 w-5" />, () => { setVoiceSource(item); setVoiceStart(0); setVoiceLength(Math.min(20, item.durationSeconds)); setVoiceCloneConsent(false); setVoiceCloneQuote(''); setStudioTab('create'); })}
+              {generated && item.characterId===me.id&&menuAction(t("Guardar voz"), <Mic2 className="h-5 w-5" />, () => { setVoiceSource(item); setVoiceStart(0); setVoiceLength(Math.min(20, item.durationSeconds)); setVoiceCloneConsent(false); setVoiceCloneQuote(''); setStudioTab('create'); })}
               {generated && menuAction(downloadingId === item.id ? t("Descargando…") : t("Descargar"), <Download className="h-5 w-5" />, () => void downloadLibraryTrack(item), !!downloadingId)}
-              {item.status === 'saved_audio' && menuAction(publishingId === item.id ? '…' : item.publishedAt ? t("Dejar privado") : t("Compartir"), item.publishedAt ? <Lock className="h-5 w-5" /> : <Share2 className="h-5 w-5" />, () => void togglePublish(item), !!publishingId)}
-              {!generated && menuAction(interfaceLanguage === 'es' ? 'Eliminar de la biblioteca' : 'Remove from library', <Trash2 className="h-5 w-5" />, () => deleteDraft(item.id))}
+              {item.characterId===me.id&&item.status === 'saved_audio' && menuAction(publishingId === item.id ? '…' : item.publishedAt ? t("Dejar privado") : t("Compartir"), item.publishedAt ? <Lock className="h-5 w-5" /> : <Share2 className="h-5 w-5" />, () => void togglePublish(item), !!publishingId)}
+              {item.characterId===me.id&&!generated && menuAction(interfaceLanguage === 'es' ? 'Eliminar de la biblioteca' : 'Remove from library', <Trash2 className="h-5 w-5" />, () => deleteDraft(item.id))}
             </div>
           </section>
         </div>;
@@ -1233,4 +1222,8 @@ export default function EchoMusicPage() {
       <button type="button" onClick={() => setVoiceSource(null)} className="rounded-xl border border-border px-4 py-2 text-sm">{t("Cerrar")}</button>
     </section>}
   </main></div>;
+  }
+  return <>{renderMusicScreen()}{musicAccess==='active'&&<audio ref={audioRef} src={globalSession?undefined:(audioUrl??undefined)} preload="metadata" onLoadedMetadata={event => {setActualDuration(event.currentTarget.duration);setPlaybackError('');}} onError={()=>{if(audioUrl){setPlaying(false);setPlaybackError(mt("No se pudo reproducir este archivo.","Could not decode this audio."));}}} onTimeUpdate={event => { const time = event.currentTarget.currentTime; setElapsed(time); if (event.currentTarget.dataset.clipPreview === 'true' && time >= clipEnd) { event.currentTarget.pause(); delete event.currentTarget.dataset.clipPreview; } }} onPlay={() => { setPlaying(true); if(selectedTrackId&&selectedTrack?.id===selectedTrackId&&selectedTrack.status==='saved_audio'&&selectedTrack.trackDetails?.lyrics&&parseLyrics(selectedTrack.trackDetails.lyrics).timed===0&&!syncInFlight.current&&!autoSyncAttempts.current.has(selectedTrack.id)){autoSyncAttempts.current.add(selectedTrack.id);void syncSavedLyrics(selectedTrack);} if(selectedTrack?.status==='saved_audio' && selectedTrack.characterId===me.id){try{const key='echo:phone:'+(user?.id??'local')+':'+universeId+':'+me.id;const prev=JSON.parse(localStorage.getItem(key)??'{}')??{};localStorage.setItem(key,JSON.stringify({...prev,lastTrack:selectedTrack}));}catch{/* playback continues even when storage unavailable */}} }} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); const a=activeAudio();if (repeatTrack && a) { a.currentTime = 0; void a.play().catch(() => setPlaying(false)); } else if (playableTracks.length > 1 && selectedTrackId) skipTrack(1); }} />}
+  {musicAccess==='active'&&!playerOpen&&audioUrl&&<aside className="fixed bottom-[max(76px,calc(env(safe-area-inset-bottom)+62px))] left-1/2 z-40 flex w-[min(94vw,620px)] -translate-x-1/2 items-center gap-3 rounded-2xl border border-border bg-card/95 p-3 shadow-xl backdrop-blur-xl"><button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={()=>setPlayerOpen(true)}><span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-secondary">{coverUrl?<img src={coverUrl} alt="" className="h-full w-full object-cover"/>:<Music2 size={20}/>}</span><span className="min-w-0 flex-1"><strong className="block truncate text-sm">{selectedTrack?.title??title}</strong><span className="block truncate text-xs text-muted-foreground">{selectedTrack?.artistName??'ECHO Music'}</span></span></button><button aria-label={playing?t("Pausar"):t("Reproducir")} onClick={()=>{const p=activeAudio();if(!p)return;if(p.paused)void p.play().catch(()=>setPlaying(false));else p.pause();}}>{playing?<Pause size={20}/>:<Play size={20}/>}</button><button aria-label="Next" disabled={playableTracks.length<2||!selectedTrackId} onClick={()=>skipTrack(1)}><SkipForward size={20}/></button><button aria-label={t("Cerrar")} onClick={()=>{if(globalSession)global.stop();else activeAudio()?.pause();setFollowGlobal(false);setPlaying(false);setLocalAudioUrl(null);setSavedAudioPath(null);}}><X size={18}/></button></aside>}</>;
+
 }

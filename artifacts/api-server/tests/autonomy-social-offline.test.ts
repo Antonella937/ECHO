@@ -178,3 +178,134 @@ test("Kindroid history recovery imports only the original matching turn", async 
   assert.equal(originalKindroidReply([user,reply,{...user,id:"u2",timestamp:sentAt/1000+40}],expected,"kin-id",sentAt),null);
   assert.equal(originalKindroidReply([{...user,message:"unrelated"},reply],expected,"kin-id",sentAt),null);
 });
+
+test("opt-in autonomous story comment is public, bounded and unique",()=>{
+  const previous=process.env.ECHO_AUTONOMOUS_STORY_COMMENTS_ENABLED;
+  try {
+    process.env.ECHO_AUTONOMOUS_STORY_COMMENTS_ENABLED="true";
+    const s=fixture();
+    s.stories=[{id:"story-comment-test",authorId:"noah",image:"",caption:"Coffee",createdAt:NOW,seenBy:[],origin:"user"}];
+    const op={situation:"story_reaction",storyId:"story-comment-test"} as Opportunity;
+    const mentioned=s.characters.find(c=>c.id==="nela")!;
+    const d={...decision("draft","story_reaction","Coffee time! @"+mentioned.handle),reaction:null};
+    const out=apply(s,op,d);
+    assert.equal(out.state.stories[0].storyComments?.[0].text,d.text);
+    assert.equal(out.state.messages.length,0);
+    assert.ok(out.state.notifications.some(n=>n.kind==="story_comment"));
+    assert.ok(out.state.notifications.some(n=>n.kind==="mention"&&n.recipientId==="nela"));
+    assert.throws(()=>apply(out.state,op,d),SocialExecutionError);
+    assert.throws(()=>apply({...s,stories:[{...s.stories[0],closeFriendsOnly:true}]},op,d),SocialExecutionError);
+    process.env.ECHO_AUTONOMOUS_STORY_COMMENTS_ENABLED="false";
+    assert.throws(()=>apply(s,op,d),SocialExecutionError);
+  } finally {if(previous===undefined)delete process.env.ECHO_AUTONOMOUS_STORY_COMMENTS_ENABLED;else process.env.ECHO_AUTONOMOUS_STORY_COMMENTS_ENABLED=previous;}
+});
+
+import { canText, phoneTextOpportunity, textAnchor, groupTextAllowed, groupTextOpportunity } from "../src/autonomy/phone-text-policy";
+test("Texts permission is mutual and a channel-only block denies both directions",()=>{
+ const prefs={a:{aliases:{b:"B"},favorites:[]},b:{aliases:{a:"A"},favorites:[]}};
+ assert.equal(canText({prefs},"a","b"),true);
+ assert.equal(canText({prefs:{a:prefs.a}},"a","b"),false);
+ assert.equal(canText({prefs,textBlocks:{b:["a"]}},"a","b"),false);
+ assert.equal(canText({prefs,textBlocks:{b:["a"]}},"b","a"),false);
+});
+test("Texts automation waits for an unanswered incoming message and cannot repeat daily",()=>{
+ const now=Date.parse("2026-12-10T12:00:00Z");
+ const prefs={a:{aliases:{b:"B"},favorites:[]},b:{aliases:{a:"A"},favorites:[]}};
+ const message={id:"m1",from:"b",to:"a",text:"hey",date:new Date(now-120000).toISOString()};
+ const s={prefs,messages:[message]};
+ const route={actor:"a",peer:"b",start:true,reply:true};
+ assert.equal(phoneTextOpportunity(s,route,now)?.anchor,"m1");
+ assert.equal(phoneTextOpportunity({...s,textAutoAttempts:[{actor:"a",at:new Date(now-1000).toISOString()}]},route,now),undefined);
+ assert.equal(phoneTextOpportunity({...s,messages:[{...message,hiddenFor:["a"]}]},route,now),undefined);
+ assert.equal(phoneTextOpportunity({...s,messages:[{...message,audioRef:"/objects/r2/x"}]},route,now),undefined);
+ assert.equal(phoneTextOpportunity({...s,messages:[{...message,from:"a",to:"b"}]},route,now),undefined);
+ assert.ok(phoneTextOpportunity({...s,messages:[]},route,now));
+ assert.notEqual(textAnchor(message),textAnchor({...message,text:"changed"}));
+ assert.notEqual(textAnchor(message),textAnchor({...message,hiddenFor:["a"]}));
+});
+
+test("Texts group requires all members active and mutually saved, including non-creator pairs",()=>{
+ const prefs={a:{aliases:{b:"B",c:"C"},favorites:[]},b:{aliases:{a:"A",c:"C"},favorites:[]},c:{aliases:{a:"A",b:"B"},favorites:[]}};
+ const group={members:["a","b","c"]};const active=new Set(group.members);
+ assert.equal(groupTextAllowed({prefs},group,active),true);
+ assert.equal(groupTextAllowed({prefs},group,new Set(["a","b"])),false);
+ assert.equal(groupTextAllowed({prefs,textBlocks:{b:["c"]}},group,active),false);
+ assert.equal(groupTextAllowed({prefs}, {members:["a","a","b"]},active),false);
+});
+
+test("group Texts autonomy ignores other groups, hidden anchors and autonomous chains",()=>{
+ const now=Date.parse("2026-12-10T12:00:00Z"),active=new Set(["a","b","c"]);
+ const prefs={a:{aliases:{b:"B",c:"C"},favorites:[]},b:{aliases:{a:"A",c:"C"},favorites:[]},c:{aliases:{a:"A",b:"B"},favorites:[]}};
+ const m={id:"m",groupId:"g",from:"b",text:"rehearsal?",date:new Date(now-600000).toISOString()};
+ const s={prefs,messages:[],textGroups:[{id:"g",members:["a","b","c"]}],groupMessages:[m,{...m,id:"private",groupId:"other"}]};
+ const route={actor:"a",peer:"g",start:true,reply:true};
+ assert.equal(groupTextOpportunity(s,route,active,now)?.anchor,"m");
+ assert.equal(groupTextOpportunity(s,route,active,now)?.history.length,1);
+ assert.equal(groupTextOpportunity({...s,textAutoAttempts:[{id:"m",actor:"b",at:m.date}]},route,active,now),undefined);
+ assert.equal(groupTextOpportunity({...s,groupMessages:[{...m,hiddenFor:["a"]}]},route,active,now),undefined);
+ assert.equal(groupTextOpportunity({...s,textBlocks:{c:["b"]}},route,active,now),undefined);
+ assert.equal(groupTextOpportunity(s,route,new Set(["a","b"]),now),undefined);
+});
+
+import {worldRoute,positionOf,worldClock,type WorldState} from "../../echo/src/lib/world-model";
+test("World uses the same fictional street coordinates and timed arrival across views",()=>{
+ const a={id:"a",name:"Studio",world:"buenos-aires" as const,x:12,y:16},b={id:"b",name:"Home",world:"buenos-aires" as const,x:74,y:76};
+ const s:WorldState={places:[a,b],positions:[{character:"kin",from:"a",to:"b",start:1000,end:61000,route:"streets"}]};
+ const pts=worldRoute(a,b);
+ assert.deepEqual(pts[0],[a.x,a.y]);assert.deepEqual(pts.at(-1),[b.x,b.y]);
+ assert.equal(positionOf(s,"kin",31000)?.progress,.5);
+ assert.equal(positionOf(s,"kin",61000)?.moving,false);assert.equal(positionOf(s,"kin",61000)?.to.id,"b");
+ assert.equal(positionOf(s,"missing",31000),undefined);
+});
+test("World intercity travel stays in the origin city until arrival; clock is city-local",()=>{
+ const a={id:"a",name:"Airport A",world:"buenos-aires" as const,x:12,y:16},b={id:"b",name:"Airport B",world:"seoul" as const,x:74,y:76};
+ const s:WorldState={places:[a,b],positions:[{character:"kin",from:"a",to:"b",start:1000,end:61000,route:"flight"}]};
+ assert.deepEqual(worldRoute(a,b),[]);assert.equal(positionOf(s,"kin",31000)?.world,"buenos-aires");assert.equal(positionOf(s,"kin",61000)?.world,"seoul");
+ const time=Date.parse("2026-12-10T12:00:00Z");assert.equal(worldClock("buenos-aires",time),"09:00");assert.equal(worldClock("seoul",time),"21:00");
+});
+
+import {worldDecision,completedVisit,ownWorldContext,type World as PolicyWorld,type Actor as WorldActor} from "../src/autonomy/world-policy";
+import {worldTimestamp,worldDateTime} from "../../echo/src/lib/world-model";
+test("World routines require opt-in, established origin, unique exact place and local schedule",()=>{
+ const now=Date.parse("2026-12-10T12:00:00Z");
+ const home={id:"home",name:"Home",world:"buenos-aires" as const,x:12,y:16},studio={id:"studio",name:"Estudio Feral",world:"buenos-aires" as const,x:31,y:36};
+ const s:PolicyWorld={places:[home,studio],positions:[{character:"kin",from:null,to:"home",start:now-1000,end:now-1000,route:"streets"}],automation:["kin"]};
+ const actor:WorldActor={id:"kin",configuration:{routine:{timezone:"America/Argentina/Buenos_Aires",entries:[{id:"r",title:"Ensayo",activity:"Playing drums",location:"Estudio Feral",weekdays:[4],start:"08:30",end:"11:00"}]}}};
+ const p=worldDecision(s,actor,now);assert.equal(p?.to,"studio");assert.equal(p?.activity?.label,"Playing drums");assert.ok(p&&p.end>now);
+ assert.equal(worldDecision({...s,automation:[]},actor,now),undefined);
+ assert.equal(worldDecision({...s,positions:[]},actor,now),undefined);
+ assert.equal(worldDecision({...s,places:[home,studio,{...studio,id:"duplicate"}]},actor,now),undefined);
+ assert.equal(worldDecision({...s,positions:[{...s.positions[0],manualUntil:now+1000}]},actor,now),undefined);
+ assert.equal(worldDecision({...s,positions:[p!]},actor,p!.end),undefined);
+ const visit=completedVisit({...s,positions:[p!]},"kin",p!.end);assert.equal(visit?.placeId,"studio");
+ assert.equal(completedVisit({...s,positions:[p!],visits:[visit!]},"kin",p!.end),undefined);
+ assert.equal(ownWorldContext({...s,positions:[p!]},"kin",now)?.destination,"Estudio Feral");
+ assert.equal(ownWorldContext({...s,positions:[p!]},"other",now),undefined);
+});
+test("World requires explicitly approved airport-to-airport flight and respects arrival time",()=>{
+ const now=Date.parse("2026-12-10T12:00:00Z");
+ const a={id:"a",name:"Airport A",world:"buenos-aires" as const,x:12,y:16,kind:"airport"},b={id:"b",name:"Airport B",world:"seoul" as const,x:74,y:76,kind:"airport"};
+ const s:PolicyWorld={places:[a,b],positions:[{character:"kin",from:null,to:"a",start:now-1000,end:now-1000,route:"streets"}],automation:["kin"],agenda:[{id:"flight",character:"kin",originId:"a",placeId:"b",title:"Flight",start:now,end:now+3600000,kind:"flight"}]};
+ const p=worldDecision(s,{id:"kin"},now);assert.equal(p?.route,"flight");assert.equal(p?.end,now+3600000);
+ assert.equal(worldDecision({...s,agenda:[]},{id:"kin"},now),undefined);
+ assert.equal(worldDecision(s,{id:"kin"},now+36*60000),undefined);
+ assert.equal(worldDecision({...s,agenda:[{...s.agenda![0],originId:"b"}]},{id:"kin"},now),undefined);
+ assert.equal(worldTimestamp("buenos-aires","2026-12-10T09:00"),now);
+ assert.equal(worldTimestamp("seoul","2026-12-10T21:00"),now);
+ assert.equal(worldDateTime("seoul",now),"2026-12-10T21:00");
+});
+
+import {confirmedAffection,affectionPair} from "../src/autonomy/phone-affection-policy";
+test("Private affection capture requires reciprocal completed fictional moments and fresh visible evidence",()=>{
+ const now=Date.parse("2026-12-10T12:00:00Z");
+ const a={id:"a",senderId:"kin",recipientId:"peer",text:"I kissed you.",createdAt:new Date(now-120000).toISOString(),threadId:"thread"};
+ const b={id:"b",senderId:"peer",recipientId:"kin",text:"I kissed you back.",createdAt:new Date(now-60000).toISOString(),threadId:"thread"};
+ assert.equal(confirmedAffection("Te abracé."),"affection");
+ for(const text of ["I want to kiss you","Did we kiss?","I never kissed you","We might kiss","Te quiero besar","I dreamed we kissed"])assert.equal(confirmedAffection(text),null);
+ assert.deepEqual(affectionPair([a,b],"kin","peer",now-180000,[],now),{kind:"kiss",at:now-60000,evidence:["a","b"]});
+ assert.equal(affectionPair([a,b],"kin","peer",now-30000,[],now),null);
+ assert.equal(affectionPair([a,b],"kin","peer",now-180000,["a"],now),null);
+ assert.equal(affectionPair([a,{...b,hiddenForIds:["peer"]}],"kin","peer",now-180000,[],now),null);
+ assert.equal(affectionPair([a,{...b,threadId:"other"}],"kin","peer",now-180000,[],now),null);
+ assert.equal(affectionPair([a,{...b,text:"I hugged you"}],"kin","peer",now-180000,[],now),null);
+});

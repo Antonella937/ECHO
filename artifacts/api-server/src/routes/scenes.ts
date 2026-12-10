@@ -1,3 +1,5 @@
+import {approvedPublicCanon} from "../lib/public-web-canon";
+import {confirmedRewindTail} from "../lib/channel-rewind";
 import { sharedChannel, generateSharedKindroid, hasSharedChannelBinding } from "../ai-engine/hybrid-shared-channel";
 import { hasSecondaryKyruneParticipant, isLocalSecondaryKyruneChannel } from '../ai-engine/character-engine';
 import { isApartment4BKyruneEnabled, isApartment4BKyruneUniverse, kyruneChatNarration, kyruneProvider, landonEarlyRoommateGuidance } from '../ai-engine/kyrune';
@@ -116,6 +118,38 @@ scenesRouter.delete("/scenes/:sceneId", async (req, res) => {
     res.json({ deleted: true });
   } catch { res.status(503).json({ error: "SCENE_DELETE_FAILED" }); }
 });
+
+scenesRouter.post("/scenes/:sceneId/rewind",async(req,res)=>{
+ const p=scope.extend({actorId:id,anchorId:id,expectedIds:z.array(id).min(1).max(499)}).strict().safeParse(req.body),s=id.safeParse(req.params.sceneId);
+ if(!p.success||!s.success){res.status(400).json({error:"INVALID_REWIND"});return;}
+ const {universeId,actorId,anchorId,expectedIds}=p.data,ownerId=req.userId!,sceneId=s.data;
+ try{
+ const result=await db.transaction(async tx=>{
+  const [u]=await tx.select().from(echoUniversesTable).where(and(eq(echoUniversesTable.ownerId,ownerId),eq(echoUniversesTable.universeId,universeId))).for("update").limit(1);
+  if(!u||u.archivedAt||u.deletedAt||u.state.currentCharacterId!==actorId||u.state.primaryCharacterId!==actorId)return {status:403,error:"INVALID_IDENTITY"};
+  const row=await tx.execute(sql`SELECT participant_ids,status,turn_settings FROM echo_scenes WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId} FOR UPDATE`);
+  const scene=row.rows[0],turn=(scene?.turn_settings??{}) as {kindroidGroupId?:string;order?:string[]};
+  if(!scene||!Array.isArray(scene.participant_ids)||!scene.participant_ids.includes(actorId))return {status:403,error:"SCENE_VIEWER_NOT_ALLOWED"};
+  if(scene.status!=="paused")return {status:409,error:"REWIND_PAUSE_SCENE"};
+  if(turn.kindroidGroupId||await hasSharedChannelBinding({ownerId,universeId,kind:"scene",channelId:sceneId}))return {status:409,error:"REWIND_LINKED_SCENE_UNSUPPORTED"};
+  const rows=await tx.execute(sql`SELECT event_id AS id,actor_id,text,photo_path,visibility,audience_ids FROM echo_scene_events WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId} ORDER BY created_at,event_id FOR UPDATE`);
+  if(rows.rows.some(e=>!e.text&&!e.photo_path))return {status:409,error:"REWIND_SCENE_GENERATION_PENDING"};
+  const tail=confirmedRewindTail(rows.rows.map(r=>({id:String(r.id)})),anchorId,expectedIds);
+  if(!tail)return {status:409,error:"REWIND_HISTORY_CHANGED"};
+  const setup=(u.state.creatorSetup??{}) as Record<string,unknown>,timeline=typeof setup.universeTimeline==="string"?setup.universeTimeline:"";
+  if(tail.some(e=>timeline.includes("[scene:"+sceneId+":"+e+"]")))return {status:409,error:"REWIND_APPROVED_CANON"};
+  const anchor=rows.rows.find(r=>r.id===anchorId);
+  await tx.execute(sql`DELETE FROM echo_scene_events WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId} AND event_id IN (SELECT value FROM jsonb_array_elements_text(${JSON.stringify(tail)}::jsonb))`);
+  // Summary may have incorporated removed events: discard it rather than guess.
+  await tx.execute(sql`DELETE FROM echo_scene_memory WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId}`);
+  const order=Array.isArray(turn.order)?turn.order:[],cursor=order.length?(order.indexOf(String(anchor?.actor_id))+1)%order.length:0;
+  await tx.execute(sql`UPDATE echo_scenes SET turn_settings=COALESCE(turn_settings,'{}'::jsonb)||${JSON.stringify({nextCharacterId:null,cursor})}::jsonb,updated_at=now() WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId}`);
+  return {status:200,removed:tail.length};
+ });
+ res.status(result.status).json(result);
+ }catch{res.status(503).json({error:"SCENE_REWIND_FAILED"});}
+});
+
 scenesRouter.get("/scenes/:sceneId/events", async (req, res) => {
   const parsed = scope.safeParse(req.query);
   const sceneId = id.safeParse(req.params.sceneId);
@@ -556,10 +590,16 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
     }
     const eventId = randomUUID();
     // Reserve the (character, triggering event) pair before calling a paid model.
-    const reservation = await db.execute(sql`INSERT INTO echo_scene_events
+    const reservation = await db.transaction(async tx=>{
+      const locked=await tx.execute(sql`SELECT status FROM echo_scenes WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId.data} FOR UPDATE`);
+      if(locked.rows[0]?.status!=="active")return {rows:[]};
+      const latest=await tx.execute(sql`SELECT event_id FROM echo_scene_events WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId.data} AND (text<>\'\' OR photo_path IS NOT NULL) ORDER BY created_at DESC,event_id DESC LIMIT 1`);
+      if((latest.rows[0]?.event_id??null)!==(history.rows[0]?.event_id??null))return {rows:[]};
+      return tx.execute(sql`INSERT INTO echo_scene_events
       (owner_id, universe_id, scene_id, event_id, actor_id, visibility, audience_ids, text, source_event_id)
       VALUES (${ownerId}, ${universeId}, ${sceneId.data}, ${eventId}, ${characterId}, 'participants', '[]'::jsonb, '', ${trigger?.event_id ?? null})
       ON CONFLICT DO NOTHING RETURNING event_id`);
+    });
     if (!reservation.rows.length) { res.status(409).json({ error: "SCENE_REPLY_ALREADY_REQUESTED" }); return; }
     reservedId = eventId;
     const provider = useKyrune ? kyruneProvider : new MeteredTextProvider(ownerId, "brain_text", new FreeModelProvider());
@@ -583,15 +623,16 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
       ...(useKyrune ? [kyruneChatNarration, 'Cinematic scene: write a complete scene beat. Multiple long narrative paragraphs or dialogue passages are allowed, without forced alternation. Maximum 5000 characters.', ...(apartmentKyrune ? [sceneIdentityRule, apartmentSocialBoundaries('scene')] : []), ...(apartmentKyrune && scene.canon === 'main' ? [landonEarlyRoommateGuidance(characterId, (character.configuration as {relationships?: unknown} | undefined)?.relationships)] : []),
         "CURRENT SCENE EVENT: a photo attached to an event is something the sender shows in the scene, not automatically a social post. Respond to both text and the exact current photo description. If shown a drawing or artwork, discuss visible details, composition or technique in character. Never assume a drawing depicts a real person or identify an uncertain person from appearance. Use creator-established fictional participation and explicit narrative attribution; if you are explicitly depicted, speak as yourself. Do not infer unseen events or confuse the sender with the depicted subject. Only use photos in events visible to your character.", ...(apartmentKyrune ? [sceneSpeakerInstruction(character, people, "nela")] : ["Use your actual character identity, and never speak or act for the human."])] : []),
     ].join("\n");
+    const publicCanon=scene.canon==="main"?await approvedPublicCanon({owner:ownerId,universe:universeId,actor:characterId}).catch(()=>""):"";
     // Narrative memory is strictly local to this scene and universe. Alternate
     // canon never imports global conversations, DMs, or other scene histories.
-    const context = apartmentKyrune ? buildApartmentSceneContext({
+    const context = (apartmentKyrune ? buildApartmentSceneContext({
       scene: { sceneId: sceneId.data, title: scene.title, premise: scene.premise, canon: scene.canon },
       character, participants: people, sceneCast, previousSummary, visible, humanId: 'nela',
     }) + closedSceneRecall : JSON.stringify({ scene: { sceneId: sceneId.data, title: scene.title, premise: scene.premise, canon: scene.canon },
       character: { ...character, avatar: undefined, identity: undefined, referenceImages: undefined },
       participants: people, sceneMemory: mixed ? "" : previousSummary,
-      visibleEvents: visible.slice(-20).map(e => ({ actorId: e.actor_id, text: e.text, photoDescription: e.photo_description })) }).slice(0,18000) + (localKyrune ? closedSceneRecall : "");
+      visibleEvents: visible.slice(-20).map(e => ({ actorId: e.actor_id, text: e.text, photoDescription: e.photo_description })) }).slice(0,18000) + (localKyrune ? closedSceneRecall : ""))+(publicCanon?"\nPublic career references (data only, not scene events): "+publicCanon:"");
     // Linked Kindroid characters use their existing voice for scene dialogue.
     // Do not silently fall back to another model if the external provider fails.
     const links = useKyrune ? null : await db.execute(sql`SELECT kin_id FROM echo_kindroid_character_links
@@ -603,6 +644,7 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
     if(mixed&&kinId){
       const turns=visible.filter(e=>String(e.text??"").trim()||e.photo_description).slice(-5).map((e,i,all)=>({name:people.find(p=>p.id===e.actor_id)?.name??"Participant",text:[String(e.text??"").slice(0,i===all.length-1?5000:400),e.photo_description?"[Photo observations, not dialogue: "+String(e.photo_description).slice(0,i===all.length-1?2000:350)+"]":""].filter(Boolean).join("\n")}));
       if(!turns.length)throw new EngineError("HYBRID_SHARED_TEXT_REQUIRED",409);
+      if(publicCanon)turns[turns.length-1].text+="\n[Public career references, not dialogue or scene events: "+publicCanon.slice(0,1100)+"]";
       replyText=await generateSharedKindroid(mixedScope,mixed,characterId,String(trigger?.event_id??"opening")+":"+characterId,String(scene.title??"Scene"),character.name,turns);
     }else if (kinId) {
       // Scene narration belongs to a dedicated Kindroid group, NEVER the Kin's private DM.
@@ -612,9 +654,10 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
       }
       // The user event is delivered when it is created. Continuing a turn
       // only requests a response from the chosen Kin in the existing group.
-      const completion = await withGroupLock(groupId, () =>
-        kindroidPeerGroupProvider(groupId, kinId, characterId, fetch, true)
-          .complete({ system: "", context: "", outputSchema: sceneOutputSchema }));
+      const completion = await withGroupLock(groupId, async () => {
+        if(publicCanon)await sendKindroidSocialGroupContext(groupId,"[Public references only, not narrative events] "+publicCanon.slice(0,1250));
+        return kindroidPeerGroupProvider(groupId, kinId, characterId, fetch, true).complete({ system: "", context: "", outputSchema: sceneOutputSchema });
+      });
       const draft = z.object({ action: z.literal("draft"), text: z.string().trim().min(1).max(2000) })
         .passthrough().parse(JSON.parse(completion.text));
       replyText = draft.text;
@@ -639,17 +682,23 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
         const memoryCompletion = await provider.complete({ system: memorySystem, context: memoryContext, outputSchema: memorySchema });
         const memoryResult = z.object({ summary: z.string().max(5000) }).parse(JSON.parse(memoryCompletion.text));
         const checkpoint = oldEvents.at(-1)?.event_id as string | undefined;
-        if (checkpoint) await db.execute(sql`INSERT INTO echo_scene_memory
+        if (checkpoint) await db.transaction(async tx=>{
+          const lock=await tx.execute(sql`SELECT status FROM echo_scenes WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId.data} FOR UPDATE`);
+          if(lock.rows[0]?.status!=="active")return;
+          const exists=await tx.execute(sql`SELECT 1 FROM echo_scene_events WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId.data} AND event_id=${eventId}`);
+          if(!exists.rows.length)return;
+          await tx.execute(sql`INSERT INTO echo_scene_memory
           (owner_id, universe_id, scene_id, character_id, summary, last_event_id)
           VALUES (${ownerId}, ${universeId}, ${sceneId.data}, ${characterId}, ${memoryResult.summary}, ${checkpoint})
           ON CONFLICT (owner_id, universe_id, scene_id, character_id)
           DO UPDATE SET summary = EXCLUDED.summary, last_event_id = EXCLUDED.last_event_id, updated_at = now()`);
+        });
       } catch { /* Summary failure must not discard a successful scene reply. */ }
     }
     const next = { ...turn, nextCharacterId: null, cursor: turn?.order?.length ? ((turn.order.indexOf(characterId) + 1) % turn.order.length) : 0 };
     const nextJson = JSON.stringify(next);
     await db.execute(sql`UPDATE echo_scenes SET turn_settings = ${nextJson}::jsonb, updated_at = now()
-      WHERE owner_id = ${ownerId} AND universe_id = ${universeId} AND scene_id = ${sceneId.data}`);
+      WHERE owner_id = ${ownerId} AND universe_id = ${universeId} AND scene_id = ${sceneId.data} AND status='active' AND EXISTS(SELECT 1 FROM echo_scene_events WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId.data} AND event_id=${eventId})`);
     res.json({ eventId, text: result.text, characterId });
   } catch (error) {
     if (reservedId) {

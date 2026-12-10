@@ -58,13 +58,47 @@ function player(kind: Kind) {
   }
   return audio;
 }
+let context: AudioContext | null = null;
+function audioContext(): AudioContext | null {
+  if (context && context.state !== 'closed') return context;
+  const Ctor = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctor) return null;
+  try { context = new Ctor(); return context; } catch { return null; }
+}
 export function unlockMessageAudio(): Promise<void> {
-  // iOS unlock is performed by play() in the user's direct click/touch handler.
-  return Promise.resolve();
+  if (!Object.values(getSoundPreferences()).some(Boolean)) return Promise.resolve();
+  const ctx=audioContext();
+  if (!ctx || ctx.state === 'running') return Promise.resolve();
+  // Call resume synchronously from the trusted tap; never wait for a network request.
+  try { return ctx.resume().catch(() => {}); } catch { return Promise.resolve(); }
+}
+function playWebAudio(ctx: AudioContext, kind: Kind) {
+  const start=ctx.currentTime+0.005;
+  for (const [i,freq] of tones[kind].entries()) {
+    const at=start+i*0.15, oscillator=ctx.createOscillator(), gain=ctx.createGain();
+    oscillator.frequency.value=freq; oscillator.type='sine';
+    gain.gain.setValueAtTime(0,at);
+    gain.gain.linearRampToValueAtTime(0.16,at+0.012);
+    gain.gain.setValueAtTime(0.16,at+0.18);
+    gain.gain.linearRampToValueAtTime(0,at+0.24);
+    oscillator.connect(gain);gain.connect(ctx.destination);
+    oscillator.onended=()=>{oscillator.disconnect();gain.disconnect();};
+    oscillator.start(at);oscillator.stop(at+0.245);
+  }
+}
+export async function previewMessageSound(kind: Kind): Promise<boolean> {
+  // A preview deliberately ignores the preference, but only from a user gesture.
+  const ctx=audioContext();
+  try {
+    if(ctx){if(ctx.state!=='running')await ctx.resume();if(ctx.state==='running'){playWebAudio(ctx,kind);return true;}}
+  }catch{/* Try HTML media if Web Audio is unavailable. */}
+  try{const audio=player(kind);audio.pause();audio.currentTime=0;await audio.play();return true;}catch{return false;}
 }
 export function playMessageSound(kind: Kind) {
   if (!getSoundPreferences()[kind==='creatorHub'?'notification':kind]) return;
   try {
+    if (document.visibilityState !== 'visible') return;
+    if (context?.state === 'running') { playWebAudio(context,kind); return; }
     const audio=player(kind);
     audio.pause();
     audio.currentTime=0;

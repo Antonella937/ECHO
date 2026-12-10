@@ -22,3 +22,13 @@
 .echo-nela-response { padding: 16px; border: 1px solid var(--color-border); border-radius: 16px; background: var(--color-card); text-align: center; font-size: 12px; }
 .echo-nela-response p { margin: 0 0 8px; }
 @media (prefers-reduced-motion: reduce) { .echo-loader-arcs { animation: none; } }
+
+/* Same launch identity as the final Kindroid edition, without artificial delay. */
+.echo-splash{position:relative;background:#111113;color:#e5c5f6}
+.echo-splash-content{gap:12px}
+.echo-launch-credit{position:absolute;bottom:max(28px,calc(env(safe-area-inset-bottom,0px) + 20px));inset-inline:0;display:flex;flex-direction:column;align-items:center;gap:2px}
+html.theme-light .echo-splash{background:#faf8fc;color:#30233d}
+html.theme-light .echo-launch-signature{color:#6e6178}
+.echo-launch-icon{display:block;width:64px;height:64px;border-radius:15px;object-fit:contain}
+.echo-splash-wordmark{font-size:25px;line-height:1;letter-spacing:-.045em}
+.echo-launch-signature{font-family:"Instrument Serif",Georgia,serif;font-style:italic;font-weight:400;font-size:13px;line-height:1.2;color:#b5a6bf;letter-spacing:0}

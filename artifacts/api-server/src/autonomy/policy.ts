@@ -1,3 +1,4 @@
+import {bridgeTargetAnswered} from "../ai-engine/bridge-order";
 import type {
   CharacterDecisionInput,
   Character,
@@ -188,7 +189,7 @@ function countRecentHistory(history: ExecutedAutonomyAction[], now: Date) {
 /** A VIEW may be reconsidered once; a recorded reaction is final. */
 export function storyOpportunityAllowed(history: ExecutedAutonomyAction[], storyId: string, now: Date): boolean {
   const attempts = history.filter(event => event.situation === "story_reaction" && event.targetId === storyId);
-  if (attempts.some(event => event.action === "react") || attempts.length >= 2) return false;
+  if (attempts.some(event => (event.action === "react" || event.action === "draft")) || attempts.length >= 2) return false;
   if (!attempts.length) return true;
   const last = attempts.reduce((latest, event) => Math.max(latest, asTime(event.createdAt) ?? 0), 0);
   return last > 0 && now.getTime() - last >= 2 * 60 * 60_000;
@@ -224,6 +225,7 @@ export function chooseAutonomyOpportunity(input: {
   preferNewestStories?: boolean;
   /** Restrict an immediate reply to the exact incoming DM, never another thread. */
   targetIncomingMessageId?: string;
+  orderedBridgeTarget?: boolean;
   ignoreStoryRepliesForIncoming?: boolean;
   deferOwnerIncomingToQueue?: boolean;
   dispatchedKindroidStories?: ReadonlySet<string>;
@@ -272,9 +274,10 @@ export function chooseAutonomyOpportunity(input: {
     message.threadId === target.threadId && message.senderId === target.senderId);
   // A newer incoming message supersedes an older trigger in the same thread.
   const candidates = input.targetIncomingMessageId
-    ? (target && latestForTargetThread?.id === target.id ? [target] : [])
+    ? (target && (input.orderedBridgeTarget || latestForTargetThread?.id === target.id) ? [target] : [])
     : incoming;
   const unanswered = candidates.find((message) => {
+    if(input.orderedBridgeTarget&&message.id===input.targetIncomingMessageId)return !bridgeTargetAnswered(state.messages,message);
     const sentAt = asTime(message.createdAt) ?? 0;
     const latestOwnReply = state.messages
       .filter((item) => item.threadId === message.threadId &&
@@ -455,6 +458,7 @@ export function chooseAutonomyOpportunity(input: {
       following.has(item.authorId) &&
       canCharacterViewCloseFriendsStory(state, item, character.id) &&
       !(item.likes ?? []).includes(character.id) &&
+      !(item.storyComments ?? []).some(comment => comment.authorId === character.id) &&
       !item.reactions?.some(reaction => reaction.actorId === character.id) &&
       !input.dispatchedKindroidStories?.has(`story_reaction:${item.id}`) && storyOpportunityAllowed(history, item.id, now));
   const targetMessage = [...state.messages].sort((a, b) => (asTime(b.createdAt) ?? 0) - (asTime(a.createdAt) ?? 0))

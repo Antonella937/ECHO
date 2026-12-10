@@ -1,3 +1,4 @@
+import {ForegroundMemeObserver} from '@/components/echo/meme-autonomy';
 import { playMessageSound, unlockMessageAudio } from '@/lib/message-sounds';
 import { refreshCreatorHubDmStatus, type CreatorHubDmNotice } from '@/lib/creator-hub-notifications';
 import { useWelcomeText } from '@/lib/welcome-translations';
@@ -25,6 +26,7 @@ import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { SocialStoreProvider } from '@/store/social-store';
+import { MusicPlayerProvider } from '@/store/music-player';
 import { StoryViewerProvider } from '@/components/echo/story-viewer';
 import { Shell } from '@/components/echo/shell';
 import { MessageSoundObserver } from '@/components/echo/message-sound-observer';
@@ -290,6 +292,9 @@ function CreatorHubDmObserver() {
 
 function ProtectedRouter() {
   const [location] = useLocation();
+  const { user } = useUser();
+  const pushUniverse = new URLSearchParams(window.location.search).get("pushUniverse");
+  const wrongPushUniverse = Boolean(user?.id && pushUniverse && pushUniverse !== getActiveUniverseId(user.id) && /^\/(messages(?:\/|$)|notifications$)/.test(location));
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [location]);
@@ -298,12 +303,13 @@ function ProtectedRouter() {
       <MessageSoundObserver />
       <AppIconBadge />
       <CreatorHubDmObserver />
+      <ForegroundMemeObserver ownerId={user?.id}/>
       <OfficialUpdateObserver />
       <FirstWelcomeDialog />
       <FounderSurprise />
       <RoutedErrorBoundary>
         <Suspense fallback={<AppSkeleton />}>
-        <Switch>
+        {wrongPushUniverse ? <section className="mx-auto max-w-md space-y-4 px-5 py-12 text-center" role="status"><h1 className="text-lg font-semibold">Este aviso pertenece a otro universo</h1><p className="text-sm text-muted-foreground">Cambiá al universo correspondiente desde Ajustes y volvé a abrir la notificación. No cambiamos tu universo automáticamente.</p><Link href="/settings" className="inline-block rounded-xl border border-border px-4 py-2 text-sm font-semibold">Ir a Ajustes</Link></section> : <Switch>
           <Route path="/" component={HomePage} />
           <Route path="/phone/:id" component={CharacterPhonePage} />
           <Route path="/profile/:id" component={ProfilePage} />
@@ -332,7 +338,7 @@ function ProtectedRouter() {
           <Route path="/characters/:id/edit" component={CharacterEditorPage} />
           <Route path="/characters/:id/gallery" component={CharacterGalleryPage} />
           <Route component={NotFound} />
-        </Switch>
+        </Switch>}
         </Suspense>
       </RoutedErrorBoundary>
     </Shell>
@@ -570,7 +576,7 @@ function AuthenticatedExperience() {
     <SocialStoreProvider key={user.id} userId={user.id} fallback={<AppSkeleton />}>
       <AppearanceSync />
       <StoryViewerProvider>
-        <ProtectedRouter />
+        <MusicPlayerProvider><ProtectedRouter /></MusicPlayerProvider>
       </StoryViewerProvider>
     </SocialStoreProvider>
   );

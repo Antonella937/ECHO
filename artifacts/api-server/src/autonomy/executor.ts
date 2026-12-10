@@ -1,3 +1,5 @@
+import { bridgeReplyId,bridgeTargetAnswered } from "../ai-engine/bridge-order";
+import { bridgeReceiptKey } from "../ai-engine/echo-bridge-dm";
 import { atelierLink, atelierSocialEnabled, isAtelierUniverse, isAtelierIncomingDm } from "../ai-engine/atelier-bridge";
 import { randomUUID } from "node:crypto";
 import { and, eq, gte, sql } from "drizzle-orm";
@@ -85,7 +87,7 @@ export function incomingDmFingerprint(message: Message): string {
     message.musicTrackId ?? null, message.attachments ?? []]);
 }
 export function canCommitKindroidOwnerReply(state: SocialState, characterId: string,
-  opportunity: Opportunity, expectedFingerprint: string): boolean {
+  opportunity: Opportunity, expectedFingerprint: string, orderedBridge=false): boolean {
   const recipientId = opportunity.recipientId;
   if (opportunity.situation !== "dm" || !opportunity.messageId || opportunity.storyId ||
       !recipientId || recipientId !== state.primaryCharacterId) return false;
@@ -97,6 +99,7 @@ export function canCommitKindroidOwnerReply(state: SocialState, characterId: str
       incomingDmFingerprint(target) !== expectedFingerprint) return false;
   const targetTime = timeOf(target.createdAt);
   if (!Number.isFinite(targetTime)) return false;
+  if(orderedBridge)return !bridgeTargetAnswered(state.messages,target);
   // Do not deliver a stale or duplicate answer if this very thread advanced.
   return !state.messages.some(m => m.id !== target.id && m.threadId === target.threadId &&
     !m.storyId &&
@@ -262,6 +265,22 @@ export function applyAutonomyDecision(
       },
       changed: true, targetId: target.id,
     };
+  }
+
+  if (decision.action === "draft" && decision.situation === "story_reaction") {
+    const target = state.stories.find(item => item.id === opportunity.storyId);
+    const author = target && state.characters.find(c => c.id === target.authorId && !c.archived);
+    if (process.env.ECHO_AUTONOMOUS_STORY_COMMENTS_ENABLED !== 'true' || !target || !author || author.privateAccount ||
+      target.closeFriendsOnly || target.repostOfStoryId || target.repostOfPostId ||
+      !recentWithin(target.createdAt, now, DAY_MS) || target.authorId === characterId ||
+      !state.follows[characterId]?.includes(target.authorId) || !text || text.length > 160 ||
+      /[\r\n]|https?:\/\/|\/objects\//i.test(text) || (target.storyComments ?? []).length >= 500 ||
+      target.storyComments?.some(c => c.authorId === characterId)) throw new SocialExecutionError("STORY_COMMENT_TARGET_UNAVAILABLE");
+    const entry = {id:idFactory(),authorId:characterId,text,createdAt:now};
+    const notice = actionNotification('story-comment:'+entry.id,target.authorId,characterId,'story_comment',text,now,null,null,target.id);
+    const handles = new Set([...text.matchAll(/(?:^|[^a-zA-Z0-9_])@([a-zA-Z0-9_][a-zA-Z0-9_.]{0,29})/g)].map(m=>m[1].replace(/\.+$/,'').toLowerCase()));
+    const mentions = state.characters.filter(c=>!c.archived && c.id!==characterId && c.id!==target.authorId && handles.has(c.handle.toLowerCase())).map(c=>actionNotification('story-comment:'+entry.id+':mention:'+c.id,c.id,characterId,'mention',text,now,null,null,target.id));
+    return {state:{...state,stories:state.stories.map(s=>s.id===target.id?{...s,seenBy:[...new Set([...s.seenBy,characterId])],storyComments:[...(s.storyComments??[]),entry]}:s),notifications:[...state.notifications,notice,...mentions]},changed:true,targetId:target.id};
   }
 
   if (decision.action === "react" && decision.situation === "story_reaction") {
@@ -431,7 +450,10 @@ export async function executeAutonomyDecision(input: {
       }
     }
     const state = stored.data.state;
-    if (rebaseKindroidReply && !canCommitKindroidOwnerReply(state, input.characterId, input.opportunity, input.incomingFingerprint!)) {
+    const receiptKey=rebaseKindroidReply?bridgeReceiptKey(input.characterId,input.opportunity.messageId!):null;
+    const bridgeReceipt=receiptKey?await tx.execute(sql`SELECT status FROM echo_ai_autonomy_runs WHERE owner_id=${input.ownerId} AND universe_id=${universeId} AND idempotency_key=${receiptKey} AND status IN ('bridge_payload','bridge_delivered','bridge_cancelled') FOR UPDATE`):null;
+    if(bridgeReceipt?.rows[0] && bridgeReceipt.rows[0].status!=="bridge_payload")return {status:"duplicate",reasonCode:"BRIDGE_ALREADY_RESOLVED"};
+    if (rebaseKindroidReply && !canCommitKindroidOwnerReply(state, input.characterId, input.opportunity, input.incomingFingerprint!,bridgeReceipt?.rows[0]?.status==='bridge_payload')) {
       await tx.update(echoAutonomyRunsTable).set({
         status: "blocked", lastErrorCode: "DM_THREAD_CHANGED_OR_ALREADY_ANSWERED", finishedAt: now, updatedAt: now,
       }).where(eq(echoAutonomyRunsTable.id, run.id));
@@ -544,7 +566,9 @@ export async function executeAutonomyDecision(input: {
           !(atelier && atelierSocialEnabled())) {
         throw new SocialExecutionError("GALLERY_PHOTO_REQUIRED");
       }
-      mutation = applyAutonomyDecision(state, input.characterId, input.opportunity, input.decision, rebaseKindroidReply ? new Date() : now);
+      let firstId=true;
+      const idFactory=bridgeReceipt?.rows[0]?.status==='bridge_payload'?()=>{if(firstId){firstId=false;return bridgeReplyId(input.characterId,input.opportunity.messageId!);}return randomUUID();}:randomUUID;
+      mutation = applyAutonomyDecision(state, input.characterId, input.opportunity, input.decision, rebaseKindroidReply ? new Date() : now,idFactory);
     } catch (error) {
       const reasonCode = error instanceof SocialExecutionError ? error.reasonCode : "ACTION_REVALIDATION_FAILED";
       await tx.update(echoAutonomyRunsTable).set({
@@ -625,6 +649,10 @@ export async function executeAutonomyDecision(input: {
       eq(echoUniversesTable.revision, universe.revision),
     )).returning({ revision: echoUniversesTable.revision });
     if (!saved) throw new SocialExecutionError("UNIVERSE_REVISION_CHANGED");
+    if(bridgeReceipt?.rows[0]?.status==="bridge_payload"){
+      await tx.execute(sql`UPDATE echo_ai_autonomy_runs SET status='bridge_delivered',updated_at=now(),finished_at=now() WHERE owner_id=${input.ownerId} AND universe_id=${universeId} AND idempotency_key=${receiptKey} AND status='bridge_payload'`);
+      await tx.execute(sql`DELETE FROM echo_bridge_dm_outbox WHERE owner_id=${input.ownerId} AND universe_id=${universeId} AND character_id=${input.characterId} AND message_id=${input.opportunity.messageId}`);
+    }
 
     // The autonomy executor writes directly to the universe table, bypassing
     // writeUniverse. Archive evicted memories in this same transaction.

@@ -9,6 +9,7 @@ import { useLanguage } from '@/lib/i18n';
 import { useLocation } from 'wouter';
 import { useSocial } from '@/store/social-store';
 import { TopBar, useBack } from '@/components/echo/top-bar';
+import { canViewStory } from '@/domain/social-features';
 import { CharacterAvatar } from '@/components/echo/avatar';
 import { EmptyState } from '@/components/echo/skeletons';
 import { useMediaResolver, timeAgo } from '@/lib/media';
@@ -28,6 +29,7 @@ const VERB: Record<Notification['kind'], string> = {
   mention: 'te ha mencionado',
   message: 'te ha escrito',
   story_reply: 'ha respondido a tu historia',
+  story_comment: 'comentó tu historia',
   story_like: 'le ha gustado tu historia',
   follow: 'ahora te sigue',
   collaboration_invite: 'te invitó a colaborar en una publicación',
@@ -90,8 +92,8 @@ export default function NotificationsPage() {
   const { openStoryList } = useStoryViewer();
   const [, navigate] = useLocation();
   const list = useMemo(
-    () => groupNotifications(state.notifications.filter((n) => n.recipientId === me.id)),
-    [state.notifications, me.id],
+    () => groupNotifications(state.notifications.filter((n) => n.recipientId === me.id && (!n.id.startsWith('story-comment:') || state.stories.some(s=>s.id===n.storyId && canViewStory(s,me.id,state) && canViewStory(s,n.actorId,state))))),
+    [state.notifications, state.stories, state.follows, state.closeFriends, state.characters, me.id],
   );
   const unread = list.filter((n) => !n.read);
   const read = list.filter((n) => n.read);
@@ -123,7 +125,7 @@ export default function NotificationsPage() {
           </button>
         }
       />
-      {showSubscriptionIntro && !isOwner && <div className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-3">
+      {showSubscriptionIntro && !isOwner && <div className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-2xl border border-border/40 bg-card/70 p-3">
         <div><p className="text-sm font-semibold">📣 ECHO · {officialText.title}</p><p className="text-xs text-muted-foreground">{officialText.detail}</p></div>
         <button type="button" aria-pressed={officialSubscribed} onClick={() => {
           const next = !officialSubscribed;
@@ -135,7 +137,7 @@ export default function NotificationsPage() {
       {creatorDm.enabled && creatorDm.items.some(item => item.unread) && <section className="px-4 pt-4" aria-label={creatorDmCopy.title}>
         <h2 className="mb-2 text-sm font-semibold">💬 {creatorDmCopy.title}</h2>
         <div className="space-y-2">{creatorDm.items.filter(item => item.unread).map(item =>
-          <button key={item.ownerId} type="button" className="flex w-full items-center gap-3 rounded-xl border border-border bg-card p-3 text-left"
+          <button key={item.ownerId} type="button" className="flex w-full items-center gap-3 rounded-2xl border border-border/40 bg-card/70 p-3 text-left"
             onClick={() => {
               if (user?.id) void markCreatorHubDmRead(user.id, item.ownerId).catch(() => {});
               sessionStorage.setItem('echo:open-creator-chat', item.ownerId);
@@ -149,14 +151,14 @@ export default function NotificationsPage() {
       </section>}
       {!isOwner && officialSubscribed && officialUpdates.length > 0 && <section className="px-4 pt-4" aria-label={officialText.title}>
         <h2 className="mb-2 text-sm font-semibold text-foreground">📣 {officialText.title}</h2>
-        <div className="space-y-2">{officialUpdates.slice(0, 10).map(item => <details key={item.id} onToggle={e => { if (e.currentTarget.open) markOfficialRead(item.id); }} className="rounded-xl border border-border bg-card p-3">
+        <div className="space-y-2">{officialUpdates.slice(0, 10).map(item => <details key={item.id} onToggle={e => { if (e.currentTarget.open) markOfficialRead(item.id); }} className="rounded-2xl border border-border/40 bg-card/70 p-3">
           <summary className="cursor-pointer text-sm font-semibold text-foreground">{!officialRead.includes(item.id) && !serverRead.includes(item.id) && <span className="mr-2 inline-block h-2 w-2 rounded-full bg-primary" aria-label={t("Sin leer")}/>}{item.title}<span className="ml-2 text-xs font-normal text-muted-foreground">{new Date(item.createdAt).toLocaleDateString(language)}</span></summary>
           <p className="mt-3 whitespace-pre-wrap text-sm text-muted-foreground">{item.body}</p>
         </details>)}</div>
       </section>}
       {creatorPosts.length > 0 && <section className="px-4 pt-4" aria-label={officialText.following}>
         <h2 className="mb-2 text-sm font-semibold">👥 {officialText.following}</h2>
-        <div className="space-y-2">{creatorPosts.slice(0, 15).map(item => <details key={item.id} onToggle={e => { if (!e.currentTarget.open || !user?.id) return; saveServerRead(item.id); const next = [...new Set([...creatorRead, item.id])]; setCreatorRead(next); localStorage.setItem('echo-creator-read:' + user.id, JSON.stringify(next)); }} className="rounded-xl border border-border bg-card p-3">
+        <div className="space-y-2">{creatorPosts.slice(0, 15).map(item => <details key={item.id} onToggle={e => { if (!e.currentTarget.open || !user?.id) return; saveServerRead(item.id); const next = [...new Set([...creatorRead, item.id])]; setCreatorRead(next); localStorage.setItem('echo-creator-read:' + user.id, JSON.stringify(next)); }} className="rounded-2xl border border-border/40 bg-card/70 p-3">
           <summary className="cursor-pointer text-sm font-semibold">{!creatorRead.includes(item.id) && !serverRead.includes(item.id) && <span className="mr-2 inline-block h-2 w-2 rounded-full bg-primary"/>}<span className="text-muted-foreground">@{item.displayName} · </span>{item.title}</summary>
           <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{item.body}</p>
         </details>)}</div>
@@ -167,13 +169,13 @@ export default function NotificationsPage() {
         <div className="px-1 pt-3">
           {unread.length > 0 && (
             <>
-              <h2 className="px-4 pb-1 pt-2 text-[11px] uppercase tracking-[0.18em] text-muted-foreground">{t("Nuevas")}</h2>
+              <h2 className="px-4 pb-1 pt-2 text-xs font-medium text-muted-foreground">{t("Nuevas")}</h2>
               <ul>{unread.map((n) => <NotificationRow key={n.id} n={n} character={character} state={state} meId={me.id} respondFollowRequest={actions.respondFollowRequest} selectedFollowRequest={selectedFollowRequest} open={open} resolveMedia={resolveMedia} />)}</ul>
             </>
           )}
           {read.length > 0 && (
             <>
-              <h2 className="px-4 pb-1 pt-5 text-[11px] uppercase tracking-[0.18em] text-muted-foreground">{t("Anteriores")}</h2>
+              <h2 className="px-4 pb-1 pt-5 text-xs font-medium text-muted-foreground">{t("Anteriores")}</h2>
               <ul className="opacity-80">{read.map((n) => <NotificationRow key={n.id} n={n} character={character} state={state} meId={me.id} respondFollowRequest={actions.respondFollowRequest} selectedFollowRequest={selectedFollowRequest} open={open} resolveMedia={resolveMedia} />)}</ul>
             </>
           )}
@@ -220,7 +222,7 @@ function NotificationRow({ n, character, state, meId, respondFollowRequest, sele
     if (!actor) return null;
     return (
       <li>
-        <button onClick={() => open(n)} className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-secondary/60" data-testid={`button-notification-${n.id}`}>
+        <button onClick={() => open(n)} className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-secondary/60 active:bg-secondary/80" data-testid={`button-notification-${n.id}`}>
           <span className="relative">
             <CharacterAvatar character={actor} size={44} />
             {others[0] && <CharacterAvatar character={others[0]} size={24} className="absolute -bottom-1 -right-1 rounded-full ring-2 ring-background" />}
@@ -236,8 +238,8 @@ function NotificationRow({ n, character, state, meId, respondFollowRequest, sele
           <span className={cn('h-2 w-2 shrink-0 rounded-full', n.read ? 'bg-transparent' : 'bg-primary')} aria-label={n.read ? undefined : t('Sin leer')} />
         </button>
         {pendingFollowRequest && <div className={cn("ml-[68px] mb-2 flex gap-2", requestExpanded && "rounded-xl border border-primary/50 bg-primary/5 p-2")} data-testid={`follow-request-actions-${n.actorId}`}>
-          <button type="button" onClick={() => respondFollowRequest(n.actorId, true)} className="rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">{({ es: 'Aceptar', en: 'Accept', pt: 'Aceitar', fr: 'Accepter', de: 'Annehmen', it: 'Accetta', ko: '수락', ja: '承認', zh: '接受' } as Record<string,string>)[language] ?? 'Accept'}</button>
-          <button type="button" onClick={() => respondFollowRequest(n.actorId, false)} className="rounded-lg bg-secondary px-4 py-2 text-xs font-semibold">{({ es: 'Rechazar', en: 'Decline', pt: 'Recusar', fr: 'Refuser', de: 'Ablehnen', it: 'Rifiuta', ko: '거절', ja: '拒否', zh: '拒绝' } as Record<string,string>)[language] ?? 'Decline'}</button>
+          <button type="button" onClick={() => respondFollowRequest(n.actorId, true)} className="min-h-10 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">{({ es: 'Aceptar', en: 'Accept', pt: 'Aceitar', fr: 'Accepter', de: 'Annehmen', it: 'Accetta', ko: '수락', ja: '承認', zh: '接受' } as Record<string,string>)[language] ?? 'Accept'}</button>
+          <button type="button" onClick={() => respondFollowRequest(n.actorId, false)} className="min-h-10 rounded-full bg-secondary px-4 py-2 text-xs font-semibold">{({ es: 'Rechazar', en: 'Decline', pt: 'Recusar', fr: 'Refuser', de: 'Ablehnen', it: 'Rifiuta', ko: '거절', ja: '拒否', zh: '拒绝' } as Record<string,string>)[language] ?? 'Decline'}</button>
         </div>}
       </li>
     );

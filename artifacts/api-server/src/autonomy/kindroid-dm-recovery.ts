@@ -38,6 +38,28 @@ export function kindroidDmDispatchReceipt(ownerId:string,universeId:string,chara
   };
 }
 
+// Same receipt namespace as the legacy send-message adapter. A turn may never
+// be dispatched by both providers, including after a configuration rollback.
+export async function claimBridgeDmReceipt(ownerId:string,universeId:string,characterId:string,messageId:string,revision:number,fingerprint:string,kinId:string,jobId:string,prompt:string){
+  const key=payloadKey(characterId,messageId);
+  await db.transaction(async tx=>{
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${ownerId}),hashtext(${universeId}))`);
+  const pending=await tx.execute(sql`SELECT 1 FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND status='bridge_payload' LIMIT 1`);
+  if(pending.rows.length)throw new Error('BRIDGE_DM_ALREADY_RESERVED');
+  const result=await tx.execute(sql`INSERT INTO echo_ai_autonomy_runs
+    (owner_id,universe_id,character_id,idempotency_key,status,source_revision,context_hash,target_id,attempt_count,created_at,updated_at)
+    VALUES (${ownerId},${universeId},${characterId},${key},'bridge_payload',${revision},${fingerprint},${messageId},1,now(),now())
+    ON CONFLICT (owner_id,universe_id,idempotency_key) DO NOTHING RETURNING id`);
+  if(!result.rows.length)throw new Error("BRIDGE_DM_ALREADY_RESERVED");
+  await tx.execute(sql`INSERT INTO echo_bridge_dm_outbox(owner_id,universe_id,character_id,message_id,kin_id,job_id,prompt) VALUES(${ownerId},${universeId},${characterId},${messageId},${kinId},${jobId}::uuid,${prompt})`);
+  });
+}
+export async function hasBridgeDmReceipt(ownerId:string,universeId:string,characterId:string,messageId:string){
+  const r=await db.execute(sql`SELECT 1 FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId}
+    AND idempotency_key=${payloadKey(characterId,messageId)} AND status IN ('bridge_payload','bridge_delivered','bridge_cancelled') LIMIT 1`);
+  return r.rows.length>0;
+}
+
 const role = (m: HistoryMessage, kinId: string) =>
   m.sender === kinId || m.sender_type?.toLowerCase() === "ai" || m.sender?.toLowerCase() === "ai" ? "ai" :
     ["user", "human"].includes(m.sender_type?.toLowerCase() ?? "") ||
@@ -78,6 +100,7 @@ export async function recoverKindroidDmFromHistory(ownerId: string, universeId: 
   const incoming = parsed.data.messages.find(m => m.id === messageId && m.recipientId === characterId &&
     m.senderId === parsed.data.primaryCharacterId && m.origin === "user" && !m.storyId && !m.hiddenForIds?.includes(characterId));
   if (!incoming) return "not_verified";
+  if(await hasBridgeDmReceipt(ownerId,universeId,characterId,messageId))return "not_verified";
   const sentAt = new Date(incoming.createdAt).getTime();
   const hasAdvanced = (state: typeof parsed.data) => state.messages.some(m => m.id !== incoming.id &&
     m.threadId === incoming.threadId && !m.storyId &&

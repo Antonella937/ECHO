@@ -1,3 +1,4 @@
+import {selectInbox} from '../src/domain/inbox';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mergeUniverse, same } from '../src/store/merge';
@@ -226,4 +227,76 @@ test('Safari lleno al iniciar conserva el universo remoto visible', async () => 
   assert.equal(d.view.state?.posts[0].id, 'existing');
   assert.equal(d.view.busy, false);
   assert.equal(h.server().posts[0].id, 'existing');
+});
+
+ 
+import { addStoryComment, removeStoryComment, visibleStoryComments } from '../src/domain/social-features';
+import type { Story } from '../src/domain/types';
+
+const storyTime = '2026-01-01T12:00:00.000Z';
+function storyFixture(): SocialState {
+  const s = fixture();
+  const story: Story = {id:'story-1',authorId:'nela',caption:'Hello',image:'asset:nela-avatar',createdAt:storyTime,seenBy:[],origin:'user',closeFriendsOnly:true,allowedViewerIds:['mar']};
+  return {...s, stories:[story],closeFriends:{nela:['mar']}};
+}
+const publicEntry = {id:'sc-1',authorId:'mar',text:'🔥',createdAt:storyTime};
+test('public story comments respect audience, create a notice, never send a DM',()=>{
+  const s=storyFixture();
+  const next=addStoryComment(s,'story-1','mar',publicEntry,Date.parse(storyTime));
+  assert.equal(next.messages.length,0);
+  assert.equal(next.notifications[0].kind,'story_comment');
+  assert.equal(visibleStoryComments(next,next.stories[0],'nela').length,1);
+  assert.equal(visibleStoryComments(next,next.stories[0],'noah').length,0);
+  assert.throws(()=>addStoryComment(s,'story-1','noah',{...publicEntry,authorId:'noah'},Date.parse(storyTime)));
+  assert.throws(()=>addStoryComment(s,'story-1','mar',publicEntry,Date.parse(storyTime)+86400000));
+  assert.throws(()=>removeStoryComment(next,'story-1','noah','sc-1'));
+  const deleted=removeStoryComment(next,'story-1','nela','sc-1');
+  assert.equal(deleted.stories[0].storyComments?.length,0);
+  assert.equal(deleted.notifications.length,0);
+});
+test('independent comments merge by ID from a legacy story without comments',()=>{
+  const s=storyFixture();
+  const left=addStoryComment(s,'story-1','mar',publicEntry,Date.parse(storyTime));
+  const right=addStoryComment(s,'story-1','nela',{...publicEntry,id:'sc-2',authorId:'nela'},Date.parse(storyTime));
+  const merged=mergeUniverse(s,left,right);
+  assert.equal(merged.conflicts.length,0);
+  assert.equal(merged.state.stories[0].storyComments?.length,2);
+});
+test('comment deletion is not resurrected by an unchanged peer',()=>{
+  const s=addStoryComment(storyFixture(),'story-1','mar',publicEntry,Date.parse(storyTime));
+  const remote=removeStoryComment(s,'story-1','nela','sc-1');
+  const merged=mergeUniverse(s,structuredClone(s),remote);
+  assert.equal(merged.conflicts.length,0);
+  assert.equal(merged.state.stories[0].storyComments?.length,0);
+});
+
+test('story comment mentions notify only eligible viewers and are deleted with comment',()=>{
+ const s=storyFixture();
+ const next=addStoryComment(s,'story-1','nela',{...publicEntry,authorId:'nela',text:'@mar @noah'},Date.parse(storyTime));
+ assert.deepEqual(next.notifications.map(n=>n.recipientId),['mar']);
+ assert.equal(next.notifications[0].kind,'mention');
+ assert.equal(removeStoryComment(next,'story-1','nela','sc-1').notifications.length,0);
+});
+
+test('un guardado lento no pierde cambios nuevos y los sincroniza sin esperar otro polling', async () => {
+ const h=harness(),d=h.device();await d.initialize();
+ const save=h.io.saveUniverse;let start!:()=>void,release!:()=>void;
+ const started=new Promise<void>(ok=>{start=ok;});const gate=new Promise<void>(ok=>{release=ok;});let calls=0;
+ h.io.saveUniverse=async(state,expected)=>{if(++calls===1){start();await gate;}return save(state,expected);};
+ d.edit(s=>({...s,posts:[post('first'),...s.posts]}));const saving=d.sync();await started;
+ d.edit(s=>({...s,posts:[post('second'),...s.posts]}));
+ assert.equal(d.view.state?.posts.length,2,'la interfaz no espera el guardado remoto');
+ release();await saving;
+ assert.deepEqual(new Set(h.server().posts.map(p=>p.id)),new Set(['first','second']));
+ assert.equal(d.view.conflicts.length,0);
+});
+
+test('long inbox histories count only visible unread turns after the last outgoing message',()=>{
+ const state=fixture(),me='nela',peer='mar',threadId='mar__nela';
+ const message=(id:string,senderId:string,createdAt:string,readBy:string[],hiddenForIds?:string[])=>({id,threadId,senderId,recipientId:senderId===me?peer:me,text:'test',createdAt,readBy,storyId:null,postId:null,origin:'user' as const,hiddenForIds});
+ const day=(n:number)=>new Date(Date.UTC(2026,11,10,0,0,n)).toISOString();
+ state.messages=[...Array.from({length:3000},(_,i)=>message('m'+i,peer,day(i),[peer])),message('out',me,day(3001),[me]),message('new',peer,day(3002),[peer]),message('read',peer,day(3003),[peer,me]),message('hidden',peer,day(3004),[peer],[me])];
+ const threads=selectInbox(state,me);
+ assert.equal(threads.length,1);
+ assert.equal(threads[0].last.id,'read');assert.equal(threads[0].unread,1);
 });

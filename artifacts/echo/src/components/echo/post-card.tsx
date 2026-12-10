@@ -17,6 +17,13 @@ import { PostMediaView } from './post-media';
 import { postMedia } from '@/domain/post-media';
 import type { Post } from '@/domain/types';
 
+// One index per immutable comments collection, shared across visible post cards.
+const commentCounts=new WeakMap<readonly {postId:string}[],Map<string,number>>();
+function countPostComments(comments:readonly {postId:string}[],postId:string){
+ let index=commentCounts.get(comments);
+ if(!index){index=new Map();for(const c of comments)index.set(c.postId,(index.get(c.postId)??0)+1);commentCounts.set(comments,index);}
+ return index.get(postId)??0;
+}
 interface Props {
   post: Post;
   /** When true, comments render inline elsewhere and the comment button focuses them instead of a sheet. */
@@ -39,7 +46,7 @@ export function PostCard({ post, onCommentClick, eager }: Props) {
 
   const liked = post.likes.includes(me.id);
   const saved = post.savedBy.includes(me.id);
-  const commentCount = state.comments.filter((c) => c.postId === post.id).length;
+  const commentCount = countPostComments(state.comments,post.id);
   const displayedCommentCount = shownCount(post.displayMetrics?.comments, commentCount);
   const likers = post.likes.map(character).filter(Boolean);
   const tagged = (post.taggedAccountIds ?? []).map(character).filter(Boolean);
@@ -63,7 +70,7 @@ export function PostCard({ post, onCommentClick, eager }: Props) {
   const openComments = () => (onCommentClick ? onCommentClick() : setSheet('comments'));
 
   return (
-    <article className="fade-up pb-6" data-testid={`card-post-${post.id}`}>
+    <article className="echo-v2-post fade-up border-b border-border/50 pb-4 pt-3" data-testid={`card-post-${post.id}`}>
       <header className="flex items-center gap-3 px-4 pb-3">
         <Link href={`/profile/${author.id}`} data-testid={`link-post-author-${post.id}`}>
           <CharacterAvatar character={author} size={38} />
@@ -81,7 +88,7 @@ export function PostCard({ post, onCommentClick, eager }: Props) {
       </header>
 
       {media.length > 0 && (
-        <div className="relative px-0 sm:px-3">
+        <div className="relative">
           <PostMediaView
             postId={post.id}
             media={media}
@@ -95,9 +102,9 @@ export function PostCard({ post, onCommentClick, eager }: Props) {
             )}
           />
           {tagged.length > 0 && <button type="button" onClick={() => setShowPhotoTags(v => !v)} aria-label={t("Con")} aria-expanded={showPhotoTags} className="absolute bottom-3 left-3 z-10 grid h-9 w-9 place-items-center rounded-full bg-black/65 text-white shadow-md" data-testid={`button-photo-tags-${post.id}`}><UserRound className="h-4 w-4" /></button>}
-          {showPhotoTags && tagged.length > 0 && <div className="absolute bottom-14 left-3 z-10 max-w-[85%] rounded-xl bg-black/80 p-2 text-white shadow-lg" data-testid={`overlay-photo-tags-${post.id}`}>
+          {showPhotoTags && tagged.length > 0 && <div className="absolute bottom-14 left-3 z-10 max-w-[85%] rounded-2xl border border-white/15 bg-black/75 p-2 text-white shadow-lg backdrop-blur-md" data-testid={`overlay-photo-tags-${post.id}`}>
             <p className="mb-1 text-[11px] opacity-75">{t("Con")}</p>
-            <div className="flex flex-wrap gap-1.5">{tagged.map(c => c && <Link key={c.id} href={`/profile/${c.id}`} className="rounded-lg bg-white/15 px-2.5 py-1.5 text-xs font-medium hover:bg-white/25">@{c.handle}</Link>)}</div>
+            <div className="flex flex-wrap gap-1.5">{tagged.map(c => c && <Link key={c.id} href={`/profile/${c.id}`} className="rounded-full bg-white/15 px-2.5 py-1.5 text-xs font-medium hover:bg-white/25">@{c.handle}</Link>)}</div>
           </div>}
         </div>
       )}
@@ -121,7 +128,7 @@ export function PostCard({ post, onCommentClick, eager }: Props) {
         <p className="mt-2 text-xs text-muted-foreground">{voteCount} {pollLabels[0]}{pollClosed ? ` · ${pollLabels[1]}` : ''}</p>
       </section>}
 
-      <div className="flex items-center px-2.5 pt-2">
+      <div className="flex items-center px-2.5 pt-1">
         <IconBtn label={t(liked ? 'Quitar me gusta' : 'Me gusta')} pressed={liked} onClick={() => actions.toggleLike(post.id)} testId={`button-like-${post.id}`}>
           <Heart className={cn('h-[25px] w-[25px] transition-transform', liked && 'scale-110 fill-primary text-primary')} strokeWidth={1.6} />
         </IconBtn>
@@ -141,7 +148,7 @@ export function PostCard({ post, onCommentClick, eager }: Props) {
       </div>
 
       <div className="px-4">
-        <div className="mt-1 flex items-center gap-3 text-[13px] text-muted-foreground">
+        <div className="mt-0.5 flex items-center gap-3 text-[13px] text-muted-foreground">
           <button type="button" onClick={() => setSheet("likers")} className="text-left hover:text-foreground" data-testid={`text-likes-count-${post.id}`}><span className="font-semibold text-foreground">{formatCount(shownCount(post.displayMetrics?.likes, post.likes.length))}</span> {t("me gusta")}</button>
           <span data-testid={`text-comments-count-${post.id}`}><span className="font-semibold text-foreground">{formatCount(displayedCommentCount)}</span> {t("comentarios")}</span>
           <span className="flex-1" />
@@ -161,12 +168,12 @@ export function PostCard({ post, onCommentClick, eager }: Props) {
             ))}
           </p>
         )}
-        {displayedCommentCount > 0 && (
+        {(displayedCommentCount > 0 || post.commentsEnabled !== false) && (
           <button onClick={openComments} className="mt-1.5 text-[14px] text-muted-foreground" data-testid={`button-view-comments-${post.id}`}>
-            {displayedCommentCount === 1 ? t('Ver 1 comentario') : `${t('Ver los')} ${formatCount(displayedCommentCount)} ${t('comentarios (ver)')}`}
+            {displayedCommentCount === 0 ? t('Comentar') : displayedCommentCount === 1 ? t('Ver 1 comentario') : `${t('Ver los')} ${formatCount(displayedCommentCount)} ${t('comentarios (ver)')}`}
           </button>
         )}
-        <Link href={`/p/${post.id}`} className="mt-1 block text-[11.5px] uppercase tracking-[0.08em] text-muted-foreground/80" data-testid={`link-post-time-${post.id}`}>
+        <Link href={`/p/${post.id}`} className="mt-1 block text-[11.5px] uppercase tracking-[0.04em] text-muted-foreground/80" data-testid={`link-post-time-${post.id}`}>
           {timeAgo(post.createdAt)}{post.editedAt ? t(' · editada') : ''}
         </Link>
         {post.commentsEnabled === false && <p className="mt-1 text-[12px] text-muted-foreground" data-testid={`status-comments-off-${post.id}`}>{t("Comentarios desactivados")}</p>}

@@ -533,3 +533,241 @@ html.theme-light .echo-phone :not(.phone-wallpaper) > time[class~="text-transpar
   border: 0;
   box-shadow: none;
 }
+
+
+/* ECHO 2.0 glass launcher: adapted from the final Kindroid preview, scoped to
+   the existing original-ECHO phone. No storage, identity or routing changes. */
+.echo-phone .phone-v2-header {width:100%;max-width:480px;margin-inline:auto;gap:4px;padding-block:6px}
+.echo-phone .phone-v2-header button {width:36px;height:36px;flex-shrink:0;background:transparent!important;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.echo-phone .phone-v2-header>span {text-align:center;font-size:15px;font-weight:500;letter-spacing:-.02em;flex:1}
+.echo-phone .phone-v2-page {padding-block:clamp(8px,2.4dvh,24px) 8px;scrollbar-width:none;overscroll-behavior-y:contain}
+.echo-phone .phone-v2-page::-webkit-scrollbar {display:none}
+.echo-phone .phone-v2-page-content {max-width:380px;margin-inline:auto}
+.echo-phone .phone-v2-clock {text-align:center;padding-bottom:clamp(4px,1.8dvh,16px)}
+.echo-phone .phone-v2-time {display:block;font-family:ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold","Nunito",system-ui,sans-serif;font-size:clamp(50px,10.5dvh,82px);font-weight:700;line-height:1.02;letter-spacing:-.055em;font-variant-numeric:tabular-nums;color:var(--phone-ink);opacity:.94}
+.echo-phone .phone-v2-date {margin-top:7px;font-size:clamp(12px,3.5vw,15px);color:var(--phone-muted)}
+.echo-phone .phone-v2-widget {border:0;border-radius:22px;box-shadow:none!important;background:color-mix(in srgb,var(--phone-accent) 15%,var(--phone-glass))!important;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+.echo-phone .phone-v2-launcher .phone-app-icon {width:clamp(44px,13vw,58px);aspect-ratio:1;height:auto;border:0;border-radius:17px;box-shadow:none!important;background:color-mix(in srgb,var(--phone-accent) 21%,var(--phone-glass))!important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.echo-phone .phone-v2-launcher [data-phone-item="pulse"] .phone-app-letter {color:var(--phone-ink);display:block;text-align:center;line-height:1;transform:translateY(-2px)}
+.echo-phone .phone-v2-launcher [data-phone-item] button>span:not(.phone-app-icon) {font-size:11px;line-height:1.2;box-shadow:none}
+.echo-phone .phone-v2-dock {width:min(calc(100% - 28px),360px);gap:8px;padding:8px 12px;border:0!important;border-radius:24px;box-shadow:none!important;background:color-mix(in srgb,var(--phone-accent) 10%,var(--phone-glass))!important;-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px)}
+.echo-phone .phone-v2-dock .phone-app-icon {width:clamp(42px,12vw,52px);border-radius:15px}
+.echo-phone .phone-v2-launcher button:focus-visible {outline:2px solid var(--phone-accent);outline-offset:3px}
+@media(max-height:640px){.echo-phone .phone-v2-page{padding-top:5px}.echo-phone .phone-v2-time{font-size:clamp(42px,9dvh,60px)}.echo-phone .phone-v2-page-content{max-width:320px;gap:10px}.echo-phone .phone-v2-clock{padding-bottom:4px}}
+@media(prefers-reduced-motion:reduce){.echo-phone .phone-v2-launcher *{scroll-behavior:auto!important;transition-duration:.01ms!important}}
+
+
+/* Compact desktop navigation from the ECHO Private reference. The rail opens
+   over the content, rather than shifting the feed on every hover. */
+@media(min-width:1024px){
+ .echo-v2-shell{display:grid;grid-template-columns:72px minmax(0,1fr)}
+ .echo-v2-shell .echo-v2-rail{width:72px;padding:24px 10px;z-index:45;background:hsl(var(--background));overflow-x:hidden;transition:width .16s ease}
+ .echo-v2-shell .echo-v2-rail:is(:hover,:focus-within){width:232px;box-shadow:12px 0 30px rgb(0 0 0 / .13)}
+ .echo-v2-rail a{white-space:nowrap;min-width:48px;overflow:hidden}
+ .echo-v2-rail a>span.relative{flex-shrink:0}
+ .echo-v2-rail .echo-v2-rail-label{visibility:hidden;opacity:0;white-space:nowrap;transition:opacity .12s}
+ .echo-v2-rail:is(:hover,:focus-within) .echo-v2-rail-label{visibility:visible;opacity:1}
+ .echo-v2-rail .echo-v2-rail-mark{display:block;font-family:Outfit,ui-rounded,system-ui,sans-serif;font-weight:600;font-size:33px;line-height:1.1;text-align:center}
+ .echo-v2-rail:is(:hover,:focus-within) .echo-v2-rail-mark{display:none}
+ .echo-v2-rail>a.echo-interface-wordmark{min-height:44px;padding-inline:10px}
+ .echo-v2-shell .echo-v2-context{display:none}
+}
+@media(min-width:1440px){
+ .echo-v2-shell{grid-template-columns:72px minmax(0,1fr) 260px}
+ .echo-v2-shell .echo-v2-context{display:flex}
+}
+@media(prefers-reduced-motion:reduce){.echo-v2-shell .echo-v2-rail,.echo-v2-rail .echo-v2-rail-label{transition:none}}
+.echo-v2-shell :is(button,a):focus-visible{outline:2px solid hsl(var(--primary));outline-offset:2px}
+
+
+/* Compact creation surface, ported from the ECHO Private composer. */
+.echo-v2-compose .echo-compose-disclosure{border:1px solid hsl(var(--border)/.7);border-radius:17px;background:hsl(var(--card));overflow:hidden}
+.echo-v2-compose .echo-compose-disclosure>summary{display:flex;align-items:center;gap:10px;min-height:49px;padding:10px 13px;font-size:14px;font-weight:500;list-style:none;cursor:pointer}
+.echo-v2-compose .echo-compose-disclosure>summary::-webkit-details-marker{display:none}
+.echo-v2-compose .echo-compose-symbol{display:grid;place-items:center;width:24px;flex:none;color:hsl(var(--muted-foreground))}
+.echo-v2-compose .echo-compose-content{padding:0 12px 12px}
+.echo-v2-compose .echo-compose-chevron{color:hsl(var(--muted-foreground));transition:transform .15s}
+.echo-v2-compose .echo-compose-disclosure[open]>summary .echo-compose-chevron{transform:rotate(180deg)}
+.echo-v2-compose .echo-compose-audience{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.echo-v2-compose .echo-compose-audience>p{font-size:12px;flex:1 1 100px;min-width:0}
+.echo-v2-compose .echo-compose-audience>p:last-child:not(:first-child){flex-basis:100%}
+.echo-v2-compose textarea{resize:none;overflow-y:auto}
+.echo-v2-compose :is(button,summary,input,textarea,select):focus-visible{outline:2px solid hsl(var(--primary));outline-offset:2px}
+@media(max-width:480px){.echo-v2-compose :is(textarea,input:not([type=checkbox]):not([type=file]),select){font-size:16px}}
+@media(prefers-reduced-motion:reduce){.echo-v2-compose .echo-compose-chevron{transition:none}}
+
+
+/* Shared ECHO Private glass chat visual layer. No message writes or network
+   requests are triggered by these styles. Avoid one blur layer per bubble on touch devices. */
+.echo-v2-chat .echo-chat-peer{background:rgba(14,14,18,.78);border:1px solid rgba(255,255,255,.10);box-shadow:none}
+.echo-v2-chat .echo-chat-own{background:color-mix(in srgb,hsl(var(--primary)) 26%,rgba(15,15,20,.86));border:1px solid hsl(var(--primary)/.24);box-shadow:none;color:#fff}
+.echo-v2-chat .echo-chat-typing{background:rgba(20,20,24,.72);border:1px solid rgba(255,255,255,.08)}
+.echo-v2-chat .echo-chat-message-menu{background:hsl(var(--card)/.96);border:1px solid hsl(var(--border)/.75);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.echo-v2-chat .echo-chat-message-menu button{min-height:40px;width:100%;background:transparent;border:0;font-size:13px;text-align:left}
+.echo-v2-chat .echo-chat-message-menu button:hover{background:hsl(var(--secondary))}
+.echo-v2-chat .echo-chat-composer textarea{resize:none;font-size:16px}
+.echo-v2-chat .echo-chat-more{opacity:.65;align-self:center}
+.echo-v2-chat .echo-chat-more:is(:hover,:focus-visible,[aria-expanded=true]){opacity:1}
+.echo-v2-chat .echo-chat-own em,.echo-v2-chat .echo-chat-peer em{color:inherit;opacity:.72}
+.echo-v2-inbox .echo-inbox-tabs{isolation:isolate}
+.echo-v2-inbox .echo-inbox-tabs :is(a,button):focus-visible,.echo-v2-chat :is(button,textarea):focus-visible{outline:2px solid hsl(var(--primary));outline-offset:2px}
+@media(pointer:coarse){.echo-v2-chat .echo-chat-composer textarea,.echo-v2-chat .echo-chat-composer button{-webkit-backdrop-filter:none;backdrop-filter:none}.echo-v2-chat .echo-chat-composer textarea{background:hsl(var(--background)/.78)}.echo-v2-chat .echo-chat-more{align-self:flex-end}}
+@media(prefers-reduced-motion:reduce){.echo-v2-chat .echo-chat-typing span{animation:none}}
+
+.echo-inbox-notes{display:flex;gap:14px;overflow-x:auto;padding:9px 16px 12px;scrollbar-width:none;align-items:flex-end}
+.echo-inbox-notes::-webkit-scrollbar{display:none}
+.echo-inbox-note{display:flex;flex:none;width:78px;flex-direction:column;align-items:center;gap:5px;background:transparent;border:0;position:relative;padding-top:4px}
+.echo-inbox-note-bubble{z-index:1;position:relative;min-height:34px;max-width:78px;padding:6px 8px;margin-bottom:-13px;background:hsl(var(--secondary));color:hsl(var(--foreground));border-radius:13px;font-size:11px;line-height:1.2;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.echo-inbox-note-bubble:after{content:"";position:absolute;width:7px;height:7px;background:hsl(var(--secondary));border-radius:50%;bottom:-3px;left:13px}
+.echo-inbox-note-label{font-size:11px;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:hsl(var(--muted-foreground))}
+
+/* Native ECHO phone pass: individual Notes, Calendar and Voice Memos.
+   No new state store or autonomous calls. Preserve theme and scoped handlers. */
+.echo-phone .phone-v2-app-header{border-bottom:1px solid var(--phone-line);background:color-mix(in srgb,var(--phone-base) 88%,transparent)!important;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);min-height:52px}
+.echo-phone .phone-v2-app-header>button{min-width:36px;min-height:36px;border-radius:50%}
+.echo-phone .phone-v2-app :is(input:not([type=checkbox]):not([type=file]):not([type=range]),textarea,select){font-size:16px;max-width:100%;min-width:0;box-sizing:border-box}
+.echo-phone .phone-v2-app input:is([type=date],[type=time]){width:100%;appearance:none;-webkit-appearance:none}
+.echo-phone .phone-v2-app input:is([type=date],[type=time])::-webkit-date-and-time-value{text-align:left;min-width:0;margin:0}
+.echo-phone .phone-v2-note-paper,.echo-phone .phone-v2-postit,.echo-phone .phone-v2-long-note{min-width:0;border:1px solid var(--phone-line);border-radius:20px;padding:14px;box-shadow:none}
+.echo-phone .phone-v2-note-title{border:0;border-bottom:1px solid var(--phone-line);border-radius:0}
+.echo-phone .phone-v2-note-body{margin-top:8px;border:0;padding:5px 0;min-height:112px;background:transparent!important;box-shadow:none}
+.echo-phone .phone-v2-postit{overflow:hidden;overflow-wrap:anywhere}
+.echo-phone .phone-v2-calendar-day.phone-v2-calendar-selected{background:var(--phone-accent);color:var(--phone-on-accent)!important}
+.echo-phone .phone-v2-calendar-day.phone-v2-calendar-today{outline:1px solid var(--phone-accent);outline-offset:-2px}
+.echo-phone .phone-v2-memo-search{border:1px solid var(--phone-line);border-radius:16px;background:var(--phone-glass);padding-inline:12px;color:var(--phone-muted)}
+.echo-phone .phone-v2-app[data-phone-app="memos"] audio{height:40px;max-width:100%}
+
+/* Secret Space: six native surfaces, scoped to private phone screens. */
+.echo-phone .secret-v2-folder,.echo-phone .secret-v2-paper,.echo-phone .secret-v2-entry{min-width:0;border:1px solid var(--phone-line);border-radius:22px;background:var(--phone-glass);padding:15px;overflow-wrap:anywhere}
+.echo-phone .secret-v2-folder{min-height:126px;background:color-mix(in srgb,var(--phone-accent) 8%,var(--phone-glass))}
+.echo-phone .secret-v2-list{display:grid;gap:10px}
+.echo-phone .secret-v2-paper .secret-v2-body{background:transparent!important;border:0;box-shadow:none;padding-inline:4px;min-height:124px}
+.echo-phone .secret-v2-entry-title{letter-spacing:-.025em}
+.echo-phone .phone-v2-secret[data-secret-kind=diary] :is(.secret-v2-paper,.secret-v2-entry){background:repeating-linear-gradient(transparent 0 29px,color-mix(in srgb,var(--phone-ink) 5%,transparent) 29px 30px),color-mix(in srgb,var(--phone-accent) 5%,var(--phone-glass))}
+.echo-phone .phone-v2-secret[data-secret-kind=diary] :is(.secret-v2-entry-title,.secret-v2-reading,.secret-v2-body){font-family:Georgia,serif;line-height:1.9}
+.echo-phone .phone-v2-secret[data-secret-kind=thoughts] .secret-v2-entry{border-radius:18px;border-left:3px solid var(--phone-accent)}
+.echo-phone .phone-v2-secret[data-secret-kind=memories] .secret-v2-entry{border-radius:30px 30px 30px 12px;background:radial-gradient(ellipse at 15% 10%,color-mix(in srgb,#91a5dd 22%,transparent),transparent 80%),var(--phone-glass)}
+.echo-phone .phone-v2-secret[data-secret-kind=ideas] .secret-v2-entry{border-left:3px solid color-mix(in srgb,#d6b875 80%,var(--phone-accent))}
+.echo-phone .phone-v2-secret[data-secret-kind=letters] :is(.secret-v2-paper,.secret-v2-entry){border-radius:10px;background:linear-gradient(145deg,color-mix(in srgb,#d5bda1 12%,var(--phone-glass)),var(--phone-glass));border-top:3px double var(--phone-line)}
+.echo-phone .phone-v2-secret[data-secret-kind=letters] :is(.secret-v2-reading,.secret-v2-body){font-family:Georgia,serif;line-height:1.9}
+.echo-phone .phone-v2-secret[data-secret-kind=dreams] :is(.secret-v2-paper,.secret-v2-entry){background:radial-gradient(ellipse at 80% 0%,color-mix(in srgb,#9c8fdb 17%,transparent),transparent 80%),var(--phone-glass)}
+.echo-phone .secret-v2-dream-day[aria-pressed=true]{background:var(--phone-accent);color:var(--phone-on-accent)}
+.echo-phone .secret-v2-folder[data-secret-folder=memories] > span:first-child,.echo-phone .secret-v2-folder[data-secret-folder=dreams] > span:first-child{background:color-mix(in srgb,#9c8fdb 25%,var(--phone-glass))}
+.echo-phone .secret-v2-folder[data-secret-folder=ideas] > span:first-child{background:color-mix(in srgb,#d6b875 25%,var(--phone-glass))}
+.echo-phone .phone-v2-secret input[type=checkbox]{flex:none;min-width:18px;width:18px;height:18px}
+.echo-phone .phone-v2-secret .secret-v2-paper button:disabled{opacity:.35}
+
+/* Phone apps: Pulse, address book, notification center. */
+.echo-phone .phone-v2-pulse-intro{border-bottom:1px solid var(--phone-line)}
+.echo-phone .phone-v2-pulse-intro>button:nth-child(2){background:var(--phone-glass)}
+.echo-phone .phone-v2-pulse nav{background:color-mix(in srgb,var(--phone-base) 90%,transparent)!important;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.echo-phone .phone-v2-address-search,.echo-phone .phone-v2-address-tabs,.echo-phone .phone-v2-address-group,.echo-phone .phone-v2-contact-action{border:1px solid var(--phone-line);background:var(--phone-glass)}
+.echo-phone .phone-v2-address-search{border-radius:16px;padding-inline:12px;color:var(--phone-muted)}
+.echo-phone .phone-v2-address-tabs button[aria-pressed=true]{background:color-mix(in srgb,var(--phone-accent) 20%,var(--phone-glass));color:var(--phone-ink)}
+.echo-phone .phone-v2-address-group{overflow:hidden;border-radius:20px}
+.echo-phone .phone-v2-address-row{min-height:62px;padding:10px 12px}
+.echo-phone .phone-v2-address-row+.phone-v2-address-row{border-top:1px solid var(--phone-line)}
+.echo-phone .phone-v2-address-row>span:first-child{width:40px;height:40px}
+.echo-phone .phone-v2-contact-action{display:flex;min-width:0;min-height:64px;flex-direction:column;align-items:center;justify-content:center;gap:6px;border-radius:16px;color:var(--phone-ink);font-size:10px}
+.echo-phone .phone-v2-contact-action[aria-pressed=true]{color:var(--phone-accent)}
+.echo-phone .phone-v2-notice-clock{padding:12px 0 16px}
+.echo-phone .phone-v2-notice-clock .phone-v2-time{font-size:clamp(52px,12vw,80px)}
+.echo-phone .phone-v2-native-notice{padding:12px;border:1px solid var(--phone-line);border-radius:22px;background:var(--phone-glass);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.echo-phone .phone-v2-native-notice[data-unread=true]{border-color:color-mix(in srgb,var(--phone-accent) 40%,var(--phone-line))}
+.echo-phone .phone-v2-native-notice>button>span:first-child{width:38px;height:38px;border-radius:12px}
+
+.echo-phone .phone-v2-mail-row{border-bottom:1px solid var(--phone-line);padding:10px 0}
+.echo-phone .phone-v2-mail-row button[aria-pressed=true]{color:var(--phone-accent)}
+.echo-phone .phone-v2-contact-action span{max-width:100%;overflow-wrap:anywhere}
+
+.echo-phone .phone-v2-call-row{border-bottom:1px solid var(--phone-line);padding:10px 4px;min-height:62px}
+.echo-phone .phone-v2-call-nav{background:color-mix(in srgb,var(--phone-base) 90%,transparent)!important;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+
+/* Screen Time & fictional browser. */
+.echo-phone .phone-v2-usage-total,.echo-phone .phone-v2-browser-record{min-width:0;border:1px solid var(--phone-line);border-radius:22px;background:var(--phone-glass);padding:16px}
+.echo-phone .phone-v2-usage-total{background:linear-gradient(145deg,color-mix(in srgb,var(--phone-accent) 10%,var(--phone-glass)),var(--phone-glass))}
+.echo-phone .phone-v2-browser-record{overflow-wrap:anywhere}
+.echo-phone .phone-v2-browser-record>span:first-child{color:var(--phone-muted)}
+.echo-phone .phone-v2-browser-nav{border-top:1px solid var(--phone-line);background:color-mix(in srgb,var(--phone-base) 90%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.echo-phone .phone-v2-browser-nav>button{min-height:44px}
+.echo-phone .phone-v2-app[data-phone-app="screen-time"] input[type=date]{min-width:0;flex:1}
+
+/* Keepsakes — private collection and warm scrapbook surfaces. */
+.echo-phone .phone-v2-keepsake-paper,.echo-phone .phone-v2-keepsake-card,.echo-phone .phone-v2-keepsake-hero{min-width:0;border:1px solid var(--phone-line);background:var(--phone-glass);border-radius:22px;overflow-wrap:anywhere}
+.echo-phone .phone-v2-keepsake-paper{padding:14px}
+.echo-phone .phone-v2-keepsake-hero{padding:18px;min-height:145px;background:linear-gradient(135deg,color-mix(in srgb,#c1a085 14%,var(--phone-glass)),var(--phone-glass))}
+.echo-phone .phone-v2-keepsake-collage{position:relative;display:grid;place-items:center;flex:none;width:90px;height:100px;color:var(--phone-muted)}
+.echo-phone .phone-v2-keepsake-collage>span{position:absolute;width:68px;height:79px;border:3px solid color-mix(in srgb,var(--phone-ink) 65%,transparent);border-radius:7px;overflow:hidden;transform:rotate(-11deg) translate(-9px,0)}
+.echo-phone .phone-v2-keepsake-collage>span:nth-child(2){transform:rotate(12deg) translate(9px,2px)}
+.echo-phone .phone-v2-keepsake-collage>span:nth-child(3){transform:rotate(-3deg) translate(0,-5px)}
+.echo-phone .phone-v2-keepsake-placeholder{color:var(--phone-muted);background:radial-gradient(ellipse at 25% 10%,color-mix(in srgb,#bb91a6 25%,transparent),transparent 80%),var(--phone-glass)}
+.echo-phone .phone-v2-keepsake-placeholder[data-category=letter]{background:color-mix(in srgb,#d6bd9e 20%,var(--phone-glass))}
+.echo-phone .phone-v2-keepsake-placeholder[data-category=ticket]{background:color-mix(in srgb,#9a8bbd 22%,var(--phone-glass))}
+.echo-phone .phone-v2-keepsake-cover{aspect-ratio:4/3;background:var(--phone-glass)}
+.echo-phone .phone-v2-app[data-phone-app=keepsakes] button[aria-pressed=true]{border-color:var(--phone-accent)}
+
+/* Closet — wardrobe tiles and private inspiration board. */
+.echo-phone .phone-v2-closet-panel,.echo-phone .phone-v2-closet-card,.echo-phone .phone-v2-closet-hero{min-width:0;border:1px solid var(--phone-line);border-radius:22px;background:var(--phone-glass);overflow-wrap:anywhere}
+.echo-phone .phone-v2-closet-panel{padding:14px}
+.echo-phone .phone-v2-closet-hero{min-height:125px;padding:18px;background:linear-gradient(135deg,color-mix(in srgb,var(--phone-accent) 13%,var(--phone-glass)),var(--phone-glass));color:var(--phone-ink)}
+.echo-phone .phone-v2-closet-placeholder{background:linear-gradient(145deg,color-mix(in srgb,var(--phone-accent) 10%,var(--phone-glass)),var(--phone-glass));color:var(--phone-muted)}
+.echo-phone .phone-v2-app[data-phone-app=closet] button[aria-pressed=true]{border-color:var(--phone-accent);background:color-mix(in srgb,var(--phone-accent) 14%,var(--phone-glass))}
+.echo-phone .phone-v2-app[data-phone-app=closet] nav{scrollbar-width:none}
+
+/* Mood and Countdown — private journal and event cards. */
+.echo-phone .phone-v2-feeling-panel,.echo-phone .phone-v2-feeling-choice,.echo-phone .phone-v2-count-card{border:1px solid var(--phone-line);background:var(--phone-glass);border-radius:22px;min-width:0;overflow-wrap:anywhere}
+.echo-phone .phone-v2-feeling-panel{padding:14px}
+.echo-phone .phone-v2-mood-orb{display:inline-grid;place-items:center;flex:none;border-radius:50%;color:#25212b;box-shadow:inset 0 0 0 1px #ffffff33,inset 0 8px 22px #ffffff20}
+.echo-phone .phone-v2-feeling-choice[aria-pressed=true],.echo-phone .phone-v2-app[data-phone-app=mood] button[aria-pressed=true],.echo-phone .phone-v2-app[data-phone-app=countdown] button[aria-pressed=true]{outline:2px solid var(--phone-accent);outline-offset:-2px}
+.echo-phone .phone-v2-count-card[data-style=minimal]{background:var(--phone-glass)!important}
+.echo-phone .phone-v2-count-card[data-style=photo]{min-height:240px;display:flex;flex-direction:column;justify-content:center}
+.echo-phone .phone-v2-app[data-phone-app=mood] input[type=range]{accent-color:var(--phone-accent)}
+
+/* Native Texts — independent private phone conversations. */
+.echo-phone .phone-v2-text-bubble{max-width:85%;min-width:0;border:1px solid var(--phone-line);border-radius:20px;padding:10px 14px;font-size:15px;line-height:1.45;overflow-wrap:anywhere}
+.echo-phone .phone-v2-text-bubble.incoming{background:var(--phone-glass);border-bottom-left-radius:5px}
+.echo-phone .phone-v2-text-bubble.outgoing{background:var(--phone-accent);color:var(--phone-on-accent);border-color:transparent;border-bottom-right-radius:5px}
+.echo-phone .phone-v2-text-bubble:has(audio){width:min(280px,85%)} .echo-phone .phone-v2-text-bubble audio{height:40px}
+.echo-phone .phone-v2-text-composer,.echo-phone .phone-v2-text-menu{border-top:1px solid var(--phone-line);background:color-mix(in srgb,var(--phone-base) 90%,transparent);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.echo-phone .phone-v2-text-input{border:1px solid var(--phone-line);border-radius:22px;background:var(--phone-glass);padding:10px 14px;min-height:42px;max-height:124px;outline:none;line-height:22px;font-size:16px}
+.echo-phone .phone-v2-text-send{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:50%;background:var(--phone-accent);color:var(--phone-on-accent)}
+.echo-phone .phone-v2-text-menu{border:1px solid var(--phone-line);border-radius:16px;padding:9px;font-size:12px}
+.echo-phone .phone-v2-typing{display:flex;align-items:center;gap:4px;height:18px}
+.echo-phone .phone-v2-typing i{width:6px;height:6px;border-radius:50%;background:var(--phone-muted);animation:phone-v2-typing 1.2s infinite ease-in-out}
+.echo-phone .phone-v2-typing i:nth-child(2){animation-delay:.15s}.echo-phone .phone-v2-typing i:nth-child(3){animation-delay:.3s}
+@keyframes phone-v2-typing{0%,70%,100%{opacity:.4;transform:translateY(0)}35%{opacity:1;transform:translateY(-3px)}}
+@media(prefers-reduced-motion:reduce){.echo-phone .phone-v2-typing i{animation:none}}
+
+/* Shared Photos and ECHO Music. */
+.echo-phone .phone-v2-gallery-grid button{border-radius:3px}
+.echo-phone .phone-v2-gallery-preview{overflow:hidden;border-radius:20px;background:var(--phone-glass);border:1px solid var(--phone-line)}
+.echo-phone [data-phone-app=gallery] button[aria-pressed=true],.echo-phone .phone-v2-music button[aria-pressed=true]{color:var(--phone-accent);border-color:var(--phone-accent)}
+.echo-phone .phone-v2-music-hero,.echo-phone .phone-v2-music-player,.echo-phone .phone-v2-music-row{border:1px solid var(--phone-line);border-radius:20px;background:var(--phone-glass);padding:12px;min-width:0}
+.echo-phone .phone-v2-music-hero{padding:20px;background:linear-gradient(135deg,color-mix(in srgb,var(--phone-accent) 18%,var(--phone-glass)),var(--phone-glass))}
+.echo-phone .phone-v2-music-player{background:linear-gradient(160deg,color-mix(in srgb,var(--phone-accent) 15%,var(--phone-glass)),var(--phone-glass));padding:16px}
+.echo-phone .phone-v2-music-mini{position:fixed;z-index:25;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));width:min(calc(100% - 24px),496px);display:flex;align-items:center;gap:12px;padding:9px 12px;border:1px solid var(--phone-line);border-radius:18px;color:var(--phone-ink);background:color-mix(in srgb,var(--phone-base) 92%,transparent);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 8px 25px #0004}
+.echo-phone:has(.phone-v2-music-mini) main{padding-bottom:100px}
+
+/* Native World, using the existing Kindroid city materials and projection. */
+.echo-phone .phone-v2-world-panel{border:1px solid var(--phone-line);background:var(--phone-glass);border-radius:22px;padding:14px;min-width:0;overflow-wrap:anywhere}
+.echo-phone [data-phone-app=world] button[aria-pressed=true]{background:color-mix(in srgb,var(--phone-accent) 20%,var(--phone-glass));border-color:var(--phone-accent)}
+.echo-phone .phone-world-stage{position:relative;isolation:isolate;overflow:hidden;border-radius:24px;border:1px solid var(--phone-line);background:#355b47}
+.echo-phone .phone-world-viewport{height:clamp(430px,94vw,670px);overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y;scrollbar-width:none;cursor:grab}
+.echo-phone .phone-world-viewport::-webkit-scrollbar{display:none}
+.echo-phone .phone-world-stage.expanded .phone-world-viewport{height:clamp(430px,78dvh,920px)}
+.echo-phone .phone-world-canvas{position:relative;min-width:100%;min-height:100%;flex:none}
+.echo-phone .phone-world-art{position:absolute;inset:0;width:100%;height:100%}
+.echo-phone .phone-world-controls{position:absolute;top:10px;left:10px;right:10px;z-index:6;display:grid;gap:6px;pointer-events:none}
+.echo-phone .phone-world-controls input,.echo-phone .phone-world-controls select,.echo-phone .phone-world-bottom button,.echo-phone .phone-world-clock,.echo-phone .phone-world-pin{border:1px solid #ffffff45;background:#172529c9;color:#fff;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:16px;padding:8px;min-width:0;pointer-events:auto}
+.echo-phone .phone-world-controls input{width:100%;font-size:16px;padding:9px 12px}
+.echo-phone .phone-world-controls input::placeholder{color:#f3f6f3bb}
+.echo-phone .phone-world-controls select{font-size:11px;color-scheme:dark;max-width:100%}
+.echo-phone .phone-world-clock{justify-self:start;font-size:11px;padding:4px 9px;pointer-events:none;font-variant-numeric:tabular-nums}
+.echo-phone .phone-world-bottom{position:absolute;bottom:10px;left:10px;right:10px;display:flex;gap:5px;align-items:center;z-index:6;pointer-events:none}
+.echo-phone .phone-world-bottom button{border-radius:999px;min-height:38px;min-width:38px;display:grid;place-items:center;font-size:11px}
+.echo-phone .phone-world-pin,.echo-phone .phone-world-person{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;gap:4px;z-index:3;box-shadow:0 2px 8px #0006}
+.echo-phone .phone-world-pin{min-height:26px;padding:5px;font-size:10px;max-width:150px;white-space:nowrap}
+.echo-phone .phone-world-pin span{overflow:hidden;text-overflow:ellipsis}
+.echo-phone .phone-world-person{width:30px;height:30px;border:2px solid white;background:#172529;color:white;border-radius:50%;font-size:10px;z-index:4;transition:left .35s linear,top .35s linear}
+.echo-phone .phone-world-stage[data-weather=rain] .phone-world-canvas:after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(115deg,transparent 0 19px,#d6eaf233 20px,transparent 21px 36px);z-index:2}
+@media(prefers-reduced-motion:reduce){.echo-phone .phone-world-person{transition:none}}

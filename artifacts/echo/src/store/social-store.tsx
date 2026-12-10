@@ -1,3 +1,4 @@
+import { rewindDm } from '@/domain/dm-rewind';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { applyEvent, makeEvent, uid, type EventSource, type SocialEvent, type SocialEventPayload } from '@/domain/events';
 import { threadIdFor, type Character, type CharacterId, type ImageStyle, type SocialState } from '@/domain/types';
@@ -10,7 +11,7 @@ import { deleteUnusedAccount, duplicateCharacter } from '@/domain/character-core
 import { validatePostMedia } from '@/domain/post-media';
 import type { Post, PostMedia } from '@/domain/types';
 import type { Appearance, MessageAttachment, StoryHighlight } from '@/domain/types';
-import { editSocialPost, setPinnedPost, movePinnedPost, toggleReaction, saveHighlight, mentionNotifications, isStoryActive, canViewStory, canRepostMentionedStory, type PostEdit } from '@/domain/social-features';
+import { editSocialPost, setPinnedPost, movePinnedPost, toggleReaction, saveHighlight, mentionNotifications, isStoryActive, canViewStory, canRepostMentionedStory, addStoryComment, removeStoryComment, type PostEdit } from '@/domain/social-features';
 import { getActiveUniverseId } from './persistence';
 import { MediaScopeContext } from '@/lib/media';
 import { playMessageSound } from '@/lib/message-sounds';
@@ -21,11 +22,14 @@ export interface SocialActions {
   pinPost(id: string, pinned: boolean): void;
   movePinnedPost(id: string, direction: -1 | 1): void;
   reactStory(id: string, value: string): void;
+  addStoryComment(id: string, text: string): void;
+  deleteStoryComment(id: string, commentId: string): void;
   toggleStoryLike(id: string): void;
   saveHighlight(highlight: StoryHighlight, expected?: StoryHighlight): void;
   deleteHighlight(id: string): void;
   reactMessage(id: string, value: string): void;
   hideMessage(id: string): void;
+  rewindMessage(peerId:string,anchorId:string,expectedIds:string[]):void;
   editMessage(id: string, text: string): void;
   toggleSaveMessage(id: string): void;
   applyTweakedMessage(id: string, expectedText: string, nextText: string): void;
@@ -167,6 +171,8 @@ export function SocialStoreProvider({ children, fallback, userId }: { children: 
     const cur = () => stateRef.current!;
     const myId = () => cur().currentCharacterId;
     const send: SocialActions['sendMessage'] = (to, text, extra) => {
+      const engine = coordinator.current;
+      if (!engine?.view.state || engine.view.conflicts.length || engine.view.importing) throw new Error('Hay cambios pendientes de resolver. Tu borrador sigue aquí.');
       if (!cur().characters.some(c => c.id === to && !c.archived) || to === myId()) throw new Error('Elegí una cuenta disponible.');
       if (!text.trim() && !extra?.attachments?.length && !extra?.postId && !extra?.storyId && !extra?.musicTrackId) return;
       if (extra?.quoteMessageId && !cur().messages.some(m => m.id === extra.quoteMessageId && m.threadId === threadIdFor(myId(), to)))
@@ -174,15 +180,14 @@ export function SocialStoreProvider({ children, fallback, userId }: { children: 
       // Sending a reply means the sender has already engaged with this thread.
       // Clear older incoming unread markers before appending the outgoing message.
       const threadId = threadIdFor(myId(), to);
-      if (cur().messages.some(m => m.threadId === threadId && m.recipientId === myId() && !m.readBy.includes(myId()))) {
-        dispatch({ type: 'thread.read', threadId, actorId: myId() });
-      }
-      playMessageSound('outgoing');
-      dispatch({ type: 'message.sent', message: { id: uid('m'), threadId, senderId: myId(), recipientId: to,
+      const read = cur().messages.some(m => m.threadId === threadId && m.recipientId === myId() && !m.readBy.includes(myId())) ? makeEvent({type:'thread.read',threadId,actorId:myId()},'user') : null;
+      const sent = makeEvent({ type: 'message.sent', message: { id: uid('m'), threadId, senderId: myId(), recipientId: to,
         text: text.trim(), createdAt: new Date().toISOString(), storyId: extra?.storyId ?? null, postId: extra?.postId ?? null,
         readBy: [myId()], origin: 'user', ...(extra?.quoteMessageId ? { quoteMessageId: extra.quoteMessageId } : {}),
         ...(extra?.attachments?.length ? { attachments: extra.attachments } : {}),
-        ...(extra?.musicTrackId ? { musicTrackId: extra.musicTrackId, musicTitle: extra.musicTitle ?? 'ECHO Music' } : {}) } });
+        ...(extra?.musicTrackId ? { musicTrackId: extra.musicTrackId, musicTitle: extra.musicTitle ?? 'ECHO Music' } : {}) } }, 'user');
+      engine.edit(s => applyEvent(read ? applyEvent(s,read) : s,sent));
+      playMessageSound('outgoing');
     };
     return {
       createAccount(input) {
@@ -407,10 +412,26 @@ export function SocialStoreProvider({ children, fallback, userId }: { children: 
         if (!message || ![message.senderId, message.recipientId].includes(myId())) throw new Error('Mensaje no disponible.');
         coordinator.current?.edit(s => ({ ...s, messages: s.messages.map(m => m.id === id ? { ...m, savedByIds: (m.savedByIds ?? []).includes(myId()) ? (m.savedByIds ?? []).filter(x => x !== myId()) : [...(m.savedByIds ?? []), myId()] } : m) }));
       },
+      rewindMessage(peerId,anchorId,expectedIds) {
+        const engine=coordinator.current;
+        if(!engine||engine.view.busy||engine.view.conflicts.length)throw new Error('Terminá la sincronización antes de usar Rewind.');
+        const actorId=myId();
+        rewindDm(cur(),actorId,peerId,anchorId,expectedIds);
+        engine.edit(s=>rewindDm(s,actorId,peerId,anchorId,expectedIds));
+      },
       hideMessage(id) {
         coordinator.current?.edit(s => ({ ...s, messages: s.messages.map(m => m.id === id &&
           [m.senderId, m.recipientId].includes(myId())
           ? { ...m, hiddenForIds: [...new Set([...(m.hiddenForIds ?? []), myId()])] } : m) }));
+      },
+      addStoryComment(id, text) {
+        const actor = myId();
+        const comment = { id: uid('sc'), authorId: actor, text, createdAt: new Date().toISOString() };
+        coordinator.current?.edit(s => addStoryComment(s, id, actor, comment));
+      },
+      deleteStoryComment(id, commentId) {
+        const actor = myId();
+        coordinator.current?.edit(s => removeStoryComment(s, id, actor, commentId));
       },
       toggleStoryLike(id) {
         const story = cur().stories.find(s => s.id === id);
@@ -570,6 +591,7 @@ export function SocialStoreProvider({ children, fallback, userId }: { children: 
     };
   }, [dispatch, retrySync, refreshAfterApproval]);
 
+  const charactersById = useMemo(() => new Map(state?.characters.map(c => [c.id,c]) ?? []), [state?.characters]);
   const value = useMemo<StoreValue | null>(() => {
     if (!state || !meId) return null;
     const me = state.characters.find((c) => c.id === meId) ?? state.characters[0];
@@ -584,9 +606,9 @@ export function SocialStoreProvider({ children, fallback, userId }: { children: 
       actions,
       dispatch,
       adapter,
-      character: (id) => state.characters.find((c) => c.id === id),
+      character: (id) => charactersById.get(id),
     };
-  }, [state, meId, mediaUniverseId, storageError, lastSavedAt, syncing, view.conflicts.length, actions, dispatch, adapter]);
+  }, [state, meId, mediaUniverseId, storageError, lastSavedAt, syncing, view.conflicts.length, actions, dispatch, adapter, charactersById]);
 
   if (!value) {
     if (!storageError) return <>{fallback}</>;

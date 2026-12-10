@@ -1,3 +1,12 @@
+import {scanAutonomousAffection} from "./phone-affection-runtime";
+import {scanAutonomousPublicCanon} from "./public-canon-runtime";
+import {scanAutonomousWorld} from "./world-runtime";
+import {scanAutonomousTexts} from "./phone-text-autonomy";
+import {scanAutonomousInboxNote} from "./inbox-note-autonomy";
+import { nextBridgeTarget } from "../ai-engine/bridge-order";
+import { scanBridgeReceipts,recoverBridgeDm } from "./echo-bridge-recovery";
+import { hasBridgeDmReceipt } from "./kindroid-dm-recovery";
+import { bridgeScopeMatches,bridgeTurnMatches } from "../ai-engine/echo-bridge-dm";
 import { characterEngine, hasSecondaryKyruneParticipant } from '../ai-engine/character-engine';
 import { deliverLongKindroidGroupMessage } from "./kindroid-group-delivery";
 import { atelierLink, atelierSocialEnabled, isAtelierUniverse } from "../ai-engine/atelier-bridge";
@@ -137,6 +146,22 @@ function incomingDmKey(ownerId:string, universeId:string, characterId:string, me
   const hash=createHash("sha256").update(`incoming-dm:${ownerId}:${universeId}:${characterId}:${messageId}${suffix}`).digest("hex");
   return `${hash.slice(0,8)}-${hash.slice(8,12)}-5${hash.slice(13,16)}-a${hash.slice(17,20)}-${hash.slice(20,32)}`;
 }
+async function oldestBridgeTarget(ownerId:string,universeId:string,characterId:string,state:NonNullable<ReturnType<typeof SaveUniverseBody.shape.state.parse>>){
+ if(!bridgeScopeMatches({ownerId,universeId,characterId})||!state.primaryCharacterId)return undefined;
+ const terminal=await db.execute(sql`SELECT target_id,status FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND status IN ('bridge_payload','bridge_delivered','bridge_cancelled') AND target_id IS NOT NULL`);
+ const next=nextBridgeTarget(state.messages,state.primaryCharacterId,characterId,Date.parse(process.env.ECHO_BRIDGE_DM_CUTOVER_AT??""),new Set(terminal.rows.filter(r=>r.status!=='bridge_payload').map(r=>String(r.target_id))));
+ const pending=terminal.rows.find(r=>r.status==='bridge_payload');
+ return pending&&pending.target_id!==next?.id?undefined:next;
+}
+async function scanOrderedBridgeDm(){
+ const ownerId=process.env.ECHO_BRIDGE_DM_OWNER_ID,characterId=process.env.ECHO_BRIDGE_DM_CHARACTER_ID,universeId="primary";
+ if(!ownerId||!characterId||!bridgeScopeMatches({ownerId,universeId,characterId}))return;
+ const snapshot=await readUniverse(ownerId,universeId);
+ const parsed=SaveUniverseBody.shape.state.safeParse(snapshot.state);
+ if(!parsed.success)return;
+ const target=await oldestBridgeTarget(ownerId,universeId,characterId,parsed.data);
+ if(target)await triggerImmediateDmReply(ownerId,universeId,characterId,target.id,false,true);
+}
 /** Event-driven fast path for an incoming DM. Never scans unrelated characters. */
 export async function triggerImmediateDmReply(ownerId: string, universeId: string, characterId: string, messageId: string, recovery = false, bypassTiming = false): Promise<void> {
   if (!AUTONOMY_LIVE_EXECUTION_ENABLED) return;
@@ -154,24 +179,28 @@ export async function triggerImmediateDmReply(ownerId: string, universeId: strin
   // Coalesce rapid consecutive saves before contacting the AI provider.
   // Only the latest incoming DM in the same thread is allowed to trigger.
   // This is a best-effort debounce, not a durable delivery queue.
-  await new Promise<void>(resolve => setTimeout(resolve, 1800));
+  if(!bridgeScopeMatches({ownerId,universeId,characterId}))await new Promise<void>(resolve => setTimeout(resolve, 1800));
   const snapshot = await readUniverse(ownerId, universeId);
   const parsed = SaveUniverseBody.shape.state.safeParse(snapshot.state);
   if (!parsed.success) return;
-  const incoming = parsed.data.messages.find(message => message.id === messageId);
+  let incoming = parsed.data.messages.find(message => message.id === messageId);
   if (!incoming || incoming.recipientId !== characterId) return;
+  const ordered=kindroidLinked&&incoming.senderId===parsed.data.primaryCharacterId&&incoming.origin==="user"&&!incoming.storyId&&bridgeTurnMatches({ownerId,universeId,characterId},incoming.createdAt);
+  if(ordered){const next=await oldestBridgeTarget(ownerId,universeId,characterId,parsed.data);if(!next)return;incoming=next;messageId=next.id;}
+  const targetIncoming=incoming;
+  if(await hasBridgeDmReceipt(ownerId,universeId,characterId,messageId)){await recoverBridgeDm(ownerId,universeId,characterId,messageId);return;}
   const latestInThread = parsed.data.messages
-    .filter(message => message.threadId === incoming.threadId &&
-      message.senderId === incoming.senderId && message.recipientId === characterId)
+    .filter(message => message.threadId === targetIncoming.threadId &&
+      message.senderId === targetIncoming.senderId && message.recipientId === characterId)
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
-  if (latestInThread?.id !== messageId) return;
+  if (!ordered&&latestInThread?.id !== messageId) return;
   // A prior trigger may have completed while this one was waiting.
   // Do not send another reply if the character already answered this DM.
   const incomingAt = new Date(incoming.createdAt).getTime();
-  if (parsed.data.messages.some(message =>
-    message.threadId === incoming.threadId &&
+  if (!ordered&&parsed.data.messages.some(message =>
+    message.threadId === targetIncoming.threadId &&
     message.senderId === characterId &&
-    message.recipientId === incoming.senderId &&
+    message.recipientId === targetIncoming.senderId &&
     !message.storyId &&
     new Date(message.createdAt).getTime() > incomingAt
   )) return;
@@ -194,6 +223,7 @@ export async function triggerImmediateDmReply(ownerId: string, universeId: strin
       ...controls, dispatch: dispatchAutonomousVoice, resolveVoiceId: resolveAutonomousVoiceId,
     } : undefined).catch(() => undefined),
   });
+  if(ordered&&outcome.status==="executed")void scanOrderedBridgeDm().catch(()=>logger.warn("Next bridge turn unavailable"));
   if (recovery) logger.info({ status: outcome.status, reasonCode: outcome.reasonCode }, "Saved DM retry outcome");
 }
 
@@ -359,6 +389,7 @@ async function scanPendingKindroidDms(): Promise<void> {
           for (const row of pending.rows) {
             const ownerId=String(row.owner_id), universeId=String(row.universe_id), characterId=String(row.character_id), messageId=String(row.message_id);
             if (isApartment4BKyruneUniverse(ownerId,universeId) || isAtelierUniverse(ownerId,universeId,atelierLink())) continue;
+            if(bridgeTurnMatches({ownerId,universeId,characterId},String(row.message_created_at)))continue;
             const normalKey=incomingDmKey(ownerId,universeId,characterId,messageId,false);
             const recoveryKey=incomingDmKey(ownerId,universeId,characterId,messageId,true);
             // Existing reservations can mean Kindroid has already accepted the
@@ -431,6 +462,8 @@ export function startAutonomyBackgroundWorker() {
     enabled: AUTONOMY_LIVE_EXECUTION_ENABLED,
     intervalMs: 20_000,
     tick: async () => {
+      await scanBridgeReceipts().catch(()=>logger.warn("Bridge receipt recovery unavailable"));
+      await scanOrderedBridgeDm().catch(()=>logger.warn("Ordered bridge DM queue unavailable"));
       await scanPendingKindroidDms();
       await scanPendingSecondaryKyruneDms().catch(error=>logger.warn({code:error instanceof Error?error.name:"UNKNOWN"},"Secondary Kyrune DM recovery failed"));
       await recoverLongKindroidGroupTurn().catch(error=>logger.warn({code:error instanceof Error?error.message:"UNKNOWN"},"Long Kindroid group recovery failed"));
@@ -548,6 +581,11 @@ export function startAutonomyBackgroundWorker() {
           return false;
         });
         if (secondaryClaimed) {
+        await scanAutonomousWorld().catch(()=>logger.warn("Autonomous World unavailable"));
+        await scanAutonomousPublicCanon().catch(()=>logger.warn("Autonomous public canon unavailable"));
+        await scanAutonomousAffection().catch(()=>logger.warn("Autonomous affection unavailable"));
+        await scanAutonomousTexts().catch(()=>logger.warn("Autonomous Texts unavailable"));
+        await scanAutonomousInboxNote().catch(()=>logger.warn("Autonomous inbox note unavailable"));
       if (true) {
         // At most one eligible missing story analysis per secondary slot, under existing vision budget and cache.
         await prewarmSocialVision().catch(error => logger.warn({code:error instanceof Error ? error.name : "UNKNOWN"},"Story vision prewarm skipped"));
