@@ -935,7 +935,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
     const author = parsed.data.state.characters.find(item => item.id === story.authorId);
     const relation = actor?.configuration?.relationships?.find(item => item.targetId === story.authorId);
     selectedProvider = kindroidStoryDecisionProvider(kinId,
-      `Author: ${(author?.name ?? 'someone').slice(0,80)}. Relationship: ${relation?.preset ?? 'unspecified'}. Caption: ${(story.caption ?? '').slice(0,500)}`, undefined, input.characterId);
+      `Author: ${(author?.name ?? 'someone').slice(0,80)}. Relationship: ${relation?.preset ?? 'unspecified'}. Caption: ${(story.caption ?? '').slice(0,500)}`, undefined, input.characterId, process.env.ECHO_AUTONOMOUS_STORY_COMMENTS_ENABLED === 'true' && !author?.privateAccount && !author?.archived && !story.closeFriendsOnly && !story.repostOfStoryId && !story.repostOfPostId && !(story.storyComments ?? []).some(c => c.authorId === input.characterId));
   }
   // Founder: every like decision belongs to Kindroid, never a local automatic policy.
   if (!characterKyrune && !useKyrune && !useAtelier && !unscriptedOther && dependencies.liveDmReply === true &&
