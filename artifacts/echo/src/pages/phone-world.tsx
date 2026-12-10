@@ -7,7 +7,7 @@ import type {Character} from '@/domain/types';
 import {cityIllustration,cityProject,cityPlaceAnchor,baRiverY,baBridges} from '@/lib/world-renderer.js';
 import {worldClock,worldDateTime,worldTimestamp,worldLight,worldNames,worldRoute,positionOf,streetXs,streetYs,type WorldCity,type WorldLight,type WorldPlace,type WorldState,type WorldPlan} from '@/lib/world-model';
 import rawCanon from '@/lib/world-canon.json';
-const canon=rawCanon as {name:string;places:WorldPlace[];aliases:Record<string,string[]>;seoulNames:string[];cityNames:Record<WorldCity,string>;legacyBuenosAiresCoordinates?:Record<string,[number,number]>};
+const canon=rawCanon as {name:string;places:WorldPlace[];aliases:Record<string,string[]>;seoulNames:string[];cityNames:Record<WorldCity,string>;legacyBuenosAiresCoordinates?:Record<string,number[]>};
 type Snap={revision:number;state:WorldState};
 const baDistricts=[{name:'Puerto Central',x:25,y:28},{name:'Distrito Bruma',x:75,y:38},{name:'Costanera Negra',x:69,y:66},{name:'Jardines del Río',x:49,y:91},{name:'Parque del Estuario',x:88,y:17}];
 function adaptCanonLayout(s:Snap,universeId:string):Snap{
