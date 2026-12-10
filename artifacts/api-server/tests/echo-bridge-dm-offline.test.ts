@@ -79,3 +79,19 @@ test("stored submission uses original immutable job and cannot target another ki
  assert.deepEqual(await readBridgeResult(scope,"kin_fixture","msg1",env,async()=>new Response("{}",{status:404})),{status:"missing",answer:null});
  assert.equal(await readBridgeResult(scope,"kin_fixture","msg1",env,async()=>new Response("{}",{status:503})),null);
 });
+
+import {bridgeMemoryEvidence,bridgeRecentHistory,bridgeThreadId,encodeBridgeSubmission,decodeBridgeSubmission} from "../src/ai-engine/echo-bridge-dm";
+test("memory envelope retains scope and exact payload on replay",async()=>{
+ const first:Message={id:"first",threadId:"owner__kin",senderId:"owner",recipientId:"private_kin",text:"First",createdAt:new Date("2026-12-10T01:00:00Z"),storyId:null,postId:null,readBy:[],origin:"user"};
+ const target={...first,id:"second",text:"Second",createdAt:new Date("2026-12-10T01:00:01Z")};
+ const answer:Message={...first,id:bridgeReplyId(scope.characterId,first.id),senderId:scope.characterId,recipientId:"owner",origin:"autonomy",text:"Saved reply",createdAt:new Date("2026-12-10T01:00:02Z")};
+ const proof=bridgeMemoryEvidence(scope,target,[first,answer,target]);
+ assert.equal(proof.proofs.length,1);
+ assert.equal(bridgeMemoryEvidence(scope,target,[first,target]).proofs.length,0);
+ assert.equal(bridgeMemoryEvidence(scope,target,[first,{...answer,text:"Edited"},target]).proofs[0].hash===proof.proofs[0].hash,false);
+ assert.notEqual(bridgeThreadId(scope,first.threadId),bridgeThreadId({...scope,universeId:"other"},first.threadId));
+ assert.deepEqual(bridgeRecentHistory(scope,target,[first,answer,target]).map(m=>m.text),["Saved reply","First"]);
+ const config={...env,ECHO_BRIDGE_DM_MEMORY_ENABLED:"true"},stored={jobId:bridgeJobId(scope,"msg1"),prompt:encodeBridgeSubmission({...turn,memory:proof},config)};
+ const decoded=decodeBridgeSubmission(stored);assert.equal(decoded.op,"echo-memory-submit");assert.equal(decoded.body.message,"Second");
+ assert.equal(await submitStoredBridgeJob(scope,"kin_fixture","msg1",stored,env,async(url,opts)=>{assert.ok(String(url).endsWith("/echo-memory-submit"));assert.deepEqual(JSON.parse(String(opts?.body)),decoded.body);return new Response("{}",{status:202});}),true);
+});
