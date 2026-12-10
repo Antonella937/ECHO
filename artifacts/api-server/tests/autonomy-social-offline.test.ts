@@ -246,3 +246,20 @@ test("group Texts autonomy ignores other groups, hidden anchors and autonomous c
  assert.equal(groupTextOpportunity({...s,textBlocks:{c:["b"]}},route,active,now),undefined);
  assert.equal(groupTextOpportunity(s,route,new Set(["a","b"]),now),undefined);
 });
+
+import {worldRoute,positionOf,worldClock,type WorldState} from "../../echo/src/lib/world-model";
+test("World uses the same fictional street coordinates and timed arrival across views",()=>{
+ const a={id:"a",name:"Studio",world:"buenos-aires" as const,x:12,y:16},b={id:"b",name:"Home",world:"buenos-aires" as const,x:74,y:76};
+ const s:WorldState={places:[a,b],positions:[{character:"kin",from:"a",to:"b",start:1000,end:61000,route:"streets"}]};
+ const pts=worldRoute(a,b);
+ assert.deepEqual(pts[0],[a.x,a.y]);assert.deepEqual(pts.at(-1),[b.x,b.y]);
+ assert.equal(positionOf(s,"kin",31000)?.progress,.5);
+ assert.equal(positionOf(s,"kin",61000)?.moving,false);assert.equal(positionOf(s,"kin",61000)?.to.id,"b");
+ assert.equal(positionOf(s,"missing",31000),undefined);
+});
+test("World intercity travel stays in the origin city until arrival; clock is city-local",()=>{
+ const a={id:"a",name:"Airport A",world:"buenos-aires" as const,x:12,y:16},b={id:"b",name:"Airport B",world:"seoul" as const,x:74,y:76};
+ const s:WorldState={places:[a,b],positions:[{character:"kin",from:"a",to:"b",start:1000,end:61000,route:"flight"}]};
+ assert.deepEqual(worldRoute(a,b),[]);assert.equal(positionOf(s,"kin",31000)?.world,"buenos-aires");assert.equal(positionOf(s,"kin",61000)?.world,"seoul");
+ const time=Date.parse("2026-12-10T12:00:00Z");assert.equal(worldClock("buenos-aires",time),"09:00");assert.equal(worldClock("seoul",time),"21:00");
+});
