@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { sql, and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { db, echoMediaTable } from "@workspace/db";
+import { db, echoMediaTable, echoCharacterGalleryTable } from "@workspace/db";
 import { fetchStored } from "./supabase-storage";
 import { validMediaHeader } from "../lib/mediaSafety";
 import { narrateSceneTurn } from "../autonomy/voice-adapter";
@@ -509,7 +509,11 @@ router.put("/character-phone/hub",requireAuth,async(req,res)=>{
  try{const ownerId=req.userId!,{universeId,characterId,revision,state}=q.data;if(!await extraAccount(ownerId,universeId,characterId)){res.sendStatus(404);return;}
  const prior=(await db.execute(sql`SELECT revision,state FROM echo_phone_hub WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId}`)).rows[0];
  if(prior&&Number(prior.revision)!==revision){res.status(409).json({error:"PHONE_HUB_CONFLICT"});return;}
- state.musicCollection=hubState.parse(prior?.state??emptyHub).musicCollection;
+ const previous=hubState.parse(prior?.state??emptyHub);
+ state.musicCollection=previous.musicCollection;
+ const galleryRefs=(v:z.infer<typeof hubState>)=>new Set([...v.favorites,...v.albums.flatMap(a=>[...a.photoIds,...(a.coverId?[a.coverId]:[])])]);
+ const before=galleryRefs(previous);const added=[...galleryRefs(state)].filter(id=>!before.has(id));
+ if(added.length){const rows=await db.select({id:echoCharacterGalleryTable.id}).from(echoCharacterGalleryTable).where(and(eq(echoCharacterGalleryTable.ownerId,ownerId),eq(echoCharacterGalleryTable.universeId,universeId),eq(echoCharacterGalleryTable.characterId,characterId)));const allowed=new Set(rows.map(p=>p.id));if(added.some(id=>!allowed.has(id))){res.status(400).json({error:'INVALID_GALLERY_REFERENCE'});return;}}
  const json=JSON.stringify(state);
  const r=revision===0?await db.execute(sql`INSERT INTO echo_phone_hub(owner_id,universe_id,character_id,state) VALUES (${ownerId},${universeId},${characterId},${json}::jsonb) ON CONFLICT DO NOTHING RETURNING revision`):await db.execute(sql`UPDATE echo_phone_hub SET state=${json}::jsonb,revision=revision+1,updated_at=now() WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND revision=${revision} RETURNING revision`);
  if(!r.rows[0]){res.status(409).json({error:"PHONE_HUB_CONFLICT"});return;}res.json({revision:r.rows[0].revision,state});
