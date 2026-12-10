@@ -67,7 +67,7 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className="echo-v2-shell grain min-h-[100dvh] bg-background text-foreground">
       {/* Desktop rail */}
       <aside className="echo-v2-rail sticky top-0 hidden h-[100dvh] min-h-0 flex-col overflow-y-auto border-r border-border/70 px-4 py-8 lg:flex">
-        <Link href="/" className="echo-interface-wordmark px-3 text-foreground" data-testid="link-wordmark-rail">
+        <Link href="/" className="echo-interface-wordmark px-3 text-foreground" aria-label="ECHO" data-testid="link-wordmark-rail">
           <span className="echo-v2-rail-mark" aria-hidden="true">e</span><span className="echo-v2-rail-label">Echo</span>
         </Link>
         <nav className="mt-10 flex flex-col gap-1">
