@@ -2,8 +2,12 @@ import { cn } from '@/lib/utils';
 import { useMediaResolver } from '@/lib/media';
 import type { Character } from '@/domain/types';
 import { hasCharacterImage } from '../../lib/visual-defaults';
-import { CharacterInitials } from './visual-defaults';
+import { UserRound } from 'lucide-react';
 import { GracefulImage } from './graceful-image';
+
+function AvatarPlaceholder({name,size,testId}:{name:string;size:number;testId?:string}) {
+  return <span role="img" aria-label={name} data-testid={testId} className="inline-flex shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground" style={{width:size,height:size}}><UserRound size={Math.round(size*0.48)} strokeWidth={1.5} aria-hidden="true"/></span>;
+}
 
 interface Props {
   character: Character;
@@ -29,10 +33,10 @@ export function CharacterAvatar({ character, size = 36, ring = 'none', className
       containerClassName="rounded-full shrink-0"
       className="rounded-full object-cover"
       style={{ width: size, height: size }}
-      fallback={<CharacterInitials name={character.name} size={size} />}
+      fallback={<AvatarPlaceholder name={character.name} size={size} />}
       data-testid={`img-avatar-${character.id}`}
     />
-  ) : <CharacterInitials name={character.name} size={size} testId={`img-avatar-${character.id}`} />;
+  ) : <AvatarPlaceholder name={character.name} size={size} testId={`img-avatar-${character.id}`} />;
   if (ring === 'none') return <span className={cn('inline-flex shrink-0', className)}>{img}</span>;
   return (
     <span
