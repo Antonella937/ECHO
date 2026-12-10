@@ -6,7 +6,7 @@ import { customFetch } from '@workspace/api-client-react';
 import { useUser } from '@clerk/react';
 import { getActiveUniverseId } from '@/store/persistence';
 import { Link, useLocation, useSearch } from 'wouter';
-import { Bookmark, PenSquare, Search, X, Users, Archive, BellOff, MoreHorizontal, Pin, Eye } from 'lucide-react';
+import { Bookmark, PenSquare, Search, X, Users, Archive, BellOff, MoreHorizontal, Pin, Eye, MessageCircle } from 'lucide-react';
 import { VerifiedBadge } from '@/components/echo/verified-badge';
 import { useSocial } from '@/store/social-store';
 import { useThreads } from '@/hooks/use-social-selectors';
@@ -47,6 +47,7 @@ export default function MessagesPage() {
   const [groupLoadError, setGroupLoadError] = useState(false);
   const [groupRefresh, setGroupRefresh] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [newOpen, setNewOpen] = useState(false);
   const [pinnedIds, setPinnedIds] = useState<string[]>([]);
   const [requestDecisions, setRequestDecisions] = useState<Record<string, 'accepted' | 'rejected' | 'blocked'>>({});
   const [requestError, setRequestError] = useState('');
@@ -117,7 +118,14 @@ export default function MessagesPage() {
   const pinStorageKey = user?.id ? `echo:pinned:${user.id}:${getActiveUniverseId(user.id)}:${me.id}` : '';
   useEffect(() => { try { setPinnedIds(pinStorageKey ? JSON.parse(localStorage.getItem(pinStorageKey) || '[]') : []); } catch { setPinnedIds([]); } }, [pinStorageKey]);
   const togglePin = (id: string) => { setPinnedIds(previous => { const next = previous.includes(id) ? previous.filter(item => item !== id) : [...previous, id]; if (pinStorageKey) localStorage.setItem(pinStorageKey, JSON.stringify(next)); return next; }); };
-  const openView = (next: string) => { setMenuOpen(false); navigate(next === 'inbox' ? '/messages' : `/messages?view=${next}`); };
+  useEffect(() => { setMenuOpen(false); setNewOpen(false); }, [view, me.id, groupCacheKey]);
+  useEffect(() => {
+    if (!menuOpen && !newOpen) return;
+    const close = (event: KeyboardEvent) => { if(event.key==='Escape'){setMenuOpen(false);setNewOpen(false);} };
+    window.addEventListener('keydown',close);
+    return () => window.removeEventListener('keydown',close);
+  },[menuOpen,newOpen]);
+  const openView = (next: string) => { setMenuOpen(false); setNewOpen(false); navigate(next === 'inbox' ? '/messages' : `/messages?view=${next}`); };
   const orderedThreads = [...visibleThreads].sort((a,b) => Number(pinnedIds.includes(b.other.id)) - Number(pinnedIds.includes(a.other.id)));
   const inboxGroups = groups.filter(g => g.participantIds.includes(me.id));
   const activeGroups = inboxGroups.filter(g => !g.archived);
@@ -168,25 +176,31 @@ export default function MessagesPage() {
         right={
           <div className="flex items-center gap-1">
           <div className="relative">
-            <button type="button" aria-label="Más opciones de mensajes" aria-expanded={menuOpen} onClick={() => setMenuOpen(v => !v)} className="tap flex h-11 w-11 items-center justify-center rounded-full"><MoreHorizontal className="h-5 w-5" /></button>
+            <button type="button" aria-label="Más opciones de mensajes" aria-expanded={menuOpen} onClick={() => { setNewOpen(false);setMenuOpen(v => !v); }} className="tap flex h-11 w-11 items-center justify-center rounded-full"><MoreHorizontal className="h-5 w-5" /></button>
             {menuOpen && <div className="echo-inbox-menu absolute right-0 top-12 z-50 w-60 rounded-2xl border border-border/60 bg-background/90 p-2 shadow-xl backdrop-blur-xl">
-              {([{ id: 'requests', label: 'Solicitudes' }, { id: 'archived', label: 'Archivados' }, { id: 'favorites', label: 'Mensajes destacados' }, { id: 'groups', label: 'Mis grupos' }, { id: 'observer-groups', label: 'Grupos de espectadora' }, { id: 'observer-dms', label: 'DMs de espectadora' }, { id: 'scenes', label: 'ECHO Scenes' }] as const).map(item => <button key={item.id} type="button" onClick={() => item.id === 'scenes' ? (setMenuOpen(false), navigate('/scenes')) : openView(item.id)} className="flex min-h-11 w-full items-center rounded-xl px-3 text-left text-sm hover:bg-secondary">{item.label}</button>)}
-              <button type="button" onClick={() => { setMenuOpen(false); setGroupComposer(true); }} className="flex min-h-11 w-full items-center rounded-xl px-3 text-left text-sm hover:bg-secondary">Nuevo grupo</button>
+              {([{ id: 'observer-dms', label: 'DMs de espectadora', icon: Eye }, { id: 'observer-groups', label: 'Grupos de espectadora', icon: Users }, { id: 'archived', label: 'Archivados', icon: Archive }, { id: 'favorites', label: 'Mensajes destacados', icon: Bookmark }] as const).map(item => <button key={item.id} type="button" onClick={() => openView(item.id)} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm hover:bg-secondary" data-testid={`inbox-option-${item.id}`}><item.icon className="size-[18px] shrink-0 text-muted-foreground" strokeWidth={1.6}/>{t(item.label)}</button>)}
             </div>}
           </div>
+          <div className="relative">
           <button
-            onClick={() => view === "groups" ? setGroupComposer(true) : setComposing(true)}
-            aria-label={view === "groups" ? (language === "es" ? "Nuevo grupo" : "New group") : t("Nueva conversación")}
+            type="button"
+            onClick={() => {setMenuOpen(false);setNewOpen(v=>!v);}}
+            aria-expanded={newOpen}
+            aria-label={t("Nueva conversación")}
             className="tap grid h-11 w-11 place-items-center rounded-full hover:bg-secondary/80"
             data-testid="button-new-conversation"
           >
             <PenSquare className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8} />
-            
           </button>
+          {newOpen&&<div className="echo-inbox-menu absolute right-0 top-12 z-50 w-44 rounded-2xl border border-border/60 bg-background/95 p-2 shadow-xl backdrop-blur-xl" data-testid="menu-new-conversation">
+            <button type="button" onClick={()=>{setNewOpen(false);setComposing(true);}} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm hover:bg-secondary" data-testid="button-new-direct-chat"><MessageCircle className="size-[18px] text-muted-foreground" strokeWidth={1.6}/>{t("Chat")}</button>
+            <button type="button" onClick={()=>{setNewOpen(false);setGroupComposer(true);}} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm hover:bg-secondary" data-testid="button-new-group-chat"><Users className="size-[18px] text-muted-foreground" strokeWidth={1.6}/>{t("Grupo")}</button>
+          </div>}
+          </div>
           </div>
         }
       />
-      <div className="echo-inbox-tabs mx-4 my-2 flex gap-1 rounded-2xl bg-secondary/50 p-1" role="tablist" aria-label={language==='es'?'Tipo de conversaciones':'Conversation type'}>{([{id:'inbox',label:language==='es'?'Mensajes':'Messages'},{id:'groups',label:language==='es'?'Grupos':'Groups'},{id:'scenes',label:language==='es'?'Escenas':'Scenes'}] as const).map(tab=><button key={tab.id} type="button" role="tab" aria-selected={view===tab.id} className={cn('min-h-10 flex-1 rounded-xl text-sm font-medium',view===tab.id?'bg-background text-foreground':'text-muted-foreground')} onClick={()=>tab.id==='scenes'?navigate('/scenes'):openView(tab.id)}>{tab.label}</button>)}</div>
+      <div className="echo-inbox-tabs mx-4 my-2 flex gap-1 rounded-2xl bg-secondary/50 p-1" role="tablist" aria-label={language==='es'?'Tipo de conversaciones':'Conversation type'}>{([{id:'inbox',label:language==='es'?'Mensajes':'Messages'},{id:'groups',label:language==='es'?'Grupos':'Groups'},{id:'scenes',label:language==='es'?'Escenas':'Scenes'}] as const).map(tab=><button key={tab.id} type="button" role="tab" aria-selected={view===tab.id} className={cn('min-h-10 flex-1 rounded-xl text-sm font-medium',view===tab.id?'bg-background text-foreground':'text-muted-foreground')} onClick={()=>tab.id==='scenes'?(setMenuOpen(false),setNewOpen(false),navigate(view==='groups'?'/scenes?from=groups':'/scenes')):openView(tab.id)}>{tab.label}</button>)}</div>
       {view==='inbox' && <InboxNotes/>}
       {view==='inbox' && <div className="flex justify-end px-5 py-1"><button type="button" onClick={()=>openView('requests')} className="text-xs font-semibold text-primary">{language==='es'?'Solicitudes':'Requests'}{requests.length>0?` (${requests.length})`:''}</button></div>}
       {view !== 'inbox' && view!=='groups' && <div className="px-4 pt-4"><h2 className="text-lg font-semibold">{({ requests: 'Solicitudes', archived: 'Archivados', favorites: 'Mensajes destacados', groups: 'Mis grupos', 'observer-groups': 'Grupos de espectadora', 'observer-dms': 'DMs de espectadora' } as Record<string,string>)[view] ?? 'Mensajes'}</h2></div>}
@@ -229,6 +243,7 @@ export default function MessagesPage() {
         </ul>
       )}
       
+      {(menuOpen||newOpen)&&<button type="button" aria-label="Cerrar menú" className="fixed inset-0 z-20 cursor-default bg-transparent" onClick={()=>{setMenuOpen(false);setNewOpen(false);}}/>}
       <NewConversationSheet open={composing} onClose={() => setComposing(false)} />
       <NewGroupSheet open={groupComposer} onClose={() => setGroupComposer(false)} />
     </div>
