@@ -566,3 +566,25 @@ test("Kyrune memo SKIP never calls the voice provider",async()=>{
  let calls=0;const gen=createPrivateGeneration({readState:()=>structuredClone(s),save:n=>{s=structuredClone(n);},core,authorized:()=>true,voiceEnabled:true,generate:async q=>{calls++;assert.equal(q.output,undefined);return "SKIP";},store:()=>{throw Error("Must not store");}});
  assert.equal(await gen.tick(),"Secondary generation failed or canceled; no retry");assert.equal(calls,1);assert.equal(s.phone.length,1);assert.equal(s.receipts[0].status,"failed");
 });
+
+test("public release refuses network endpoints, shared browser stores, hardcoded IDs and private canon",()=>{
+ for(const body of ['fetch("https://example.invalid/collect")','navigator.sendBeacon("x")','localStorage.setItem("universe","x")','const record={ownerId:"private-owner-123456"}'])assert.throws(()=>assertPublicSource("main.js",body));
+ assert.throws(()=>assertPublicSource("screen/app.js",'const worldTemplate={name:"Private world",places:[],aliases:{},seoulNames:[]};'));
+ assert.doesNotThrow(()=>assertPublicSource("screen/style.css",'/* License https://example.invalid */ .icon{color:red}'));
+ const m={run:{entry:"node main.js"},screens:[{entry:"screen/index.html"}],grants:["kin:read"],actions:[{by:["kin"]}]};assert.throws(()=>assertPublicManifest(m));
+ const screen=fs.readFileSync(path.join(__dirname,"echo-edition/screen/index.html"),"utf8");
+ assert.match(screen,/connect-src data: blob:;/);assert.match(screen,/form-action 'none'/);
+});
+test("two synthetic installations begin empty and can use identical record IDs without sharing data",()=>{
+ const core=require("./echo-edition/core.js"),root=fs.mkdtempSync(path.join(os.tmpdir(),"echo-two-install-"));try{
+ const dirs=["first","second"].map(x=>path.join(root,x));for(const dir of dirs)fs.mkdirSync(dir);
+ const instances=dirs.map(()=>core.validate(core.empty()));
+ for(const s of instances){assert.deepEqual(s.profiles,[]);assert.deepEqual(s.posts,[]);assert.deepEqual(s.chats,[]);assert.deepEqual(s.phone,[]);assert.deepEqual(s.journal,[]);assert.deepEqual(s.places,[]);assert.equal(s.autonomy.enabled,false);assert.equal(s.autonomy.background,false);}
+ const cp=require("node:child_process"),app=path.join(__dirname,"echo-edition"),fake=path.join(root,"kin");
+ fs.writeFileSync(fake,["#!/usr/bin/env node","const fs=require('node:fs'),path=require('node:path'),a=process.argv.slice(2),dir=process.env.ECHO_TEST_DIR;","if(a[0]==='files'){const p=path.join(dir,a[2]);if(a[1]==='get'){if(!fs.existsSync(p)){console.error('file not found');process.exit(1);}process.stdout.write(fs.readFileSync(p));}if(a[1]==='put')fs.writeFileSync(p,fs.readFileSync(0));if(a[1]==='rm')fs.rmSync(p,{force:true});}else if(a[0]==='end')console.log(JSON.stringify(a));"].join("\n"));fs.chmodSync(fake,0o755);
+ const stage="stage-00000000-0000-4000-8000-000000000000.json";
+ for(let i=0;i<dirs.length;i++){const s=instances[i],marker=i?"SECOND_ONLY":"FIRST_ONLY";s.revision=1;s.world=marker;s.profiles.push({id:"same-user",type:"user",name:marker,bio:""});s.journal.push({id:"same-entry",author:"same-user",text:marker,at:1,source:"manual"});core.validate(s);fs.writeFileSync(path.join(dirs[i],stage),JSON.stringify(s));const run=cp.spawnSync(process.execPath,["--require",path.join(app,"test-kin-preload.cjs"),path.join(app,"main.js")],{encoding:"utf8",input:JSON.stringify({trigger:"action",action:"commit_state",input:{stage,expected:0}}),env:{...process.env,ECHO_TEST_MOCK:fake,ECHO_TEST_DIR:dirs[i]},timeout:15000});assert.match(run.stdout,/Saved/);}
+ const a=fs.readFileSync(path.join(dirs[0],"universe.json"),"utf8"),b=fs.readFileSync(path.join(dirs[1],"universe.json"),"utf8");assert.match(a,/FIRST_ONLY/);assert.doesNotMatch(a,/SECOND_ONLY/);assert.match(b,/SECOND_ONLY/);assert.doesNotMatch(b,/FIRST_ONLY/);
+ const out=path.join(root,"public");buildPublic(out);for(const f of FILES){const body=fs.readFileSync(path.join(out,f),"utf8");assert.doesNotMatch(body,/FIRST_ONLY|SECOND_ONLY/);}
+ }finally{fs.rmSync(root,{recursive:true,force:true});}
+});
