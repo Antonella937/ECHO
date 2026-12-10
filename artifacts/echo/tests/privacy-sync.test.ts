@@ -276,3 +276,16 @@ test('story comment mentions notify only eligible viewers and are deleted with c
  assert.equal(next.notifications[0].kind,'mention');
  assert.equal(removeStoryComment(next,'story-1','nela','sc-1').notifications.length,0);
 });
+
+test('un guardado lento no pierde cambios nuevos y los sincroniza sin esperar otro polling', async () => {
+ const h=harness(),d=h.device();await d.initialize();
+ const save=h.io.saveUniverse;let start!:()=>void,release!:()=>void;
+ const started=new Promise<void>(ok=>{start=ok;});const gate=new Promise<void>(ok=>{release=ok;});let calls=0;
+ h.io.saveUniverse=async(state,expected)=>{if(++calls===1){start();await gate;}return save(state,expected);};
+ d.edit(s=>({...s,posts:[post('first'),...s.posts]}));const saving=d.sync();await started;
+ d.edit(s=>({...s,posts:[post('second'),...s.posts]}));
+ assert.equal(d.view.state?.posts.length,2,'la interfaz no espera el guardado remoto');
+ release();await saving;
+ assert.deepEqual(new Set(h.server().posts.map(p=>p.id)),new Set(['first','second']));
+ assert.equal(d.view.conflicts.length,0);
+});
