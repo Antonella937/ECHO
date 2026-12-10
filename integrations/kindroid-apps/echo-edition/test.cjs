@@ -1264,3 +1264,22 @@ test("SMS generation receipts are server managed and changing phone owner clears
 test("Texts glass uses a real audio scrubber and reuses existing contact threads",()=>{const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8"),css=fs.readFileSync(path.join(dir,"screen/style.css"),"utf8");for(const marker of ["function smsAudioControl(audio)","audio.currentTime=Number(progress.value)","sms-recipient-chips","phoneTextPair(state,id,peer)?.id","sms-input-pill","permission.hidden=allowed","registerPhoneLive(screen,id,\"world\""])assert.ok(source.includes(marker),marker);assert.ok(css.includes("dialog.sms-shell>#compose-content"));assert.ok(css.includes(".sms-audio-control input[type=range]"));assert.equal((source.match(/el\("summary",/g)||[]).length,1);});
 
 test("Phone personalization and music return to the active launcher page",()=>{const s=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8");assert.match(s,/function musicHubExit\(id\)[^\n]*phone\(id,phoneNavigation\?\.page\?\?0\)/);assert.ok(s.includes('button(t("Back to phone"),()=>phone(id,returnPage),"quiet phone-preference-back")'));});
+
+test("persisted manual turns recover after a failed canonical save without asking twice",()=>{
+ const core=require("./core.js"),temp=fs.mkdtempSync(path.join(os.tmpdir(),"echo-turn-recovery-"));try{
+ const s=core.validate(core.empty());s.profiles.push({id:"a",name:"A",bio:"",type:"user"},{id:"b",name:"B",bio:"",type:"kin"});s.chats.push({id:"dm",title:"DM",kind:"dm",members:["a","b"],context:"",ended:false,messages:[{id:"m",author:"a",text:"Hello",at:1,source:"manual"}]});core.decideDmRequest(s,s.chats[0],"b","accepted");s.receipts.push({id:"r",author:"b",kind:"chat",channel:"dm",anchor:"m",at:1,auto:false,status:"pending"});fs.writeFileSync(path.join(temp,"universe.json"),JSON.stringify(s));
+ const fake=path.join(temp,"kin");fs.writeFileSync(fake,["#!/usr/bin/env node","const fs=require('node:fs'),path=require('node:path'),a=process.argv.slice(2),dir=process.env.ECHO_TEST_DIR;","const f=n=>path.join(dir,n);","if(a[0]==='files'&&a[1]==='get'){if(!fs.existsSync(f(a[2]))){console.error('file not found');process.exit(1);}process.stdout.write(fs.readFileSync(f(a[2])));}","if(a[0]==='files'&&a[1]==='put'){if(a[2]==='universe.json'&&!fs.existsSync(f('failed-once'))){fs.writeFileSync(f('failed-once'),'1');process.exit(1);}fs.writeFileSync(f(a[2]),fs.readFileSync(0));}","if(a[0]==='files'&&a[1]==='rm')fs.rmSync(f(a[2]),{force:true});","if(a[0]==='kins')console.log(JSON.stringify([{id:'b'}]));","if(a[0]==='ask'){fs.appendFileSync(f('asks'),'1');console.log('Hello back');}","if(a[0]==='end')console.log(JSON.stringify(a));"].join("\n"));fs.chmodSync(fake,0o755);
+ const call=(recoverOnly=false)=>cp.spawnSync(process.execPath,["--require",path.join(dir,"test-kin-preload.cjs"),path.join(dir,"main.js")],{encoding:"utf8",input:JSON.stringify({trigger:"action",action:"conversation_draft",input:{kinId:"b",channel:"dm",receipt:"r",persist:true,recoverOnly}}),env:{...process.env,ECHO_TEST_MOCK:fake,ECHO_TEST_DIR:temp},timeout:20000});
+ const read=()=>JSON.parse(fs.readFileSync(path.join(temp,"universe.json"),"utf8"));
+ assert.match(call().stdout,/--failed/);assert.equal(read().chats[0].messages.length,1);assert.equal(fs.readFileSync(path.join(temp,"asks"),"utf8"),"1");
+ assert.match(call(true).stdout,/Turn saved/);assert.equal(read().chats[0].messages.at(-1).text,"Hello back");assert.equal(read().receipts[0].status,"done");
+ assert.match(call(true).stdout,/Turn already saved/);assert.equal(read().chats[0].messages.length,2);assert.equal(fs.readFileSync(path.join(temp,"asks"),"utf8"),"1");
+ }finally{fs.rmSync(temp,{recursive:true,force:true});}
+});
+test("screen reconciles uncertain canonical saves and offers receipt-scoped recovery",()=>{
+ const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8");
+ assert.match(source,/submitted=true;await host\("action",\{name:"commit_state"/);
+ assert.ok(source.includes("confirmed?.(latest)"));
+ assert.ok(source.includes("persist:true,recoverOnly:true"));
+ assert.ok(source.includes("m.id===messageId&&m.author===id"));
+});
