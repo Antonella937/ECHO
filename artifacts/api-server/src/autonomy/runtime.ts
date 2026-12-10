@@ -1,3 +1,4 @@
+import {scanAutonomousTexts} from "./phone-text-autonomy";
 import {scanAutonomousInboxNote} from "./inbox-note-autonomy";
 import { nextBridgeTarget } from "../ai-engine/bridge-order";
 import { scanBridgeReceipts,recoverBridgeDm } from "./echo-bridge-recovery";
@@ -577,6 +578,7 @@ export function startAutonomyBackgroundWorker() {
           return false;
         });
         if (secondaryClaimed) {
+        await scanAutonomousTexts().catch(()=>logger.warn("Autonomous Texts unavailable"));
         await scanAutonomousInboxNote().catch(()=>logger.warn("Autonomous inbox note unavailable"));
       if (true) {
         // At most one eligible missing story analysis per secondary slot, under existing vision budget and cache.
