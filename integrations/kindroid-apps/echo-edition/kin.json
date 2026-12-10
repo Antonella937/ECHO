@@ -1263,6 +1263,85 @@
       "by": [
         "user"
       ]
+    },
+    {
+      "name": "canon_group_confirm",
+      "description": "Owner confirms a common future fictional schedule and existing World location for all linked pending group proposals; rejects conflicts atomically.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "calendarId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "day": {
+            "type": "string",
+            "maxLength": 10
+          },
+          "start": {
+            "type": "string",
+            "maxLength": 5
+          },
+          "end": {
+            "type": "string",
+            "maxLength": 5
+          },
+          "zone": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "location": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "kinId",
+          "calendarId",
+          "day",
+          "start",
+          "end",
+          "zone",
+          "location"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "canon_pulse_config",
+      "description": "Owner allows one fictional Pulse update inspired by an observed career event, subject to existing autonomy settings.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "calendarId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kinId",
+          "calendarId",
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
     }
   ],
   "grants": [
