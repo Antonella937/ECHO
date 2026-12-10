@@ -2453,3 +2453,79 @@ dialog.secret-shell .secret-page input[type=date]::-webkit-datetime-edit{padding
 .sms-typing .sms-typing-voice{color:var(--muted);font-size:11px;gap:6px}
 .sms-typing-voice .glyph{width:15px;height:15px}
 @media(prefers-reduced-motion:reduce){.sms-typing .chat-typing-dots i{animation:none}}
+
+/* Texts final glass pass, scoped to the phone. */
+.sms-page{--sms-blue:#0879f9;gap:12px;padding-inline:var(--phone-gutter,14px);min-width:0}
+.sms-page>.gallery-header{margin-inline:calc(-1 * var(--phone-gutter,14px));padding-inline:var(--phone-gutter,14px);background:color-mix(in srgb,var(--surface) 76%,transparent);backdrop-filter:blur(26px) saturate(145%);-webkit-backdrop-filter:blur(26px) saturate(145%)}
+.sms-page>.gallery-header>button{width:40px;height:40px;min-height:40px;border-radius:50%;border:1px solid var(--phone-glass-line);background:var(--phone-glass-soft);color:var(--sms-blue);padding:8px}
+.sms-title{font-family:var(--app-font-display);font-size:clamp(29px,7vw,36px);line-height:1.12;font-weight:700;letter-spacing:-.045em}
+.sms-search-box{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 13px;border-radius:16px;border:1px solid var(--phone-glass-line);background:var(--phone-glass);min-width:0}
+.sms-search-box>.glyph{width:18px;height:18px;color:var(--muted);flex:none}
+.sms-page .sms-search-box input{flex:1;width:0;min-width:0;margin:0;padding:10px 0!important;border:0!important;box-shadow:none!important;background:transparent!important;backdrop-filter:none;font-size:16px}
+.sms-list,.sms-contact-list{display:flex;flex-direction:column;gap:0;min-width:0}
+.sms-thread-row{gap:12px;padding:13px 3px!important;min-height:69px;align-items:center}
+.sms-thread-row:last-child,.sms-contact-row:last-child{border-bottom:0!important}
+.sms-thread-row.unread .sms-thread-top strong{font-weight:750}
+.sms-thread-row.unread .sms-preview{color:var(--ink)}
+.sms-thread-top strong{font-size:15px;font-weight:650}
+.sms-thread-top small{font-size:11px;white-space:nowrap}
+.sms-preview{line-height:1.35}
+.sms-empty{display:grid;justify-items:center;text-align:center;gap:12px;padding:36px 12px;color:var(--muted)}
+.sms-empty>.glyph{width:42px;height:42px;opacity:.6}
+.sms-empty>strong{font-size:14px;color:var(--ink)}
+.sms-new-hero,.sms-voice-hero{display:grid;gap:5px}
+.sms-new-hero small,.sms-voice-hero small{font-size:13px;color:var(--muted)}
+.sms-recipient-chips{display:flex;flex-wrap:wrap;gap:6px}
+.sms-recipient-chips:empty,.sms-selection-hint:empty{display:none}
+.sms-recipient-chip{display:flex!important;align-items:center;gap:5px;max-width:100%;border-radius:999px!important;padding:6px 10px!important;background:var(--phone-glass-raised)!important;border:1px solid var(--phone-glass-line)!important;min-height:32px!important}
+.sms-recipient-chip span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.sms-recipient-chip>.glyph{width:13px;height:13px}
+.sms-contact-row{min-height:58px;padding:9px 4px;gap:12px}
+.sms-contact-row>.avatar{width:40px;height:40px}
+.sms-contact-row input{width:21px;height:21px;accent-color:var(--sms-blue)}
+.sms-primary{min-height:44px;font-weight:650;border-radius:18px!important}
+.sms-selection-hint,.sms-permission{font-size:12px;color:var(--muted);text-align:center;margin:0}
+.sms-permission[hidden]{display:none!important}
+dialog.sms-shell{overflow:hidden}
+dialog.sms-shell>#compose-content{height:100%;min-height:0;overflow:hidden}
+.sms-conversation{height:100%;min-height:0;max-height:100%;box-sizing:border-box;overflow:hidden;gap:5px;padding-bottom:max(8px,env(safe-area-inset-bottom))}
+.sms-conversation-header{flex:none;display:grid!important;grid-template-columns:44px minmax(0,1fr) 44px;min-height:74px!important;z-index:4}
+.sms-identity{max-width:100%;min-width:0;justify-self:stretch}
+.sms-identity .sms-avatar-stack>*{width:36px!important;height:36px!important}
+.sms-identity strong{font-size:12px;line-height:1.2;max-width:100%}
+.sms-history{flex:1 1 0;min-height:0;max-height:none;overflow-y:auto;overflow-x:hidden;padding:8px 2px 12px;scrollbar-width:thin}
+.sms-message-list{gap:9px}
+.sms-day{font-size:11px;letter-spacing:.01em;margin:10px auto 4px}
+.sms-line{max-width:min(88%,460px);gap:2px;min-width:0}
+.sms-bubble{max-width:100%;box-sizing:border-box;border-radius:21px 21px 21px 7px;padding:10px 13px;background:var(--phone-glass-raised);border-color:var(--phone-glass-line);font-size:15px;line-height:1.38}
+.sms-line.sent .sms-bubble{background:linear-gradient(160deg,#2489ff,#0879f9);border-color:#ffffff24;border-radius:21px 21px 7px 21px;color:white}
+.sms-meta{position:relative;display:flex;gap:4px;align-items:center;min-height:18px}
+.sms-time,.sms-delivery,.sms-sender{font-size:10px;padding:0 3px}
+.sms-react-menu{position:relative;padding:0;line-height:1.1}
+.sms-react-menu summary{padding:2px 5px;border-radius:10px;color:var(--muted);font-size:14px}
+.sms-react-menu[open]{display:flex;gap:1px;flex-wrap:wrap;align-items:center;border-radius:15px;border:1px solid var(--phone-glass-line);background:var(--phone-glass);padding:3px 5px}
+.sms-reactions{background:var(--phone-glass-raised);border-color:var(--phone-glass-line);font-size:12px;margin-top:-6px}
+.sms-composer{flex:none;position:relative;padding:6px 0 2px;gap:7px;background:transparent;backdrop-filter:none;align-items:flex-end}
+.sms-input-pill{flex:1;min-width:0;display:flex;align-items:flex-end;gap:4px;background:var(--phone-glass);border:1px solid var(--phone-glass-line);border-radius:24px;padding:3px 4px 3px 10px;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}
+.sms-composer .sms-input-pill textarea{border:0!important;background:transparent!important;box-shadow:none!important;min-height:32px!important;padding:7px 2px!important;margin:0;line-height:1.3;resize:none}
+.sms-composer .sms-attach{background:var(--phone-glass-raised)!important;color:var(--ink)!important;box-shadow:none!important;border:1px solid var(--phone-glass-line)!important;width:39px;height:39px}
+.sms-composer .sms-input-pill button{flex:none;width:32px;height:32px;min-height:32px;padding:6px!important;margin:0!important;border:0!important;align-self:flex-end}
+.sms-composer .sms-input-pill .sms-record{background:transparent!important;color:var(--muted)!important}
+.sms-composer .sms-input-pill .sms-send{background:var(--sms-blue)!important;color:white!important}
+.sms-composer [hidden]{display:none!important}
+.sms-attachment{flex:none;max-width:100%;padding:4px 8px}
+.sms-attachment:empty{padding:0}
+.sms-attachment img{border:1px solid var(--phone-glass-line)}
+.sms-voice-bubble{width:min(250px,73vw);padding:9px 11px}
+.sms-audio-control{display:flex;align-items:center;gap:7px;min-width:0;white-space:normal}
+.sms-audio-source{position:absolute!important;width:1px!important;height:1px!important;opacity:0;pointer-events:none}
+.sms-audio-control>button{width:32px;height:32px;min-height:32px;flex:none;border:0!important;border-radius:50%!important;background:color-mix(in srgb,currentColor 14%,transparent)!important;color:inherit!important;padding:7px!important}
+.sms-audio-control input[type=range]{flex:1;width:0;min-width:0;accent-color:currentColor;margin:0;padding:0;box-shadow:none;min-height:26px;background:transparent;border:0}
+.sms-audio-time{font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap;flex:none;color:inherit;opacity:.8}
+.sms-voice-recorder{flex:none;background:var(--phone-glass);border-color:var(--phone-glass-line);padding:8px;position:relative}
+.sms-voice-middle{gap:5px}
+.sms-voice-hero{justify-items:center;text-align:center;padding:18px 0 6px}
+.sms-voice-hero h1{font-family:var(--app-font-display);font-size:25px;margin:4px 0}
+.sms-kin-voice-page>p{padding:12px 14px;border-radius:18px;background:var(--phone-glass);border:1px solid var(--phone-glass-line);line-height:1.45;font-size:13px}
+.sms-typing{margin-bottom:2px}
+@media(max-width:360px){.sms-page{--phone-gutter:10px;gap:8px}.sms-conversation{gap:4px}.sms-thread-row{gap:9px}.sms-conversation-header{min-height:66px!important}.sms-bubble{padding:9px 11px}.sms-voice-bubble{width:min(235px,74vw)}}

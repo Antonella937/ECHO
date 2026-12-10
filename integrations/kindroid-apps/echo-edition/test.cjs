@@ -1260,3 +1260,5 @@ test("portable phone export remaps contact links and SMS/mail references without
 test("SMS generation receipts are server managed and changing phone owner clears unlock state",()=>{
  const main=fs.readFileSync(path.join(dir,"main.js"),"utf8"),app=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8");assert.ok(main.includes("Phone text generation receipts are runtime managed."));assert.ok(app.includes("if(phoneNavigation?.id!==id){clearPhoneBackdrop();resetLocks();}"));
 });
+
+test("Texts glass uses a real audio scrubber and reuses existing contact threads",()=>{const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8"),css=fs.readFileSync(path.join(dir,"screen/style.css"),"utf8");for(const marker of ["function smsAudioControl(audio)","audio.currentTime=Number(progress.value)","sms-recipient-chips","phoneTextPair(state,id,peer)?.id","sms-input-pill","permission.hidden=allowed","registerPhoneLive(screen,id,\"world\""])assert.ok(source.includes(marker),marker);assert.ok(css.includes("dialog.sms-shell>#compose-content"));assert.ok(css.includes(".sms-audio-control input[type=range]"));assert.equal((source.match(/el\("summary",/g)||[]).length,1);});
