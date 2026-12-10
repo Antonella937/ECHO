@@ -1645,3 +1645,16 @@ test("Event Pulse uses a separate explicit authorization, a public-safe prompt a
  const c=require("./core.js"),now=Date.parse("2026-12-21T16:00:00Z"),a={calendarId:"event",completedAt:now-1000,memoryId:"memory"},s={profiles:[{id:"a",type:"kin",canonAdaptations:[a]}],autonomy:{enabled:true,characters:["a"],rules:[],pulse:true},phone:[{id:"event",author:"a",kind:"calendar",calendar:{status:"confirmed"}},{id:"memory",author:"a",kind:"memories",secretTitle:"Fictional session",text:"PRIVATE diary detail"}],receipts:[]};
  assert.equal(c.canonPulseCandidate(s,"a",now),null);assert.ok(c.canonPulseConfigure(s,"a","event",true));assert.equal(c.canonPulseCandidate(s,"a",now).calendarId,"event");assert.match(c.canonPulsePrompt(s,"a","event"),/Fictional session/);assert.doesNotMatch(c.canonPulsePrompt(s,"a","event"),/PRIVATE diary detail/);s.receipts.push({author:"a",kind:"pulse",anchor:"event",at:now});assert.equal(c.canonPulseCandidate(s,"a",now),null);
 });
+
+
+
+test("Live Canon pauses when the review inbox is full and replaces only dismissed references",()=>{
+ const c=require("./core.js"),now=Date.parse("2026-12-22T12:00:00Z"),s=c.validate(c.empty());let seq=0;
+ s.profiles.push({id:"a",name:"Artist One",bio:"",type:"kin",phonePrefs:{realWebSearch:true}});
+ assert.ok(c.liveCanonConfigure(s,"a","Artist One",true));assert.ok(c.careerSyncConfigure(s,"a","Public Band"));
+ const v=s.profiles[0].liveCanon;v.items=Array.from({length:24},(_,i)=>({id:"reference-"+i,title:"Artist One update "+i,url:"https://example.com/reference/"+i,snippet:"Artist One",foundAt:now-86400000+i,status:i===0?"approved":"candidate"}));
+ assert.equal(c.liveCanonQuery(s,"a",now),null);assert.equal(c.careerSyncQuery(s,"a",now),null);
+ assert.ok(c.liveCanonReview(s,"a","reference-1","dismissed"));const query=c.liveCanonQuery(s,"a",now);assert.ok(query);
+ assert.ok(c.liveCanonCollect(s,"a",query,[{title:"Artist One new release",url:"https://example.com/new",snippet:"Artist One release"}],now,()=> "new-"+ ++seq));
+ assert.equal(v.items.length,24);assert.ok(v.items.some(x=>x.id==="reference-0"&&x.status==="approved"));assert.ok(!v.items.some(x=>x.id==="reference-1"));assert.ok(v.items.some(x=>x.url==="https://example.com/new"));c.validate(s);
+});
