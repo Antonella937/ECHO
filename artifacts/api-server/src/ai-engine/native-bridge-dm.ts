@@ -2,7 +2,7 @@ import {db} from "@workspace/db";
 import {sql} from "drizzle-orm";
 import {SaveUniverseBody} from "@workspace/api-zod";
 import {EngineError,unknownUsage,type TextProvider} from "./contracts";
-import {bridgeJobId,bridgeScopeMatches,bridgeTurnMatches,bridgeReceiptKey,bridgeFingerprint} from "./echo-bridge-dm";
+import {bridgeJobId,orderedBridgeScopeMatches,orderedBridgeTurnMatches,orderedBridgeKinId,bridgeReceiptKey,bridgeFingerprint} from "./echo-bridge-dm";
 import {kindroidDmProvider} from "./kindroid";
 import {findVerifiedKindroidReply} from "../autonomy/kindroid-dm-recovery";
 import {incomingDmFingerprint,canCommitKindroidOwnerReply} from "../autonomy/executor";
@@ -52,7 +52,7 @@ async function reconcile(s:Scope,messageId:string,kinId:string,jobId:string,mess
  }catch{return pending();}
 }
 async function execute(s:Scope,messageId:string,kinId:string):Promise<Result>{
- if(!bridgeScopeMatches(s)||kinId!==process.env.ECHO_BRIDGE_DM_KIN_ID)return pending();
+ if(!orderedBridgeScopeMatches(s)||kinId!==orderedBridgeKinId(s))return pending();
  const row=await readJob(s,messageId);
  if(!row||!isNativeBridgePayload(row.prompt)||row.kin_id!==kinId||row.job_id!==bridgeJobId(s,messageId))return pending();
  const jobId=String(row.job_id),message=row.prompt.slice(prefix.length);
@@ -114,7 +114,7 @@ export function runNativeBridgeJob(s:Scope,messageId:string,kinId:string):Promis
 }
 export function nativeBridgeProvider(s:Scope & {messageId:string;kinId:string;createdAt:Date|string;message:string;beforeSubmit:(payload:string,jobId:string)=>Promise<void>}):TextProvider{
  return {name:"kindroid",async complete(input){
-  if(kindroidEnginePolicy("direct_reply").engine!=="native"||!nativeBridgeEnabled()||!bridgeTurnMatches(s,s.createdAt))throw new EngineError("NATIVE_BRIDGE_SCOPE_INVALID",503);
+  if(kindroidEnginePolicy("direct_reply").engine!=="native"||!nativeBridgeEnabled()||!orderedBridgeTurnMatches(s,s.createdAt))throw new EngineError("NATIVE_BRIDGE_SCOPE_INVALID",503);
   const payload=nativeBridgePayload(s.message);
   await s.beforeSubmit(payload,bridgeJobId(s,s.messageId));
   const result=await runNativeBridgeJob(s,s.messageId,s.kinId);
