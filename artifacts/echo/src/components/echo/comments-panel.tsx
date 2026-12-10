@@ -5,7 +5,7 @@ const communityLabels: Record<string,Record<string,string>> = {"en":{"Comentario
 
 import { VerifiedBadge } from './verified-badge';
 import { customFetch } from '@workspace/api-client-react';
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'wouter';
 import { Heart, X, MoreHorizontal } from 'lucide-react';
 import { useSocial } from '@/store/social-store';
@@ -14,19 +14,23 @@ import { timeAgo } from '@/lib/media';
 import { cn } from '@/lib/utils';
 import { SocialText } from './social-text';
 import type { Comment } from '@/domain/types';
+import { postCommentThreads, canEditPostComment } from '@/domain/post-comments';
 
 export function CommentList({ postId, onReply, highlightId }: { postId: string; onReply(c: Comment): void; highlightId?: string | null }) {
   const t = usePostInteractionsText();
   const { state } = useSocial();
   const post = state.posts.find((p) => p.id === postId);
   const visualCount = Math.max(0, Math.floor(Number(post?.displayMetrics?.comments) || 0));
-  const { roots, replies } = useMemo(() => {
-    const all = state.comments.filter((c) => c.postId === postId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    const ids = new Set(all.map((c) => c.id));
-    const map = new Map<string, Comment[]>();
-    all.filter((c) => c.parentId && ids.has(c.parentId)).forEach((c) => map.set(c.parentId!, [...(map.get(c.parentId!) ?? []), c]));
-    return { roots: all.filter((c) => !c.parentId || !ids.has(c.parentId)), replies: map };
-  }, [state.comments, postId]);
+  const { roots,replies }=useMemo(()=>postCommentThreads(state,postId),[state.comments,state.posts,postId]);
+  const [openMenu,setOpenMenu]=useState<string|null>(null);
+  useEffect(()=>{setOpenMenu(null);},[postId]);
+  useEffect(()=>{
+    if(!openMenu)return;
+    const close=(e:PointerEvent)=>{if(!(e.target instanceof Element)||!e.target.closest('[data-comment-menu]'))setOpenMenu(null);};
+    const key=(e:KeyboardEvent)=>{if(e.key==='Escape')setOpenMenu(null);};
+    document.addEventListener('pointerdown',close);document.addEventListener('keydown',key);
+    return ()=>{document.removeEventListener('pointerdown',close);document.removeEventListener('keydown',key);};
+  },[openMenu]);
 
   if (!roots.length)
     return (
@@ -47,32 +51,23 @@ export function CommentList({ postId, onReply, highlightId }: { postId: string; 
   return (
     <ul className="flex flex-col gap-3.5 py-2">
       {roots.map((c) => (
-        <CommentNode key={c.id} comment={c} replies={replies} onReply={onReply} highlightId={highlightId} depth={0} />
+        <CommentNode key={c.id} comment={c} replies={replies} onReply={onReply} highlightId={highlightId} openMenu={openMenu} setOpenMenu={setOpenMenu} />
       ))}
     </ul>
   );
 }
 
-function CommentNode({ comment, replies, onReply, highlightId }: { comment: Comment; replies: Map<string, Comment[]>; onReply(c: Comment): void; highlightId?: string | null; depth: number }) {
-  // Keep the conversation's reply relationships, but render every descendant at
-  // the same visual indentation. Recursive nested <ul>s caused horizontal drift.
-  const threadReplies: Comment[] = [];
-  const visit = (parentId: string) => {
-    for (const reply of replies.get(parentId) ?? []) {
-      threadReplies.push(reply);
-      visit(reply.id);
-    }
-  };
-  visit(comment.id);
+function CommentNode({ comment, replies, onReply, highlightId,openMenu,setOpenMenu }: { comment: Comment; replies: Map<string, Comment[]>; onReply(c: Comment): void; highlightId?: string | null; openMenu:string|null;setOpenMenu(id:string|null):void }) {
+  const threadReplies=replies.get(comment.id)??[];
 
   return (
     <li data-testid={`thread-comment-${comment.id}`} className="min-w-0">
-      <CommentRow comment={comment} onReply={onReply} highlight={highlightId === comment.id} />
+      <CommentRow comment={comment} onReply={onReply} highlight={highlightId === comment.id} openMenu={openMenu} setOpenMenu={setOpenMenu} />
       {threadReplies.length > 0 && (
         <ul className="mt-3 ml-8 min-w-0 flex flex-col gap-3 pl-2">
           {threadReplies.map((reply) => (
             <li key={reply.id} className="min-w-0" data-testid={`thread-comment-${reply.id}`}>
-              <CommentRow comment={reply} onReply={onReply} small highlight={highlightId === reply.id} />
+              <CommentRow comment={reply} onReply={onReply} small highlight={highlightId === reply.id} openMenu={openMenu} setOpenMenu={setOpenMenu} />
             </li>
           ))}
         </ul>
@@ -81,29 +76,30 @@ function CommentNode({ comment, replies, onReply, highlightId }: { comment: Comm
   );
 }
 
-function CommentRow({ comment, onReply, small, highlight }: { comment: Comment; onReply(c: Comment): void; small?: boolean; highlight?: boolean }) {
+function CommentRow({ comment, onReply, small, highlight,openMenu,setOpenMenu }: { comment: Comment; onReply(c: Comment): void; small?: boolean; highlight?: boolean;openMenu:string|null;setOpenMenu(id:string|null):void }) {
   const t = usePostInteractionsText();
   const { character, me, actions, state } = useSocial();
-  const [menuOpen, setMenuOpen] = useState(false);
+  const menuOpen=openMenu===comment.id;
+  const setMenuOpen=(value:boolean)=>setOpenMenu(value?comment.id:null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(comment.text);
   const [error, setError] = useState<string | null>(null);
   const author = character(comment.authorId);
-  const replyTo = comment.replyToAuthorId ? character(comment.replyToAuthorId) : undefined;
+  const replyTo = small && comment.parentId && comment.replyToAuthorId ? character(comment.replyToAuthorId) : undefined;
   if (!author && !comment.guestHandle) return null;
   const liked = comment.likes.includes(me.id);
-  const canEdit = comment.authorId === me.id && !comment.guestHandle;
+  const canEdit = canEditPostComment(state,comment,me.id);
   const canDelete = comment.authorId === me.id || state.posts.some(p => p.id === comment.postId && p.authorId === me.id);
   return (
     <div className={cn('flex gap-3 rounded-2xl transition-colors', highlight && 'bg-accent/50 -mx-2 p-2')} data-testid={`comment-${comment.id}`}>
-      {comment.guestHandle ? <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-secondary text-xs">♡</div> : author && <Link href={`/profile/${author.id}`} className="shrink-0" data-testid={`link-comment-author-${comment.id}`}><CharacterAvatar character={author} size={small ? 26 : 32} /></Link>}
+      {comment.guestHandle ? <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-secondary text-xs">♡</div> : author && <Link href={`/profile/${author.id}`} className="shrink-0" data-testid={`link-comment-author-${comment.id}`}><CharacterAvatar character={author} size={small ? 26 : 32} /></Link>}
       <div className="min-w-0 flex-1">
         <p className="text-[14px] leading-snug">
           {comment.guestHandle ? <span className="mr-1.5 font-semibold">@{comment.guestHandle}</span> : author && <Link href={`/profile/${author.id}`} className="mr-1.5 font-semibold">{author.handle}<VerifiedBadge account={author} className="ml-0.5 h-3.5 w-3.5 align-[-2px]" /></Link>}
           {replyTo && <span className="mr-1 text-primary">@{replyTo.handle}</span>}
           <span className="text-foreground/90"><SocialText text={comment.text} /></span>
         </p>
-        {editing && <form className="mt-2 flex flex-col gap-2" onSubmit={e => { e.preventDefault(); try { actions.editComment(comment.id, draft); setEditing(false); setError(null); } catch (err) { setError((err as Error).message); } }}><textarea className="w-full rounded-lg border border-border bg-background p-2 text-sm" value={draft} maxLength={2000} onChange={e => setDraft(e.target.value)} aria-label="Editar comentario" /><div className="flex gap-3 text-xs"><button type="submit" className="text-primary">Guardar</button><button type="button" onClick={() => setEditing(false)}>Cancelar</button></div></form>}
+        {editing && <form className="mt-2 flex flex-col gap-2" onSubmit={e => { e.preventDefault(); try { actions.editComment(comment.id, draft); setEditing(false); setError(null); } catch (err) { setError((err as Error).message); } }}><textarea className="w-full rounded-lg border border-border bg-background p-2 text-sm" value={draft} maxLength={comment.guestHandle?500:2000} autoFocus onChange={e => setDraft(e.target.value)} aria-label="Editar comentario" /><div className="flex gap-3 text-xs"><button type="submit" disabled={!draft.trim()} className="text-primary disabled:opacity-40">Guardar</button><button type="button" onClick={() => {setEditing(false);setError(null);}}>Cancelar</button></div></form>}
         {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
         <div className="mt-1.5 flex items-center gap-4 text-xs text-muted-foreground">
           <span>{timeAgo(comment.createdAt)}</span>
@@ -113,7 +109,7 @@ function CommentRow({ comment, onReply, small, highlight }: { comment: Comment; 
           </button>}
         </div>
       </div>
-      {(canEdit || canDelete) && <div className="relative shrink-0"><button type="button" aria-label="Opciones del comentario" aria-expanded={menuOpen} data-testid={`comment-menu-${comment.id}`} className="grid h-11 w-8 place-items-center" onClick={() => setMenuOpen(v => !v)}><MoreHorizontal className="h-4 w-4" /></button>{menuOpen && <div className="absolute right-0 top-10 z-30 min-w-32 rounded-2xl border border-border/60 bg-card/95 p-1.5 shadow-lg backdrop-blur-xl">{canEdit && <button type="button" className="block min-h-10 w-full rounded-xl px-3 py-2 text-left text-sm hover:bg-secondary/70" onClick={() => { setDraft(comment.text); setEditing(true); setMenuOpen(false); }}>Editar</button>}{canDelete && <button type="button" className="block w-full rounded px-3 py-2 text-left text-sm text-destructive" onClick={() => { setMenuOpen(false); if (window.confirm('¿Eliminar este comentario?')) { try { actions.deleteComment(comment.id); } catch (err) { setError((err as Error).message); } } }}>Eliminar</button>}</div>}</div>}
+      {(canEdit || canDelete) && <div className="relative shrink-0" data-comment-menu><button type="button" aria-label="Opciones del comentario" aria-expanded={menuOpen} data-testid={`comment-menu-${comment.id}`} className="grid h-11 w-8 place-items-center" onClick={() => setMenuOpen(!menuOpen)}><MoreHorizontal className="h-4 w-4" /></button>{menuOpen && <div className="absolute right-0 top-10 z-30 min-w-32 rounded-2xl border border-border/60 bg-card/95 p-1.5 shadow-lg backdrop-blur-xl">{canEdit && <button type="button" className="block min-h-10 w-full rounded-xl px-3 py-2 text-left text-sm hover:bg-secondary/70" onClick={() => { setDraft(comment.text); setEditing(true); setMenuOpen(false); }}>Editar</button>}{canDelete && <button type="button" className="block w-full rounded px-3 py-2 text-left text-sm text-destructive" onClick={() => { setMenuOpen(false); if (window.confirm('¿Eliminar este comentario?')) { try { actions.deleteComment(comment.id); } catch (err) { setError((err as Error).message); } } }}>Eliminar</button>}</div>}</div>}
       <button
         onClick={() => actions.toggleCommentLike(comment.id)}
         className="tap -mr-2 grid h-11 w-11 shrink-0 place-items-center"
