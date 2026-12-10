@@ -1,3 +1,4 @@
+import {ForegroundMemeObserver} from '@/components/echo/meme-autonomy';
 import { playMessageSound, unlockMessageAudio } from '@/lib/message-sounds';
 import { refreshCreatorHubDmStatus, type CreatorHubDmNotice } from '@/lib/creator-hub-notifications';
 import { useWelcomeText } from '@/lib/welcome-translations';
@@ -302,6 +303,7 @@ function ProtectedRouter() {
       <MessageSoundObserver />
       <AppIconBadge />
       <CreatorHubDmObserver />
+      <ForegroundMemeObserver ownerId={user?.id}/>
       <OfficialUpdateObserver />
       <FirstWelcomeDialog />
       <FounderSurprise />
