@@ -53,6 +53,7 @@ export default function ConversationPage() {
   const { user } = useUser();
   const [otherTyping, setOtherTyping] = useState(false);
   const [bridgePending,setBridgePending]=useState(false);
+  const [bridgePhase,setBridgePhase]=useState<string|undefined>();
   const [aiPreferencesOpen, setAiPreferencesOpen] = useState(false);
   const { me, character, actions, state } = useSocial();
   const identityId = me.id;
@@ -149,16 +150,16 @@ export default function ConversationPage() {
   }, [messages.length]);
 
   useEffect(() => {
-    if (!id || !user?.id) { setOtherTyping(false);setBridgePending(false); return; }
+    if (!id || !user?.id) { setOtherTyping(false);setBridgePending(false);setBridgePhase(undefined); return; }
     let active = true, checking=false, wasTyping=false, lastPhase:string|undefined;
-    setOtherTyping(false);setBridgePending(false);
+    setOtherTyping(false);setBridgePending(false);setBridgePhase(undefined);
     const check = async () => {
       if(checking||document.visibilityState==="hidden")return;
       checking=true;
       try {
         const universeId = getActiveUniverseId(user.id);
         const result = await customFetch<{ typing: boolean;phase?:string }>(`/api/autonomy/typing?${new URLSearchParams({ universeId, characterId: id, identityId })}`, { method: 'GET', responseType: 'json', cache: 'no-store' });
-        if (active) {setOtherTyping(result.typing);setBridgePending(["queued","generating","saving","uncertain"].includes(result.phase??""));if((wasTyping&&!result.typing)||(result.phase==="saving"&&lastPhase!=="saving"))void refreshDmRef.current().catch(()=>{});wasTyping=result.typing;lastPhase=result.phase;}
+        if (active) {setOtherTyping(result.typing);setBridgePhase(result.phase);setBridgePending(["queued","generating","saving","uncertain"].includes(result.phase??""));if((wasTyping&&!result.typing)||(result.phase==="saving"&&lastPhase!=="saving"))void refreshDmRef.current().catch(()=>{});wasTyping=result.typing;lastPhase=result.phase;}
       } catch { if (active) setOtherTyping(false); } finally {checking=false;}
     };
     void check();
@@ -175,13 +176,17 @@ export default function ConversationPage() {
     if (!latest || latest.senderId !== identityId || latest.recipientId !== id) return;
     setRecoveringKindroidReply(true); setKindroidRecoveryNotice(null);
     try {
+      if(bridgePhase==="uncertain"||bridgePhase==="unknown"){
+        await customFetch("/api/autonomy/recover-kindroid-reply",{method:"POST",responseType:"json",body:JSON.stringify({universeId:getActiveUniverseId(user.id),characterId:id,messageId:latest.id})});
+        await refreshDmRef.current();setKindroidRecoveryNotice("Respuesta recuperada sin volver a generar.");return;
+      }
       await customFetch('/api/autonomy/retry-dm-reply', {
         method: 'POST', responseType: 'json',
         body: JSON.stringify({ universeId: getActiveUniverseId(user.id), characterId: id, messageId: latest.id }),
       });
       setKindroidRecoveryNotice('Reintento solicitado. No se creó otro mensaje en ECHO.');
     } catch {
-      setKindroidRecoveryNotice('No se pudo solicitar el reintento.');
+      setKindroidRecoveryNotice(bridgePhase==='uncertain'||bridgePhase==='unknown'?'La respuesta todavía no pudo confirmarse. No se volvió a generar.':'No se pudo solicitar el reintento.');
     } finally { setRecoveringKindroidReply(false); }
   };
   useEffect(() => {
@@ -472,6 +477,7 @@ export default function ConversationPage() {
 
 
     <form onSubmit={submit} className="echo-chat-composer relative bottom-[var(--echo-keyboard-inset,0px)] z-40 border-0 bg-transparent px-3 pb-safe pt-2" data-testid="form-composer">
+        {(bridgePhase==="uncertain"||bridgePhase==="unknown")&&<div role="status" className="mb-2 rounded-xl bg-secondary px-3 py-2 text-xs">La respuesta todavía no está confirmada. ECHO conserva el mensaje original.<button type="button" disabled={recoveringKindroidReply} onClick={()=>void retryKindroidReply()} className="mt-1 block font-semibold underline">Consultar respuesta guardada</button></div>}
         {kindroidFailure && (
           <div role="alert" className="mb-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive" data-testid="kindroid-dm-error">
             {kindroidFailure}
