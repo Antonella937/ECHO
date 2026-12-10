@@ -24,6 +24,7 @@ export function CommentsSheet({ post, open, onClose }: { post: Post; open: boole
       onClose={onClose}
       title={t("Comentarios")}
       testId="sheet-comments"
+      tall
       footer={<CommentComposer postId={post.id} replyTo={replyTo} onClearReply={() => setReplyTo(null)} />}
     >
       <CommentList postId={post.id} onReply={setReplyTo} />
