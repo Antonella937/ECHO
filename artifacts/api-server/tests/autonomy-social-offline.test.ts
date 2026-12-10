@@ -263,3 +263,34 @@ test("World intercity travel stays in the origin city until arrival; clock is ci
  assert.deepEqual(worldRoute(a,b),[]);assert.equal(positionOf(s,"kin",31000)?.world,"buenos-aires");assert.equal(positionOf(s,"kin",61000)?.world,"seoul");
  const time=Date.parse("2026-12-10T12:00:00Z");assert.equal(worldClock("buenos-aires",time),"09:00");assert.equal(worldClock("seoul",time),"21:00");
 });
+
+import {worldDecision,completedVisit,ownWorldContext,type World as PolicyWorld,type Actor as WorldActor} from "../src/autonomy/world-policy";
+import {worldTimestamp,worldDateTime} from "../../echo/src/lib/world-model";
+test("World routines require opt-in, established origin, unique exact place and local schedule",()=>{
+ const now=Date.parse("2026-12-10T12:00:00Z");
+ const home={id:"home",name:"Home",world:"buenos-aires" as const,x:12,y:16},studio={id:"studio",name:"Estudio Feral",world:"buenos-aires" as const,x:31,y:36};
+ const s:PolicyWorld={places:[home,studio],positions:[{character:"kin",from:null,to:"home",start:now-1000,end:now-1000,route:"streets"}],automation:["kin"]};
+ const actor:WorldActor={id:"kin",configuration:{routine:{timezone:"America/Argentina/Buenos_Aires",entries:[{id:"r",title:"Ensayo",activity:"Playing drums",location:"Estudio Feral",weekdays:[4],start:"08:30",end:"11:00"}]}}};
+ const p=worldDecision(s,actor,now);assert.equal(p?.to,"studio");assert.equal(p?.activity?.label,"Playing drums");assert.ok(p&&p.end>now);
+ assert.equal(worldDecision({...s,automation:[]},actor,now),undefined);
+ assert.equal(worldDecision({...s,positions:[]},actor,now),undefined);
+ assert.equal(worldDecision({...s,places:[home,studio,{...studio,id:"duplicate"}]},actor,now),undefined);
+ assert.equal(worldDecision({...s,positions:[{...s.positions[0],manualUntil:now+1000}]},actor,now),undefined);
+ assert.equal(worldDecision({...s,positions:[p!]},actor,p!.end),undefined);
+ const visit=completedVisit({...s,positions:[p!]},"kin",p!.end);assert.equal(visit?.placeId,"studio");
+ assert.equal(completedVisit({...s,positions:[p!],visits:[visit!]},"kin",p!.end),undefined);
+ assert.equal(ownWorldContext({...s,positions:[p!]},"kin",now)?.destination,"Estudio Feral");
+ assert.equal(ownWorldContext({...s,positions:[p!]},"other",now),undefined);
+});
+test("World requires explicitly approved airport-to-airport flight and respects arrival time",()=>{
+ const now=Date.parse("2026-12-10T12:00:00Z");
+ const a={id:"a",name:"Airport A",world:"buenos-aires" as const,x:12,y:16,kind:"airport"},b={id:"b",name:"Airport B",world:"seoul" as const,x:74,y:76,kind:"airport"};
+ const s:PolicyWorld={places:[a,b],positions:[{character:"kin",from:null,to:"a",start:now-1000,end:now-1000,route:"streets"}],automation:["kin"],agenda:[{id:"flight",character:"kin",originId:"a",placeId:"b",title:"Flight",start:now,end:now+3600000,kind:"flight"}]};
+ const p=worldDecision(s,{id:"kin"},now);assert.equal(p?.route,"flight");assert.equal(p?.end,now+3600000);
+ assert.equal(worldDecision({...s,agenda:[]},{id:"kin"},now),undefined);
+ assert.equal(worldDecision(s,{id:"kin"},now+16*60000),undefined);
+ assert.equal(worldDecision({...s,agenda:[{...s.agenda![0],originId:"b"}]},{id:"kin"},now),undefined);
+ assert.equal(worldTimestamp("buenos-aires","2026-12-10T09:00"),now);
+ assert.equal(worldTimestamp("seoul","2026-12-10T21:00"),now);
+ assert.equal(worldDateTime("seoul",now),"2026-12-10T21:00");
+});
