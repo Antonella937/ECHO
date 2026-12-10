@@ -1,3 +1,4 @@
+import {movePhoneItem} from '../src/domain/phone-layout';
 import {postCommentThreads,editPostComment} from '../src/domain/post-comments';
 import {selectInbox} from '../src/domain/inbox';
 import { test } from 'node:test';
@@ -320,4 +321,21 @@ test('fictional fan comments do not turn independent character comments into rep
  assert.throws(()=>editPostComment(s,'mar-c','noah','Forbidden'));
  assert.throws(()=>editPostComment(s,'mar-c','nela','  '));
  assert.equal(editPostComment(s,'mar-c','mar','Own edit').comments[1].text,'Own edit');
+});
+
+test('phone app and widget layout can be reordered, moved across pages and swapped into a full dock',()=>{
+ const layout={first:['clock','photo','pulse','notes'],second:['world','texts','calendar'],dock:['mail','echo','gallery','music']};
+ const widget=(id:string)=>id==='clock'||id==='photo';
+ const reordered=movePhoneItem(layout,'pulse','first','notes',widget)!;
+ assert.deepEqual(reordered.first,['clock','photo','notes','pulse']);
+ const cross=movePhoneItem(reordered,'photo','second','texts',widget)!;
+ assert.deepEqual(cross.second,['world','photo','texts','calendar']);
+ assert.equal(cross.first.includes('photo'),false);
+ const swapped=movePhoneItem(cross,'texts','dock','echo',widget)!;
+ assert.deepEqual(swapped.dock,['mail','texts','gallery','music']);
+ assert.deepEqual(swapped.second,['world','photo','echo','calendar']);
+ assert.equal(movePhoneItem(swapped,'photo','dock','mail',widget),null);
+ assert.equal(movePhoneItem(swapped,'world','dock',undefined,widget),null);
+ assert.equal(new Set([...swapped.first,...swapped.second,...swapped.dock]).size,11);
+ assert.deepEqual(layout.first,['clock','photo','pulse','notes']);
 });
