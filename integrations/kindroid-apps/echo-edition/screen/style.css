@@ -2543,3 +2543,16 @@ dialog.sms-shell>#compose-content{height:100%;min-height:0;overflow:hidden}
 #view button:focus-visible,#nav button:focus-visible,#desktop-rail button:focus-visible,dialog:not(.phone-session) button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media(max-width:480px){#view .search-input input,#view .chat-composer textarea,.publish-page textarea,.post-comments-sheet textarea{font-size:16px}}
 @media(prefers-reduced-motion:reduce){#view .echo-post-frame *,#nav *,#desktop-rail *,dialog:not(.phone-session) .clean-sheet-header{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important}}
+
+/* Gotita: shared lightweight mood mascot across journal, widgets and calendar. */
+.mood-orb{background:transparent;box-shadow:none;border-radius:0;overflow:visible}
+.mood-orb>.mood-mascot{width:100%;height:100%;display:block;object-fit:contain;filter:drop-shadow(0 5px 13px color-mix(in srgb,var(--mood-color) 32%,transparent))}
+.mood-orb-small>.mood-mascot{filter:none}
+.mood-choices button>.mood-mascot{width:38px;height:38px;object-fit:contain;display:block}
+.mood-secondary-choices button{display:flex!important;align-items:center;gap:4px}
+.mood-secondary-choices button>.mood-mascot{width:20px;height:20px;flex:none}
+.mood-day-recorded{background:transparent!important;color:inherit!important;display:grid!important;justify-items:center;align-content:center;gap:0;line-height:1}
+.mood-day-recorded>.mood-mascot{width:clamp(17px,6vw,28px);height:clamp(17px,6vw,28px);object-fit:contain;display:block}
+.mood-day-recorded>span{font-size:10px}
+.mood-day[aria-pressed=true]{outline-offset:0}
+@media(max-width:360px){.mood-choices button>.mood-mascot{width:32px;height:32px}.mood-day-recorded>.mood-mascot{width:20px;height:20px}}
