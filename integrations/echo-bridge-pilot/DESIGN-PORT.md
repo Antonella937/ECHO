@@ -5,6 +5,7 @@ Owner direction: the original standalone ECHO remains the authoritative applicat
 - Preserve original handlers, wallpaper and home layout IDs, drag/drop, date/timezone, media and app navigation. Keep existing Creator Hub and desktop context access (context sidebar retained on wide screens).
 - Existing mobile navigation and in-app notification presentation unchanged.
 ## Next passes
+- Port the final Kindroid launch screen (app icon, rounded Echo wordmark, handwritten `by Nela` signature) into original ECHO's existing splash/loading component and initial document shell where applicable. Keep real readiness/error/retry handling, avoid artificial waits or duplicate splash transitions, and preserve installed PWA icon, theme and service worker. Verify cold launch and resume on iPhone and desktop.
 - Feed/story/profile and creation sheets; compare existing features, port missing ones without replacing social state.
 - Inbox, DMs, groups, scenes; retain original IDs, optimistic local updates and scoped server queries, integrate bridge behind explicit private rollout gates.
 - Port remaining phone app views and new apps (Texts, Keepsakes, Closet, Mood, Countdown, 3D world), each using owner/universe/character scoped APIs rather than preview whole-state saves.
