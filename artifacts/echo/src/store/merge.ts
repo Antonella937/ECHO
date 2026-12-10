@@ -48,6 +48,11 @@ export function mergeUniverse(
         return [...new Set([...left, ...right])].filter(id => old.has(id) ? ls.has(id) && rs.has(id) : ls.has(id) || rs.has(id));
       }
     }
+    // Old snapshots omit story comments. Normalize only the collection, then
+    // merge independent comments by ID with ordinary deletion semantics.
+    if (/^stories\.[^.]+\.storyComments$/.test(path)) {
+      b = b ?? []; l = l ?? []; r = r ?? [];
+    }
     // A message that was already present in the common ancestor and has been
     // removed on the server must not be silently resurrected from an unchanged
     // device cache. If the local copy was edited, keep the conflict for review.
