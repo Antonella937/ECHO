@@ -50,3 +50,32 @@ test("read-only recovery accepts only exact saved job, never submits or falls ba
  assert.equal(bridgeFingerprint("before")===bridgeFingerprint("after"),false);
  assert.match(bridgeReceiptKey(scope.characterId,"msg1"),/^kindroid-dm-payload:[a-f0-9]{64}$/);
 });
+
+import {nextBridgeTarget,bridgeReplyId,bridgeTargetAnswered} from "../src/ai-engine/bridge-order";
+import {submitStoredBridgeJob} from "../src/ai-engine/echo-bridge-dm";
+import type {Message} from "@workspace/api-zod";
+test("ordered bridge retains each consecutive incoming message even if earlier response arrives later",()=>{
+ const first:Message={id:"a",threadId:"owner__kin",senderId:"owner",recipientId:"kin",text:"First",createdAt:new Date("2026-12-10T01:00:00Z"),storyId:null,postId:null,readBy:[],origin:"user"};
+ const second={...first,id:"b",text:"Second",createdAt:new Date("2026-12-10T01:00:01Z")};
+ const third={...first,id:"c",text:"Third",createdAt:new Date("2026-12-10T01:00:02Z")};
+ const answer:Message={...first,id:bridgeReplyId("kin","a"),senderId:"kin",recipientId:"owner",origin:"autonomy",createdAt:new Date("2026-12-10T01:00:05Z")};
+ const cutoff=Date.parse("2026-12-10T00:00:00Z");
+ assert.equal(nextBridgeTarget([third,second,first],"owner","kin",cutoff,new Set())?.id,"a");
+ assert.equal(bridgeTargetAnswered([first,second,answer],first),true);
+ assert.equal(bridgeTargetAnswered([first,second,answer],second),false);
+ assert.equal(nextBridgeTarget([third,second,first,answer],"owner","kin",cutoff,new Set(["a"]))?.id,"b");
+ assert.equal(nextBridgeTarget([third,second,first,answer],"owner","kin",cutoff,new Set(["a","b"]))?.id,"c");
+ assert.equal(nextBridgeTarget([first,second,{...answer,id:"manual-answer"}],"owner","kin",cutoff,new Set()),undefined);
+ assert.equal(nextBridgeTarget([first],"owner","kin",cutoff,new Set(["a"])),undefined);
+});
+test("stored submission uses original immutable job and cannot target another kin",async()=>{
+ const stored={jobId:bridgeJobId(scope,"msg1"),prompt:"Exact stored fictional prompt"};
+ let count=0;
+ const request:typeof fetch=async(url,opts)=>{count++;assert.ok(String(url).endsWith("/submit"));assert.deepEqual(JSON.parse(String(opts?.body)),stored);return new Response("{}",{status:202});};
+ assert.equal(await submitStoredBridgeJob(scope,"kin_fixture","msg1",stored,env,request),true);
+ assert.equal(await submitStoredBridgeJob(scope,"kin_fixture","msg2",stored,env,request),false);
+ assert.equal(await submitStoredBridgeJob(scope,"wrong","msg1",stored,env,request),false);
+ assert.equal(count,1);
+ assert.deepEqual(await readBridgeResult(scope,"kin_fixture","msg1",env,async()=>new Response("{}",{status:404})),{status:"missing",answer:null});
+ assert.equal(await readBridgeResult(scope,"kin_fixture","msg1",env,async()=>new Response("{}",{status:503})),null);
+});
