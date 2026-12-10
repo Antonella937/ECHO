@@ -202,7 +202,7 @@ function parseKindroidSocialChoice(raw: string, allowed: readonly string[]): str
  * The API is conversational: this request may enter Kindroid's history.
  * Keep it short, and fail closed rather than fabricating the Kin's choice.
  */
-export function kindroidStoryDecisionProvider(kinId: string, storyContext: string, request: typeof fetch = fetch, echoCharacterId?: string): TextProvider {
+export function kindroidStoryDecisionProvider(kinId: string, storyContext: string, request: typeof fetch = fetch, echoCharacterId?: string, allowPublicComment = false): TextProvider {
   return {
     name: 'kindroid',
     async complete(input) {
@@ -217,7 +217,7 @@ export function kindroidStoryDecisionProvider(kinId: string, storyContext: strin
           headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({
             ai_id: kinId,
-            message: '[ECHO story interaction — visible story only, not a direct message. Based on your own personality and relationship, choose whether to simply view it, like it, or react. Reply with exactly one token: VIEW, LIKE, LAUGH, SURPRISE, or FIRE. Do not write a message; a separate private conversation handles story replies.]\n' + storyContext.slice(0, 800),
+            message: '[ECHO story interaction — visible story only, not a direct message. Based on your own personality and relationship, choose whether to simply view it, like it, or react. Reply with exactly one token: VIEW, LIKE, LAUGH, SURPRISE, or FIRE. Do not write a message; a separate private conversation handles story replies.]\n' + (allowPublicComment ? '\nAlternatively reply COMMENT: followed by one short public comment (max 160 characters). This is visible to the story audience: no private details, private conversations, narration or invented visual observations. You may simply view it.' : '') + storyContext.slice(0, 800),
             stream: false,
           }),
         }), echoCharacterId);
@@ -231,6 +231,12 @@ export function kindroidStoryDecisionProvider(kinId: string, storyContext: strin
         throw new EngineError(response.status === 429 ? 'KINDROID_RATE_LIMITED' : 'KINDROID_REQUEST_FAILED_RETRY_MANUALLY', response.status === 429 ? 429 : 502);
       }
       const raw = (await response.text()).trim();
+      const publicComment = allowPublicComment ? raw.match(/^COMMENT:\s*([^\r\n]{1,160})$/i)?.[1]?.trim() : undefined;
+      if (publicComment) {
+        const decision = JSON.stringify({action:'draft', situation:'story_reaction', text:publicComment, reaction:null, reason:'Kindroid public story choice', suggestedDelayMinutes:0, galleryPhotoId:null, contextSections:[]});
+        input.validate?.(decision);
+        return {text:decision, model:'kindroid', usage:unknownUsage(), attempts:[]};
+      }
       const choice = parseKindroidSocialChoice(raw, ['VIEW', 'LIKE', 'LAUGH', 'SURPRISE', 'FIRE']);
       console.info('[kindroid-social] story decision accepted', { situation: 'story_reaction', choice, hasReaction: choice !== 'VIEW' });
       if (!['VIEW', 'LIKE', 'LAUGH', 'SURPRISE', 'FIRE'].includes(choice)) throw new EngineError('KINDROID_SOCIAL_DECISION_INVALID', 502);
