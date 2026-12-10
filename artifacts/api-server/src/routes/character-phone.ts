@@ -15,6 +15,7 @@ import { sendKindroidSocialGroupContext, withGroupLock } from "../ai-engine/kind
 import { readUniverse } from "../lib/universeRepository";
 import { requireAuth } from "../middlewares/requireAuth";
 import { subscribeTextsEvents } from "../lib/texts-events";
+import { unambiguousMusicCharacter } from "../lib/musicCharacterScope";
 
 const router = Router();
 const input = z.object({
@@ -531,7 +532,7 @@ const collectionAction=z.discriminatedUnion('action',[
 async function musicIds(owner:string,characterId:string){const rows=await db.execute(sql`SELECT l.id FROM echo_music_library l WHERE l.owner_id=${owner} AND l.status='saved_audio' AND l.audio_path IS NOT NULL AND (l.character_id=${characterId} OR EXISTS (SELECT 1 FROM echo_music_character_saves s WHERE s.owner_id=l.owner_id AND s.track_id=l.id AND s.character_id=${characterId}))`);return new Set(rows.rows.map(r=>String(r.id)));}
 router.get('/character-phone/music-collection',requireAuth,async(req,res)=>{
  const q=extraKey.safeParse(req.query);if(!q.success){res.sendStatus(400);return;}
- try{const owner=req.userId!,{universeId,characterId}=q.data;if(!await extraAccount(owner,universeId,characterId)){res.sendStatus(404);return;}
+ try{const owner=req.userId!,{universeId,characterId}=q.data;if(!await unambiguousMusicCharacter(owner,universeId,characterId)){res.sendStatus(404);return;}
  const row=(await db.execute(sql`SELECT state FROM echo_phone_hub WHERE owner_id=${owner} AND universe_id=${universeId} AND character_id=${characterId}`)).rows[0];
  res.setHeader('Cache-Control','private, no-store');res.json(hubState.parse(row?.state??emptyHub).musicCollection??emptyMusic);
  }catch{res.sendStatus(503);}
@@ -539,7 +540,7 @@ router.get('/character-phone/music-collection',requireAuth,async(req,res)=>{
 router.post('/character-phone/music-collection',requireAuth,async(req,res)=>{
  const q=extraKey.extend({change:collectionAction}).strict().safeParse(req.body);if(!q.success){res.sendStatus(400);return;}
  const owner=req.userId!,{universeId,characterId,change}=q.data;
- try{if(!await extraAccount(owner,universeId,characterId)){res.sendStatus(404);return;}
+ try{if(!await unambiguousMusicCharacter(owner,universeId,characterId)){res.sendStatus(404);return;}
  const allowed=await musicIds(owner,characterId);
  if('trackId' in change&&change.on&&!allowed.has(change.trackId)){res.sendStatus(403);return;}
  for(let i=0;i<5;i++){
