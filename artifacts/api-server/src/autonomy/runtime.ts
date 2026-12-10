@@ -1,3 +1,4 @@
+import {scanAutonomousInboxNote} from "./inbox-note-autonomy";
 import { nextBridgeTarget } from "../ai-engine/bridge-order";
 import { scanBridgeReceipts,recoverBridgeDm } from "./echo-bridge-recovery";
 import { hasBridgeDmReceipt } from "./kindroid-dm-recovery";
@@ -576,6 +577,7 @@ export function startAutonomyBackgroundWorker() {
           return false;
         });
         if (secondaryClaimed) {
+        await scanAutonomousInboxNote().catch(()=>logger.warn("Autonomous inbox note unavailable"));
       if (true) {
         // At most one eligible missing story analysis per secondary slot, under existing vision budget and cache.
         await prewarmSocialVision().catch(error => logger.warn({code:error instanceof Error ? error.name : "UNKNOWN"},"Story vision prewarm skipped"));
