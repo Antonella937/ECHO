@@ -694,7 +694,7 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
         if(publicCanon)await sendKindroidSocialGroupContext(groupId,"[Public references only, not narrative events] "+publicCanon.slice(0,1250));
         return kindroidPeerGroupProvider(groupId, kinId, characterId, fetch, true).complete({ system: "", context: "", outputSchema: sceneOutputSchema });
       });
-      const draft = z.object({ action: z.literal("draft"), text: z.string().trim().min(1).max(2000) })
+      const draft = z.object({ action: z.literal("draft"), text: z.string().trim().min(1).max(8000) })
         .passthrough().parse(JSON.parse(completion.text));
       replyText = draft.text;
     } else {
