@@ -12,7 +12,7 @@ async function connect(){
  const release=()=>{if(released)return;released=true;connected=false;client.release(true);};
  client.on('error',release);
  client.on('end',release);
- client.on('notification',n=>{if(n.channel!=='echo_texts_changed'||!n.payload)return;for(const sink of subscribers.get(n.payload)??[])sink();});
+ client.on('notification',n=>{if(n.channel!=='echo_texts_changed'||!n.payload)return;try{const ids=JSON.parse(n.payload);if(!Array.isArray(ids)||ids.length!==2||!ids.every(x=>typeof x==='string'))return;for(const sink of subscribers.get(scope(ids[0],ids[1]))??[])sink();}catch{}});
  try{await client.query('LISTEN echo_texts_changed');connected=true;}catch(e){release();throw e;}
  })().finally(()=>{connecting=undefined;});
  await connecting;
