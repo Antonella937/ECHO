@@ -1,5 +1,12 @@
 name: ECHO World renderer smoke
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'artifacts/echo/src/lib/world-renderer*'
+      - 'artifacts/echo/src/lib/world-canon.json'
+      - 'artifacts/echo/tests/world-renderer-smoke.mjs'
+      - '.github/workflows/echo-world-renderer.yml'
   pull_request:
     paths:
       - 'artifacts/echo/src/lib/world-renderer*'
