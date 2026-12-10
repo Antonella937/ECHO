@@ -11,7 +11,7 @@ import { deleteUnusedAccount, duplicateCharacter } from '@/domain/character-core
 import { validatePostMedia } from '@/domain/post-media';
 import type { Post, PostMedia } from '@/domain/types';
 import type { Appearance, MessageAttachment, StoryHighlight } from '@/domain/types';
-import { editSocialPost, setPinnedPost, movePinnedPost, toggleReaction, saveHighlight, mentionNotifications, isStoryActive, canViewStory, canRepostMentionedStory, type PostEdit } from '@/domain/social-features';
+import { editSocialPost, setPinnedPost, movePinnedPost, toggleReaction, saveHighlight, mentionNotifications, isStoryActive, canViewStory, canRepostMentionedStory, addStoryComment, removeStoryComment, type PostEdit } from '@/domain/social-features';
 import { getActiveUniverseId } from './persistence';
 import { MediaScopeContext } from '@/lib/media';
 import { playMessageSound } from '@/lib/message-sounds';
@@ -22,6 +22,8 @@ export interface SocialActions {
   pinPost(id: string, pinned: boolean): void;
   movePinnedPost(id: string, direction: -1 | 1): void;
   reactStory(id: string, value: string): void;
+  addStoryComment(id: string, text: string): void;
+  deleteStoryComment(id: string, commentId: string): void;
   toggleStoryLike(id: string): void;
   saveHighlight(highlight: StoryHighlight, expected?: StoryHighlight): void;
   deleteHighlight(id: string): void;
@@ -420,6 +422,15 @@ export function SocialStoreProvider({ children, fallback, userId }: { children: 
         coordinator.current?.edit(s => ({ ...s, messages: s.messages.map(m => m.id === id &&
           [m.senderId, m.recipientId].includes(myId())
           ? { ...m, hiddenForIds: [...new Set([...(m.hiddenForIds ?? []), myId()])] } : m) }));
+      },
+      addStoryComment(id, text) {
+        const actor = myId();
+        const comment = { id: uid('sc'), authorId: actor, text, createdAt: new Date().toISOString() };
+        coordinator.current?.edit(s => addStoryComment(s, id, actor, comment));
+      },
+      deleteStoryComment(id, commentId) {
+        const actor = myId();
+        coordinator.current?.edit(s => removeStoryComment(s, id, actor, commentId));
       },
       toggleStoryLike(id) {
         const story = cur().stories.find(s => s.id === id);
