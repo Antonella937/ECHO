@@ -1548,3 +1548,23 @@ test("Career Sync shares only approved group evidence among explicitly linked an
  assert.ok(c.liveCanonConfigure(s,"b","Artist Two",false));assert.equal(c.careerSyncReferences(s,"b").length,0);assert.ok(c.liveCanonConfigure(s,"b","Artist Two",true));assert.ok(c.careerSyncConfigure(s,"b",""));assert.equal(c.careerSyncReferences(s,"b").length,0);
  assert.ok(c.careerSyncConfigure(s,"a","Other Band"));assert.equal(s.profiles[0].liveCanon.items.some(x=>x.team),false);c.validate(s);
 });
+
+
+
+test("Canon Adaptation creates only reviewed fictional calendar proposals and optional internal mail",()=>{
+ const c=require("./core.js"),s=c.validate(c.empty()),now=Date.now();let seq=0;
+ for(const [id,name] of [["a","Artist One"],["b","Artist Two"]]){s.profiles.push({id,name,bio:"",type:"kin",phonePrefs:{realWebSearch:true,calendarZone:"UTC"}});assert.ok(c.liveCanonConfigure(s,id,name,true));}
+ assert.ok(c.careerSyncConfigure(s,"a","Public Band"));assert.ok(c.careerSyncConfigure(s,"b","Public Band"));
+ const query=c.careerSyncQuery(s,"a",now),row={title:"Public Band announces campaign",url:"https://example.com/campaign",snippet:"Public Band announced a campaign."},make=()=> "adapt-"+ ++seq;
+ assert.ok(c.careerSyncCollect(s,"a",query,[row],now,make));const item=s.profiles[0].liveCanon.items[0];
+ const input={item:item.id,title:"Fictional photo session",description:"A new fictional studio session.",category:"work",mail:true};
+ assert.equal(c.canonAdaptationCreate(s,"a",input,now,make),false);assert.ok(c.liveCanonReview(s,"a",item.id,"approved"));
+ const old=structuredClone(s);assert.ok(c.canonAdaptationCreate(s,"b",input,now,make));assert.equal(c.canonAdaptationCreate(s,"b",input,now,make),false);
+ const calendar=s.phone.find(e=>e.kind==="calendar"),mail=s.phone.find(e=>e.kind==="mail");
+ assert.equal(calendar.author,"b");assert.equal(calendar.calendar.status,"review");assert.equal(calendar.date,undefined);assert.deepEqual(calendar.calendar.participants,[]);assert.match(calendar.text,/https:\/\/example.com\/campaign/);assert.equal(mail.author,"b");assert.match(mail.text,/not a real email/);assert.equal(c.liveCanonTransitionOk(old,s),false);
+ assert.deepEqual(s.positions,old.positions);assert.deepEqual(s.relationships,old.relationships);assert.deepEqual(s.chats,old.chats);c.validate(s);
+ const before=structuredClone(s);const existing={id:"existing",author:"b",kind:"calendar",at:now,title:"Existing fictional commitment",text:"",date:"2026-12-17T18:00:00.000Z",calendar:{category:"travel",status:"confirmed",repeat:"none",allDay:false,zone:"UTC",participants:[],end:"2026-12-17T20:00:00.000Z"}};
+ s.phone.push(existing);calendar.date="2026-12-17T18:30:00.000Z";calendar.calendar.status="confirmed";assert.equal(c.canonCalendarTransitionOk(before,s),false);
+ calendar.date="2026-12-18T18:30:00.000Z";assert.equal(c.canonCalendarTransitionOk(before,s),true);c.validate(s);
+ assert.ok(c.liveCanonReview(s,"a",item.id,"dismissed"));assert.equal(c.canonAdaptationReference(s,"b",item.id),null);assert.equal(s.profiles[1].canonAdaptations.length,1);
+});
