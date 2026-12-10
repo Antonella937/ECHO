@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
-import { sql } from "drizzle-orm";
+import { sql, and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "@workspace/db";
+import { db, echoMediaTable } from "@workspace/db";
 import { fetchStored } from "./supabase-storage";
 import { validMediaHeader } from "../lib/mediaSafety";
+import { narrateSceneTurn } from "../autonomy/voice-adapter";
 import { EngineError } from "../ai-engine/contracts";
 import { kyruneProvider, isApartment4BKyruneUniverse } from "../ai-engine/kyrune";
 import { atelierLink, isAtelierUniverse, readAtelierMemory } from "../ai-engine/atelier-bridge";
@@ -250,7 +251,7 @@ router.put("/character-phone/comms",requireAuth,async(req,res)=>{
 // Texts mutations operate on the latest owner/universe record instead of replacing
 // the entire communications snapshot from a potentially stale browser.
 const validGroupState=(s:z.infer<typeof commState>,ids:Set<string>)=>{const groups=s.textGroups??[],by=new Map(groups.map(g=>[g.id,g]));const messages=s.groupMessages??[];return by.size===groups.length&&groups.every(g=>!ids.has(g.id)&&g.members.every(id=>ids.has(id)))&&new Set(messages.map(m=>m.id)).size===messages.length&&messages.every(m=>{const g=by.get(m.groupId);return !!g&&g.members.includes(m.from)&&[...(m.readBy??[]),...(m.hiddenFor??[])].every(id=>g.members.includes(id));})&&Object.entries(s.groupPins??{}).every(([id,p])=>ids.has(id)&&p.every(g=>by.get(g)?.members.includes(id)));};
-async function ownedTextAudio(owner:string,ref:string){if(!/^\/objects\/(?:uploads|r2)\/[0-9a-f-]{36}$/i.test(ref))return false;const row=await db.execute(sql`SELECT 1 FROM echo_media WHERE owner_id=${owner} AND object_path=${ref} LIMIT 1`);if(!row.rows.length)return false;const response=await fetchStored(ref);if(!response.ok)return false;const mime=(response.headers.get('content-type')??'').split(';')[0].toLowerCase();if(!['audio/webm','audio/mp4','audio/ogg','audio/mpeg','audio/wav'].includes(mime)){await response.body?.cancel();return false;}const bytes=Buffer.from(await response.arrayBuffer());return bytes.length>0&&bytes.length<=15*1024*1024&&validMediaHeader(bytes.subarray(0,64),mime);}
+async function ownedTextAudio(owner:string,ref:string){if(!/^\/objects\/(?:uploads|r2)\/[0-9a-f-]{36}$/i.test(ref))return false;const [row]=await db.select({path:echoMediaTable.objectPath}).from(echoMediaTable).where(and(eq(echoMediaTable.ownerId,owner),eq(echoMediaTable.objectPath,ref))).limit(1);if(!row)return false;const response=await fetchStored(ref);if(!response.ok)return false;const mime=(response.headers.get('content-type')??'').split(';')[0].toLowerCase();if(!['audio/webm','audio/mp4','audio/ogg','audio/mpeg','audio/wav'].includes(mime)){await response.body?.cancel();return false;}const bytes=Buffer.from(await response.arrayBuffer());return bytes.length>0&&bytes.length<=15*1024*1024&&validMediaHeader(bytes.subarray(0,64),mime);}
 const textAction=z.object({universeId:pulseId,characterId:pulseId,peerId:pulseId,action:z.enum(['send','read','hide','typing','pin','edit','create-group']),id:pulseId.optional(),text:z.string().trim().max(3000).optional(),audioRef:textAudio.optional(),typing:z.boolean().optional(),pinned:z.boolean().optional(),readIds:z.array(pulseId).max(3000).optional(),members:z.array(pulseId).min(3).max(8).optional(),title:z.string().trim().min(1).max(80).optional(),expectedText:z.string().max(3000).optional()}).strict();
 const textTyping=new Map<string,number>();
 const typingKey=(owner:string,universe:string,a:string,b:string)=>JSON.stringify([owner,universe,a,b]);
@@ -332,6 +333,23 @@ export async function draftIsolatedText(owner:string,universe:string,actor:strin
  const result=await withGroupLock(groupId,async()=>{await sendKindroidSocialGroupContext(groupId,prompt+context);return kindroidPeerGroupProvider(groupId,kinId,actor,fetch,true).complete({system:'',context:'',outputSchema:{}});});
  const value=(JSON.parse(result.text) as {text?:string}).text?.trim();if(!value||value.length>300||/[\r\n]/.test(value))throw new EngineError('TEXTS_KINDROID_INVALID_DRAFT',502);return value;
 }
+
+
+router.post('/character-phone/texts/voice',requireAuth,async(req,res)=>{
+ const q=z.object({universeId:pulseId,characterId:pulseId,peerId:pulseId,text:z.string().trim().min(1).max(500)}).strict().safeParse(req.body);
+ if(!q.success){res.sendStatus(400);return;}
+ try{const ownerId=req.userId!,{universeId,characterId,peerId,text}=q.data;
+ const u=await readUniverse(ownerId,universeId);const world=u.state as {characters?:{id:string;archived?:boolean;configuration?:{voice?:{basicVoiceId?:string}}}[]}|null;
+ const c=world?.characters?.find(x=>x.id===characterId&&!x.archived);
+ if(!c||!world?.characters?.some(x=>x.id===peerId&&!x.archived)){res.sendStatus(404);return;}
+ const row=(await db.execute(sql`SELECT state FROM echo_phone_comms WHERE owner_id=${ownerId} AND universe_id=${universeId}`)).rows[0];
+ const state=commState.parse(row?.state??{contacts:[],messages:[],calls:[],prefs:{}});
+ if(!canText(state,characterId,peerId)){res.sendStatus(403);return;}
+ const audio=await narrateSceneTurn({ownerId,universeId,characterId,basicVoiceId:c.configuration?.voice?.basicVoiceId,text});
+ if(!audio){res.status(409).json({error:'CHARACTER_VOICE_NOT_SELECTED'});return;}
+ res.setHeader('Content-Type',audio.mimeType);res.setHeader('Cache-Control','private, no-store');res.send(audio.bytes);
+ }catch{res.status(503).json({error:'TEXTS_VOICE_UNAVAILABLE'});}
+});
 
 const commDraft=z.object({universeId:pulseId,characterId:pulseId,peerId:pulseId,incoming:z.boolean(),kind:z.enum(["message","call"]),direction:z.string().max(500),draft:z.string().max(3000),history:z.array(z.object({incoming:z.boolean(),text:z.string().max(3000)})).max(12)}).strict();
 router.post("/character-phone/comms/draft",requireAuth,async(req,res)=>{
