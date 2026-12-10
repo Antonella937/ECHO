@@ -1,3 +1,4 @@
+import { rewindDm } from '@/domain/dm-rewind';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { applyEvent, makeEvent, uid, type EventSource, type SocialEvent, type SocialEventPayload } from '@/domain/events';
 import { threadIdFor, type Character, type CharacterId, type ImageStyle, type SocialState } from '@/domain/types';
@@ -26,6 +27,7 @@ export interface SocialActions {
   deleteHighlight(id: string): void;
   reactMessage(id: string, value: string): void;
   hideMessage(id: string): void;
+  rewindMessage(peerId:string,anchorId:string,expectedIds:string[]):void;
   editMessage(id: string, text: string): void;
   toggleSaveMessage(id: string): void;
   applyTweakedMessage(id: string, expectedText: string, nextText: string): void;
@@ -406,6 +408,13 @@ export function SocialStoreProvider({ children, fallback, userId }: { children: 
         const message = cur().messages.find(m => m.id === id);
         if (!message || ![message.senderId, message.recipientId].includes(myId())) throw new Error('Mensaje no disponible.');
         coordinator.current?.edit(s => ({ ...s, messages: s.messages.map(m => m.id === id ? { ...m, savedByIds: (m.savedByIds ?? []).includes(myId()) ? (m.savedByIds ?? []).filter(x => x !== myId()) : [...(m.savedByIds ?? []), myId()] } : m) }));
+      },
+      rewindMessage(peerId,anchorId,expectedIds) {
+        const engine=coordinator.current;
+        if(!engine||engine.view.busy||engine.view.conflicts.length)throw new Error('Terminá la sincronización antes de usar Rewind.');
+        const actorId=myId();
+        rewindDm(cur(),actorId,peerId,anchorId,expectedIds);
+        engine.edit(s=>rewindDm(s,actorId,peerId,anchorId,expectedIds));
       },
       hideMessage(id) {
         coordinator.current?.edit(s => ({ ...s, messages: s.messages.map(m => m.id === id &&
