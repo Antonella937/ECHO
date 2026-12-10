@@ -1,4 +1,4 @@
-import {ChatIdentity,HeldMessage} from '@/components/echo/chat-controls';
+import {ChatIdentity,HeldMessage,OwnMessageActions,ChatActionMenu} from '@/components/echo/chat-controls';
 import MemeMaker from '@/components/echo/meme-maker';
 import { HybridChannelPanel } from '@/components/echo/hybrid-channel-panel';
 import { useAutosizeComposer } from '@/hooks/use-autosize-composer';
@@ -25,7 +25,7 @@ import type { MessageAttachment } from '@/domain/types';
 
 type Group = { id: string; name: string; avatar?: string | null; wallpaperUrl?: string | null; createdBy: string; kindroidGroupId?:string|null; participantIds: string[] };
 type MusicAttachment = { id: string; type: 'music'; trackId: string; title: string; durationSeconds: number };
-type GroupMessage = { id: string; senderId: string; text: string; attachments?: Array<MessageAttachment | MusicAttachment>; createdAt: string; pinnedAt?: string | null; pinnedBy?: string | null; readBy?: string[] };
+type GroupMessage = { id: string; senderId: string; text: string; attachments?: Array<MessageAttachment | MusicAttachment>; createdAt: string; pinnedAt?: string | null; pinnedBy?: string | null; readBy?: string[]; reactions?:Record<string,string>; savedByIds?:string[] };
 
 function PendingGroupFile({file, onRemove, disabled}: {file: File; onRemove: () => void; disabled: boolean}) {
   const [url, setUrl] = useState('');
@@ -47,6 +47,7 @@ export default function GroupConversationPage() {
 }
 function GroupConversationView() {
   const language = useLanguage();
+  const useGroupMenuSpanish=language==='es';
   const gl = (label:string) => language === 'es' ? label : (groupLabels[language]?.[label] ?? groupLabels.en[label] ?? label);
   const { id } = useParams<{ id: string }>();
   const { user } = useUser();
@@ -287,6 +288,18 @@ function GroupConversationView() {
       setMessages(result.messages);setSearchResults([]);setError("");
     }catch{setError("No se pudo confirmar Rewind. Revisá si hay una generación pendiente, un vínculo Kindroid o eventos aprobados en el canon.");}finally{setRewinding(false);}
   };
+  const updateMessageAction=async(m:GroupMessage,patch:{reaction?:string;favorite?:boolean;text?:string})=>{
+    if(!id)return;
+    try{
+      const result=await customFetch<Partial<GroupMessage>>('/api/group-dms/'+encodeURIComponent(id)+'/messages/'+encodeURIComponent(m.id)+'/actions',{method:'PATCH',responseType:'json',headers:{'Content-Type':'application/json'},body:JSON.stringify({universeId:getActiveUniverseId(user?.id??''),actorId:me.id,...patch})});
+      setMessages(old=>old.map(item=>item.id===m.id?{...item,...result}:item));
+    }catch{setError('No se pudo guardar la acción. La edición requiere un último mensaje local sin generación ni canon confirmado.');}
+  };
+  const forkOwnMessage=(m:GroupMessage)=>{
+    if(!group)return;
+    sessionStorage.setItem('echo:scene-from-channel',JSON.stringify({universeId:getActiveUniverseId(user?.id??''),actorId:me.id,sourceId:m.id,participantIds:group.participantIds.filter(pid=>pid!==me.id),title:group.name,ownText:m.text}));
+    navigate('/scenes?fromChannel=1');
+  };
   const deleteMessage = async (message: GroupMessage) => {
     if (!id || message.senderId !== me.id || !window.confirm('¿Eliminar este mensaje de ECHO?')) return;
     try {
@@ -492,15 +505,16 @@ function GroupConversationView() {
     <main ref={scrollRef} onScroll={()=>{const el=scrollRef.current;if(el)followLatest.current=el.scrollHeight-el.scrollTop-el.clientHeight<100;}} className="relative z-10 min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-transparent px-4 py-5" data-testid="group-messages">
       {sceneLoaded && messages.length === 0 && <div className="mx-auto mt-12 max-w-xs text-center"><div className="mx-auto mb-3 grid h-16 w-16 place-items-center rounded-full bg-secondary"><Users className="h-7 w-7 text-muted-foreground" /></div><p className="font-semibold">El grupo está listo 🖤</p><p className="mt-1 text-sm text-muted-foreground">{isWatchingScene ? 'Tocá la foto de un personaje para empezar la conversación.' : 'Podés iniciar la conversación enviando un mensaje.'}</p></div>}
       {messages.filter(m => m.pinnedAt).length > 0 && <div className="mb-3 rounded-xl bg-secondary/70 px-3 py-2 text-xs"><Pin className="mr-1 inline h-3 w-3" /> {messages.filter(m => m.pinnedAt).length} mensaje(s) fijado(s)</div>}
-      {messages.map(m => <HeldMessage key={m.id} text={m.text} mine={m.senderId===me.id} actions={close=><>
-          {m.text && <button type="button" aria-label="Copiar mensaje" title="Copiar mensaje" className="flex items-center gap-1 text-[10px] opacity-70 hover:opacity-100" onClick={async () => { try { await navigator.clipboard.writeText(m.text);close(); setCopiedMessageId(m.id); window.setTimeout(() => setCopiedMessageId(current => current === m.id ? null : current), 1800); } catch { setError('No se pudo copiar el mensaje.'); } }}>{copiedMessageId === m.id ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />} Copiar</button>}
-          <button type="button" onClick={() => {close();void togglePin(m);}} className="flex items-center gap-1 text-[10px] opacity-70 hover:opacity-100"><Pin className="h-3 w-3" />{m.pinnedAt ? 'Desfijar' : 'Fijar'}</button>
-          {group?.createdBy===me.id&&!group.kindroidGroupId&&m.id!==messages.at(-1)?.id&&<button type="button" disabled={rewinding||sending} onClick={()=>{close();void rewindGroup(m.id);}} className="text-[10px] opacity-70">Rewind</button>}
-          {m.senderId === me.id && group?.participantIds.includes(me.id) && <button type="button" aria-label="Eliminar mensaje" title="Eliminar mensaje" onClick={() => {close();void deleteMessage(m);}} className="opacity-70 hover:opacity-100"><Trash2 className="h-3 w-3" /> Eliminar</button>}</>}><div className={`flex items-end gap-2 ${m.senderId === me.id ? 'justify-end' : 'justify-start'}`}>
+      {messages.map(m => <HeldMessage key={m.id} text={m.text} mine={m.senderId===me.id} reaction={m.reactions?.[me.id]} onReact={group?.participantIds.includes(me.id)?value=>void updateMessageAction(m,{reaction:value}):undefined} actions={close=>m.senderId===me.id?<OwnMessageActions es={useGroupMenuSpanish} rewind={group?.createdBy===me.id&&!group.kindroidGroupId&&!autonomyEnabled&&m.id!==messages.at(-1)?.id&&!rewinding&&!sending?()=>{close();void rewindGroup(m.id);}:undefined} favorite={()=>{close();void updateMessageAction(m,{favorite:!m.savedByIds?.includes(me.id)});}} favorited={m.savedByIds?.includes(me.id)} edit={!group?.kindroidGroupId&&!autonomyEnabled&&m.id===messages.at(-1)?.id&&!sending&&!rewinding?()=>{close();const value=window.prompt('Editar mensaje',m.text);if(value?.trim()&&value!==m.text)void updateMessageAction(m,{text:value});}:undefined} scene={()=>{close();forkOwnMessage(m);}} copy={m.text?()=>{void navigator.clipboard.writeText(m.text).then(close).catch(()=>setError('No se pudo copiar el mensaje.'));}:undefined}/>:<ChatActionMenu actions={[
+        {id:'copy',label:'Copiar',run:()=>{void navigator.clipboard.writeText(m.text).then(close).catch(()=>setError('No se pudo copiar el mensaje.'));},disabled:!m.text},
+        {id:'pin',label:m.pinnedAt?'Desfijar':'Fijar',run:()=>{close();void togglePin(m);}},
+        {id:'favorite',label:m.savedByIds?.includes(me.id)?'Quitar favorito':'Favorito',selected:m.savedByIds?.includes(me.id),run:()=>{close();void updateMessageAction(m,{favorite:!m.savedByIds?.includes(me.id)});}},
+        ...(group?.createdBy===me.id&&!group.kindroidGroupId&&m.id!==messages.at(-1)?.id?[{id:'rewind' as const,label:'Rewind',disabled:rewinding||sending,run:()=>{close();void rewindGroup(m.id);}}]:[]),
+      ]}/>}><div className={`flex items-end gap-2 ${m.senderId === me.id ? 'justify-end' : 'justify-start'}`}>
         {m.senderId !== me.id && <div className="shrink-0"><CharacterAvatar character={character(m.senderId) ?? me} size={30} /></div>}
         <div className={`min-w-0 max-w-[85%] rounded-[22px] px-3.5 py-3 leading-[1.55] ${m.senderId===me.id?"echo-chat-own rounded-br-md text-foreground":"echo-chat-peer rounded-bl-md text-white"}`}>
           {m.senderId !== me.id && <p className="mb-1 text-xs font-semibold">{character(m.senderId)?.name ?? 'Participante'}</p>}
-          {m.text && <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-[15px]"><SocialText text={m.text} /></p>}
+          {m.text && <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-[15px]"><SocialText text={m.text} /></p>}{m.reactions&&Object.keys(m.reactions).length>0&&<span className="mt-1 inline-flex rounded-full bg-black/20 px-2 py-0.5 text-sm">{Object.values(m.reactions).join(" ")}</span>}{m.savedByIds?.includes(me.id)&&<span className="ml-1 text-xs text-muted-foreground">☆</span>}
           {!!m.attachments?.length && <div className="mt-2 flex flex-col gap-2">{m.attachments.map(a => a.type === 'music' ? <div key={a.id} className="rounded-xl border border-border bg-card p-3 text-foreground">
             <p className="mb-2 text-xs font-semibold">🎵 {a.title}</p>
             <SharedMusicPlayer trackId={a.trackId} />
