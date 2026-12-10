@@ -1604,3 +1604,26 @@ test("Event-driven photo autonomy requires explicit consent, recorded attendance
  c.canonPhotoConfigure(s,id,"event",true);s.phone[0].calendar.status="cancelled";assert.equal(c.canonPhotoShareAllowed(s,{author:id,id:"photo-job"}),false);
  assert.equal(c.canonPhotoShareAllowed(s,{author:id,id:"ordinary-photo"}),true);
 });
+
+
+
+test("Automatic career checks require opt-in and persist an attempt before any lookup",()=>{
+ const c=require("./core.js"),now=Date.parse("2026-12-20T10:00:00Z"),s=c.validate(c.empty()),attached=new Set(["a","b"]);
+ s.autonomy.enabled=true;s.autonomy.background=true;s.autonomy.characters=["a","b"];
+ for(const [id,name] of [["a","Artist One"],["b","Artist Two"]]){s.profiles.push({id,name,bio:"",type:"kin",phonePrefs:{realWebSearch:true}});assert.ok(c.liveCanonConfigure(s,id,name,true));assert.ok(c.careerSyncConfigure(s,id,"Public Band"));}
+ assert.equal(c.liveAutoChoice(s,attached,now),null);assert.ok(c.liveAutoConfigure(s,"a",true));assert.ok(c.liveAutoConfigure(s,"b",true));
+ const choice=c.liveAutoChoice(s,attached,now);assert.equal(choice.group,true);assert.ok(c.liveAutoReserve(s,attached,choice,now));assert.equal(c.liveAutoChoice(s,attached,now+1000),null);
+ const next=c.liveAutoChoice(s,attached,now+31*60000);assert.equal(next.group,false);
+ s.autonomy.background=false;assert.equal(c.liveAutoChoice(s,attached,now+86400000),null);
+});
+test("Group adaptation distributes only approved group references to selected linked members atomically",()=>{
+ const c=require("./core.js"),s=c.validate(c.empty()),now=Date.now();let seq=0;const make=()=> "group-event-"+ ++seq;
+ for(const [id,name,team] of [["a","Artist One","Public Band"],["b","Artist Two","Public Band"],["c","Artist Three","Other Band"]]){s.profiles.push({id,name,bio:"",type:"kin",phonePrefs:{realWebSearch:true,calendarZone:"UTC"}});assert.ok(c.liveCanonConfigure(s,id,name,true));assert.ok(c.careerSyncConfigure(s,id,team));}
+ const q=c.careerSyncQuery(s,"a",now);assert.ok(c.careerSyncCollect(s,"a",q,[{title:"Public Band announces release",url:"https://example.com/group",snippet:"Public Band announced a release."}],now,make));
+ const item=s.profiles[0].liveCanon.items[0];assert.ok(c.liveCanonReview(s,"a",item.id,"approved"));
+ const input={item:item.id,title:"Fictional group rehearsal",description:"A shared fictional proposal.",category:"work",mail:true,peers:["b"]};
+ assert.deepEqual(c.canonGroupPeers(s,"a",item.id).map(p=>p.id),["b"]);const before=JSON.stringify(s);
+ assert.equal(c.canonGroupCreate(s,"a",{...input,peers:["b","c"]},now,make),false);assert.equal(JSON.stringify(s),before);
+ assert.ok(c.canonGroupCreate(s,"a",input,now,make));assert.equal(s.phone.filter(x=>x.kind==="calendar").length,2);assert.equal(s.phone.filter(x=>x.kind==="mail").length,2);
+ assert.ok(s.phone.filter(x=>x.kind==="calendar").every(x=>x.calendar.status==="review"&&!x.date&&x.calendar.participants.length===0));assert.equal(s.profiles[2].canonAdaptations,undefined);assert.equal(c.canonGroupCreate(s,"a",input,now,make),false);c.validate(s);
+});
