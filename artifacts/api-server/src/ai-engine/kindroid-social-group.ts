@@ -1,5 +1,5 @@
 import { kindroidPeerGroupProvider } from './kindroid';
-import { EngineError, type TextProvider } from './contracts';
+import { EngineError, unknownUsage, type TextProvider } from './contracts';
 
 /**
  * Context injection for a dedicated, manually provisioned Kindroid social
@@ -64,6 +64,7 @@ export function kindroidSocialGroupProvider(
   request: typeof fetch = fetch,
   allowedGalleryPhotoIds: readonly string[] = [],
   publishStory = false,
+  ask?: (instruction:string, reference:string)=>Promise<string>,
 ): TextProvider {
   return {
     name: 'kindroid',
@@ -72,17 +73,17 @@ export function kindroidSocialGroupProvider(
       // group lease is implemented and tested, refuse live social generation
       // unless the deployment explicitly confirms a single API instance.
       // This protects Kindroid group turn attribution across Render replicas.
-      if (process.env.ECHO_KINDROID_SOCIAL_SINGLE_INSTANCE_VERIFIED !== 'true') {
+      if (!ask && process.env.ECHO_KINDROID_SOCIAL_SINGLE_INSTANCE_VERIFIED !== 'true') {
         throw new EngineError('KINDROID_SOCIAL_DISTRIBUTED_LOCK_REQUIRED', 503);
       }
       // Validate both identities before writing anything into the shared group.
       // Previously an invalid Kin ID could leave an orphaned technical prompt
       // in Kindroid before the group provider rejected the ID.
-      if (!/^[A-Za-z0-9_-]{8,160}$/.test(groupId) ||
+      if ((!ask && !/^[A-Za-z0-9_-]{8,160}$/.test(groupId)) ||
           !/^[A-Za-z0-9_-]{8,160}$/.test(kinId)) {
         throw new EngineError('KINDROID_GROUP_ID_INVALID', 400);
       }
-      return withGroupLock(groupId, async () => {
+      return withGroupLock(ask ? 'ask:'+kinId : groupId, async () => {
       const choices = situation === 'story_reaction'
         ? 'VIEW, LIKE, LAUGH, SURPRISE, FIRE'
         : situation.startsWith('like_') ? 'LIKE, SKIP' : '';
@@ -99,10 +100,16 @@ export function kindroidSocialGroupProvider(
       // Do not preflight get-turn here: an idle group may legitimately have
       // the user turn, which would reject every first social event.
       // The group provider verifies the Kin before requesting AI generation.
-      await sendKindroidSocialGroupContext(groupId, `${instruction}\n${context.slice(0, 1050)}`, request);
-      const generated = await kindroidPeerGroupProvider(groupId, kinId, echoCharacterId, request, true).complete({
-        ...input, validate: undefined,
-      });
+      let generated: Awaited<ReturnType<TextProvider['complete']>>;
+      if (ask) {
+        const reply = await ask(instruction, context.slice(0, 3000));
+        generated = {text:JSON.stringify({text:reply}),model:'kindroid',usage:unknownUsage(),attempts:[]};
+      } else {
+        await sendKindroidSocialGroupContext(groupId, `${instruction}\n${context.slice(0, 1050)}`, request);
+        generated = await kindroidPeerGroupProvider(groupId, kinId, echoCharacterId, request, true).complete({
+          ...input, validate: undefined,
+        });
+      }
       let envelope: unknown;
       try { envelope = JSON.parse(generated.text); }
       catch { throw new EngineError('KINDROID_SOCIAL_RESPONSE_INVALID', 502); }
@@ -151,7 +158,7 @@ export function kindroidSocialGroupProvider(
         text = publishText;
       }
       const decision = JSON.stringify({
-        action, situation, text, reaction, reason: 'Isolated Kindroid social group',
+        action, situation, text, reaction, reason: ask ? 'Kindroid Ask social decision' : 'Isolated Kindroid social group',
         suggestedDelayMinutes: 0, galleryPhotoId, contextSections: [],
       });
       input.validate?.(decision);
