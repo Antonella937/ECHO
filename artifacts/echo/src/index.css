@@ -636,3 +636,23 @@ html.theme-light .echo-phone :not(.phone-wallpaper) > time[class~="text-transpar
 .echo-phone .phone-v2-calendar-day.phone-v2-calendar-today{outline:1px solid var(--phone-accent);outline-offset:-2px}
 .echo-phone .phone-v2-memo-search{border:1px solid var(--phone-line);border-radius:16px;background:var(--phone-glass);padding-inline:12px;color:var(--phone-muted)}
 .echo-phone .phone-v2-app[data-phone-app="memos"] audio{height:40px;max-width:100%}
+
+/* Secret Space: six native surfaces, scoped to private phone screens. */
+.echo-phone .secret-v2-folder,.echo-phone .secret-v2-paper,.echo-phone .secret-v2-entry{min-width:0;border:1px solid var(--phone-line);border-radius:22px;background:var(--phone-glass);padding:15px;overflow-wrap:anywhere}
+.echo-phone .secret-v2-folder{min-height:126px;background:color-mix(in srgb,var(--phone-accent) 8%,var(--phone-glass))}
+.echo-phone .secret-v2-list{display:grid;gap:10px}
+.echo-phone .secret-v2-paper .secret-v2-body{background:transparent!important;border:0;box-shadow:none;padding-inline:4px;min-height:124px}
+.echo-phone .secret-v2-entry-title{letter-spacing:-.025em}
+.echo-phone .phone-v2-secret[data-secret-kind=diary] :is(.secret-v2-paper,.secret-v2-entry){background:repeating-linear-gradient(transparent 0 29px,color-mix(in srgb,var(--phone-ink) 5%,transparent) 29px 30px),color-mix(in srgb,var(--phone-accent) 5%,var(--phone-glass))}
+.echo-phone .phone-v2-secret[data-secret-kind=diary] :is(.secret-v2-entry-title,.secret-v2-reading,.secret-v2-body){font-family:Georgia,serif;line-height:1.9}
+.echo-phone .phone-v2-secret[data-secret-kind=thoughts] .secret-v2-entry{border-radius:18px;border-left:3px solid var(--phone-accent)}
+.echo-phone .phone-v2-secret[data-secret-kind=memories] .secret-v2-entry{border-radius:30px 30px 30px 12px;background:radial-gradient(ellipse at 15% 10%,color-mix(in srgb,#91a5dd 22%,transparent),transparent 80%),var(--phone-glass)}
+.echo-phone .phone-v2-secret[data-secret-kind=ideas] .secret-v2-entry{border-left:3px solid color-mix(in srgb,#d6b875 80%,var(--phone-accent))}
+.echo-phone .phone-v2-secret[data-secret-kind=letters] :is(.secret-v2-paper,.secret-v2-entry){border-radius:10px;background:linear-gradient(145deg,color-mix(in srgb,#d5bda1 12%,var(--phone-glass)),var(--phone-glass));border-top:3px double var(--phone-line)}
+.echo-phone .phone-v2-secret[data-secret-kind=letters] :is(.secret-v2-reading,.secret-v2-body){font-family:Georgia,serif;line-height:1.9}
+.echo-phone .phone-v2-secret[data-secret-kind=dreams] :is(.secret-v2-paper,.secret-v2-entry){background:radial-gradient(ellipse at 80% 0%,color-mix(in srgb,#9c8fdb 17%,transparent),transparent 80%),var(--phone-glass)}
+.echo-phone .secret-v2-dream-day[aria-pressed=true]{background:var(--phone-accent);color:var(--phone-on-accent)}
+.echo-phone .secret-v2-folder[data-secret-folder=memories] > span:first-child,.echo-phone .secret-v2-folder[data-secret-folder=dreams] > span:first-child{background:color-mix(in srgb,#9c8fdb 25%,var(--phone-glass))}
+.echo-phone .secret-v2-folder[data-secret-folder=ideas] > span:first-child{background:color-mix(in srgb,#d6b875 25%,var(--phone-glass))}
+.echo-phone .phone-v2-secret input[type=checkbox]{flex:none;min-width:18px;width:18px;height:18px}
+.echo-phone .phone-v2-secret .secret-v2-paper button:disabled{opacity:.35}
