@@ -71,13 +71,20 @@ export function bridgeMemoryEvidence(scope:Scope,target:Message,messages:Message
  const byId=new Map(visible.map(m=>[m.id,m]));
  const before=(m:Message)=>new Date(m.createdAt).getTime()<new Date(target.createdAt).getTime()||new Date(m.createdAt).getTime()===new Date(target.createdAt).getTime()&&m.id<target.id;
  const sources=visible.filter(m=>m.id!==target.id&&m.senderId===target.senderId&&m.recipientId===scope.characterId&&m.origin==="user"&&before(m)).sort((a,b)=>new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime());
- const proofs=[];
- for(const source of sources){
+ const words=(s:string)=>new Set(s.normalize("NFKD").replace(/\p{M}/gu,"").toLowerCase().match(/[\p{L}\p{N}]{4,}/gu)||[]);
+ const query=words(target.text);
+ for(const stop of ["that","this","with","have","your","what","para","como","esto","esta","sobre"])query.delete(stop);
+ const eligible=sources.flatMap(source=>{
   const answer=byId.get(bridgeReplyId(scope.characterId,source.id));
-  if(!answer||answer.senderId!==scope.characterId||answer.recipientId!==target.senderId)continue;
-  proofs.push({jobId:bridgeJobId(scope,source.id),hash:bridgeFingerprint(JSON.stringify([source.text,answer.text.trim()]))});
-  if(proofs.length===32)break;
- }
+  if(!answer||answer.senderId!==scope.characterId||answer.recipientId!==target.senderId)return [];
+  const score=[...words(source.text+" "+answer.text)].filter(w=>query.has(w)).length;
+  return [{source,answer,score}];
+ });
+ // Keep recent continuity and give older relevant sources their own quota.
+ const chosen=eligible.slice(0,16);
+ const rest=eligible.slice(16).sort((a,b)=>b.score-a.score);
+ chosen.push(...rest.slice(0,16));
+ const proofs=chosen.map(({source,answer})=>({jobId:bridgeJobId(scope,source.id),hash:bridgeFingerprint(JSON.stringify([source.text,answer.text.trim()]))}));
  return {threadId:bridgeThreadId(scope,target.threadId),message:target.text,proofs};
 }
 export function decodeBridgeSubmission(stored:{jobId:string;prompt:string}){
