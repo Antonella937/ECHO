@@ -3,6 +3,7 @@ import { Readable } from "node:stream";
 import { Router, raw, type IRouter } from "express";
 import { z } from "zod";
 import { requireAuth } from "../middlewares/requireAuth";
+import { readUniverse } from "../lib/universeRepository";
 import { db, echoMediaTable, echoMusicLibraryTable, echoUniversesTable } from "@workspace/db";
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { ObjectStorageService } from "../lib/objectStorage";
@@ -398,6 +399,19 @@ const libraryItem = z.object({
   status: z.enum(["draft", "saved_audio"]),
   audioPath: z.string().max(500).nullable().optional(),
 }).strict().refine(item => item.status !== "saved_audio" || !!item.audioPath);
+
+const scopedMusicKey=z.object({universeId:z.string().min(1).max(120),characterId:z.string().min(1).max(120)}).strict();
+async function musicCharacterActive(owner:string,universeId:string,characterId:string){const u=await readUniverse(owner,universeId);const state=u.state as {characters?:{id:string;archived?:boolean}[]}|null;return !!state?.characters?.some(c=>c.id===characterId&&!c.archived);}
+router.get("/music/library/scoped",async(req,res)=>{
+ const q=scopedMusicKey.safeParse(req.query);if(!q.success){res.sendStatus(400);return;}
+ try{const owner=req.userId!,{universeId,characterId}=q.data;if(!await musicCharacterActive(owner,universeId,characterId)){res.sendStatus(404);return;}
+ const result=await db.execute(sql`SELECT l.id,l.title,l.prompt,l.duration_seconds AS "durationSeconds",l.audio_path AS "audioPath",l.status,l.character_id AS "characterId",l.cover_path AS "coverPath",l.artist_name AS "artistName",l.created_at AS "createdAt",l.published_at AS "publishedAt",l.track_details AS "trackDetails",l.dna_portraits AS "dnaPortraits",p.bio AS "artistBio",p.logo_path AS "artistLogoPath"
+ FROM echo_music_library l LEFT JOIN echo_music_artist_profiles p ON p.owner_id=l.owner_id AND p.artist_key=lower(btrim(l.artist_name))
+ WHERE l.owner_id=${owner} AND (l.character_id=${characterId} OR (l.status='saved_audio' AND EXISTS(SELECT 1 FROM echo_music_character_saves s WHERE s.owner_id=l.owner_id AND s.track_id=l.id AND s.character_id=${characterId}))) ORDER BY l.created_at DESC LIMIT 500`);
+ res.json({items:result.rows});
+ }catch{res.status(503).json({error:'SCOPED_MUSIC_UNAVAILABLE'});}
+});
+
 router.get("/music/library", async (req, res) => {
   try {
     const items = await db.select().from(echoMusicLibraryTable)
@@ -827,6 +841,12 @@ router.get("/music/clip/:id/audio", async (req, res) => {
     const [track] = await db.select().from(echoMusicLibraryTable)
       .where(eq(echoMusicLibraryTable.id, id.data)).limit(1);
     if (!track?.audioPath || track.status !== "saved_audio") { res.status(404).json({ error: "AUDIO_NOT_FOUND" }); return; }
+    if(req.query.universeId!==undefined||req.query.characterId!==undefined){
+      const q=scopedMusicKey.safeParse(req.query);if(!q.success){res.sendStatus(400);return;}
+      const {universeId,characterId}=q.data;
+      if(!await musicCharacterActive(req.userId!,universeId,characterId)){res.sendStatus(404);return;}
+      if(track.characterId!==characterId){const saved=await db.execute(sql`SELECT 1 FROM echo_music_character_saves WHERE owner_id=${req.userId!} AND track_id=${track.id} AND character_id=${characterId} LIMIT 1`);if(!saved.rows.length){res.sendStatus(404);return;}}
+    }
     const { universeId, surface, contentId, viewerUniverseId, viewerCharacterId } = query.data;
     const [universe] = await db.select({ state: echoUniversesTable.state }).from(echoUniversesTable)
       .where(and(eq(echoUniversesTable.ownerId, track.ownerId), eq(echoUniversesTable.universeId, universeId), readableUniverseFilter())).limit(1);
