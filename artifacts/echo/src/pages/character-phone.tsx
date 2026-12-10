@@ -238,7 +238,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
     catch { return new Intl.DateTimeFormat(language, options).format(value); }
   };
   const labels = {
-    home: account.name, settings: es ? 'Personalizar' : 'Customize', gallery: es ? 'Galería' : 'Gallery',
+    cycle:'Your Cycle',pregnancy:'Pregnancy Journal',intimacy:'Intimacy Tracker',home: account.name, settings: es ? 'Personalizar' : 'Customize', gallery: es ? 'Galería' : 'Gallery',
     music: 'ECHO Music', diary: es ? 'Diario privado' : 'Private diary', notes: es ? 'Notas' : 'Notes', calendar: es ? 'Calendario' : 'Calendar', pulse: 'Pulse', mail: 'Mail', messages: 'Texts', calls: es ? 'Llamadas' : 'Phone',
   };
   const glass = 'border border-white/20 bg-white/[0.10] shadow-[inset_0_1px_0_rgb(255_255_255/0.10)] backdrop-blur-xl';
