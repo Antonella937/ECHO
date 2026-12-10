@@ -29,6 +29,8 @@ export async function readOwnerControls(ownerId: string, universeId = "primary")
     characters: new Map(characters.map((row) => [row.characterId, {
       enabled: row.enabled,
       dmEnabled: row.dmEnabled,
+      directReplyEnabled: row.directReplyEnabled,
+      storyReplyEnabled: row.storyReplyEnabled,
       dmFrequency: (['rarely', 'sometimes', 'frequently'].includes(row.dmFrequency) ? row.dmFrequency : 'sometimes') as 'rarely' | 'sometimes' | 'frequently',
       dmMediaPreference: (['text', 'mixed', 'voice'].includes(row.dmMediaPreference) ? row.dmMediaPreference : 'text') as 'text' | 'mixed' | 'voice',
       dmInstructions: row.dmInstructions,
@@ -47,16 +49,17 @@ export async function updateOwnerKillSwitch(ownerId: string, engaged: boolean) {
     });
 }
 
-export async function updateCharacterControl(ownerId: string, characterId: string, enabled: boolean, universeId = "primary", lane: "social" | "dm" = "social") {
+export async function updateCharacterControl(ownerId: string, characterId: string, enabled: boolean, universeId = "primary", lane: "social" | "dm" | "direct" | "story" = "social") {
+  const patch = lane === 'direct' ? {directReplyEnabled:enabled} : lane === 'story' ? {storyReplyEnabled:enabled} : lane === 'dm' ? {dmEnabled:enabled} : {enabled};
   await db.insert(echoAutonomyCharactersTable)
-    .values({ ownerId, universeId, characterId, ...(lane === "dm" ? { dmEnabled: enabled } : { enabled }) })
+    .values({ ownerId, universeId, characterId, ...patch })
     .onConflictDoUpdate({
       target: [
         echoAutonomyCharactersTable.ownerId,
         echoAutonomyCharactersTable.universeId,
         echoAutonomyCharactersTable.characterId,
       ],
-      set: { ...(lane === "dm" ? { dmEnabled: enabled } : { enabled }), updatedAt: new Date() },
+      set: { ...patch, updatedAt: new Date() },
     });
 }
 
@@ -88,7 +91,8 @@ export async function listLiveOptInTargets() {
     characterId: echoAutonomyCharactersTable.characterId,
     socialEnabled: echoAutonomyCharactersTable.enabled,
     dmEnabled: echoAutonomyCharactersTable.dmEnabled,
-    storyEnabled: sql<boolean>`COALESCE((${echoUniversesTable.state}::jsonb #>> ARRAY['settings','storyInteractionPermissions', ${echoAutonomyCharactersTable.characterId}])::boolean, ${echoAutonomyCharactersTable.enabled})`,
+    storyEnabled: echoAutonomyCharactersTable.storyReplyEnabled,
+    directReplyEnabled: echoAutonomyCharactersTable.directReplyEnabled,
   }).from(echoAutonomyCharactersTable).innerJoin(
     echoAutonomyOwnersTable,
     eq(echoAutonomyOwnersTable.ownerId, echoAutonomyCharactersTable.ownerId),
@@ -100,7 +104,7 @@ export async function listLiveOptInTargets() {
     // Include peer-only DM characters even when social and unsolicited owner DMs are off.
     // Both sides must have enabled permission rows that allow each other.
     sql`(${echoAutonomyCharactersTable.enabled} = true OR ${echoAutonomyCharactersTable.dmEnabled} = true
-      OR COALESCE((${echoUniversesTable.state}::jsonb #>> ARRAY['settings','storyInteractionPermissions', ${echoAutonomyCharactersTable.characterId}])::boolean, false) = true
+      OR ${echoAutonomyCharactersTable.storyReplyEnabled} = true OR ${echoAutonomyCharactersTable.directReplyEnabled} = true
       OR EXISTS (
         SELECT 1 FROM echo_character_dm_permissions sender
         JOIN echo_character_dm_permissions peer
