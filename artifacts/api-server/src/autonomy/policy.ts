@@ -162,14 +162,13 @@ function commentTarget(state: SocialState, character: Character, now: Date, rand
       now.getTime() - (asTime(post.createdAt) ?? 0) < 30 * DAY_MS)
     .sort((a, b) => (asTime(b.createdAt) ?? 0) - (asTime(a.createdAt) ?? 0));
   for (const post of prioritizeHumanAccount(posts, state, post => post.authorId, random)) {
+    // First interaction is a comment on the publication, not a forced reply.
+    if (!state.comments.some(item => item.postId === post.id && item.authorId === character.id)) return {post,comment:undefined};
     const reply = [...state.comments]
-      .filter(item => item.postId === post.id && item.authorId !== character.id && item.parentId === null &&
+      .filter(item => item.postId === post.id && !item.guestHandle && item.authorId !== character.id && item.parentId === null &&
         !state.comments.some(child => child.parentId === item.id && child.authorId === character.id))
       .sort((a, b) => (asTime(b.createdAt) ?? 0) - (asTime(a.createdAt) ?? 0))[0];
     if (reply) return { post, comment: reply };
-    if (!state.comments.some(item => item.postId === post.id && item.authorId === character.id)) {
-      return { post, comment: undefined };
-    }
   }
   return undefined;
 }
