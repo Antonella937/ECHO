@@ -1,9 +1,17 @@
 import type { ReactNode } from 'react';
+import { LoaderCircle } from 'lucide-react';
 import { EchoSplash } from '../branding/echo-brand';
 
-/** All full app/route waits use the same launch branding, not placeholder cards. */
-export function AppSkeleton() {
-  return <EchoSplash />;
+/** Ordinary route loading stays within the shell; never show launch branding here. */
+export function AppSkeleton({testId}: {testId?:string} = {}) {
+  return <div className="grid min-h-[32dvh] w-full place-items-center text-muted-foreground" role="status" aria-label="Cargando" aria-busy="true" data-testid={testId}><LoaderCircle className="h-6 w-6 motion-safe:animate-spin" strokeWidth={1.5}/></div>;
+}
+
+// Per document lifecycle, not per route, universe, or component mount.
+let startupFinished=false;
+export function finishInitialLoading(){startupFinished=true;}
+export function InitialLoading({testId}: {testId?:string} = {}) {
+  return startupFinished ? <AppSkeleton testId={testId}/> : <EchoSplash testId={testId}/>;
 }
 
 export function EmptyState({ title, body, action }: { title: string; body: string; action?: ReactNode }) {
