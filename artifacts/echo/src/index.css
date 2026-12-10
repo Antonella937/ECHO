@@ -737,3 +737,13 @@ html.theme-light .echo-phone :not(.phone-wallpaper) > time[class~="text-transpar
 .echo-phone .phone-v2-typing i:nth-child(2){animation-delay:.15s}.echo-phone .phone-v2-typing i:nth-child(3){animation-delay:.3s}
 @keyframes phone-v2-typing{0%,70%,100%{opacity:.4;transform:translateY(0)}35%{opacity:1;transform:translateY(-3px)}}
 @media(prefers-reduced-motion:reduce){.echo-phone .phone-v2-typing i{animation:none}}
+
+/* Shared Photos and ECHO Music. */
+.echo-phone .phone-v2-gallery-grid button{border-radius:3px}
+.echo-phone .phone-v2-gallery-preview{overflow:hidden;border-radius:20px;background:var(--phone-glass);border:1px solid var(--phone-line)}
+.echo-phone [data-phone-app=gallery] button[aria-pressed=true],.echo-phone .phone-v2-music button[aria-pressed=true]{color:var(--phone-accent);border-color:var(--phone-accent)}
+.echo-phone .phone-v2-music-hero,.echo-phone .phone-v2-music-player,.echo-phone .phone-v2-music-row{border:1px solid var(--phone-line);border-radius:20px;background:var(--phone-glass);padding:12px;min-width:0}
+.echo-phone .phone-v2-music-hero{padding:20px;background:linear-gradient(135deg,color-mix(in srgb,var(--phone-accent) 18%,var(--phone-glass)),var(--phone-glass))}
+.echo-phone .phone-v2-music-player{background:linear-gradient(160deg,color-mix(in srgb,var(--phone-accent) 15%,var(--phone-glass)),var(--phone-glass));padding:16px}
+.echo-phone .phone-v2-music-mini{position:fixed;z-index:25;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));width:min(calc(100% - 24px),496px);display:flex;align-items:center;gap:12px;padding:9px 12px;border:1px solid var(--phone-line);border-radius:18px;color:var(--phone-ink);background:color-mix(in srgb,var(--phone-base) 92%,transparent);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 8px 25px #0004}
+.echo-phone:has(.phone-v2-music-mini) main{padding-bottom:100px}
