@@ -977,6 +977,88 @@
       "by": [
         "user"
       ]
+    },
+    {
+      "name": "live_canon_config",
+      "description": "Owner confirms a public professional identity for a fictional character.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 70
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kinId",
+          "name",
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "live_canon_refresh",
+      "description": "Collect public career references for owner review.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "kinId"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "live_canon_review",
+      "description": "Approve or dismiss a source reference; never alter fictional history.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "item": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "dismissed"
+            ]
+          }
+        },
+        "required": [
+          "kinId",
+          "item",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
     }
   ],
   "grants": [
