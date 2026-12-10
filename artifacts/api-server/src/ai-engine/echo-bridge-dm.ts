@@ -58,6 +58,14 @@ export function bridgePrompt(turn:Turn,limit=7600){
 }
 const memoryPrefix="ECHO_MEMORY_V1\n";
 export function bridgeThreadId(scope:Scope,threadId:string){return bridgeJobId(scope,"memory-thread:"+threadId);}
+export function bridgeRecentHistory(scope:Scope,target:Message,messages:Message[]){
+ const visible=messages.filter(m=>m.threadId===target.threadId&&!m.storyId&&!m.hiddenForIds?.includes(target.senderId)&&!m.hiddenForIds?.includes(scope.characterId));
+ const targetTime=new Date(target.createdAt).getTime();
+ const earlier=visible.filter(m=>m.senderId===target.senderId&&m.recipientId===scope.characterId&&m.id!==target.id&&(new Date(m.createdAt).getTime()<targetTime||new Date(m.createdAt).getTime()===targetTime&&m.id<target.id));
+ const priorAnswers=new Set(earlier.map(m=>bridgeReplyId(scope.characterId,m.id)));
+ const history=visible.filter(m=>m.id!==target.id&&(priorAnswers.has(m.id)||new Date(m.createdAt).getTime()<targetTime||earlier.some(e=>e.id===m.id))).sort((a,b)=>new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime());
+ return history.slice(0,8).map(m=>({speaker:m.senderId===scope.characterId?"character":"user",text:m.text}));
+}
 export function bridgeMemoryEvidence(scope:Scope,target:Message,messages:Message[]){
  const visible=messages.filter(m=>m.threadId===target.threadId&&!m.storyId&&!m.hiddenForIds?.includes(target.senderId)&&!m.hiddenForIds?.includes(scope.characterId));
  const byId=new Map(visible.map(m=>[m.id,m]));
