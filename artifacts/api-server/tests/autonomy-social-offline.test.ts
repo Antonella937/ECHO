@@ -309,3 +309,14 @@ test("Private affection capture requires reciprocal completed fictional moments 
  assert.equal(affectionPair([a,{...b,threadId:"other"}],"kin","peer",now-180000,[],now),null);
  assert.equal(affectionPair([a,{...b,text:"I hugged you"}],"kin","peer",now-180000,[],now),null);
 });
+
+test("autonomous comments cannot accidentally reply to simulated fan accounts",()=>{
+ const state=fixture();
+ state.posts.push({id:"post-1",authorId:"noah",image:"",caption:"Ensayo",location:"",createdAt:NOW,likes:[],savedBy:[],commentsEnabled:true});
+ state.comments.push({id:"fan",postId:"post-1",authorId:"noah",guestHandle:"fakefan",text:"Amazing",createdAt:NOW,parentId:null,replyToAuthorId:null,likes:[],origin:"user"});
+ assert.throws(()=>apply(state,{situation:"comment",postId:"post-1",commentId:"fan"} as Opportunity,decision("draft","comment")), (e:unknown)=>e instanceof SocialExecutionError&&e.reasonCode==="REPLY_TARGET_UNAVAILABLE");
+ const next=apply(state,{situation:"comment",postId:"post-1"} as Opportunity,decision("draft","comment"));
+ assert.equal(next.state.comments[1].parentId,null);
+ assert.equal(next.state.comments[1].replyToAuthorId,null);
+ assert.equal(next.state.notifications.at(-1)?.kind,"comment");
+});
