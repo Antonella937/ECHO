@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent, type UIEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type UIEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { useUser } from '@clerk/react';
 import {useMusicPlayer} from '@/store/music-player';
 import {useMusicCollection} from '@/store/music-collection';
 import { customFetch } from '@workspace/api-client-react';
-import { CalendarDays, ChevronLeft, ChevronRight, Image, Mail, Music2, Settings, StickyNote, Trash2, Pencil, Sparkles, Grip, Check, Phone as PhoneIcon, Clock, Compass, MapPin, Mic, Bell, ContactRound, LockKeyhole, MessageCircle, Gift, Shirt, Smile, Heart, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat2, Search, Plus, ListMusic, X } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Image, Mail, Music2, Settings, StickyNote, Trash2, Pencil, Sparkles, Grip, Check, Phone as PhoneIcon, Clock, Compass, MapPin, Mic, Bell, ContactRound, LockKeyhole, MessageCircle, Gift, Shirt, Smile, Heart, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat2, Search, Plus, ListMusic, X, Moon, Layers, Lock, ChevronDown } from 'lucide-react';
 import { Link, useParams, useLocation } from 'wouter';
 import { TopBar, useBack } from '@/components/echo/top-bar';
 import { PhoneGallery, PhoneContacts, PhoneNotifications } from './phone-hub';
@@ -21,11 +21,12 @@ import PhoneKeepsakes from './phone-keepsakes';
 import PhoneCloset from './phone-closet';
 import PhoneFeelings from './phone-feelings';
 import PhoneWorld from './phone-world';
+import {movePhoneItem} from '@/domain/phone-layout';
 
-type Screen = 'home' | 'settings' | 'gallery' | 'music' | 'notes' | 'calendar' | 'pulse' | 'diary' | 'mail' | 'messages' | 'calls' | 'screen-time' | 'browser' | 'places' | 'memos' | 'notifications' | 'contacts' | 'keepsakes' | 'closet' | 'mood' | 'countdown' | 'saved-places' | 'cycle' | 'pregnancy' | 'intimacy';
+type Screen = 'home' | 'lock' | 'settings' | 'gallery' | 'music' | 'notes' | 'calendar' | 'pulse' | 'diary' | 'mail' | 'messages' | 'calls' | 'screen-time' | 'browser' | 'places' | 'memos' | 'notifications' | 'contacts' | 'keepsakes' | 'closet' | 'mood' | 'countdown' | 'saved-places' | 'cycle' | 'pregnancy' | 'intimacy';
 const defaultLayout = {
-  first: ['clock', 'photo', 'music-widget'],
-  second: ['pulse', 'notes', 'diary', 'calendar', 'settings', 'calls', 'screen-time', 'browser', 'places', 'memos', 'notifications', 'contacts', 'messages', 'keepsakes', 'closet', 'mood', 'countdown'],
+  first: ['clock', 'photo', 'music-widget','pulse','notes','calendar','places'],
+  second: ['messages','diary','settings','calls','screen-time','browser','memos','notifications','contacts','keepsakes','closet','mood','countdown','pregnancy'],
   dock: ['mail', 'echo', 'gallery', 'music'],
 } as const;
 type Region = keyof typeof defaultLayout;
@@ -39,7 +40,7 @@ type Track = { id: string; title: string; artistName?: string | null; coverPath?
 type BottomWidget = 'photo' | 'music-widget';
 const canMoveToBottom = (item: HomeItem): item is BottomWidget => item === 'photo' || item === 'music-widget';
 
-type Phone = { musicFavorites?:string[]; musicPlaylists?:{id:string;name:string;trackIds:string[]}[]; layout?: HomeLayout; bottomWidgets?: BottomWidget[]; pulseHidden?: boolean; wallpaper?: string; widgetPhoto?: string; notes?: Entry[]; diary?: Entry[]; events?: Entry[]; lastTrack?: Track };
+type Phone = { hiddenItems?:HomeItem[]; lockWallpaper?:string; phonePin?:string; secretPin?:string; quietApps?:string[]; musicFavorites?:string[]; musicPlaylists?:{id:string;name:string;trackIds:string[]}[]; layout?: HomeLayout; bottomWidgets?: BottomWidget[]; pulseHidden?: boolean; wallpaper?: string; widgetPhoto?: string; notes?: Entry[]; diary?: Entry[]; events?: Entry[]; lastTrack?: Track };
 type PulsePost = Entry & { characterId: string; parentId?: string; quoteId?: string };
 
 function readLocal<T>(key: string, fallback: T): T {
@@ -75,7 +76,10 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   const pulseKey = `${ownerKey}:pulse`;
   const [phone, setPhone] = useState(() => readLocal<Phone>(key, {}));
   const [pulse, setPulse] = useState(() => readLocal<PulsePost[]>(pulseKey, []));
-  const [screen, setScreen] = useState<Screen>('home');
+  const [screen, setScreen] = useState<Screen>(()=>phone.phonePin?'lock':'home');
+  const [lockCode,setLockCode]=useState('');const [lockError,setLockError]=useState(false);
+  const [pregnancyEnabled,setPregnancyEnabled]=useState(false);
+  useEffect(()=>{if(screen!=='home')return;let active=true;void customFetch<{state:{pregnancy:{enabled:boolean}}}>('/api/character-phone/wellness?'+new URLSearchParams({universeId,characterId:account.id}),{responseType:'json'}).then(r=>{if(active)setPregnancyEnabled(r.state.pregnancy.enabled);}).catch(()=>{});return()=>{active=false;};},[screen,universeId,account.id]);
   const collection=useMusicCollection(user?.id??'',universeId,account.id,screen==='music');
   const [phonePeer,setPhonePeer]=useState('');
   const [outfitSeed,setOutfitSeed]=useState<{day:string;eventId?:string}>();
@@ -83,11 +87,15 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   const [arranging, setArranging] = useState(false);
   const [selectedItem, setSelectedItem] = useState<HomeItem>();
   const movedByPointer = useRef(false);
-  const dragOrigin = useRef<{ x: number; y: number } | undefined>(undefined);
-  const [dragPreview, setDragPreview] = useState<{ item: HomeItem; x: number; y: number }>();
+  const dragCleanup=useRef<()=>void>();
+  const suppressClick=useRef(false);
+  const edgePage=useRef(-1);
+  useEffect(()=>()=>dragCleanup.current?.(),[]);
+  const [dragPreview, setDragPreview] = useState<{ item: HomeItem; x: number; y: number; target?:HomeItem; contents:React.ReactNode; width:number }>();
   const savedLayout = phone.layout ?? defaultLayout;
   const layout: HomeLayout = {first:[...savedLayout.first],second:[...savedLayout.second],dock:[...savedLayout.dock]};
-  for (const item of ['calls','screen-time','browser','places','memos','notifications','contacts','mail','messages','keepsakes','closet','mood','countdown'] as const) if (!regions.some(region=>layout[region].includes(item))) layout.second.push(item);
+  for (const item of [...defaultLayout.first,...defaultLayout.second,...defaultLayout.dock]) if (!regions.some(region=>layout[region].includes(item))) layout.second.push(item);
+  const visibleItem=(item:HomeItem)=>!(phone.hiddenItems??[]).includes(item)&&!(item==='pulse'&&phone.pulseHidden)&&(item!=='pregnancy'||pregnancyEnabled);
   const [showPage, setShowPage] = useState(0);
   const pager = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(() => new Date());
@@ -161,10 +169,10 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
     setScreen(next);
     if (next === 'home') setShowPage(0);
   }
-  async function changeImage(field: 'wallpaper' | 'widgetPhoto', file?: File) {
+  async function changeImage(field: 'wallpaper' | 'widgetPhoto' | 'lockWallpaper', file?: File) {
     if (!file || uploadingImage) return;
     setUploadingImage(true);
-    try { save({ ...phone, [field]: await compressImage(file, field === 'wallpaper' ? 900 : 520, 0.78) }); }
+    try { save({ ...phoneRef.current, [field]: await compressImage(file, field === 'widgetPhoto' ? 520 : 900, 0.78) }); }
     catch { setError(es ? 'No se pudo abrir la imagen.' : 'Could not open the image.'); }
     finally { setUploadingImage(false); }
   }
@@ -238,7 +246,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
     catch { return new Intl.DateTimeFormat(language, options).format(value); }
   };
   const labels = {
-    cycle:'Your Cycle',pregnancy:'Pregnancy Journal',intimacy:'Intimacy Tracker',home: account.name, settings: es ? 'Personalizar' : 'Customize', gallery: es ? 'Galería' : 'Gallery',
+    lock:es?'Pantalla bloqueada':'Lock screen',cycle:'Your Cycle',pregnancy:'Pregnancy Journal',intimacy:'Intimacy Tracker',home: account.name, settings: es ? 'Personalizar' : 'Customize', gallery: es ? 'Galería' : 'Gallery',
     music: 'ECHO Music', diary: es ? 'Diario privado' : 'Private diary', notes: es ? 'Notas' : 'Notes', calendar: es ? 'Calendario' : 'Calendar', pulse: 'Pulse', mail: 'Mail', messages: 'Texts', calls: es ? 'Llamadas' : 'Phone',
   };
   const glass = 'border border-white/20 bg-white/[0.10] shadow-[inset_0_1px_0_rgb(255_255_255/0.10)] backdrop-blur-xl';
@@ -264,23 +272,12 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   const titles: Record<HomeItem, string> = {
     clock: es ? 'Reloj' : 'Clock', photo: es ? 'Foto' : 'Photo', 'music-widget': labels.music,
     pulse: labels.pulse, notes: labels.notes, diary: 'Secret Space', calendar: labels.calendar,
-    settings: labels.settings, mail: labels.mail, messages: labels.messages, calls: labels.calls, 'screen-time': es ? 'Tiempo de pantalla' : 'Screen Time', browser: es ? 'Navegador' : 'Browser', places: 'World', memos: 'Voice Memos', notifications: es ? 'Notificaciones' : 'Notifications', contacts: es ? 'Contactos' : 'Contacts', keepsakes: 'Keepsakes', closet: 'Closet', mood: 'Mood', countdown: 'Countdown', echo: 'ECHO', gallery: labels.gallery, music: labels.music,
+    settings: labels.settings, mail: labels.mail, messages: labels.messages, calls: labels.calls, 'screen-time': es ? 'Tiempo de pantalla' : 'Screen Time', browser: es ? 'Navegador' : 'Browser', places: 'World', memos: 'Voice Memos', notifications: es ? 'Notificaciones' : 'Notifications', contacts: es ? 'Contactos' : 'Contacts', keepsakes: 'Keepsakes', closet: 'Closet', mood: 'Mood', countdown: 'Countdown', echo: 'ECHO', gallery: labels.gallery, music: labels.music, pregnancy: 'Pregnancy Journal',
   };
   function moveItem(item: HomeItem, destination: Region, target?: HomeItem, bottom = false) {
-    const source = regions.find(region => (layout[region] as readonly HomeItem[]).includes(item));
-    if (!source || item === target || (destination === 'dock' && isWidget(item)) || (bottom && !canMoveToBottom(item))) return false;
-    const next: HomeLayout = { first: [...layout.first], second: [...layout.second], dock: [...layout.dock] };
-    const fromIndex = next[source].indexOf(item);
-    const toIndex = target ? next[destination].indexOf(target) : next[destination].length;
-    if (target && toIndex < 0) return false;
-    if (source !== 'dock' && destination === 'dock' && next.dock.length >= 4) {
-      if (!target) return false;
-      next[source][fromIndex] = target;
-      next.dock[toIndex] = item;
-    } else {
-      next[source].splice(fromIndex, 1);
-      next[destination].splice(toIndex, 0, item);
-    }
+    if(bottom&&!canMoveToBottom(item))return false;
+    const next=movePhoneItem(layout,item,destination,target,isWidget);
+    if(!next)return false;
     const bottomWidgets = (phone.bottomWidgets ?? []).filter(widget => widget !== item);
     if (bottom && canMoveToBottom(item)) bottomWidgets.push(item);
     if (!save({ ...phone, layout: next, bottomWidgets })) return false;
@@ -296,46 +293,48 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
     return canMoveToBottom(item) && (phone.bottomWidgets ?? []).includes(item);
   }
 
+  function beginDrag(event:ReactPointerEvent<HTMLDivElement>,item:HomeItem,contents:React.ReactNode){
+    if(!event.isPrimary||event.button!==0)return;
+    dragCleanup.current?.();suppressClick.current=false;movedByPointer.current=false;
+    const startX=event.clientX,startY=event.clientY,pointer=event.pointerId,node=event.currentTarget;
+    const width=node.getBoundingClientRect().width;
+    let active=arranging,held=false,moved=false,x=startX,y=startY;
+    let timer=0,edgeTimer=0;
+    const hit=()=>document.elementFromPoint(x,y)?.closest<HTMLElement>('[data-phone-region]');
+    const preview=()=>{const target=hit()?.dataset.phoneItem as HomeItem|undefined;setDragPreview({item,x,y,target,contents,width});};
+    const start=()=>{active=true;held=true;suppressClick.current=true;setArranging(true);setSelectedItem(item);preview();};
+    const stopEdge=()=>{window.clearTimeout(edgeTimer);edgeTimer=0;edgePage.current=-1;};
+    const cleanup=()=>{window.clearTimeout(timer);stopEdge();document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up);document.removeEventListener('pointercancel',cancel);document.removeEventListener('touchmove',touchMove);setDragPreview(undefined);dragCleanup.current=undefined;};
+    const touchMove=(e:TouchEvent)=>{if(active)e.preventDefault();};
+    const move=(e:PointerEvent)=>{
+      if(e.pointerId!==pointer)return;x=e.clientX;y=e.clientY;
+      if(!active){if(Math.hypot(x-startX,y-startY)>10)cleanup();return;}
+      if(Math.hypot(x-startX,y-startY)>5){moved=true;suppressClick.current=true;preview();}
+      if(!moved)return;
+      const rect=pager.current?.getBoundingClientRect();
+      const page=rect&&y>=rect.top&&y<=rect.bottom?(x<rect.left+28?0:x>rect.right-28?1:-1):-1;
+      if(page!==edgePage.current){stopEdge();if(page>=0){edgePage.current=page;edgeTimer=window.setTimeout(()=>{scrollPage(page);edgeTimer=0;},450);}}
+    };
+    const up=(e:PointerEvent)=>{
+      if(e.pointerId!==pointer)return;x=e.clientX;y=e.clientY;
+      const target=hit(),destination=target?.dataset.phoneRegion as Region|undefined,targetItem=target?.dataset.phoneItem as HomeItem|undefined;
+      if(active&&(moved||held)){suppressClick.current=true;movedByPointer.current=true;
+        if(moved&&destination&&regions.includes(destination)&&targetItem!==item)moveItem(item,destination,targetItem,Boolean(target?.closest('[data-phone-bottom]')));
+      }
+      cleanup();
+    };
+    const cancel=(e:PointerEvent)=>{if(e.pointerId===pointer)cleanup();};
+    document.addEventListener('pointermove',move);document.addEventListener('pointerup',up);document.addEventListener('pointercancel',cancel);document.addEventListener('touchmove',touchMove,{passive:false});
+    dragCleanup.current=cleanup;if(!active)timer=window.setTimeout(start,450);else{setSelectedItem(item);}
+  }
   function wrapItem(item: HomeItem, region: Region, contents: React.ReactNode) {
-    const width = region === 'dock' ? '' : item === 'clock' ? 'col-span-8' : isWidget(item) ? 'col-span-4' : 'col-span-2';
-    return <div key={item} data-phone-item={item} data-phone-region={region} className={`relative min-w-0 ${width}`}>
+    const width=region==='dock'?'':item==='clock'?'col-span-8':isWidget(item)?'col-span-4':'col-span-2';
+    return <div key={item} data-phone-item={item} data-phone-region={region} data-phone-dragging={dragPreview?.item===item} data-phone-drop={dragPreview?.target===item&&dragPreview.item!==item}
+      className={`phone-draggable relative min-w-0 ${width} ${arranging?'phone-arranging':''}`}
+      onContextMenu={e=>e.preventDefault()} onPointerDown={e=>beginDrag(e,item,contents)}
+      onClickCapture={e=>{if(suppressClick.current){suppressClick.current=false;e.preventDefault();e.stopPropagation();}}}>
       <div inert={arranging}>{contents}</div>
-      {arranging && <button type="button" aria-pressed={selectedItem === item} aria-label={`${es ? 'Mover' : 'Move'} ${titles[item]}`}
-        className="absolute inset-0 grid touch-none cursor-grab place-items-center rounded-xl border border-dashed border-white/35 bg-black/25 aria-pressed:border-primary aria-pressed:bg-primary/20"
-        onPointerDown={event => {
-          if (!event.isPrimary || event.button !== 0) return;
-          movedByPointer.current = false;
-          dragOrigin.current = { x: event.clientX, y: event.clientY };
-          event.currentTarget.setPointerCapture(event.pointerId);
-        }}
-        onPointerMove={event => {
-          const start = dragOrigin.current;
-          if (start && event.currentTarget.hasPointerCapture(event.pointerId) &&
-              Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6) {
-            setDragPreview({ item, x: event.clientX, y: event.clientY });
-          }
-        }}
-        onLostPointerCapture={() => { dragOrigin.current = undefined; setDragPreview(undefined); }}
-        onPointerUp={event => {
-          const start = dragOrigin.current;
-          dragOrigin.current = undefined;
-          setDragPreview(undefined);
-          if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) <= 6) return;
-          movedByPointer.current = true;
-          const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-phone-region]');
-          const destination = hit?.dataset.phoneRegion as Region | undefined;
-          const target = hit?.dataset.phoneItem as HomeItem | undefined;
-          if (destination && target !== item) {
-            moveItem(item, destination, target, Boolean(hit?.closest('[data-phone-bottom]')));
-          }
-        }}
-        onClick={() => {
-          if (movedByPointer.current) { movedByPointer.current = false; return; }
-          if (selectedItem && selectedItem !== item) moveItem(selectedItem, region, item, isAtBottom(item));
-          else setSelectedItem(current => current === item ? undefined : item);
-        }}>
-        <Grip size={18} aria-hidden="true" />
-      </button>}
+      {arranging&&<button type="button" aria-pressed={selectedItem===item} aria-label={`${es?'Mover':'Move'} ${titles[item]}`} className="absolute inset-0 touch-none rounded-xl" onClick={()=>{if(selectedItem&&selectedItem!==item)moveItem(selectedItem,region,item,isAtBottom(item));else setSelectedItem(item);}}><span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-black/60 text-white"><Grip size={12}/></span></button>}
     </div>;
   }
 
@@ -378,24 +377,27 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
       closet: tile(titles.closet, <Shirt size={20}/>, 'closet', dock),
       mood: tile(titles.mood, <Smile size={20}/>, 'mood', dock),
       countdown: tile(titles.countdown, <Heart size={20}/>, 'countdown', dock),
+      pregnancy: tile(titles.pregnancy,<Moon size={20}/>,'pregnancy',dock),
       echo: <button type="button" aria-label="ECHO" className="flex w-full min-w-0 flex-col items-center gap-1.5 text-center" onClick={()=>{if(!isActive) actions.switchIdentity(account.id); navigate('/');}}><span className={appIcon}><span aria-hidden="true" className="phone-app-letter">e</span></span>{!dock&&<span className="text-xs">ECHO</span>}</button>,
       gallery: tile(titles.gallery, <Image size={21} />, 'gallery', dock),
       music: tile(titles.music, <Music2 size={20} />, 'music', dock),
     };
-    return item === 'pulse' && phone.pulseHidden ? null : wrapItem(item, region, content[item]);
+    return visibleItem(item)?wrapItem(item, region, content[item]):null;
   }
 
   function renderPhoneScreen(){
+  if(screen==='lock')return <main className="phone-lock-screen relative isolate flex h-[100dvh] flex-col overflow-hidden px-5 pt-safe">{backdrop}{phone.lockWallpaper&&<img alt="" src={resolve(phone.lockWallpaper)||undefined} className="absolute inset-0 -z-10 size-full object-cover"/>}<header className="phone-v2-header flex items-center justify-between"><button type="button" className={glassControl} onClick={back} aria-label={es?'Volver':'Back'}><ChevronLeft/></button><Lock size={20}/><span className="size-11"/></header><div className="mt-7 text-center"><p className="text-base">{formatTime({weekday:'long',month:'long',day:'numeric'})}</p><time className="phone-lock-time">{formatTime({hour:'2-digit',minute:'2-digit',hourCycle:'h23'})}</time></div><form className="mt-auto space-y-3 pb-[max(28px,env(safe-area-inset-bottom))] text-center" onSubmit={e=>{e.preventDefault();if(phone.phonePin&&lockCode!==phone.phonePin){setLockError(true);return;}setLockCode('');setLockError(false);open('home');}}>{phone.phonePin&&<input className="phone-pref-input mx-auto block max-w-40 text-center tracking-[.4em]" type="password" inputMode="numeric" maxLength={4} value={lockCode} onChange={e=>{setLockCode(e.target.value.replace(/\\D/g,''));setLockError(false);}} aria-label="PIN" placeholder="••••"/>}{lockError&&<p role="alert" className="text-sm text-rose-300">{es?'PIN incorrecto':'Incorrect PIN'}</p>}<button className="phone-pref-primary mx-auto block px-6 py-3">{es?'Desbloquear':'Unlock'}</button><div className="mx-auto h-1 w-28 rounded-full bg-white/70"/></form></main>;
   if (screen === 'home') return (
     <main className="phone-v2-launcher mx-auto h-[100dvh] w-full sm:max-w-[640px] sm:p-3">
       <div className={`relative isolate flex h-full min-h-0 flex-col overflow-hidden bg-[#15121a] pt-safe text-white sm:rounded-[2rem] sm:border sm:border-white/10 ${phone.wallpaper ? 'phone-wallpaper' : ''}`}>
         {backdrop}
         <header className="phone-v2-header flex shrink-0 items-center justify-between gap-2 px-4 py-2">
           <button type="button" onClick={back} aria-label={es ? 'Volver' : 'Back'} className={glassControl}><ChevronLeft size={20} /></button>
-          <span className="truncate text-sm font-medium">{arranging ? (es ? 'Organizar inicio' : 'Arrange home') : account.name}</span>{audio&&!arranging&&<button className={glassControl} onClick={togglePlayer} aria-label={playing?'Pause music':'Play music'}>{playing?<Pause size={18}/>:<Play size={18}/>}</button>}
+          <span className="truncate text-sm font-medium">{arranging ? (es ? 'Organizar inicio' : 'Arrange home') : (es?`Celular de ${account.name.split(' ')[0]}`:`${account.name.split(' ')[0]}’s phone`)}</span>{audio&&!arranging&&<button className={glassControl} onClick={togglePlayer} aria-label={playing?'Pause music':'Play music'}>{playing?<Pause size={18}/>:<Play size={18}/>}</button>}
           <button type="button" onClick={() => { setArranging(current => !current); setSelectedItem(undefined); }} aria-label={arranging ? (es ? 'Listo' : 'Done') : (es ? 'Organizar inicio' : 'Arrange home')} className={glassControl}>
             {arranging ? <Check size={18} /> : <Grip size={18} />}
           </button>
+          <button type="button" onClick={()=>open('notifications')} aria-label={es?'Notificaciones':'Notifications'} className={glassControl}><Bell size={18}/></button>
           <button type="button" onClick={() => open('settings')} aria-label={labels.settings} className={glassControl}><Settings size={18} /></button>
         </header>
         <div ref={pager} onScroll={(event: UIEvent<HTMLDivElement>) => {
@@ -424,8 +426,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
             </div>
           </section>)}
         </div>
-        {dragPreview && <span aria-hidden="true" className={`pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full rounded-full px-3 py-2 text-xs ${glass}`}
-          style={{ left: dragPreview.x, top: dragPreview.y - 12 }}>{titles[dragPreview.item]}</span>}
+        {dragPreview&&<div aria-hidden="true" inert className="phone-drag-ghost pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-1/2" style={{left:dragPreview.x,top:dragPreview.y,width:Math.min(dragPreview.width,170)}}>{dragPreview.contents}</div>}
         <nav className="flex shrink-0 justify-center gap-1" aria-label={es ? 'Pantallas del celular' : 'Phone pages'}>
           {(['first', 'second'] as const).map((region, index) => <button key={region} type="button"
             data-phone-region={arranging ? region : undefined}
@@ -448,7 +449,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   const entries = screen === 'calendar' ? [...(phone.events ?? [])].sort((first, second) => (first.date ?? '').localeCompare(second.date ?? '')) : (screen === 'diary' ? phone.diary : phone.notes) ?? [];
   const pulseApp = screen === 'pulse' ? <PhonePulse account={account} es={es} universeId={universeId} legacyKey={pulseKey} onExit={()=>open('home')} /> : null;
   if (pulseApp) return pulseApp;
-  const secretApp = screen === 'diary' || screen==='cycle' || screen==='pregnancy' || screen==='intimacy' ? <PhoneSecret key={screen} account={account} universeId={universeId} es={es} legacy={phone.diary??[]} initialWellness={screen==='diary'?undefined:screen} onExit={()=>open(screen==='diary'?'home':'calendar')}/> : null;
+  const secretApp = screen === 'diary' || screen==='cycle' || screen==='pregnancy' || screen==='intimacy' ? <PhoneSecret key={screen} account={account} universeId={universeId} es={es} legacy={phone.diary??[]} initialWellness={screen==='diary'?undefined:screen} pin={phone.secretPin??'1428'} onExit={()=>open('home')}/> : null;
   if(secretApp) return secretApp;
   if(screen==='mail') return <PhoneMail account={account} universeId={universeId} es={es} initialPeer={phonePeer} onExit={()=>open('home')}/>;
   if(screen==='messages') return <PhoneTexts ownerKey={ownerKey} account={account} universeId={universeId} es={es} initialPeer={phonePeer} onExit={()=>open('home')}/>;
@@ -459,7 +460,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   if(screen==='closet') return <PhoneCloset initialPlan={outfitSeed} account={account} universeId={universeId} es={es} events={phone.events??[]} onExit={()=>open('home')}/>;
   if(screen==='keepsakes') return <PhoneKeepsakes initialMemory={keepsakeSeed} account={account} universeId={universeId} es={es} events={phone.events??[]} onExit={()=>open('home')}/>;
   if(screen==='contacts') return <PhoneContacts account={account} universeId={universeId} es={es} onExit={()=>open('home')} onOpen={(app,peer)=>{open(app);setPhonePeer(peer);}}/>;
-  if(screen==='notifications') return <PhoneNotifications wallpaper={phone.wallpaper} account={account} universeId={universeId} es={es} onExit={()=>open('home')} onOpen={app=>{if(app==='echo'){if(!isActive)actions.switchIdentity(account.id);navigate('/');}else open(app);}} localNotices={[...(phone.events??[]).filter(e=>e.date&&e.date>=new Date().toISOString().slice(0,10)).map(e=>({id:'calendar:'+e.id,title:e.title||e.text,text:[e.date,e.start].filter(Boolean).join(' · '),app:'calendar' as const,date:e.date??''})),...(phone.notes??[]).map(e=>({id:'note:'+e.id+':'+(e.updatedAt??e.createdAt??''),title:es?'Nota guardada':'Note saved',text:e.title||e.text,app:'notes' as const,date:e.updatedAt??e.createdAt??e.date??''})),...(phone.lastTrack?[{id:'music:'+phone.lastTrack.id,title:es?'Último tema reproducido':'Last track played',text:phone.lastTrack.title,app:'music' as const,date:''}]:[])]}/>;
+  if(screen==='notifications') return <PhoneNotifications wallpaper={phone.wallpaper} account={account} universeId={universeId} es={es} quietApps={phone.quietApps} onExit={()=>open('home')} onOpen={app=>{if(app==='echo'){if(!isActive)actions.switchIdentity(account.id);navigate('/');}else open(app);}} localNotices={[...(phone.events??[]).filter(e=>e.date&&e.date>=new Date().toISOString().slice(0,10)).map(e=>({id:'calendar:'+e.id,title:e.title||e.text,text:[e.date,e.start].filter(Boolean).join(' · '),app:'calendar' as const,date:e.date??''})),...(phone.notes??[]).map(e=>({id:'note:'+e.id+':'+(e.updatedAt??e.createdAt??''),title:es?'Nota guardada':'Note saved',text:e.title||e.text,app:'notes' as const,date:e.updatedAt??e.createdAt??e.date??''})),...(phone.lastTrack?[{id:'music:'+phone.lastTrack.id,title:es?'Último tema reproducido':'Last track played',text:phone.lastTrack.title,app:'music' as const,date:''}]:[])]}/>;
   if (screen === 'memos') return <PhoneMemos characterId={account.id} name={account.name} es={es} universeId={universeId} onExit={()=>open('home')}/>;
   if(screen==='places') return <PhoneWorld key={key} account={account} universeId={universeId} es={es} events={phone.events??[]} onExit={()=>open('home')} onSavedPlaces={()=>open('saved-places')} onPlanOutfit={(day,eventId)=>{setOutfitSeed({day,eventId});open('closet');}} onKeepVisit={(title,day,note)=>{setKeepsakeSeed({title,day,note});open('keepsakes');}}/>;
   if (screen === 'screen-time' || screen === 'browser' || screen === 'saved-places') return <PhoneExtras key={screen} account={account} es={es} universeId={universeId} mode={screen==='saved-places'?'places':screen} onExit={()=>open(screen==='saved-places'?'places':'home')}/>;
@@ -473,24 +474,15 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
       </div>
     </header>
     {error && <p role="alert" className="my-3 text-sm text-destructive">{error}</p>}
-    {screen === 'settings' && <div className="mt-4 space-y-4">
-      <label className={`flex items-center justify-between gap-3 rounded-2xl p-4 text-sm ${glass}`}>
-        <span>{es ? 'Mostrar Pulse' : 'Show Pulse'}</span>
-        <input type="checkbox" checked={!phone.pulseHidden} disabled={uploadingImage} onChange={event => save({ ...phone, pulseHidden: !event.target.checked })} />
-      </label>
-      {(['wallpaper', 'widgetPhoto'] as const).map(field => <div key={field} className={`space-y-2 rounded-2xl p-4 ${glass}`}>
-        <label className="block text-sm font-semibold">{field === 'wallpaper' ? (es ? 'Fondo del celular' : 'Wallpaper') : (es ? 'Foto del widget' : 'Widget photo')}
-          <input type="file" accept="image/*" disabled={uploadingImage} className="mt-2 block w-full text-xs" onChange={event => void changeImage(field, event.currentTarget.files?.[0])} />
-        </label>
-        {field === 'widgetPhoto' && galleryPhotos.length > 0 && <div className="grid grid-cols-4 gap-2">
-          {galleryPhotos.map(photo => <button key={photo.id} type="button" disabled={uploadingImage} aria-pressed={phone.widgetPhoto === photo.mediaRef}
-            aria-label={es ? 'Usar foto del carrete' : 'Use camera roll photo'} onClick={() => save({ ...phone, widgetPhoto: photo.mediaRef })}
-            className="aspect-square overflow-hidden rounded-lg border border-border bg-secondary aria-pressed:border-primary">
-            <img src={resolve(photo.mediaRef) || undefined} alt="" loading="lazy" className="h-full w-full object-cover" />
-          </button>)}
-        </div>}
-        {phone[field] && <button type="button" disabled={uploadingImage} className="text-sm text-primary" onClick={() => save({ ...phone, [field]: undefined })}>{es ? 'Quitar imagen' : 'Remove image'}</button>}
-      </div>)}
+    {screen==='settings'&&<div className="phone-preferences mt-4 space-y-3">
+      <p className="px-2 text-xs text-white/55">{es?'Personalización de este personaje · los cambios se guardan en este dispositivo.':'This character’s customization · changes save on this device.'}</p>
+      {([{title:es?'Widgets':'Widgets',icon:Grip,items:defaultLayout.first.filter(isWidget)},{title:es?'Aplicaciones visibles':'Visible apps',icon:Layers,items:[...defaultLayout.first,...defaultLayout.second,...defaultLayout.dock].filter(i=>!isWidget(i)&&i!=='settings'&&i!=='pregnancy')}] as const).map(section=><details key={section.title} className="phone-pref-section"><summary><section.icon size={20}/><span>{section.title}</span><ChevronDown size={18}/></summary><div className="phone-pref-body">{section.items.map(item=><label key={item} className="phone-pref-row"><span>{titles[item]}</span><input type="checkbox" role="switch" checked={visibleItem(item)} onChange={e=>save({...phoneRef.current,hiddenItems:e.target.checked?(phone.hiddenItems??[]).filter(x=>x!==item):[...new Set([...(phone.hiddenItems??[]),item])],...(item==='pulse'?{pulseHidden:!e.target.checked}:{})})}/></label>)}</div></details>)}
+      <details className="phone-pref-section"><summary><Grip size={20}/><span>{es?'Distribución de pantallas':'Screen layout'}</span><ChevronDown size={18}/></summary><div className="phone-pref-body"><p className="text-xs opacity-70">{es?'Mantené apretado cualquier icono o widget y arrastralo, incluso al borde para cambiar de página.':'Hold any icon or widget and drag, including to an edge to switch pages.'}</p><button className="phone-pref-primary" onClick={()=>{open('home');setArranging(true);}}>{es?'Organizar inicio':'Arrange home'}</button><button className="phone-pref-secondary" onClick={()=>{if(window.confirm(es?'¿Restaurar distribución?':'Restore layout?'))save({...phoneRef.current,layout:{first:[...defaultLayout.first],second:[...defaultLayout.second],dock:[...defaultLayout.dock]},bottomWidgets:[]});}}>{es?'Restaurar distribución':'Reset layout'}</button></div></details>
+      <details className="phone-pref-section"><summary><Grip size={20}/><span>Dock</span><ChevronDown size={18}/></summary><div className="phone-pref-body"><p className="text-xs opacity-70">{es?'Hasta cuatro apps. Arrastrá sobre una app del dock para intercambiarla.':'Up to four apps. Drag onto a dock app to swap.'}</p><div className="grid grid-cols-4 gap-2">{layout.dock.map(i=><span key={i} className="text-center text-xs">{titles[i]}</span>)}</div><button className="phone-pref-primary" onClick={()=>{open('home');setArranging(true);}}>{es?'Editar dock':'Edit dock'}</button></div></details>
+      {(['wallpaper','widgetPhoto','lockWallpaper'] as const).map(field=><details key={field} className="phone-pref-section"><summary><Image size={20}/><span>{field==='wallpaper'?(es?'Fondo del celular':'Custom wallpaper'):field==='widgetPhoto'?(es?'Foto del widget':'Widget photo'):(es?'Fondo de pantalla bloqueada':'Lock screen wallpaper')}</span><ChevronDown size={18}/></summary><div className="phone-pref-body">{phone[field]&&<img src={phone[field]!.startsWith('data:')?phone[field]:resolve(phone[field]!)} alt="" className="mx-auto max-h-40 rounded-2xl object-cover"/>}<label className="phone-pref-secondary flex cursor-pointer items-center justify-center gap-2"><Image size={18}/>{uploadingImage?(es?'Cargando…':'Loading…'):(es?'Elegir imagen':'Choose image')}<input type="file" accept="image/*" disabled={uploadingImage} className="sr-only" onChange={e=>void changeImage(field,e.currentTarget.files?.[0])}/></label>{galleryPhotos.length>0&&<div className="grid grid-cols-4 gap-2">{galleryPhotos.map(photo=><button key={photo.id} type="button" aria-pressed={phone[field]===photo.mediaRef} disabled={uploadingImage} aria-label={es?'Usar foto del carrete':'Use camera roll photo'} onClick={()=>save({...phoneRef.current,[field]:photo.mediaRef})} className="aspect-square overflow-hidden rounded-xl border border-white/15 aria-pressed:ring-2 aria-pressed:ring-primary"><img src={resolve(photo.mediaRef)||undefined} alt="" loading="lazy" className="size-full object-cover"/></button>)}</div>}{phone[field]&&<button className="phone-pref-secondary" disabled={uploadingImage} onClick={()=>save({...phoneRef.current,[field]:undefined})}>{es?'Quitar imagen':'Remove image'}</button>}{field==='lockWallpaper'&&<button className="phone-pref-secondary" onClick={()=>open('lock')}>{es?'Ver pantalla bloqueada':'Preview lock screen'}</button>}</div></details>)}
+      <details className="phone-pref-section"><summary><Bell size={20}/><span>{es?'Ajustes de notificaciones':'Notification settings'}</span><ChevronDown size={18}/></summary><div className="phone-pref-body"><p className="text-xs opacity-70">{es?'Mostrar en el centro de notificaciones del personaje. No modifica las push de ECHO.':'Show in this character’s notification center. Does not change ECHO push notifications.'}</p>{(['mail','messages','calls','echo','pulse','calendar','notes','music'] as const).map(i=><label className="phone-pref-row" key={i}><span>{titles[i]}</span><input type="checkbox" role="switch" checked={!(phone.quietApps??[]).includes(i)} onChange={e=>save({...phoneRef.current,quietApps:e.target.checked?(phone.quietApps??[]).filter(x=>x!==i):[...new Set([...(phone.quietApps??[]),i])]})}/></label>)}</div></details>
+      <details className="phone-pref-section"><summary><Lock size={20}/><span>{es?'PIN del teléfono y Secret Space':'Phone and Secret Space PIN'}</span><ChevronDown size={18}/></summary><div className="phone-pref-body"><p className="text-xs opacity-70">{es?'Bloqueo simbólico del personaje, no una protección adicional de la cuenta.':'Simulated character lock, not an extra account security boundary.'}</p><form className="space-y-3" onSubmit={e=>{e.preventDefault();const data=new FormData(e.currentTarget),p=String(data.get('phone')??''),secret=String(data.get('secret')??'');if((p&&!/^\\d{4}$/.test(p))||(secret&&!/^\\d{4}$/.test(secret)))return;save({...phoneRef.current,phonePin:p||undefined,secretPin:secret||phone.secretPin||'1428'});}}><label className="block text-xs">{es?'PIN teléfono (vacío = sin bloqueo)':'Phone PIN (empty = off)'}<input className="phone-pref-input" name="phone" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} defaultValue={phone.phonePin??''}/></label><label className="block text-xs">{es?'Nuevo PIN Secret Space':'New Secret Space PIN'}<input className="phone-pref-input" name="secret" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} placeholder="••••"/></label><p className="text-xs opacity-60">{es?'PIN inicial de Secret Space: 1428.':'Initial Secret Space PIN: 1428.'}</p><button className="phone-pref-primary">{es?'Guardar PIN':'Save PIN'}</button></form></div></details>
+      <button className="phone-pref-primary w-full" onClick={()=>open('home')}>{es?'Listo · volver al teléfono':'Done · back to phone'}</button>
     </div>}
     {screen === 'music' && <section className="phone-v2-music space-y-4 px-1">{(collection.error||globalPlayer.error)&&<p role="alert" className="text-xs text-rose-300">{collection.error||globalPlayer.error}</p>}<div className="phone-v2-music-hero"><p className="text-xs opacity-65">{account.name} · {es?'Biblioteca privada':'Private library'}</p><h2 className="text-3xl font-semibold">ECHO Music</h2><p className="text-xs opacity-65">{tracks.length} {es?'canciones':'tracks'}</p></div>
       {audio&&<div className="phone-v2-music-player space-y-3"><div className="mx-auto aspect-square w-full max-w-[280px] overflow-hidden rounded-2xl bg-white/10">{audio.track.coverPath?<img src={resolve(audio.track.coverPath)} alt="" className="h-full w-full object-cover"/>:<div className="grid h-full place-items-center"><Music2 size={60}/></div>}</div><div className="flex items-center gap-2"><div className="min-w-0 flex-1"><h3 className="truncate text-xl font-semibold">{audio.track.title}</h3><p className="truncate text-sm opacity-65">{audio.track.artistName??account.name}</p></div><button disabled={!collection.ready||collection.busy} aria-label={es?'Favorito':'Favorite'} aria-pressed={musicFavorites.includes(audio.track.id)} onClick={()=>favoriteTrack(audio.track.id)}><Heart fill={musicFavorites.includes(audio.track.id)?'currentColor':'none'}/></button></div><input aria-label={es?'Progreso':'Progress'} type="range" min={0} max={Math.max(1,duration)} step={0.1} value={Math.min(elapsed,Math.max(1,duration))} disabled={!duration} onChange={e=>globalPlayer.seek(Number(e.target.value))} className="w-full accent-white"/><div className="flex justify-between text-xs opacity-65"><span>{timeMusic(elapsed)}</span><span>{timeMusic(duration)}</span></div><div className="flex items-center justify-between gap-2"><button aria-label="Shuffle" aria-pressed={shuffle} onClick={()=>globalPlayer.setShuffle(!shuffle)}><Shuffle size={20}/></button><button aria-label="Previous" onClick={()=>skipMusic(-1)}><SkipBack size={24}/></button><button aria-label={playing?'Pause':'Play'} className="grid size-14 place-items-center rounded-full bg-white text-black" onClick={togglePlayer}>{playing?<Pause/>:<Play/>}</button><button aria-label="Next" onClick={()=>skipMusic(1)}><SkipForward size={24}/></button><button aria-label="Repeat" aria-pressed={repeat} onClick={()=>globalPlayer.setRepeat(!repeat)}><Repeat2 size={20}/></button></div></div>}
