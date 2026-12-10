@@ -820,3 +820,13 @@ html.theme-light .echo-phone :not(.phone-wallpaper) > time[class~="text-transpar
 .echo-phone .phone-world-landmark .phone-world-landmark-label{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(45deg) translateY(-39px);display:block;width:max-content;max-width:180px;padding:7px 11px;border-radius:12px;background:#111722eb;color:#fff;font-size:12px;font-weight:600;line-height:1.3;box-shadow:0 4px 18px #0007;white-space:normal;text-align:center;overflow:visible;pointer-events:none}
 
 .echo-phone .phone-world-district{position:absolute;z-index:2;pointer-events:none;transform:translate(-50%,-50%);max-width:150px;padding:3px 7px;border-radius:8px;background:#172324a3;color:#f5e9d9;font-size:10px;font-weight:650;letter-spacing:.045em;text-align:center;text-shadow:0 1px 3px #000;white-space:nowrap}
+
+/* Final DM chrome: a compact identity header, readable bubbles and a full-width composer. */
+.echo-v2-chat .echo-dm-header{border-bottom:1px solid hsl(var(--border)/.35);background:hsl(var(--background)/.72)}
+.echo-v2-chat .echo-chat-peer{background:color-mix(in srgb,hsl(var(--foreground)) 5%,hsl(var(--background)/.74));border-color:hsl(var(--foreground)/.13);color:hsl(var(--foreground))}
+.echo-v2-chat .echo-chat-own{background:color-mix(in srgb,hsl(var(--primary)) 17%,hsl(var(--background)/.82));border-color:hsl(var(--primary)/.34);color:hsl(var(--foreground))}
+.echo-v2-chat .echo-dm-input{height:44px;min-height:44px;line-height:22px;font-size:16px}
+.echo-v2-chat .echo-dm-meme-option>button{display:flex;width:100%;min-height:44px;align-items:center;gap:12px;border:0;border-radius:16px;background:transparent;text-align:left;padding:12px;font-size:14px}
+.echo-v2-chat .echo-dm-meme-option>button:hover{background:hsl(var(--foreground)/.1)}
+.echo-v2-chat .echo-dm-meta{min-height:28px}
+.echo-v2-chat .echo-dm-meta .echo-chat-more{align-self:center}
