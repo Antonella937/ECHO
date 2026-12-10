@@ -23,6 +23,8 @@ export function selectInbox(state: SocialState, characterId: string): ThreadSumm
     const messages = grouped.get(other.id);
     if (!messages?.length) return [];
     const last = messages.reduce((a, b) => a.createdAt >= b.createdAt ? a : b);
-    return [{ other, last, unread: last.senderId === characterId ? 0 : messages.filter(m => m.recipientId === characterId && !m.readBy.includes(characterId) && m.createdAt > (messages.filter(x => x.senderId === characterId).reduce((latest, x) => x.createdAt > latest ? x.createdAt : latest, ''))).length }];
+    const latestOutgoing = messages.reduce((latest, m) => m.senderId === characterId && m.createdAt > latest ? m.createdAt : latest, '');
+    const unread = last.senderId === characterId ? 0 : messages.reduce((n, m) => n + Number(m.recipientId === characterId && !m.readBy.includes(characterId) && m.createdAt > latestOutgoing), 0);
+    return [{ other, last, unread }];
   }).sort((a, b) => b.last.createdAt.localeCompare(a.last.createdAt));
 }
