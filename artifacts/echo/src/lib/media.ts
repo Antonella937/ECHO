@@ -155,6 +155,15 @@ function fetchPrivateMedia(url: string) {
       drainPrivateMediaQueue();
     });
 }
+/** The empty resolver URL means pending, not a failed image. Only mark a
+ * private download unavailable when its bounded retries have been exhausted. */
+export function isMediaUnavailable(ref: string, source?: MediaSource): boolean {
+  if (!ref.trim()) return true;
+  if (!ref.startsWith('/objects/') && !ref.startsWith('/api/storage/objects/')) return !resolveMedia(ref,source);
+  const url=privateMediaUrl(ref,source);
+  return !privateMediaCache.has(url) && (privateMediaAttempts.get(url) ?? 0)>=3 && !privateMediaRetryTimers.has(url);
+}
+
 function loadPrivateMedia(url: string, priority = false) {
   if (privateMediaQueued.has(url)) {
     // Promote avatars/stories even if a long feed already queued their image.
@@ -165,7 +174,7 @@ function loadPrivateMedia(url: string, priority = false) {
     return;
   }
   if (privateMediaCache.has(url) || privateMediaPending.has(url)) return;
-  if (Date.now() - (privateMediaFailures.get(url) ?? -Infinity) < PRIVATE_MEDIA_RETRY_MS) return;
+  if ((privateMediaAttempts.get(url) ?? 0) >= 3 || Date.now() - (privateMediaFailures.get(url) ?? -Infinity) < PRIVATE_MEDIA_RETRY_MS) return;
   privateMediaQueued.add(url);
   if (priority) privateMediaQueue.unshift(url);
   else privateMediaQueue.push(url);
