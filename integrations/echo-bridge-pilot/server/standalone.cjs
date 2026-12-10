@@ -5,13 +5,14 @@ const {dispatcher}=require("./dispatch.cjs");
 const {queueStore,worker}=require("./queue.cjs");
 const {memoryStore}=require("./memory.cjs");
 const {candidateStore,scanner}=require("./candidates.cjs");
+const {transport,pushStore}=require("./push.cjs");
 const {createRequire}=require("node:module");
 const path=require("node:path");
 const {readFileSync}=require("node:fs");
-function makeServer({store,dispatch,operatorToken,bridgeToken,kickQueue=()=>{},memory=null,candidates=null,kickMemory=()=>{}}){
+function makeServer({store,dispatch,operatorToken,bridgeToken,kickQueue=()=>{},memory=null,candidates=null,kickMemory=()=>{},push=null,kickPush=()=>{}}){
  if(!operatorToken||operatorToken.length<32||!bridgeToken||bridgeToken.length<32||operatorToken===bridgeToken)throw Error("separate pilot tokens required");
  const callback=new Set(["claim","result","uncertain"]);
- const operator=new Set(["enqueue","followup","submit","submit-followup","dispatch","status","memory-put","memory-submit","memory-candidates","memory-review"]);
+ const operator=new Set(["enqueue","followup","submit","submit-followup","dispatch","status","memory-put","memory-submit","memory-candidates","memory-review","push-test","push-status"]);
  return http.createServer(async(req,res)=>{
   const send=(code,body)=>{res.writeHead(code,{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});res.end(JSON.stringify(body));};
   if(req.method==="GET"&&req.url==="/healthz")return send(200,{status:"ok",mode:"isolated-pilot"});
@@ -48,6 +49,11 @@ function makeServer({store,dispatch,operatorToken,bridgeToken,kickQueue=()=>{},m
    if(op==="memory-candidates"||op==="memory-review"){
     if(!candidates)return send(503,{error:"memory_disabled"});
     return send(200,op==="memory-candidates"?await candidates.list(input):await candidates.review(input));
+   }
+   if(op==="push-test"||op==="push-status"){
+    if(!push)return send(503,{error:"pilot_push_disabled"});
+    if(op==="push-status"){const row=await push.status(input.jobId);return send(row?200:404,row||{error:"not_found"});}
+    const row=await push.enqueue(input.jobId);send(202,row);kickPush();return;
    }
    if(op==="status"){const row=await store.status(input.jobId);return send(row?200:404,row||{error:"not_found"});}
    if(op==="dispatch")return send(200,await dispatch(input.jobId));
@@ -95,10 +101,15 @@ async function start(){
  const queue=worker(queueStore(pool,process.env.PILOT_KIN_ID),dispatch,{onError:()=>console.warn("Pilot queue operation unconfirmed")});
  const candidates=candidateStore(pool,process.env.PILOT_KIN_ID);
  const memoryWorker=scanner(candidates,{onError:()=>console.warn("Pilot memory scan unconfirmed")});
- const server=makeServer({store,dispatch,operatorToken:process.env.PILOT_OPERATOR_TOKEN,bridgeToken:process.env.PILOT_BRIDGE_TOKEN,kickQueue:queue.kick,memory,candidates,kickMemory:memoryWorker.kick});
+ const push=process.env.PILOT_PUSH_ENABLED==="true"?pushStore(pool,process.env.PILOT_KIN_ID,process.env.PILOT_PUSH_OWNER_ID):null;
+ const sendPush=push?transport({key:process.env.ECHO_ONESIGNAL_REST_API_KEY,ownerId:process.env.PILOT_PUSH_OWNER_ID}):null;
+ let pushTimer=null,pushRunning=false,pushStopped=false;
+ function kickPush(delay=0){if(!push||pushStopped||pushTimer!==null||pushRunning)return;pushTimer=setTimeout(()=>{pushTimer=null;void drainPush();},delay);}
+ async function drainPush(){if(pushStopped||pushRunning)return;pushRunning=true;let pending=false;try{const row=await push.reserve();if(row)await push.finish(row,await sendPush(row));pending=await push.pending();}catch{pending=true;console.warn("Pilot push operation unconfirmed");}finally{pushRunning=false;if(pending)kickPush(5000);}}
+ const server=makeServer({store,dispatch,operatorToken:process.env.PILOT_OPERATOR_TOKEN,bridgeToken:process.env.PILOT_BRIDGE_TOKEN,kickQueue:queue.kick,memory,candidates,kickMemory:memoryWorker.kick,push,kickPush});
  server.listen(Number(process.env.PORT||10000),"0.0.0.0");
- queue.kick();memoryWorker.kick();
- process.on("SIGTERM",()=>{queue.stop();memoryWorker.stop();server.close(()=>pool.end());});
+ queue.kick();memoryWorker.kick();kickPush();
+ process.on("SIGTERM",()=>{queue.stop();memoryWorker.stop();pushStopped=true;if(pushTimer!==null)clearTimeout(pushTimer);server.close(()=>pool.end());});
 }
 module.exports={makeServer};
 if(require.main===module)start().catch(()=>{console.error("Pilot startup refused; check isolated configuration");process.exitCode=1;});
