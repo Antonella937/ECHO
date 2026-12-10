@@ -294,3 +294,18 @@ test("World requires explicitly approved airport-to-airport flight and respects 
  assert.equal(worldTimestamp("seoul","2026-12-10T21:00"),now);
  assert.equal(worldDateTime("seoul",now),"2026-12-10T21:00");
 });
+
+import {confirmedAffection,affectionPair} from "../src/autonomy/phone-affection-policy";
+test("Private affection capture requires reciprocal completed fictional moments and fresh visible evidence",()=>{
+ const now=Date.parse("2026-12-10T12:00:00Z");
+ const a={id:"a",senderId:"kin",recipientId:"peer",text:"I kissed you.",createdAt:new Date(now-120000).toISOString(),threadId:"thread"};
+ const b={id:"b",senderId:"peer",recipientId:"kin",text:"I kissed you back.",createdAt:new Date(now-60000).toISOString(),threadId:"thread"};
+ assert.equal(confirmedAffection("Te abracé."),"affection");
+ for(const text of ["I want to kiss you","Did we kiss?","I never kissed you","We might kiss","Te quiero besar","I dreamed we kissed"])assert.equal(confirmedAffection(text),null);
+ assert.deepEqual(affectionPair([a,b],"kin","peer",now-180000,[],now),{kind:"kiss",at:now-60000,evidence:["a","b"]});
+ assert.equal(affectionPair([a,b],"kin","peer",now-30000,[],now),null);
+ assert.equal(affectionPair([a,b],"kin","peer",now-180000,["a"],now),null);
+ assert.equal(affectionPair([a,{...b,hiddenForIds:["peer"]}],"kin","peer",now-180000,[],now),null);
+ assert.equal(affectionPair([a,{...b,threadId:"other"}],"kin","peer",now-180000,[],now),null);
+ assert.equal(affectionPair([a,{...b,text:"I hugged you"}],"kin","peer",now-180000,[],now),null);
+});
