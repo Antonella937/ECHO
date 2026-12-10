@@ -1382,3 +1382,12 @@ test("fast chat edits are scoped, idempotent and retain messages while pinning",
  assert.equal(core.applyFastChatEdit(s,{op:"read",channel:"dm",actor:"kin",messageId:"m1"}),false);
  const ctx=screenModel();ctx.fixture=structuredClone(s);assert.equal(vm.runInContext('directChatReply(fixture,"kin",fixture.chats[0])',ctx),true);assert.equal(vm.runInContext('applyFastChatEdit(fixture,{op:"pin",channel:"dm",actor:"owner",pinned:false})',ctx),true);
 });
+
+test("general saves encode only changed records and preserve unrelated state",()=>{
+ const core=require("./core.js"),current={revision:4,posts:Array.from({length:400},(_,i)=>({id:"p"+i,text:"x".repeat(500),likes:[]})),chats:[{id:"c",messages:[{id:"m",text:"keep me"}]}],preferences:{sound:"off"}},next=structuredClone(current);
+ next.revision++;next.posts[123].likes.push("owner");const raw=core.stateEditDelta(current,next);assert.ok(raw&&raw.length<1000);assert.deepEqual(core.applyStateEditDelta(current,raw),next);assert.equal(current.posts[123].likes.length,0);
+ next.posts.splice(5,1,{id:"new",text:"new"});next.chats.push({id:"d"});delete next.preferences;assert.deepEqual(core.applyStateEditDelta(current,core.stateEditDelta(current,next)),next);
+ assert.throws(()=>core.applyStateEditDelta(current,JSON.stringify({format:"echo-edit-delta-v1",ops:[["set","__proto__",{}]]})));
+ assert.throws(()=>core.applyStateEditDelta(current,JSON.stringify({format:"echo-edit-delta-v1",ops:[["item","posts",999,{}]]})));
+ const ctx=screenModel();ctx.current=current;ctx.next=next;assert.equal(vm.runInContext("stateEditDelta(current,next)",ctx),core.stateEditDelta(current,next));
+});
