@@ -86,8 +86,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   const [keepsakeSeed,setKeepsakeSeed]=useState<{title:string;day:string;note:string;eventId?:string}>();
   const [arranging, setArranging] = useState(false);
   const [selectedItem, setSelectedItem] = useState<HomeItem>();
-  const movedByPointer = useRef(false);
-  const dragCleanup=useRef<()=>void>();
+  const dragCleanup=useRef<(()=>void)|undefined>(undefined);
   const suppressClick=useRef(false);
   const edgePage=useRef(-1);
   useEffect(()=>()=>dragCleanup.current?.(),[]);
@@ -160,7 +159,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
     setResponse(null);
   }
   function open(next: Screen) {
-    setOutfitSeed(undefined);setKeepsakeSeed(undefined);
+    dragCleanup.current?.();setOutfitSeed(undefined);setKeepsakeSeed(undefined);
     setPhonePeer('');
     setArranging(false);
     setSelectedItem(undefined);
@@ -295,7 +294,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
 
   function beginDrag(event:ReactPointerEvent<HTMLDivElement>,item:HomeItem,contents:React.ReactNode){
     if(!event.isPrimary||event.button!==0)return;
-    dragCleanup.current?.();suppressClick.current=false;movedByPointer.current=false;
+    dragCleanup.current?.();suppressClick.current=false;
     const startX=event.clientX,startY=event.clientY,pointer=event.pointerId,node=event.currentTarget;
     const width=node.getBoundingClientRect().width;
     let active=arranging,held=false,moved=false,x=startX,y=startY;
@@ -318,14 +317,14 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
     const up=(e:PointerEvent)=>{
       if(e.pointerId!==pointer)return;x=e.clientX;y=e.clientY;
       const target=hit(),destination=target?.dataset.phoneRegion as Region|undefined,targetItem=target?.dataset.phoneItem as HomeItem|undefined;
-      if(active&&(moved||held)){suppressClick.current=true;movedByPointer.current=true;
+      if(active&&(moved||held)){suppressClick.current=true;
         if(moved&&destination&&regions.includes(destination)&&targetItem!==item)moveItem(item,destination,targetItem,Boolean(target?.closest('[data-phone-bottom]')));
       }
       cleanup();
     };
     const cancel=(e:PointerEvent)=>{if(e.pointerId===pointer)cleanup();};
     document.addEventListener('pointermove',move);document.addEventListener('pointerup',up);document.addEventListener('pointercancel',cancel);document.addEventListener('touchmove',touchMove,{passive:false});
-    dragCleanup.current=cleanup;if(!active)timer=window.setTimeout(start,450);else{setSelectedItem(item);}
+    dragCleanup.current=cleanup;if(!active)timer=window.setTimeout(start,450);
   }
   function wrapItem(item: HomeItem, region: Region, contents: React.ReactNode) {
     const width=region==='dock'?'':item==='clock'?'col-span-8':isWidget(item)?'col-span-4':'col-span-2';
@@ -349,14 +348,14 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
       </div>,
       photo: (
               <button type="button" onClick={() => open(phone.widgetPhoto ? 'gallery' : 'settings')} className={`phone-v2-widget relative grid w-full aspect-square place-items-center overflow-hidden ${glass}`} aria-label={phone.widgetPhoto ? labels.gallery : es ? 'Elegir foto del widget' : 'Choose widget photo'}>
-                {phone.widgetPhoto ? <img src={widgetImage || undefined} alt="" className="absolute inset-0 h-full w-full object-cover" /> : <Image size={23} />}
+                {widgetImage ? <img src={widgetImage} alt="" className="absolute inset-0 h-full w-full object-cover" /> : <Image size={23} />}
               </button>
       ),
       'music-widget': (
               <button type="button" onClick={() => open('music')} className={`phone-v2-widget flex aspect-square w-full min-w-0 flex-col justify-between p-3 text-left ${glass}`}>
                 {trackCover ? <img src={trackCover} alt="" className="size-10 rounded-lg object-cover" /> : <Music2 size={20} className="text-primary" />}
                 <span className="mt-2 block min-w-0"><span className="block truncate text-sm font-semibold">{displayTrack?.title ?? 'ECHO Music'}</span>
-                <span className="block truncate text-xs text-white/70">{displayTrack ? (playing?(es?'Reproduciendo':'Now playing'):(es?'Último tema':'Last played')) : (es ? 'Biblioteca' : 'Library')}</span></span>
+                <span className="block truncate text-xs text-white/70">{displayTrack ? displayTrack.artistName||(playing?(es?'Reproduciendo':'Now playing'):(es?'Último tema':'Last played')) : (es ? 'Biblioteca' : 'Library')}</span></span>
               </button>
       ),
       pulse: tile(titles.pulse, <span aria-hidden="true" className="phone-app-letter">p</span>, 'pulse', dock),
@@ -552,7 +551,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
     </section>}
   </main>;
   }
-  return <>{renderPhoneScreen()}{audio&&screen!=='music'&&screen!=='messages'&&screen!=='home'&&<aside className="phone-v2-music-mini" aria-label={es?'Reproductor de música':'Music player'}><button className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={()=>open('music')}><span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-md bg-white/10">{trackCover?<img src={trackCover} alt="" className="h-full w-full object-cover"/>:<Music2 size={17}/>}</span><span className="min-w-0 flex-1"><strong className="block truncate text-xs">{audio.track.title}</strong><span className="block truncate text-[10px] opacity-65">{audio.track.artistName??account.name}</span></span></button><button aria-label={playing?'Pause':'Play'} onClick={togglePlayer}>{playing?<Pause size={18}/>:<Play size={18}/>}</button><button aria-label="Next" onClick={()=>skipMusic(1)}><SkipForward size={18}/></button><button aria-label="Close player" onClick={globalPlayer.stop}><X size={16}/></button></aside>}</>;
+  return <>{renderPhoneScreen()}{audio&&screen!=='music'&&screen!=='messages'&&screen!=='home'&&screen!=='lock'&&<aside className="phone-v2-music-mini" aria-label={es?'Reproductor de música':'Music player'}><button className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={()=>open('music')}><span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-md bg-white/10">{trackCover?<img src={trackCover} alt="" className="h-full w-full object-cover"/>:<Music2 size={17}/>}</span><span className="min-w-0 flex-1"><strong className="block truncate text-xs">{audio.track.title}</strong><span className="block truncate text-[10px] opacity-65">{audio.track.artistName??account.name}</span></span></button><button aria-label={playing?'Pause':'Play'} onClick={togglePlayer}>{playing?<Pause size={18}/>:<Play size={18}/>}</button><button aria-label="Next" onClick={()=>skipMusic(1)}><SkipForward size={18}/></button><button aria-label="Close player" onClick={globalPlayer.stop}><X size={16}/></button></aside>}</>;
 
 }
 
