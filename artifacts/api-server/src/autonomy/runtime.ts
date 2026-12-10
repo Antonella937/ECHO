@@ -5,6 +5,7 @@ import {scanAutonomousTexts} from "./phone-text-autonomy";
 import {scanAutonomousInboxNote} from "./inbox-note-autonomy";
 import { nextBridgeTarget } from "../ai-engine/bridge-order";
 import { scanBridgeReceipts,recoverBridgeDm,cancelObsoleteBridgeReceipt } from "./echo-bridge-recovery";
+import {recoverSavedNativeSceneReplies} from "./native-scene-checkpoints";
 import { hasBridgeDmReceipt } from "./kindroid-dm-recovery";
 import { bridgeScopeMatches,bridgeTurnMatches } from "../ai-engine/echo-bridge-dm";
 import { characterEngine, hasSecondaryKyruneParticipant } from '../ai-engine/character-engine';
@@ -504,6 +505,7 @@ export function startAutonomyBackgroundWorker() {
     enabled: AUTONOMY_LIVE_EXECUTION_ENABLED,
     intervalMs: 20_000,
     tick: async () => {
+      await recoverSavedNativeSceneReplies().catch(()=>logger.warn("Native scene checkpoint recovery unavailable"));
       await scanBridgeReceipts().catch(()=>logger.warn("Bridge receipt recovery unavailable"));
       await scanOrderedBridgeDm().catch(()=>logger.warn("Ordered bridge DM queue unavailable"));
       await scanPendingKindroidDms();
