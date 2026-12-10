@@ -69,7 +69,7 @@ export function useStoryGroups(): StoryGroup[] {
       if (a.allSeen !== b.allSeen) return a.allSeen ? 1 : -1;
       return byDateDesc(a.stories[a.stories.length - 1], b.stories[b.stories.length - 1]);
     });
-  }, [state.stories, state.characters, state.follows, me.id, now]);
+  }, [state.stories, state.characters, state.follows, state.closeFriends, me.id, now]);
 }
 
 export function useThreads() {
