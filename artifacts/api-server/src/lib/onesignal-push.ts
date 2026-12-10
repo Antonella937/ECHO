@@ -8,7 +8,7 @@ type SocialNotification = { id: string; recipientId: string; actorId: string; ki
 type SocialSnapshot = { currentCharacterId: string; primaryCharacterId?: string; notifications: SocialNotification[]; characters: Array<{ id: string; name: string }> };
 const categoryFor = (kind: string): PushCategory =>
   kind === "message" || kind === "story_reply" ? "messages" : kind === "like" ? "likes" :
-  kind === "comment" || kind === "reply" ? "comments" : "mentions";
+  kind === "comment" || kind === "reply" || kind === "story_comment" ? "comments" : "mentions";
 
 export function pushEventKey(ownerId:string,eventId:string,category:string){
   const h=createHash("sha256").update(`${ownerId}:${category}:${eventId}`).digest("hex");
