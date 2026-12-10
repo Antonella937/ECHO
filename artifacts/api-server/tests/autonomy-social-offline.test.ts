@@ -200,7 +200,7 @@ test("opt-in autonomous story comment is public, bounded and unique",()=>{
   } finally {if(previous===undefined)delete process.env.ECHO_AUTONOMOUS_STORY_COMMENTS_ENABLED;else process.env.ECHO_AUTONOMOUS_STORY_COMMENTS_ENABLED=previous;}
 });
 
-import { canText, phoneTextOpportunity, textAnchor, groupTextAllowed } from "../src/autonomy/phone-text-policy";
+import { canText, phoneTextOpportunity, textAnchor, groupTextAllowed, groupTextOpportunity } from "../src/autonomy/phone-text-policy";
 test("Texts permission is mutual and a channel-only block denies both directions",()=>{
  const prefs={a:{aliases:{b:"B"},favorites:[]},b:{aliases:{a:"A"},favorites:[]}};
  assert.equal(canText({prefs},"a","b"),true);
@@ -231,4 +231,18 @@ test("Texts group requires all members active and mutually saved, including non-
  assert.equal(groupTextAllowed({prefs},group,new Set(["a","b"])),false);
  assert.equal(groupTextAllowed({prefs,textBlocks:{b:["c"]}},group,active),false);
  assert.equal(groupTextAllowed({prefs}, {members:["a","a","b"]},active),false);
+});
+
+test("group Texts autonomy ignores other groups, hidden anchors and autonomous chains",()=>{
+ const now=Date.parse("2026-12-10T12:00:00Z"),active=new Set(["a","b","c"]);
+ const prefs={a:{aliases:{b:"B",c:"C"},favorites:[]},b:{aliases:{a:"A",c:"C"},favorites:[]},c:{aliases:{a:"A",b:"B"},favorites:[]}};
+ const m={id:"m",groupId:"g",from:"b",text:"rehearsal?",date:new Date(now-600000).toISOString()};
+ const s={prefs,messages:[],textGroups:[{id:"g",members:["a","b","c"]}],groupMessages:[m,{...m,id:"private",groupId:"other"}]};
+ const route={actor:"a",peer:"g",start:true,reply:true};
+ assert.equal(groupTextOpportunity(s,route,active,now)?.anchor,"m");
+ assert.equal(groupTextOpportunity(s,route,active,now)?.history.length,1);
+ assert.equal(groupTextOpportunity({...s,textAutoAttempts:[{id:"m",actor:"b",at:m.date}]},route,active,now),undefined);
+ assert.equal(groupTextOpportunity({...s,groupMessages:[{...m,hiddenFor:["a"]}]},route,active,now),undefined);
+ assert.equal(groupTextOpportunity({...s,textBlocks:{c:["b"]}},route,active,now),undefined);
+ assert.equal(groupTextOpportunity(s,route,new Set(["a","b"]),now),undefined);
 });
