@@ -88,6 +88,7 @@ export function bridgeMemoryEvidence(scope:Scope,target:Message,messages:Message
  return {threadId:bridgeThreadId(scope,target.threadId),message:target.text,proofs};
 }
 export function decodeBridgeSubmission(stored:{jobId:string;prompt:string}){
+ if(stored.prompt.startsWith('ECHO_NATIVE_V1\n'))throw new EngineError('NATIVE_JOB_MUST_NOT_USE_ASK',409);
  if(!stored.prompt.startsWith(memoryPrefix)){
   if(stored.prompt.length>7600)throw new EngineError("BRIDGE_CONTEXT_TOO_LONG",400);
   return {op:"submit",body:stored};
