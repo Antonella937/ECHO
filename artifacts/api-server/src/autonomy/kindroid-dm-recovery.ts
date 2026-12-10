@@ -40,17 +40,17 @@ export function kindroidDmDispatchReceipt(ownerId:string,universeId:string,chara
 
 // Same receipt namespace as the legacy send-message adapter. A turn may never
 // be dispatched by both providers, including after a configuration rollback.
-export async function claimBridgeDmReceipt(ownerId:string,universeId:string,characterId:string,messageId:string,revision:number){
+export async function claimBridgeDmReceipt(ownerId:string,universeId:string,characterId:string,messageId:string,revision:number,fingerprint:string){
   const key=payloadKey(characterId,messageId);
   const result=await db.execute(sql`INSERT INTO echo_ai_autonomy_runs
-    (owner_id,universe_id,character_id,idempotency_key,status,source_revision,attempt_count,created_at,updated_at)
-    VALUES (${ownerId},${universeId},${characterId},${key},'bridge_payload',${revision},1,now(),now())
+    (owner_id,universe_id,character_id,idempotency_key,status,source_revision,context_hash,target_id,attempt_count,created_at,updated_at)
+    VALUES (${ownerId},${universeId},${characterId},${key},'bridge_payload',${revision},${fingerprint},${messageId},1,now(),now())
     ON CONFLICT (owner_id,universe_id,idempotency_key) DO NOTHING RETURNING id`);
   if(!result.rows.length)throw new Error("BRIDGE_DM_ALREADY_RESERVED");
 }
 export async function hasBridgeDmReceipt(ownerId:string,universeId:string,characterId:string,messageId:string){
   const r=await db.execute(sql`SELECT 1 FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId}
-    AND idempotency_key=${payloadKey(characterId,messageId)} AND status='bridge_payload' LIMIT 1`);
+    AND idempotency_key=${payloadKey(characterId,messageId)} AND status IN ('bridge_payload','bridge_delivered','bridge_cancelled') LIMIT 1`);
   return r.rows.length>0;
 }
 
