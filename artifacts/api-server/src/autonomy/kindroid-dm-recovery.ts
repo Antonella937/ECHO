@@ -43,6 +43,9 @@ export function kindroidDmDispatchReceipt(ownerId:string,universeId:string,chara
 export async function claimBridgeDmReceipt(ownerId:string,universeId:string,characterId:string,messageId:string,revision:number,fingerprint:string,kinId:string,jobId:string,prompt:string){
   const key=payloadKey(characterId,messageId);
   await db.transaction(async tx=>{
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${ownerId}),hashtext(${universeId}))`);
+  const pending=await tx.execute(sql`SELECT 1 FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND status='bridge_payload' LIMIT 1`);
+  if(pending.rows.length)throw new Error('BRIDGE_DM_ALREADY_RESERVED');
   const result=await tx.execute(sql`INSERT INTO echo_ai_autonomy_runs
     (owner_id,universe_id,character_id,idempotency_key,status,source_revision,context_hash,target_id,attempt_count,created_at,updated_at)
     VALUES (${ownerId},${universeId},${characterId},${key},'bridge_payload',${revision},${fingerprint},${messageId},1,now(),now())
