@@ -23,6 +23,7 @@ import { MeteredTextProvider } from "../lib/metered-ai";
 import { kindroidPeerGroupProvider } from "../ai-engine/kindroid";
 import { sendKindroidSocialGroupContext, withGroupLock } from "../ai-engine/kindroid-social-group";
 import { EngineError } from "../ai-engine/contracts";
+import {nativeSceneCheckpointsEnabled,markNativeSceneReply,saveNativeSceneReply,commitNativeSceneReply} from "../autonomy/native-scene-checkpoints";
 
 export const scenesRouter: IRouter = Router();
 scenesRouter.use(requireAuth);
@@ -560,6 +561,7 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
     res.status(503).json({ error: "APARTMENT_4B_AI_PAUSED" }); return;
   }
   let reservedId: string | null = null;
+  let nativeCheckpoint = false;
   try {
     const [universe] = await db.select({ state: echoUniversesTable.state }).from(echoUniversesTable)
       .where(and(eq(echoUniversesTable.ownerId, ownerId), eq(echoUniversesTable.universeId, universeId))).limit(1);
@@ -596,6 +598,10 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
       if (order.length && order[(turn.cursor ?? 0) % order.length] !== characterId) {
         res.status(409).json({ error: "OUT_OF_ORDER" }); return;
       }
+    }
+    if(nativeSceneCheckpointsEnabled()){
+      const pending=await db.execute(sql`SELECT 1 FROM echo_scene_events WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId.data} AND (native_reply_state IN ('dispatching','saved') OR native_delivery_state IN ('dispatching','uncertain')) LIMIT 1`);
+      if(pending.rows.length){res.status(409).json({error:"SCENE_NATIVE_TURN_PENDING"});return;}
     }
     const history = await db.execute(sql`SELECT event_id, actor_id, text, visibility, audience_ids, photo_path, photo_description FROM echo_scene_events
       WHERE owner_id = ${ownerId} AND universe_id = ${universeId} AND scene_id = ${sceneId.data} AND (text <> '' OR photo_path IS NOT NULL)
@@ -691,6 +697,10 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
       // The user event is delivered when it is created. Continuing a turn
       // only requests a response from the chosen Kin in the existing group.
       const completion = await withGroupLock(groupId, async () => {
+        if(nativeSceneCheckpointsEnabled()){
+          await markNativeSceneReply({ownerId,universeId,sceneId:sceneId.data,eventId});
+          nativeCheckpoint=true;
+        }
         if(publicCanon)await sendKindroidSocialGroupContext(groupId,"[Public references only, not narrative events] "+publicCanon.slice(0,1250));
         return kindroidPeerGroupProvider(groupId, kinId, characterId, fetch, true).complete({ system: "", context: "", outputSchema: sceneOutputSchema });
       });
@@ -703,7 +713,11 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
       replyText = z.object({ text: z.string().trim().min(1).max(useKyrune?5000:2000) }).strict().parse(decoded).text;
     }
     const result = {text:replyText};
-    await db.execute(sql`UPDATE echo_scene_events SET text = ${result.text} WHERE owner_id = ${ownerId}
+    if(nativeCheckpoint){
+      const scope={ownerId,universeId,sceneId:sceneId.data,eventId};
+      await saveNativeSceneReply(scope,result.text);
+      if(!await commitNativeSceneReply(scope))throw new EngineError("SCENE_NATIVE_REPLY_SAVED_PENDING",409);
+    }else await db.execute(sql`UPDATE echo_scene_events SET text = ${result.text} WHERE owner_id = ${ownerId}
       AND universe_id = ${universeId} AND scene_id = ${sceneId.data} AND event_id = ${eventId}`);
     reservedId = null;
     if (oldEvents.length && !mixed) {
@@ -733,11 +747,11 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
     }
     const next = { ...turn, nextCharacterId: null, cursor: turn?.order?.length ? ((turn.order.indexOf(characterId) + 1) % turn.order.length) : 0 };
     const nextJson = JSON.stringify(next);
-    await db.execute(sql`UPDATE echo_scenes SET turn_settings = ${nextJson}::jsonb, updated_at = now()
+    if(!nativeCheckpoint)await db.execute(sql`UPDATE echo_scenes SET turn_settings = ${nextJson}::jsonb, updated_at = now()
       WHERE owner_id = ${ownerId} AND universe_id = ${universeId} AND scene_id = ${sceneId.data} AND status='active' AND EXISTS(SELECT 1 FROM echo_scene_events WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId.data} AND event_id=${eventId})`);
     res.json({ eventId, text: result.text, characterId });
   } catch (error) {
-    if (reservedId) {
+    if (reservedId && !nativeCheckpoint) {
       try { await db.execute(sql`DELETE FROM echo_scene_events WHERE owner_id = ${ownerId} AND universe_id = ${universeId}
         AND scene_id = ${sceneId.data} AND event_id = ${reservedId} AND text = ''`); } catch { /* retryable reservation */ }
     }
