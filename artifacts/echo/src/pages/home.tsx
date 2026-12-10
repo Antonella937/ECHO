@@ -1,5 +1,7 @@
 import { useFeedText } from '@/lib/feed-translations';
 import { Link } from 'wouter';
+import { useState } from 'react';
+import { useSocial } from '@/store/social-store';
 import { Bell, Plus, Send } from 'lucide-react';
 import { StoryRail } from '@/components/echo/story-rail';
 import { PostCard } from '@/components/echo/post-card';
@@ -7,13 +9,19 @@ import { EmptyState } from '@/components/echo/skeletons';
 import { useFeed, useUnreadCounts } from '@/hooks/use-social-selectors';
 
 export default function HomePage() {
+  const { universeId, me } = useSocial();
+  return <FeedView key={universeId+':'+me.id} />;
+}
+const FEED_BATCH=24;
+function FeedView() {
+  const [visible,setVisible]=useState(FEED_BATCH);
   const t = useFeedText();
   const feed = useFeed();
   const { notifications, messages } = useUnreadCounts();
 
   return (
-    <div>
-      <header className="sticky top-0 z-30 bg-background pt-[calc(env(safe-area-inset-top,0px)+12px)] lg:pt-0">
+    <div className="echo-v2-feed">
+      <header className="echo-v2-feed-header sticky top-0 z-30 bg-background pt-[calc(env(safe-area-inset-top,0px)+12px)] lg:pt-0">
         <div className="relative flex h-16 items-center justify-center px-3">
           <h1 className="echo-interface-wordmark text-foreground" data-testid="text-wordmark">Echo</h1>
           <Link href="/create" aria-label={t("Crear publicación")} className="tap absolute left-2 grid h-11 w-11 place-items-center rounded-full lg:hidden" data-testid="link-header-create">
@@ -38,7 +46,7 @@ export default function HomePage() {
 
       <div className="pt-1 lg:pt-6">
         <StoryRail />
-        <div className="mx-4 mb-5 h-px bg-border/60" />
+        <div className="mb-3 h-px bg-border/60" />
         {feed.length === 0 ? (
           <EmptyState
             title={t("Un silencio raro")}
@@ -46,9 +54,10 @@ export default function HomePage() {
             action={<Link href="/create" className="inline-flex h-11 items-center rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground" data-testid="link-empty-create">{t("Crear publicación")}</Link>}
           />
         ) : (
-          feed.map((p, i) => <PostCard key={p.id} post={p} eager={i < 2} />)
+          feed.slice(0,visible).map((p, i) => <PostCard key={p.id} post={p} eager={i < 2} />)
         )}
-        {feed.length > 0 && (
+        {feed.length>visible && <button type="button" onClick={()=>setVisible(v=>v+FEED_BATCH)} className="mx-auto mb-5 block min-h-11 rounded-full border border-border px-5 text-sm font-medium text-muted-foreground" data-testid="button-load-older-feed">{t("Cargar publicaciones anteriores")}</button>}
+        {feed.length > 0 && feed.length<=visible && (
           <p className="pb-6 pt-2 text-center text-xs tracking-[0.2em] text-muted-foreground/60">{t("ESTÁS AL DÍA")}</p>
         )}
       </div>
