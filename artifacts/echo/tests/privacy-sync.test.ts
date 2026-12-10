@@ -1,3 +1,4 @@
+import {selectInbox} from '../src/domain/inbox';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mergeUniverse, same } from '../src/store/merge';
@@ -288,4 +289,14 @@ test('un guardado lento no pierde cambios nuevos y los sincroniza sin esperar ot
  release();await saving;
  assert.deepEqual(new Set(h.server().posts.map(p=>p.id)),new Set(['first','second']));
  assert.equal(d.view.conflicts.length,0);
+});
+
+test('long inbox histories count only visible unread turns after the last outgoing message',()=>{
+ const state=fixture(),me='nela',peer='mar',threadId='mar__nela';
+ const message=(id:string,senderId:string,createdAt:string,readBy:string[],hiddenForIds?:string[])=>({id,threadId,senderId,recipientId:senderId===me?peer:me,text:'test',createdAt,readBy,storyId:null,postId:null,origin:'user' as const,hiddenForIds});
+ const day=(n:number)=>new Date(Date.UTC(2026,11,10,0,0,n)).toISOString();
+ state.messages=[...Array.from({length:3000},(_,i)=>message('m'+i,peer,day(i),[peer])),message('out',me,day(3001),[me]),message('new',peer,day(3002),[peer]),message('read',peer,day(3003),[peer,me]),message('hidden',peer,day(3004),[peer],[me])];
+ const threads=selectInbox(state,me);
+ assert.equal(threads.length,1);
+ assert.equal(threads[0].last.id,'read');assert.equal(threads[0].unread,1);
 });
