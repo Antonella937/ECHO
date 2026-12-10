@@ -713,3 +713,12 @@ html.theme-light .echo-phone :not(.phone-wallpaper) > time[class~="text-transpar
 .echo-phone .phone-v2-closet-placeholder{background:linear-gradient(145deg,color-mix(in srgb,var(--phone-accent) 10%,var(--phone-glass)),var(--phone-glass));color:var(--phone-muted)}
 .echo-phone .phone-v2-app[data-phone-app=closet] button[aria-pressed=true]{border-color:var(--phone-accent);background:color-mix(in srgb,var(--phone-accent) 14%,var(--phone-glass))}
 .echo-phone .phone-v2-app[data-phone-app=closet] nav{scrollbar-width:none}
+
+/* Mood and Countdown — private journal and event cards. */
+.echo-phone .phone-v2-feeling-panel,.echo-phone .phone-v2-feeling-choice,.echo-phone .phone-v2-count-card{border:1px solid var(--phone-line);background:var(--phone-glass);border-radius:22px;min-width:0;overflow-wrap:anywhere}
+.echo-phone .phone-v2-feeling-panel{padding:14px}
+.echo-phone .phone-v2-mood-orb{display:inline-grid;place-items:center;flex:none;border-radius:50%;color:#25212b;box-shadow:inset 0 0 0 1px #ffffff33,inset 0 8px 22px #ffffff20}
+.echo-phone .phone-v2-feeling-choice[aria-pressed=true],.echo-phone .phone-v2-app[data-phone-app=mood] button[aria-pressed=true],.echo-phone .phone-v2-app[data-phone-app=countdown] button[aria-pressed=true]{outline:2px solid var(--phone-accent);outline-offset:-2px}
+.echo-phone .phone-v2-count-card[data-style=minimal]{background:var(--phone-glass)!important}
+.echo-phone .phone-v2-count-card[data-style=photo]{min-height:240px;display:flex;flex-direction:column;justify-content:center}
+.echo-phone .phone-v2-app[data-phone-app=mood] input[type=range]{accent-color:var(--phone-accent)}
