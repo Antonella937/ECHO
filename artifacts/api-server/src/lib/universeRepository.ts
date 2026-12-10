@@ -18,9 +18,27 @@ function repairJsonText(value: string): string {
   return value.replace(/\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "\uFFFD");
 }
 export function repairUniverseJson(state: Record<string, unknown>): Record<string, unknown> {
-  return JSON.parse(JSON.stringify(state, (_key, value) =>
+  const clean=JSON.parse(JSON.stringify(state, (_key, value) =>
     typeof value === "string" ? repairJsonText(value) : value
   )) as Record<string, unknown>;
+  // Repair the specific legacy autonomy bug through normal revision-checked saves.
+  // A simulated fan has the post owner's storage ID, but is not that account.
+  if(Array.isArray(clean.comments)&&Array.isArray(clean.posts)){
+    const comments=clean.comments as Record<string,unknown>[];
+    const posts=new Map((clean.posts as Record<string,unknown>[]).map(p=>[p.id,p]));
+    const byId=new Map(comments.map(c=>[c.id,c]));
+    const repaired=new Set<unknown>();
+    for(const c of comments){
+      const parent=byId.get(c.parentId),post=posts.get(c.postId);
+      if(c.origin==="autonomy"&&parent?.guestHandle&&parent.postId===c.postId&&post&&parent.authorId===post.authorId&&c.replyToAuthorId===post.authorId){
+        c.parentId=null;c.replyToAuthorId=null;repaired.add(c.id);
+      }
+    }
+    if(repaired.size&&Array.isArray(clean.notifications))for(const notice of clean.notifications as Record<string,unknown>[]){
+      if(notice.kind==="reply"&&repaired.has(notice.commentId))notice.kind="comment";
+    }
+  }
+  return clean;
 }
 
 export class StructuralLimitError extends Error {
