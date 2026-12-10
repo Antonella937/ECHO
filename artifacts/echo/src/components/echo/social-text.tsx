@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { useSocial } from '@/store/social-store';
+import { inlineFormatMatches, italicContent } from '@/lib/inline-format';
 
 const TOKEN = /(@[a-zA-Z0-9_][a-zA-Z0-9_.]{0,29}|#[\p{L}\p{N}_]{1,80})/gu;
 
@@ -8,10 +9,9 @@ const TOKEN = /(@[a-zA-Z0-9_][a-zA-Z0-9_.]{0,29}|#[\p{L}\p{N}_]{1,80})/gu;
  * Supports ***bold italic***, **bold**, *italic*, __underline__, and <u>underline</u>.
  * User text is never inserted as HTML. */
 function formatInline(source: string, renderPlain: (text: string, key: string) => ReactNode, prefix = 'f'): ReactNode[] {
-  const pattern = /(\*\*\*[\s\S]+?\*\*\*|\*\*[\s\S]+?\*\*|(?<!\*)\*(?![\s*])[^*]+?(?<!\s)\*(?!\*)|__[\s\S]+?__|<u>[\s\S]+?<\/u>)/g;
   const output: ReactNode[] = [];
   let last = 0;
-  for (const match of source.matchAll(pattern)) {
+  for (const match of inlineFormatMatches(source)) {
     const at = match.index ?? 0;
     if (at > last) output.push(renderPlain(source.slice(last, at), `${prefix}-${last}`));
     const token = match[0];
@@ -19,7 +19,7 @@ function formatInline(source: string, renderPlain: (text: string, key: string) =
     if (token.startsWith('***')) output.push(<strong key={key}><em>{formatInline(token.slice(3, -3), renderPlain, key)}</em></strong>);
     else if (token.startsWith('**')) output.push(<strong key={key}>{formatInline(token.slice(2, -2), renderPlain, key)}</strong>);
     else if (token.startsWith('*')) {
-      const inner = token.slice(1, -1);
+      const inner = italicContent(token);
       // Longer italic passages are Kindroid's narrative/action segments;
       // brief italic emphasis in dialogue keeps its normal text color.
       const before = source.slice(0, at);
