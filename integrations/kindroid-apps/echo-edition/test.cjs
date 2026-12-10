@@ -1354,7 +1354,7 @@ test("notification tones respect mute and default and can recover a suspended au
 test("audio unlock respects enabled per-chat tones with global sound off",async()=>{
  const ctx=screenModel();
  ctx.FakeAudio=class{constructor(){this.state="suspended";}async resume(){this.state="running";}};
- vm.runInContext('window.AudioContext=FakeAudio;state=empty();state.preferences.sound="off";state.profiles.push({id:"a",name:"A",bio:"",type:"user"},{id:"b",name:"B",bio:"",type:"npc"},{id:"c",name:"C",bio:"",type:"npc"});state.chats=[{members:["b","c"],sound:"chime"},{members:["a","b"],sound:"default"}];',ctx);
+ vm.runInContext('window.AudioContext=FakeAudio;state=validate(empty());state.preferences.sound="off";state.profiles.push({id:"a",name:"A",bio:"",type:"user"},{id:"b",name:"B",bio:"",type:"npc"},{id:"c",name:"C",bio:"",type:"npc"});state.chats=[{members:["b","c"],sound:"chime"},{members:["a","b"],sound:"default"}];',ctx);
  assert.equal(vm.runInContext('notificationAudioWanted(state,"a")',ctx),false);
  vm.runInContext('state.chats[1].sound="soft"',ctx);
  assert.equal(vm.runInContext('notificationAudioWanted(state,"a")',ctx),true);
