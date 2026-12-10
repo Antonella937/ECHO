@@ -1,3 +1,4 @@
+import MemeMaker from '@/components/echo/meme-maker';
 import { usePostComposeText } from '@/lib/post-compose-translations';
 import { useLanguage } from '@/lib/i18n';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -129,7 +130,7 @@ export default function CreatePage() {
     }
   };
 
-  const onFiles = async (list: FileList | null) => {
+  const onFiles = async (list: FileList | File[] | null) => {
     const files = list ? Array.from(list) : [];
     if (fileRef.current) fileRef.current.value = '';
     if (!files.length || busy) return;
@@ -418,6 +419,7 @@ export default function CreatePage() {
             </div>}
           </div>}
         </section>}
+        <MemeMaker key={universeId+":"+me.id} universeId={universeId} characterId={me.id} es={language==="es"} disabled={busy} onUse={file=>void onFiles([file])}/>
         <input ref={fileRef} type="file" accept="image/*,video/mp4,video/webm" multiple={mode === 'post'} className="hidden" disabled={busy} onChange={(e) => onFiles(e.target.files)} data-testid="input-file" />
         {mediaSource === 'upload' && (image ? (
           <div className="relative overflow-hidden rounded-[22px] bg-card py-0">
