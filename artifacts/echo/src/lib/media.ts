@@ -161,7 +161,7 @@ export function isMediaUnavailable(ref: string, source?: MediaSource): boolean {
   if (!ref.trim()) return true;
   if (!ref.startsWith('/objects/') && !ref.startsWith('/api/storage/objects/')) return !resolveMedia(ref,source);
   const url=privateMediaUrl(ref,source);
-  return !privateMediaCache.has(url) && (privateMediaAttempts.get(url) ?? 0)>=3 && !privateMediaRetryTimers.has(url);
+  return !privateMediaCache.has(url) && (privateMediaAttempts.get(url) ?? 0)>=3 && !privateMediaRetryTimers.has(url) && !privateMediaPending.has(url) && !privateMediaQueued.has(url);
 }
 
 function loadPrivateMedia(url: string, priority = false) {
@@ -174,7 +174,7 @@ function loadPrivateMedia(url: string, priority = false) {
     return;
   }
   if (privateMediaCache.has(url) || privateMediaPending.has(url)) return;
-  if ((privateMediaAttempts.get(url) ?? 0) >= 3 || Date.now() - (privateMediaFailures.get(url) ?? -Infinity) < PRIVATE_MEDIA_RETRY_MS) return;
+  if (Date.now() - (privateMediaFailures.get(url) ?? -Infinity) < PRIVATE_MEDIA_RETRY_MS) return;
   privateMediaQueued.add(url);
   if (priority) privateMediaQueue.unshift(url);
   else privateMediaQueue.push(url);
