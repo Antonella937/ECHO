@@ -975,3 +975,19 @@ Object.assign(module.exports,{worldContinuity,worldContinuityContext,worldOutfit
 Object.assign(module.exports,{textMembersAllowed,textEntryOk,phoneTextRows,phoneTextThreads,deliverPhoneText,phoneTextEligible,phoneTextPrompt,applyPhoneText,reactPhoneText,phoneTextPair,phoneTextStartEligible,phoneTextStartTargets,phoneTextStartPrompt,applyPhoneTextStart,phoneTextPresence,phoneTextVoiceAllowed,phoneTextVoiceChoice,phoneTextVoiceRoute,smsVoiceReceiptOk});
 
 Object.assign(module.exports,{peerAllowed,nativePhoneContext});
+
+
+function directChatReply(s,id,c){const last=c?.messages.at(-1);return !!(c?.kind==="dm"&&last?.source==="manual"&&last.author!==id&&s.profiles.some(p=>p.id===last.author&&p.type==="user")&&s.profiles.some(p=>p.id===id&&p.type==="kin"));}
+function applyFastChatEdit(s,p){
+ if(!p||!idOk(p.channel)||!idOk(p.actor)||!s.profiles.some(x=>x.id===p.actor)||!["send","pin","read"].includes(p.op))throw Error("Invalid chat edit");
+ const c=s.chats.find(x=>x.id===p.channel);if(!c)throw Error("Conversation unavailable");
+ if(p.op==="pin"){if(typeof p.pinned!=="boolean")throw Error("Invalid pin");const old=!!c.pinnedBy?.includes(p.actor);if(old===p.pinned)return false;c.pinnedBy=(c.pinnedBy||[]).filter(x=>x!==p.actor);if(p.pinned)c.pinnedBy.push(p.actor);return true;}
+ if(!c.members.includes(p.actor))throw Error("Conversation unavailable");
+ if(p.op==="read"){if(!idOk(p.messageId))throw Error("Invalid read cursor");const at=c.messages.findIndex(m=>m.id===p.messageId),old=c.messages.findIndex(m=>m.id===c.readBy?.find(r=>r.id===p.actor)?.messageId);if(at<0)throw Error("Message unavailable");if(at<=old)return false;c.readBy=(c.readBy||[]).filter(r=>r.id!==p.actor);c.readBy.push({id:p.actor,messageId:p.messageId});return true;}
+ if(!idOk(p.messageId)||!string(p.text,MAX_CHAT_TEXT)||!p.text.trim()||!Number.isFinite(p.at)||p.at<0)throw Error("Invalid message");
+ const old=c.messages.find(m=>m.id===p.messageId);if(old){if(old.author!==p.actor||old.text!==p.text.trim()||old.source!=="manual")throw Error("Message identity conflict");return false;}
+ if(c.ended||c.messages.length>=MAX_CHAT||dmRequestState(s,c,p.actor)!=="normal"||c.dmDecision?.status==="rejected")throw Error("Conversation unavailable or full");
+ c.messages.push({id:p.messageId,author:p.actor,text:p.text.trim(),at:p.at,source:"manual"});return true;
+}
+
+Object.assign(module.exports,{directChatReply,applyFastChatEdit});
