@@ -275,7 +275,7 @@ router.get("/group-dms/:groupId/messages", async (req, res) => {
   if (!group.rows.length) { res.status(404).json({ error: "GROUP_NOT_FOUND" }); return; }
   await reconcileKindroidGroupHistory(req.userId!, universeId, groupId);
   const messages = await db.execute(sql`SELECT id, group_id AS "groupId", sender_id AS "senderId",
-    body AS text, attachments, read_by AS "readBy", quote_message_id AS "quoteMessageId", pinned_at AS "pinnedAt", pinned_by AS "pinnedBy",
+    body AS text, attachments, read_by AS "readBy", quote_message_id AS "quoteMessageId", pinned_at AS "pinnedAt", pinned_by AS "pinnedBy", reactions, saved_by AS "savedByIds",
     created_at AS "createdAt" FROM echo_group_messages
     WHERE owner_id = ${req.userId!} AND universe_id = ${universeId} AND group_id = ${groupId}
     ORDER BY created_at DESC,id DESC LIMIT 100`);
@@ -633,6 +633,39 @@ router.post("/group-dms/:groupId/rewind", async(req,res)=>{
  }catch{res.status(503).json({error:"GROUP_REWIND_FAILED"});}
 });
 
+// Per-character reactions/favorites, and safe local edits of an unlinked latest turn.
+router.patch("/group-dms/:groupId/messages/:messageId/actions",async(req,res)=>{
+ const p=scope.extend({reaction:z.enum(["❤️","😂","😮","😢","🔥","👍","🖤"]).optional(),favorite:z.boolean().optional(),text:z.string().trim().min(1).max(10000).optional()}).strict().refine(v=>[v.reaction,v.favorite,v.text].filter(x=>x!==undefined).length===1).safeParse(req.body);
+ const g=id.safeParse(req.params.groupId),m=id.safeParse(req.params.messageId);
+ if(!p.success||!g.success||!m.success){res.status(400).json({error:"INVALID_MESSAGE_ACTION"});return;}
+ const {universeId,actorId,reaction,favorite,text}=p.data,ownerId=req.userId!,groupId=g.data,messageId=m.data;
+ try{
+ const result=await db.transaction(async tx=>{
+  const [u]=await tx.select().from(echoUniversesTable).where(and(eq(echoUniversesTable.ownerId,ownerId),eq(echoUniversesTable.universeId,universeId))).for("update").limit(1);
+  if(!u||u.archivedAt||u.deletedAt||u.state.currentCharacterId!==actorId)return {status:403,error:"INVALID_IDENTITY"};
+  const group=(await tx.execute(sql`SELECT participant_ids,kindroid_group_id,autonomy_enabled,autonomy_claim_id FROM echo_group_conversations WHERE owner_id=${ownerId} AND universe_id=${universeId} AND id=${groupId} FOR UPDATE`)).rows[0];
+  if(!group||!Array.isArray(group.participant_ids)||!group.participant_ids.includes(actorId))return {status:403,error:"GROUP_NOT_ACCESSIBLE"};
+  const target=(await tx.execute(sql`SELECT sender_id,body,reactions,saved_by FROM echo_group_messages WHERE owner_id=${ownerId} AND universe_id=${universeId} AND group_id=${groupId} AND id=${messageId} FOR UPDATE`)).rows[0];
+  if(!target)return {status:404,error:"MESSAGE_NOT_FOUND"};
+  if(text!==undefined){
+   if(target.sender_id!==actorId)return {status:403,error:"NOT_OWN_MESSAGE"};
+   if(group.kindroid_group_id||group.autonomy_enabled||group.autonomy_claim_id||await hasSharedChannelBinding({ownerId,universeId,kind:"group",channelId:groupId}))return {status:409,error:"EDIT_LINKED_OR_ACTIVE_GROUP"};
+   const latest=(await tx.execute(sql`SELECT id FROM echo_group_messages WHERE owner_id=${ownerId} AND universe_id=${universeId} AND group_id=${groupId} ORDER BY created_at DESC,id DESC LIMIT 1`)).rows[0];
+   const setup=(u.state.creatorSetup??{}) as Record<string,unknown>;
+   if(latest?.id!==messageId||JSON.stringify(setup.canonKnowledgeEvents??[]).includes("group:"+groupId+":"+messageId))return {status:409,error:"EDIT_HISTORY_OR_CANON"};
+   await tx.execute(sql`UPDATE echo_group_messages SET body=${text} WHERE owner_id=${ownerId} AND universe_id=${universeId} AND group_id=${groupId} AND id=${messageId}`);
+   return {status:200,text};
+  }
+  const reactions={...((target.reactions??{}) as Record<string,string>)};
+  const saved=new Set(asArray(target.saved_by));
+  if(reaction!==undefined){if(reactions[actorId]===reaction)delete reactions[actorId];else reactions[actorId]=reaction;}
+  if(favorite!==undefined){if(favorite)saved.add(actorId);else saved.delete(actorId);}
+  const savedByIds=[...saved];
+  await tx.execute(sql`UPDATE echo_group_messages SET reactions=${JSON.stringify(reactions)}::jsonb,saved_by=${JSON.stringify(savedByIds)}::jsonb WHERE owner_id=${ownerId} AND universe_id=${universeId} AND group_id=${groupId} AND id=${messageId}`);
+  return {status:200,reactions,savedByIds};
+ });res.status(result.status).json(result);
+ }catch{res.status(503).json({error:"MESSAGE_ACTION_FAILED"});}
+});
 router.delete("/group-dms/:groupId/messages/:messageId", async (req, res) => {
   const parsed = scope.safeParse(req.query);
   if (!parsed.success || !id.safeParse(req.params.groupId).success || !id.safeParse(req.params.messageId).success) { res.status(400).json({error:"INVALID_MESSAGE"}); return; }
