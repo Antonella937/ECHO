@@ -1,3 +1,5 @@
+import { incomingDmFingerprint } from "../autonomy/executor";
+import { bridgeFingerprint } from "./echo-bridge-dm";
 import { bridgeScopeMatches, bridgeTurnMatches, echoBridgeDmProvider } from "./echo-bridge-dm";
 import { hybridPeerProvider } from "./hybrid-peer-bridge";
 import { characterEngine } from './character-engine';
@@ -902,7 +904,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
         if(bridgeTarget&&bridgeTurnMatches(bridgeScope,requested.createdAt)){
           selectedProvider=echoBridgeDmProvider({...bridgeScope,kinId,messageId:requested.id,createdAt:requested.createdAt,prompt:outgoingPrompt,
             history:activeThread.filter(m=>m.id!==requested.id&&!m.storyId&&!m.hiddenForIds?.includes(input.characterId)&&new Date(m.createdAt).getTime()<new Date(requested.createdAt).getTime()).slice(0,8).map(m=>({speaker:m.senderId===input.characterId?"character":"user",text:m.text})),
-            knownContext:socialContext,beforeSubmit:()=>claimBridgeDmReceipt(ownerId,bridgeScope.universeId,input.characterId,requested.id,snapshot.revision)});
+            knownContext:socialContext,beforeSubmit:()=>claimBridgeDmReceipt(ownerId,bridgeScope.universeId,input.characterId,requested.id,snapshot.revision,bridgeFingerprint(incomingDmFingerprint(requested)))});
         }else selectedProvider = kindroidDmProvider(outgoingPrompt, kinId,
           // The selected story already has its exact visual and audio evidence.
           // Never inject previously viewed stories again as a new DM event.
