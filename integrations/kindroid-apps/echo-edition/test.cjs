@@ -1589,3 +1589,18 @@ test("Canon World uses confirmed fictional attendance, not elapsed time alone, f
  assert.equal(c.applyCanonWorld(s,attached,end,make),true);assert.equal(adaptation.memoryId,"career-memory");assert.equal(c.canonAdaptationsOk(s.profiles[0]),true);assert.equal(s.phone[0].kind,"memories");assert.match(s.phone[0].text,/No results, photos or specific interactions/);assert.match(c.canonWorldContext(s,"kin"),/Fictional editorial/);
  assert.equal(c.applyCanonWorld(s,attached,end+60000,make),false);assert.equal(s.phone.filter(e=>e.kind==="memories").length,1);
 });
+
+
+
+test("Event-driven photo autonomy requires explicit consent, recorded attendance and a single reserved attempt",()=>{
+ const c=require("./core.js"),now=Date.parse("2026-12-19T16:00:00Z"),id="kin",a={url:"https://example.com/editorial",title:"Public campaign",calendarId:"event",at:now-86400000,completedAt:now-60000,memoryId:"memory"},s={profiles:[{id,name:"Fictional artist",type:"kin",canonAdaptations:[a]}],phone:[{id:"event",author:id,kind:"calendar",calendar:{status:"confirmed"}},{id:"memory",author:id,kind:"memories",secretTitle:"Fictional editorial",text:"private detail"}]};
+ assert.equal(c.canonPhotoCandidate(s,id,now),null);assert.ok(c.canonPhotoConfigure(s,id,"event",true));
+ const event=c.canonPhotoCandidate(s,id,now);assert.equal(event.calendarId,"event");
+ const prompt=c.nativePhotoPrompt(s,{id,theme:"Studio portrait",canonEvent:event});assert.match(prompt,/AI-generated fictional/);assert.match(prompt,/not documentary evidence/);assert.doesNotMatch(prompt,/private detail/);
+ assert.equal(c.canonPhotoCandidate(s,id,now+86400000),null);
+ assert.ok(c.canonPhotoReserve(s,id,"event","photo-job",now));assert.equal(c.canonPhotoCandidate(s,id,now),null);assert.equal(c.canonPhotoReserve(s,id,"event","photo-two",now),false);
+ assert.ok(c.canonAdaptationsOk(s.profiles[0]));assert.equal(c.canonPhotoShareAllowed(s,{author:id,id:"photo-job"}),true);
+ c.canonPhotoConfigure(s,id,"event",false);assert.equal(c.canonPhotoShareAllowed(s,{author:id,id:"photo-job"}),false);
+ c.canonPhotoConfigure(s,id,"event",true);s.phone[0].calendar.status="cancelled";assert.equal(c.canonPhotoShareAllowed(s,{author:id,id:"photo-job"}),false);
+ assert.equal(c.canonPhotoShareAllowed(s,{author:id,id:"ordinary-photo"}),true);
+});
