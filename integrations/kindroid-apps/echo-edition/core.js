@@ -873,7 +873,7 @@ function socialAcceptOffer(s,id,target,now=Date.now()){
 }
 function socialAcceptPrompt(s,id,target){
  const x=socialAcceptOffer(s,id,target);if(!x)return "SKIP";
- const names=s.profiles.filter(p=>x.c.members.includes(p.id)).map(p=>({name:p.name,bio:p.bio?.slice(0,300)}));
+ const names=s.profiles.filter(p=>x.c.members.includes(p.id)).map(p=>({name:p.name,...(p.id===id?{bio:p.bio?.slice(0,300)}:{})}));
  return ("Decide only for your own fictional character whether to accept this immediate invitation at "+x.place.name+". Both are currently in the same fictional public venue. Return ACCEPT, DECLINE or SKIP only. Do not invent an interaction, promise, dialogue, activity, or another person's decision. Invitation: "+JSON.stringify(x.m.text)+" Characters: "+JSON.stringify(names)+" Authorized conversation: "+x.c.messages.slice(-6).map(m=>m.text.slice(0,250)).join(" | ")).slice(0,4800);
 }
 function applySocialAccept(s,id,target,raw,at,receipt,makeId){
@@ -885,7 +885,7 @@ function applySocialAccept(s,id,target,raw,at,receipt,makeId){
  c.messages.push({id:makeId(),author:id,source:"auto",receipt,at,text:decision==="ACCEPT"?(es?"¡Dale! Nos encontramos en "+place.name+".":"Sure! Let's meet at "+place.name+"."):(es?"Ahora no puedo, quizás otro día.":"Not right now, maybe another day.")});
  if(decision==="ACCEPT")for(const actor of c.members){
   const peer=c.members.find(p=>p!==actor),name=s.profiles.find(p=>p.id===peer)?.name;
-  s.phone.unshift({id:makeId(),author:actor,kind:"memories",at,text:es?"Acordamos encontrarnos con "+name+" en "+place.name+". No se registró ninguna actividad realizada.":"Agreed to meet "+name+" at "+place.name+". No completed activity was recorded.",secretTitle:(es?"Encuentro acordado en ":"Agreed meeting at ")+place.name,secretGenerated:true,secretDate:calendarDay(at,place.world==="seoul"?"Asia/Seoul":"America/Argentina/Buenos_Aires"),worldMemory:{kind:"agreement",place:place.id,placeName:place.name,since:Math.max(...m.worldInvite.arrivals),observed:at,peer,channel:c.id}});
+  s.phone.unshift({id:makeId(),author:actor,kind:"memories",at,text:es?"Acordamos encontrarnos con "+name+" en "+place.name+". No se registró ninguna actividad realizada.":"Agreed to meet "+name+" at "+place.name+". No completed activity was recorded.",secretTitle:((es?"Encuentro acordado en ":"Agreed meeting at ")+place.name).slice(0,120),secretGenerated:true,secretDate:calendarDay(at,place.world==="seoul"?"Asia/Seoul":"America/Argentina/Buenos_Aires"),worldMemory:{kind:"agreement",place:place.id,placeName:place.name,since:Math.max(...m.worldInvite.arrivals),observed:at,peer,channel:c.id}});
  }
  return true;
 }
