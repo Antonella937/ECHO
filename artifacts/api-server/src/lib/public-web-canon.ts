@@ -5,11 +5,11 @@ import {z} from "zod";
 import {readUniverse} from "./universeRepository";
 export const publicQuery=z.string().trim().min(3).max(120).refine(q=>!/[\x00-\x1f\x7f@]|https?:|www\.|(?:\d[\s().-]*){7,}|\b(?:password|phone number|home address|private address|contrase[nñ]a|domicilio|tel[eé]fono|d[oó]nde vive|where does .* live)\b/i.test(q));
 export const publicIdentity=z.string().trim().min(3).max(70).regex(/^[\p{L}\p{N} .,'’()-]+$/u).refine(q=>/[\p{L}]/u.test(q)&&publicQuery.safeParse(q).success);
-export const webSettings=z.object({enabled:z.boolean(),publicName:z.union([z.literal(""),publicIdentity]),team:z.union([z.literal(""),publicIdentity]),canonEnabled:z.boolean(),shareTeam:z.boolean()}).strict().refine(v=>!v.canonEnabled||!!v.publicName);
+export const webSettings=z.object({enabled:z.boolean(),publicName:z.union([z.literal(""),publicIdentity]),team:z.union([z.literal(""),publicIdentity]),canonEnabled:z.boolean(),shareTeam:z.boolean(),autoRefresh:z.boolean().default(false)}).strict().refine(v=>!v.canonEnabled||!!v.publicName);
 export type WebSettings=z.infer<typeof webSettings>;
 export type Scope={owner:string;universe:string;actor:string};
 export type Source={title:string;url:string;snippet:string};
-const empty:WebSettings={enabled:false,publicName:"",team:"",canonEnabled:false,shareTeam:false};
+const empty:WebSettings={enabled:false,publicName:"",team:"",canonEnabled:false,shareTeam:false,autoRefresh:false};
 const source=z.object({title:z.string().min(1).max(180),url:z.string().max(500).refine(v=>{try{const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password&&/^[a-z0-9.-]+$/i.test(u.hostname)&&!/\s|\\/.test(v);}catch{return false;}}),snippet:z.string().max(400)}).strict();
 export const publicSourceList=z.array(source).max(4);
 const norm=(v:string)=>v.normalize("NFKD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
@@ -24,10 +24,10 @@ export function publicDmQuery(message:string){
 }
 export async function characterExists(s:Scope){const snap=await readUniverse(s.owner,s.universe);const v=snap.state as {primaryCharacterId?:string;characters?:{id:string;archived?:boolean;name?:string;handle?:string}[]}|null;return !!v?.characters?.some(c=>c.id===s.actor&&!c.archived)&&v?.primaryCharacterId!==s.actor;}
 export async function getWebSettings(s:Scope):Promise<WebSettings>{
- const r=(await db.execute(sql`SELECT enabled,public_name,professional_team,canon_enabled,share_team FROM echo_phone_web_settings WHERE owner_id=${s.owner} AND universe_id=${s.universe} AND character_id=${s.actor}`)).rows[0];
- return r?webSettings.parse({enabled:r.enabled,publicName:r.public_name,team:r.professional_team,canonEnabled:r.canon_enabled,shareTeam:r.share_team}):empty;
+ const r=(await db.execute(sql`SELECT enabled,public_name,professional_team,canon_enabled,share_team,auto_refresh FROM echo_phone_web_settings WHERE owner_id=${s.owner} AND universe_id=${s.universe} AND character_id=${s.actor}`)).rows[0];
+ return r?webSettings.parse({enabled:r.enabled,publicName:r.public_name,team:r.professional_team,canonEnabled:r.canon_enabled,shareTeam:r.share_team,autoRefresh:r.auto_refresh}):empty;
 }
-export async function saveWebSettings(s:Scope,v:WebSettings){await db.execute(sql`INSERT INTO echo_phone_web_settings(owner_id,universe_id,character_id,enabled,public_name,professional_team,canon_enabled,share_team) VALUES(${s.owner},${s.universe},${s.actor},${v.enabled},${v.publicName},${v.team},${v.canonEnabled},${v.shareTeam}) ON CONFLICT(owner_id,universe_id,character_id) DO UPDATE SET enabled=excluded.enabled,public_name=excluded.public_name,professional_team=excluded.professional_team,canon_enabled=excluded.canon_enabled,share_team=excluded.share_team`);}
+export async function saveWebSettings(s:Scope,v:WebSettings){await db.execute(sql`INSERT INTO echo_phone_web_settings(owner_id,universe_id,character_id,enabled,public_name,professional_team,canon_enabled,share_team,auto_refresh) VALUES(${s.owner},${s.universe},${s.actor},${v.enabled},${v.publicName},${v.team},${v.canonEnabled},${v.shareTeam},${v.autoRefresh}) ON CONFLICT(owner_id,universe_id,character_id) DO UPDATE SET enabled=excluded.enabled,public_name=excluded.public_name,professional_team=excluded.professional_team,canon_enabled=excluded.canon_enabled,share_team=excluded.share_team,auto_refresh=excluded.auto_refresh`);}
 export async function getWebHistory(s:Scope){return (await db.execute(sql`SELECT id,query,kind,status,results,created_at FROM echo_phone_web_search WHERE owner_id=${s.owner} AND universe_id=${s.universe} AND character_id=${s.actor} ORDER BY created_at DESC LIMIT 60`)).rows;}
 export async function getCanon(s:Scope){const v=await getWebSettings(s);return (await db.execute(sql`SELECT id,kind,title,url,snippet,status,found_at FROM echo_phone_canon_reference WHERE owner_id=${s.owner} AND universe_id=${s.universe} AND character_id=${s.actor} AND ((kind='career' AND identity=${v.publicName}) OR (kind='team' AND identity=${v.team})) ORDER BY found_at DESC LIMIT 100`)).rows;}
 export async function reviewCanon(s:Scope,id:string,status:"approved"|"dismissed"){const v=await getWebSettings(s);if(!v.enabled||!v.canonEnabled)return false;const r=await db.execute(sql`UPDATE echo_phone_canon_reference SET status=${status} WHERE owner_id=${s.owner} AND universe_id=${s.universe} AND character_id=${s.actor} AND id=${id} AND ((kind='career' AND identity=${v.publicName}) OR (kind='team' AND identity=${v.team})) RETURNING id`);return !!r.rows[0];}
