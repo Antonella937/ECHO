@@ -389,6 +389,41 @@ function intimacyAutoCapture(s,now=Date.now(),makeId){if(!s.autonomy?.enabled||t
 function worldPlaceMetaOk(p){return (p.kind===undefined||string(p.kind,32)&&/^[a-z-]+$/.test(p.kind))&&(p.lore===undefined||string(p.lore,500))&&(p.rooms===undefined||Array.isArray(p.rooms)&&p.rooms.length<=20&&p.rooms.every(x=>string(x,80)&&!!x.trim()))&&(p.canon===undefined||string(p.canon,64)&&/^[a-z0-9-]+$/.test(p.canon))&&(p.resident===undefined||string(p.resident,80))&&(p.architecture===undefined||["house","apartment"].includes(p.architecture));}
  // World travel is deterministic fictional calendar activity, never a generation request.
 // Fictional flight itineraries are explicitly entered calendar events, never real tracking.
+// Stable scheduling identity ignores cosmetic edits, but changes when the itinerary or audience changes.
+function worldCalendarStamp(e){
+ const q=e.calendar||{},f=q.flight;
+ return JSON.stringify([e.author,e.date||null,q.status,q.category||null,q.repeat,q.zone,q.allDay,q.day||null,q.end||null,q.location||"",q.source||null,[...(q.participants||[])].sort(),f?[f.from,f.to,f.destination||null]:null]);
+}
+function worldCalendarLinkOk(p){
+ const x=p.calendarTrip;
+ return x===undefined||!!x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).length===2&&idOk(x.eventId)&&string(x.stamp,4000)&&!!x.stamp&&p.route==="streets"&&!p.flight&&!p.outing;
+}
+function worldCalendarReconcilePlan(s,attached=null,now=Date.now()){
+ if(!Number.isFinite(now))return null;
+ for(const p of s.positions){
+  if(attached&&!attached.has(p.character)||!s.profiles.some(q=>q.id===p.character&&q.type==="kin"))continue;
+  const link=p.calendarTrip||p.flight;
+  if(!link||p.flight?.detached)continue;
+  const e=calendarRows(s,p.character).find(e=>e.id===link.eventId&&e.calendar?.status==="confirmed");
+  let stale=!e||link.stamp!==undefined&&worldCalendarStamp(e)!==link.stamp;
+  if(p.flight&&e){
+   const f=e.calendar.flight;
+   stale=stale||!f||!worldFlightMetaOk(e,s)||p.flight.phase==="airport"&&p.to!==f.from||p.flight.phase==="air"&&(p.from!==f.from||p.to!==f.to||p.start!==Date.parse(e.date)||p.end!==Date.parse(e.calendar.end))||p.flight.phase==="transfer"&&p.to!==f.destination;
+  }
+  if(!stale)continue;
+  const next={...p};
+  // A flight already simulated in the air retains the original route and arrival, not an edited destination.
+  if(p.flight?.phase==="air"){next.flight={...p.flight,detached:true};}
+  else {delete next.flight;delete next.calendarTrip;}
+  return next;
+ }
+ return null;
+}
+function reconcileWorldCalendar(s,now=Date.now()){
+ let changed=false,plan;
+ while((plan=worldCalendarReconcilePlan(s,null,now))){s.positions=s.positions.map(p=>p.character===plan.character?plan:p);changed=true;}
+ return changed;
+}
 function worldFlightMetaOk(e,s){
  const q=e.calendar,f=q?.flight;if(f===undefined)return true;
  if(!f||typeof f!=="object"||Array.isArray(f)||Object.keys(f).some(k=>!["from","to","destination"].includes(k)))return false;
@@ -409,11 +444,11 @@ function worldFlightPlan(s,attached,now=Date.now()){
   const landMinutes=to=>Math.max(5,Math.min(55,Math.ceil(Math.hypot(to.x-from.x,to.y-from.y)*.6)));
   let plan=null;
   if(now<depart&&from.id!==origin.id&&city(from)===city(origin)&&pos.flight?.eventId!==e.id){
-   const minutes=landMinutes(origin);if(now+minutes*60000<=depart-15*60000)plan={from:from.id,to:origin.id,start:now,end:now+minutes*60000,route:"streets",flight:{eventId:e.id,phase:"airport"}};
-  }else if(now>=depart&&now<end&&from.id===origin.id&&pos.end<=depart){
-   plan={from:origin.id,to:arrival.id,start:depart,end,route:"flight",flight:{eventId:e.id,phase:"air"}};
-  }else if(now>=end&&from.id===arrival.id&&pos.flight?.eventId===e.id&&pos.flight.phase==="air"&&f.destination){
-   const to=s.places.find(p=>p.id===f.destination);if(to&&city(to)===city(arrival))plan={from:from.id,to:to.id,start:now,end:now+landMinutes(to)*60000,route:"streets",flight:{eventId:e.id,phase:"transfer"}};
+   const minutes=landMinutes(origin);if(now+minutes*60000<=depart-15*60000)plan={from:from.id,to:origin.id,start:now,end:now+minutes*60000,route:"streets",flight:{eventId:e.id,phase:"airport",stamp:worldCalendarStamp(e)}};
+  }else if(now>=depart&&now<end&&now-depart<=15*60000&&from.id===origin.id&&pos.end<=depart){
+   plan={from:origin.id,to:arrival.id,start:depart,end,route:"flight",flight:{eventId:e.id,phase:"air",stamp:worldCalendarStamp(e)}};
+  }else if(now>=end&&from.id===arrival.id&&pos.flight?.eventId===e.id&&pos.flight.phase==="air"&&!pos.flight.detached&&(!pos.flight.stamp||pos.flight.stamp===worldCalendarStamp(e))&&pos.start===depart&&pos.end===end&&f.destination){
+   const to=s.places.find(p=>p.id===f.destination);if(to&&city(to)===city(arrival))plan={from:from.id,to:to.id,start:now,end:now+landMinutes(to)*60000,route:"streets",flight:{eventId:e.id,phase:"transfer",stamp:worldCalendarStamp(e)}};
   }
   if(plan)choices.push({character:id,...plan});
  }
@@ -421,7 +456,7 @@ function worldFlightPlan(s,attached,now=Date.now()){
 }
 function worldFlightPositionOk(p,s){
  const f=p.flight;if(f===undefined)return p.route!=="flight";
- if(!f||!idOk(f.eventId)||!["airport","air","transfer"].includes(f.phase)||Object.keys(f).some(k=>!["eventId","phase"].includes(k)))return false;
+ if(!f||!idOk(f.eventId)||!["airport","air","transfer"].includes(f.phase)||Object.keys(f).some(k=>!["eventId","phase","stamp","detached"].includes(k))||(f.stamp!==undefined&&(!string(f.stamp,4000)||!f.stamp))||(f.detached!==undefined&&(f.detached!==true||f.phase!=="air")))return false;
  if(f.phase!=="air")return p.route==="streets";
  const a=s.places.find(x=>x.id===p.from),b=s.places.find(x=>x.id===p.to);
  return p.route==="flight"&&a?.kind==="airport"&&b?.kind==="airport"&&(a.world||"buenos-aires")!==(b.world||"buenos-aires")&&p.end>p.start;
@@ -435,7 +470,7 @@ function worldTravelPlan(s,attached,now=Date.now()){
   if(!from||pos.end>now||worldFlightReserved(s,id,now))continue;
   const events=[];
   for(const e of calendarRows(s,id)){
-   const q=e.calendar;if(!q||q.status!=="confirmed"||q.category==="routine"||q.allDay||!e.date||!calendarZoneOk(q.zone))continue;
+   const q=e.calendar;if(!q||q.status!=="confirmed"||q.category==="routine"||q.flight||q.allDay||!e.date||!calendarZoneOk(q.zone))continue;
    const original=Date.parse(e.date),day=calendarDay(now,q.zone),clock=calendarClock(original,q.zone);
    for(const d of [calendarShift(day,-1),day,calendarShift(day,1)]){
     if(!calendarOccurrence(e,d,q.zone))continue;
@@ -454,7 +489,7 @@ function worldTravelPlan(s,attached,now=Date.now()){
   if(matches.length!==1||matches[0].id===from.id)continue;
   const to=matches[0],minutes=Math.max(5,Math.min(55,Math.ceil(Math.hypot(to.x-from.x,to.y-from.y)*.6))),remaining=(event.start-now)/60000;
   if(remaining>minutes+5||remaining<minutes||pos.start>=event.start-(minutes+5)*60000)continue;
-  choices.push({character:id,from:from.id,to:to.id,start:now,end:now+minutes*60000,route:"streets",eventStart:event.start});
+  choices.push({character:id,from:from.id,to:to.id,start:now,end:now+minutes*60000,route:"streets",calendarTrip:{eventId:event.e.id,stamp:worldCalendarStamp(event.e)},eventStart:event.start});
  }
  choices.sort((a,b)=>a.eventStart-b.eventStart||a.character.localeCompare(b.character));
  if(!choices.length)return null;
@@ -494,7 +529,7 @@ function worldRoutinePlan(s,attached,now=Date.now()){
   if(w.end-now<(minutes+15)*60000)continue;
   // A manually changed position during this block takes precedence.
   if(pos.start>=w.start)continue;
-  choices.push({character:id,from:from.id,to:to.id,start:now,end:now+minutes*60000,route:"streets",due:w.start});
+  choices.push({character:id,from:from.id,to:to.id,start:now,end:now+minutes*60000,route:"streets",calendarTrip:{eventId:w.e.id,stamp:worldCalendarStamp(w.e)},due:w.start});
  }
  choices.sort((a,b)=>a.due-b.due||a.character.localeCompare(b.character));
  if(!choices.length)return null;
@@ -543,10 +578,10 @@ function worldOutingPlan(s,attached,now=Date.now()){
  }
  return null;
 }
-function worldMovementPlan(s,attached,now=Date.now()){return worldFlightPlan(s,attached,now)||worldTravelPlan(s,attached,now)||worldRoutinePlan(s,attached,now)||worldOutingPlan(s,attached,now);}
+function worldMovementPlan(s,attached,now=Date.now()){return worldCalendarReconcilePlan(s,attached,now)||worldFlightPlan(s,attached,now)||worldTravelPlan(s,attached,now)||worldRoutinePlan(s,attached,now)||worldOutingPlan(s,attached,now);}
 function applyWorldTravel(s,attached,now=Date.now(),makeId){
  const plan=worldMovementPlan(s,attached,now);if(!plan)return false;
- if(plan.outing){if(typeof makeId!=="function")return false; s.receipts.push({id:makeId(),author:plan.character,kind:"world_outing",anchor:plan.to,at:now,auto:true,status:"done"}); }
+ if(plan.outing&&!s.positions.some(p=>p.character===plan.character&&p.outing&&p.start===plan.start)){if(typeof makeId!=="function")return false; s.receipts.push({id:makeId(),author:plan.character,kind:"world_outing",anchor:plan.to,at:now,auto:true,status:"done"}); }
  s.positions=s.positions.filter(p=>p.character!==plan.character);s.positions.push(plan);return true;
 }
  // Activities derive from the saved fictional location and clock, never from real device tracking.
@@ -768,7 +803,7 @@ function validate(s){
  const coord=v=>Number.isFinite(v)&&v>=0&&v<=100;
  if(s.places.length>120||s.places.some(p=>!p||!idOk(p.id)||!string(p.name,80)||!coord(p.x)||!coord(p.y)||!worldPlaceMetaOk(p)||(p.world!==undefined&&!["buenos-aires","seoul"].includes(p.world))))throw Error("Invalid places.");
  const places=new Set(s.places.map(p=>p.id));if(places.size!==s.places.length)throw Error("Duplicate places.");
- if(s.positions.some(p=>!p||!ids.has(p.character)||!places.has(p.to)||!(p.from===null||places.has(p.from))||!Number.isFinite(p.start)||!Number.isFinite(p.end)||p.end<p.start||!worldActivityMetaOk(p.activity)||(p.route!==undefined&&!["streets","flight"].includes(p.route))||!worldFlightPositionOk(p,s)||!worldMemoryPositionOk(p)||!worldOutingPositionOk(p))||new Set(s.positions.map(p=>p.character)).size!==s.positions.length)throw Error("Invalid positions.");
+ if(s.positions.some(p=>!p||!ids.has(p.character)||!places.has(p.to)||!(p.from===null||places.has(p.from))||!Number.isFinite(p.start)||!Number.isFinite(p.end)||p.end<p.start||!worldActivityMetaOk(p.activity)||(p.route!==undefined&&!["streets","flight"].includes(p.route))||!worldFlightPositionOk(p,s)||!worldMemoryPositionOk(p)||!worldOutingPositionOk(p)||!worldCalendarLinkOk(p))||new Set(s.positions.map(p=>p.character)).size!==s.positions.length)throw Error("Invalid positions.");
  if(s.relationships.some(r=>!r||!ids.has(r.from)||!ids.has(r.to)||r.from===r.to||!string(r.label,80)||!string(r.note,3000))||new Set(s.relationships.map(r=>JSON.stringify([r.from,r.to]))).size!==s.relationships.length)throw Error("Invalid relationships.");
  normalizePhoneContacts(s);
  if(s.phone.some(p=>!p||!idOk(p.id)||!ids.has(p.author)||!["sms","notes","thoughts","searches","unsent","dreams","memories","ideas","calendar","pulse","keepsake","closet","outfit","inspo","mood","countdown","gallery","voice_memo","mail","screen_time"].includes(p.kind)||!string(p.text,1900)||!Number.isFinite(p.at)))throw Error("Invalid phone entries.");
@@ -1101,7 +1136,7 @@ Object.assign(module.exports,{intimacyDefaults,intimacyData,intimacyValid,intima
 
 Object.assign(module.exports,{pregnancyDefaults,pregnancyData,pregnancyValid,pregnancyActive,pregnancyProgress,intimacyAutoDefaults,intimacyAffection,intimacyAutoCapture});
 
-Object.assign(module.exports,{worldTravelPlan,worldRoutinePlan,worldOutingPlan,worldOutingPositionOk,worldMovementPlan,applyWorldTravel});
+Object.assign(module.exports,{worldCalendarStamp,worldCalendarLinkOk,worldCalendarReconcilePlan,reconcileWorldCalendar,worldTravelPlan,worldRoutinePlan,worldOutingPlan,worldOutingPositionOk,worldMovementPlan,applyWorldTravel});
 
 Object.assign(module.exports,{socialAcceptOffer,socialAcceptPrompt,applySocialAccept,worldInviteOk,socialEncounterPlace,socialInvitePlaces,socialInviteEligible,socialInvitePrompt,applySocialInvite});
 
