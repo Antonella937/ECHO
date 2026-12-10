@@ -10,6 +10,7 @@ import { compressImage, useMediaResolver } from '@/lib/media';
 import { useSocial } from '@/store/social-store';
 import PhonePulse from './phone-pulse';
 import PhoneComms from './phone-comms';
+import PhoneTexts from './phone-texts';
 import PhoneMail from './phone-mail';
 import PhoneExtras from './phone-extras';
 import PhoneMemos from './phone-memos';
@@ -459,7 +460,8 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   const secretApp = screen === 'diary' ? <PhoneSecret account={account} universeId={universeId} es={es} legacy={phone.diary??[]} onExit={()=>open('home')}/> : null;
   if(secretApp) return secretApp;
   if(screen==='mail') return <PhoneMail account={account} universeId={universeId} es={es} initialPeer={phonePeer} onExit={()=>open('home')}/>;
-  const commApp = screen === 'messages' || screen === 'calls' ? <PhoneComms key={screen} account={account} universeId={universeId} es={es} mode={screen} initialPeer={phonePeer} onExit={()=>open('home')}/> : null;
+  if(screen==='messages') return <PhoneTexts account={account} universeId={universeId} es={es} initialPeer={phonePeer} onExit={()=>open('home')}/>;
+  const commApp = screen === 'calls' ? <PhoneComms key={screen} account={account} universeId={universeId} es={es} mode={screen} initialPeer={phonePeer} onExit={()=>open('home')}/> : null;
   if (commApp) return commApp;
   if(screen==='gallery') return <PhoneGallery account={account} universeId={universeId} es={es} isActive={isActive} onExit={()=>open('home')} onWallpaper={ref=>{save({...phone,wallpaper:ref});}} onWidget={ref=>{save({...phone,widgetPhoto:ref});}} onActivate={()=>actions.switchIdentity(account.id)}/>;
   if(screen==='mood'||screen==='countdown') return <PhoneFeelings key={screen} mode={screen} account={account} universeId={universeId} es={es} events={phone.events??[]} track={phone.lastTrack} onExit={()=>open('home')} onPlan={(day,eventId)=>{open('closet');setOutfitSeed({day,eventId});}} onKeep={(title,day,note,eventId)=>{open('keepsakes');setKeepsakeSeed({title,day,note,eventId});}}/>;
