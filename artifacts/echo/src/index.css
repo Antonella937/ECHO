@@ -691,3 +691,17 @@ html.theme-light .echo-phone :not(.phone-wallpaper) > time[class~="text-transpar
 .echo-phone .phone-v2-browser-nav{border-top:1px solid var(--phone-line);background:color-mix(in srgb,var(--phone-base) 90%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .echo-phone .phone-v2-browser-nav>button{min-height:44px}
 .echo-phone .phone-v2-app[data-phone-app="screen-time"] input[type=date]{min-width:0;flex:1}
+
+/* Keepsakes — private collection and warm scrapbook surfaces. */
+.echo-phone .phone-v2-keepsake-paper,.echo-phone .phone-v2-keepsake-card,.echo-phone .phone-v2-keepsake-hero{min-width:0;border:1px solid var(--phone-line);background:var(--phone-glass);border-radius:22px;overflow-wrap:anywhere}
+.echo-phone .phone-v2-keepsake-paper{padding:14px}
+.echo-phone .phone-v2-keepsake-hero{padding:18px;min-height:145px;background:linear-gradient(135deg,color-mix(in srgb,#c1a085 14%,var(--phone-glass)),var(--phone-glass))}
+.echo-phone .phone-v2-keepsake-collage{position:relative;display:grid;place-items:center;flex:none;width:90px;height:100px;color:var(--phone-muted)}
+.echo-phone .phone-v2-keepsake-collage>span{position:absolute;width:68px;height:79px;border:3px solid color-mix(in srgb,var(--phone-ink) 65%,transparent);border-radius:7px;overflow:hidden;transform:rotate(-11deg) translate(-9px,0)}
+.echo-phone .phone-v2-keepsake-collage>span:nth-child(2){transform:rotate(12deg) translate(9px,2px)}
+.echo-phone .phone-v2-keepsake-collage>span:nth-child(3){transform:rotate(-3deg) translate(0,-5px)}
+.echo-phone .phone-v2-keepsake-placeholder{color:var(--phone-muted);background:radial-gradient(ellipse at 25% 10%,color-mix(in srgb,#bb91a6 25%,transparent),transparent 80%),var(--phone-glass)}
+.echo-phone .phone-v2-keepsake-placeholder[data-category=letter]{background:color-mix(in srgb,#d6bd9e 20%,var(--phone-glass))}
+.echo-phone .phone-v2-keepsake-placeholder[data-category=ticket]{background:color-mix(in srgb,#9a8bbd 22%,var(--phone-glass))}
+.echo-phone .phone-v2-keepsake-cover{aspect-ratio:4/3;background:var(--phone-glass)}
+.echo-phone .phone-v2-app[data-phone-app=keepsakes] button[aria-pressed=true]{border-color:var(--phone-accent)}
