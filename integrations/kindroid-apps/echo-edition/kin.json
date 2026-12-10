@@ -92,10 +92,13 @@
           "expected": {
             "type": "integer",
             "minimum": 0
+          },
+          "delta": {
+            "type": "string",
+            "maxLength": 12000
           }
         },
         "required": [
-          "stage",
           "expected"
         ],
         "additionalProperties": false
