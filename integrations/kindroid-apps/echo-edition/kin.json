@@ -235,7 +235,7 @@
     },
     {
       "name": "conversation_draft",
-      "description": "Generate a single turn in a selected ECHO conversation with its authorized recent photos.",
+      "description": "Generate and persist one authorized ECHO turn, or recover a completed turn without a new generation.",
       "input": {
         "type": "object",
         "properties": {
@@ -254,6 +254,12 @@
           "replaceId": {
             "type": "string",
             "maxLength": 160
+          },
+          "persist": {
+            "type": "boolean"
+          },
+          "recoverOnly": {
+            "type": "boolean"
           }
         },
         "required": [
