@@ -1,5 +1,5 @@
 import { recoverBridgeDm } from "../autonomy/echo-bridge-recovery";
-import { bridgeTurnMatches } from "../ai-engine/echo-bridge-dm";
+import { bridgeScopeMatches,bridgeReceiptKey,readBridgeResult,bridgeTurnMatches } from "../ai-engine/echo-bridge-dm";
 import { hasBridgeDmReceipt } from "../autonomy/kindroid-dm-recovery";
 import { claimKindroidHistoryRead, backoffKindroidHistory } from "../lib/kindroid-history-budget";
 import {
@@ -32,7 +32,7 @@ import {
   updateOwnerKillSwitch,
   completeDryRun,
 } from "../autonomy/repository";
-import { runAutonomyDryRun } from "../autonomy/service";
+import { isAutonomyDmTyping,runAutonomyDryRun } from "../autonomy/service";
 import { triggerImmediateDmReply } from "../autonomy/runtime";
 import { executeAutonomyDecision } from "../autonomy/executor";
 import type { Opportunity } from "../autonomy/policy";
@@ -124,6 +124,28 @@ async function ownerSettings(ownerId: string, universeId = "primary") {
     }),
   });
 }
+
+// The existing frontend polls this endpoint; keep it read-only and scoped.
+router.get("/autonomy/typing",requireAuth,async(req,res):Promise<void>=>{
+ res.setHeader("Cache-Control","private, no-store");
+ const {universeId,characterId,identityId}=req.query;
+ if(typeof universeId!=="string"||typeof characterId!=="string"||typeof identityId!=="string"||[universeId,characterId,identityId].some(v=>!v||v.length>120)){res.status(400).json({error:"INVALID_TYPING_SCOPE"});return;}
+ try{
+  const ownerId=req.userId!,scope={ownerId,universeId,characterId};
+  const snapshot=await readUniverse(ownerId,universeId);
+  const parsed=SaveUniverseBody.shape.state.safeParse(snapshot.state);
+  if(!parsed.success||identityId!==parsed.data.primaryCharacterId||!parsed.data.characters.some(c=>c.id===characterId&&!c.archived)){res.json({typing:false});return;}
+  if(!bridgeScopeMatches(scope)){res.json({typing:isAutonomyDmTyping(ownerId,universeId,characterId)});return;}
+  const latest=parsed.data.messages.filter(m=>m.senderId===identityId&&m.recipientId===characterId&&m.origin==="user"&&!m.storyId&&!m.hiddenForIds?.includes(characterId)).sort((a,b)=>new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime())[0];
+  if(!latest||!bridgeTurnMatches(scope,latest.createdAt)){res.json({typing:false});return;}
+  const receipt=await db.execute(sql`SELECT 1 FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND idempotency_key=${bridgeReceiptKey(characterId,latest.id)} AND status='bridge_payload' LIMIT 1`);
+  if(!receipt.rows.length){res.json({typing:false});return;}
+  const link=await db.execute(sql`SELECT kin_id FROM echo_kindroid_character_links WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND enabled=true LIMIT 1`);
+  const kinId=link.rows[0]?.kin_id;
+  const status=typeof kinId==="string"?await readBridgeResult(scope,kinId,latest.id):null;
+  res.json({typing:status?.status==="started",phase:status?.status==="queued"?"queued":status?.status==="started"?"generating":status?.status==="done"?"saving":status?.status==="uncertain"?"uncertain":"unknown"});
+ }catch{res.status(503).json({error:"TYPING_UNAVAILABLE"});}
+});
 
 // Owner-scoped recent Kindroid DM failure, never exposes provider secrets or other users' runs.
 router.get("/autonomy/dm-error", requireAuth, async (req, res): Promise<void> => {
