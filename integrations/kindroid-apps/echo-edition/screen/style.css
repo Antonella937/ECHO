@@ -2599,3 +2599,19 @@ dialog.phone-session .browser-page article.browser-card>.browser-ai-panel{paddin
  dialog.phone-session .phone-glass-page :is(button,input,summary){transition-duration:.01ms!important}
  dialog.phone-session .phone-glass-page{scroll-behavior:auto!important}
 }
+
+/* Shared Meme Maker: compact disclosure, private photo grid and local canvas. */
+.meme-panel{min-width:0;max-width:100%;border-radius:18px;background:var(--phone-glass,var(--surface));border:1px solid var(--phone-glass-line,var(--line));}
+.meme-panel-body{display:grid;gap:10px;padding:10px;min-width:0;overflow-wrap:anywhere}
+.meme-panel-body>label{min-width:0;margin:0}.meme-panel-body>label>input{width:100%;min-width:0;font-size:16px;box-sizing:border-box;border-radius:14px}
+.meme-library-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-height:240px;overflow:auto;overscroll-behavior:contain}
+.meme-library-grid>p{grid-column:1/-1;margin:8px 0}.meme-library-item{padding:0!important;min-width:0;aspect-ratio:1;border-radius:12px!important;overflow:hidden}
+.meme-library-item>img{width:100%;height:100%;object-fit:cover;display:block}
+.meme-canvas{display:block;width:100%;max-width:360px;height:auto;max-height:320px;object-fit:contain;justify-self:center;border-radius:16px;background:#1c1923}
+.meme-panel-body>button{min-height:38px;border-radius:14px;white-space:normal}.meme-panel-body>button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+.meme-panel-body>p:empty{display:none}.meme-templates{min-width:0}
+.sms-conversation>.sms-meme-panel{flex:none;max-height:43dvh;overflow:auto;margin:0;overscroll-behavior:contain}
+.sms-conversation>.sms-meme-panel[hidden]{display:none!important}
+.sms-meme-panel>summary{min-height:30px;padding:4px 9px;font-size:12px}
+.meme-page{min-width:0;gap:12px}.meme-page .meme-panel{margin:0}
+@media(max-width:350px){.meme-panel-body{padding:8px;gap:8px}.meme-canvas{max-height:240px}}
