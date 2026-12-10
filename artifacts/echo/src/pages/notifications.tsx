@@ -9,6 +9,7 @@ import { useLanguage } from '@/lib/i18n';
 import { useLocation } from 'wouter';
 import { useSocial } from '@/store/social-store';
 import { TopBar, useBack } from '@/components/echo/top-bar';
+import { canViewStory } from '@/domain/social-features';
 import { CharacterAvatar } from '@/components/echo/avatar';
 import { EmptyState } from '@/components/echo/skeletons';
 import { useMediaResolver, timeAgo } from '@/lib/media';
@@ -91,8 +92,8 @@ export default function NotificationsPage() {
   const { openStoryList } = useStoryViewer();
   const [, navigate] = useLocation();
   const list = useMemo(
-    () => groupNotifications(state.notifications.filter((n) => n.recipientId === me.id)),
-    [state.notifications, me.id],
+    () => groupNotifications(state.notifications.filter((n) => n.recipientId === me.id && (!n.id.startsWith('story-comment:') || state.stories.some(s=>s.id===n.storyId && canViewStory(s,me.id,state) && canViewStory(s,n.actorId,state))))),
+    [state.notifications, state.stories, state.follows, state.closeFriends, state.characters, me.id],
   );
   const unread = list.filter((n) => !n.read);
   const read = list.filter((n) => n.read);
