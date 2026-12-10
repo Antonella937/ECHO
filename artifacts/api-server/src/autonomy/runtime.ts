@@ -1,3 +1,4 @@
+import {scanAutonomousAffection} from "./phone-affection-runtime";
 import {scanAutonomousPublicCanon} from "./public-canon-runtime";
 import {scanAutonomousWorld} from "./world-runtime";
 import {scanAutonomousTexts} from "./phone-text-autonomy";
@@ -582,6 +583,7 @@ export function startAutonomyBackgroundWorker() {
         if (secondaryClaimed) {
         await scanAutonomousWorld().catch(()=>logger.warn("Autonomous World unavailable"));
         await scanAutonomousPublicCanon().catch(()=>logger.warn("Autonomous public canon unavailable"));
+        await scanAutonomousAffection().catch(()=>logger.warn("Autonomous affection unavailable"));
         await scanAutonomousTexts().catch(()=>logger.warn("Autonomous Texts unavailable"));
         await scanAutonomousInboxNote().catch(()=>logger.warn("Autonomous inbox note unavailable"));
       if (true) {
