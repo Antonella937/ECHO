@@ -7,6 +7,8 @@ import {readUniverse} from '../lib/universeRepository';
 import {commState,textKinRoute,draftIsolatedText} from '../routes/character-phone';
 import {listLiveOptInTargets,readOwnerControls} from './repository';
 import {z} from 'zod';
+import {verifiedNativeGroupReply,type NativeHistoryItem} from '../ai-engine/native-group-history';
+import {claimKindroidHistoryRead,backoffKindroidHistory} from '../lib/kindroid-history-budget';
 const routes=z.array(z.object({ownerId:z.string().min(1).max(120),universeId:z.string().min(1).max(120),actor:z.string().min(1).max(120),peer:z.string().min(1).max(120),start:z.boolean(),reply:z.boolean(),voice:z.boolean().optional(),group:z.boolean().optional()}).strict()).max(100);
 import {canText,textPair as pair,textAnchor,phoneTextOpportunity,groupTextOpportunity,groupTextAllowed,TEXT_DAY as DAY} from './phone-text-policy';
 type State=z.infer<typeof commState>;
@@ -81,11 +83,30 @@ async function markDelivered(r:Route,id:string){
 export async function recoverSavedNativeTexts(){
  if(!checkpointsEnabled()||process.env.ECHO_AUTONOMOUS_TEXTS_ENABLED!=='true')return;
  const config=routes.parse(JSON.parse(process.env.ECHO_AUTONOMOUS_TEXTS_ROUTES_JSON??'[]'));
- const pending=await db.execute(sql`SELECT owner_id,universe_id,actor_id,peer_id,attempt_id,is_group,anchor_id,fingerprint,members,reply_text FROM echo_phone_native_text_replies WHERE delivered_at IS NULL AND created_at>now()-interval '7 days' ORDER BY created_at LIMIT 10`);
+ const pending=await db.execute(sql`SELECT owner_id,universe_id,actor_id,peer_id,attempt_id,is_group,anchor_id,fingerprint,members,reply_text,native_group_id,native_kin_id,native_dispatch_at FROM echo_phone_native_text_replies WHERE delivered_at IS NULL AND created_at>now()-interval '7 days' ORDER BY created_at LIMIT 10`);
  for(const p of pending.rows){
   const r=config.find(r=>r.ownerId===p.owner_id&&r.universeId===p.universe_id&&r.actor===p.actor_id&&r.peer===p.peer_id&&!!r.group===p.is_group);
   if(!r||!textKinRoute(r.ownerId,r.universeId,r.actor,r.peer)||typeof p.reply_text!=='string')continue;
-  if(await commitSavedText(r,String(p.attempt_id),p.reply_text,{anchor:typeof p.anchor_id==='string'?p.anchor_id:undefined,fingerprint:String(p.fingerprint),members:typeof p.members==='string'?p.members:undefined}))await markDelivered(r,String(p.attempt_id));
+  let answer=p.reply_text;
+  if(!answer){
+   const route=textKinRoute(r.ownerId,r.universeId,r.actor,r.peer),at=new Date(String(p.native_dispatch_at)).getTime();
+   if(!route||route!==p.native_group_id||typeof p.native_kin_id!=='string'||!Number.isFinite(at)||Date.now()-at<180000||!process.env.ECHO_KINDROID_API_KEY||!await eligible(r))continue;
+   const link=await db.execute(sql`SELECT 1 FROM echo_kindroid_character_links WHERE owner_id=${r.ownerId} AND universe_id=${r.universeId} AND character_id=${r.actor} AND kin_id=${p.native_kin_id} AND enabled=true`);
+   if(!link.rows.length||!await claimKindroidHistoryRead())continue;
+   try{
+    const url=new URL('https://api.kindroid.ai/v1/get-chat-messages');url.searchParams.set('group_id',route);url.searchParams.set('limit','100');url.searchParams.set('start_after_timestamp',String(Math.floor(at/1000)-2));
+    const response=await fetch(url,{headers:{Authorization:'Bearer '+process.env.ECHO_KINDROID_API_KEY},signal:AbortSignal.timeout(15000)});
+    if(!response.ok){await backoffKindroidHistory(response);continue;}
+    const data=await response.json() as {messages?:NativeHistoryItem[];pagination?:{hasMore?:boolean}};
+    if(!Array.isArray(data.messages)||data.pagination?.hasMore)continue;
+    const recovered=verifiedNativeGroupReply(data.messages,p.native_kin_id,at);
+    if(!recovered||recovered.length>3000)continue;
+    answer=recovered;
+    await db.execute(sql`UPDATE echo_phone_native_text_replies SET reply_text=${answer} WHERE owner_id=${r.ownerId} AND universe_id=${r.universeId} AND attempt_id=${String(p.attempt_id)} AND reply_text=''`);
+   }catch{continue;}
+  }
+  if(answer.toUpperCase()==='SKIP'){await markDelivered(r,String(p.attempt_id));continue;}
+  if(await commitSavedText(r,String(p.attempt_id),answer,{anchor:typeof p.anchor_id==='string'?p.anchor_id:undefined,fingerprint:String(p.fingerprint),members:typeof p.members==='string'?p.members:undefined}))await markDelivered(r,String(p.attempt_id));
  }
 }
 
@@ -103,11 +124,14 @@ export async function scanAutonomousTexts(){
  const attempts=(snap.state.textAutoAttempts??[]).filter(a=>now-Date.parse(a.at)<7*DAY);
  if(attempts.length>=2000||!await write(r,snap.revision,{...snap.state,textAutoAttempts:[...attempts,{id,actor:r.actor,peer:r.peer,at,anchor:choice.anchor}]}))continue;
  // One model call at most globally per slot, even if it fails.
- const text=await draftIsolatedText(r.ownerId,r.universeId,r.actor,r.peer,choice.history,choice.direction,true,r.group===true);
- if(text.toUpperCase()==='SKIP')return;
  const savedChoice={anchor:choice.anchor,fingerprint:choice.fingerprint,members:groupChoice?.members};
- if(checkpointsEnabled())await db.execute(sql`INSERT INTO echo_phone_native_text_replies(owner_id,universe_id,actor_id,peer_id,attempt_id,is_group,anchor_id,fingerprint,members,reply_text) VALUES(${r.ownerId},${r.universeId},${r.actor},${r.peer},${id},${!!r.group},${savedChoice.anchor??null},${savedChoice.fingerprint},${savedChoice.members??null},${text}) ON CONFLICT DO NOTHING`);
- if(await commitSavedText(r,id,text,savedChoice)&&checkpointsEnabled())await markDelivered(r,id);
+ const checkpoint=checkpointsEnabled();
+ const text=await draftIsolatedText(r.ownerId,r.universeId,r.actor,r.peer,choice.history,choice.direction,true,r.group===true,true,false,checkpoint?async(groupId,kinId)=>{
+  await db.execute(sql`INSERT INTO echo_phone_native_text_replies(owner_id,universe_id,actor_id,peer_id,attempt_id,is_group,anchor_id,fingerprint,members,reply_text,native_group_id,native_kin_id,native_dispatch_at) VALUES(${r.ownerId},${r.universeId},${r.actor},${r.peer},${id},${!!r.group},${savedChoice.anchor??null},${savedChoice.fingerprint},${savedChoice.members??null},'',${groupId},${kinId},now())`);
+ }:undefined);
+ if(checkpoint)await db.execute(sql`UPDATE echo_phone_native_text_replies SET reply_text=${text} WHERE owner_id=${r.ownerId} AND universe_id=${r.universeId} AND attempt_id=${id} AND reply_text=''`);
+ if(text.toUpperCase()==='SKIP'){if(checkpoint)await markDelivered(r,id);return;}
+ if(await commitSavedText(r,id,text,savedChoice)&&checkpoint)await markDelivered(r,id);
  return;
  }
 }
