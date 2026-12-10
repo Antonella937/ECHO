@@ -1671,6 +1671,17 @@ function applyCountdown(s,id,raw,at,makeId){if(String(raw).trim()==="SKIP")retur
 function countdownContext(s,id,now=Date.now()){const rows=countdownRows(s,id,now).filter(e=>{const q=countdownTarget(s,id,e,now);return q&&q.status!=="past";}).slice(0,3);return rows.length?"\nYour own private fictional upcoming countdowns (do not disclose private reflections): "+rows.map(e=>e.title+" ("+countdownTarget(s,id,e,now).day+")").join("; ").slice(0,450):"";}
 
 // Social invitations are proposals only. They never create an accepted appointment or move anyone.
+// A co-located invitation is an offer, not an observed conversation or an accepted meeting.
+function socialEncounterPlace(s,id,target,now=Date.now()){
+ const c=s.chats.find(c=>c.id===target);
+ if(!c||c.kind!=="dm"||c.members.length!==2||!c.members.includes(id)||c.ended||!dmRequestOpen(s,c)||!s.autonomy.channels.includes(c.id))return null;
+ const peer=c.members.find(x=>x!==id);
+ if(!calendarPeer(s,id,peer)||!c.members.every(x=>s.profiles.some(p=>p.id===x&&p.type==="kin")&&autoAllowed(s,x,null,"world_memory")))return null;
+ const positions=c.members.map(x=>s.positions.find(p=>p.character===x));
+ if(positions.some(p=>!p||!Number.isFinite(p.end)||p.end>now-15*60000||now-p.end>DAY)||positions[0].to!==positions[1].to)return null;
+ const place=s.places.find(p=>p.id===positions[0].to);
+ return place&&["cafe","restaurant","park","waterfront","books","gallery","shopping","cinema","bar","club"].includes(place.kind)?place:null;
+}
 function socialInvitePlaces(s,id,target){
  const c=s.chats.find(c=>c.id===target),pos=s.positions.find(p=>p.character===id),from=s.places.find(p=>p.id===pos?.to),city=p=>p.world||"buenos-aires";
  if(!c||!from)return [];
@@ -1684,17 +1695,18 @@ function socialInviteEligible(s,id,target,now=Date.now()){
  return socialInvitePlaces(s,id,target).length>0&&!s.receipts.some(r=>r.kind==="social_invite"&&(r.anchor===target||r.author===id)&&now-r.at<DAY);
 }
 function socialInvitePrompt(s,id,target){
- const c=s.chats.find(c=>c.id===target),places=socialInvitePlaces(s,id,target).map(p=>({id:p.id,name:p.name,kind:p.kind}));
- return ("Choose whether your fictional character would naturally invite this chat to an informal outing. Return SKIP or JSON {placeId} selecting exactly one supplied place ID. Do not assume anyone accepts, book anything, or invent a visit. Choose only if appropriate to the relationship and recent chat. Places: "+JSON.stringify(places)+"\\nAuthorized conversation: "+conversationContext(s,c,id).slice(0,3200)).slice(0,5900);
+ const c=s.chats.find(c=>c.id===target),places=socialInvitePlaces(s,id,target).map(p=>({id:p.id,name:p.name,kind:p.kind})),encounter=socialEncounterPlace(s,id,target);
+ return ("Choose whether your fictional character would naturally invite this chat to an informal outing. Return SKIP or JSON {placeId} selecting exactly one supplied place ID. Do not assume anyone accepts, book anything, or invent a visit. Choose only if appropriate to the relationship and recent chat. "+(encounter&&places.some(p=>p.id===encounter.id)?"Both authorized fictional characters have settled at the same public venue. Optionally return JSON {placeId,encounter:true} for an immediate invitation there, never claim you saw or met them: "+JSON.stringify({id:encounter.id,name:encounter.name})+". ":"")+"Places: "+JSON.stringify(places)+"\\nAuthorized conversation: "+conversationContext(s,c,id).slice(0,3200)).slice(0,5900);
 }
 function applySocialInvite(s,id,target,raw,at,receipt,makeId){
  if(String(raw).trim().toUpperCase()==="SKIP")return true;
  let x;try{x=JSON.parse(String(raw).trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,""));}catch{return false;}
- if(!x||typeof x.placeId!=="string")return false;
+ if(!x||typeof x.placeId!=="string"||(x.encounter!==undefined&&typeof x.encounter!=="boolean"))return false;
  const place=socialInvitePlaces(s,id,target).find(p=>p.id===x.placeId),c=s.chats.find(c=>c.id===target);
  if(!place||!c||!socialInviteEligible({...s,receipts:s.receipts.filter(r=>r.id!==receipt)},id,target,at))return false;
  const es=s.preferences?.language==="es",variants=es?[c.kind==="dm"?"¿Te pinta ir a "+place.name+" uno de estos días?":"¿Les pinta ir a "+place.name+" uno de estos días?","¿Y si nos juntamos en "+place.name+" cuando tengamos un rato?"]:[c.kind==="dm"?"Want to go to "+place.name+" sometime?":"Anyone up for going to "+place.name+" sometime?","How about we meet at "+place.name+" when we're free?"];
- const text=variants[Math.floor(at/60000)%variants.length];
+ if(x.encounter===true&&socialEncounterPlace(s,id,target,at)?.id!==place.id)return false;
+ const text=x.encounter===true?(es?"¿Te pinta que nos encontremos en "+place.name+" ahora, si seguís por ahí?":"Want to meet up at "+place.name+" now, if you are still around?"):variants[Math.floor(at/60000)%variants.length];
  c.messages.push({id:makeId(),author:id,text,at,source:"auto",receipt});return true;
 }
 function textTaskEligible(s,id,kind,target,now=Date.now()){if(kind==="phone_text_start")return phoneTextStartEligible(s,id,target,now);if(kind==="phone_text")return phoneTextEligible(s,id,target,now);if(kind==="social_invite")return socialInviteEligible(s,id,target,now);if(kind==="world_outfit"||kind==="world_memory"||kind==="world_flight"||kind==="world_activity"||kind==="world_travel"||kind==="world_routine")return false;
