@@ -250,7 +250,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
     {phone.wallpaper && <img src={phone.wallpaper.startsWith('data:') ? phone.wallpaper : resolve(phone.wallpaper)} alt="" className="pointer-events-none absolute inset-0 -z-10 h-full w-full object-cover opacity-80" />}
     {phone.wallpaper && <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-b from-black/35 via-black/10 to-black/40" />}
   </>;
-  const appIcon = `phone-app-icon grid size-12 place-items-center rounded-2xl ${glass}`;
+  const appIcon = `phone-app-icon grid place-items-center ${glass}`;
   const tile = (title: string, icon: React.ReactNode, action: Screen | { href: string }, dock = false) => {
     const contents = <><span className={appIcon}>{icon}</span>{!dock && <span className="text-xs">{title}</span>}</>;
     const className = 'flex w-full min-w-0 flex-col items-center gap-1.5 text-center';
@@ -299,7 +299,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   }
 
   function wrapItem(item: HomeItem, region: Region, contents: React.ReactNode) {
-    const width = region === 'dock' ? '' : item === 'clock' ? 'col-span-6' : isWidget(item) ? 'col-span-3' : 'col-span-2';
+    const width = region === 'dock' ? '' : item === 'clock' ? 'col-span-8' : isWidget(item) ? 'col-span-4' : 'col-span-2';
     return <div key={item} data-phone-item={item} data-phone-region={region} className={`relative min-w-0 ${width}`}>
       <div inert={arranging}>{contents}</div>
       {arranging && <button type="button" aria-pressed={selectedItem === item} aria-label={`${es ? 'Mover' : 'Move'} ${titles[item]}`}
@@ -344,19 +344,19 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   function renderItem(item: HomeItem, region: Region) {
     const dock = region === 'dock';
     const content: Record<HomeItem, React.ReactNode> = {
-      clock: <>
-            <time className="block w-fit origin-left scale-x-[0.79] bg-[linear-gradient(155deg,rgba(255,255,255,0.82),rgba(228,208,239,0.32)_47%,rgba(255,255,255,0.58))] bg-clip-text font-[family-name:system-ui] text-6xl font-semibold leading-none tracking-[-0.045em] text-transparent lining-nums tabular-nums [-webkit-text-stroke:0.65px_rgba(255,255,255,0.58)] drop-shadow-[0_2px_5px_rgba(15,9,24,0.32)]">
+      clock: <div className="phone-v2-clock">
+            <time className="phone-v2-time">
               {formatTime({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}
             </time>
-            <p className="mt-1 text-sm text-white/75">{formatTime({ weekday: 'long', day: 'numeric', month: 'long' })}</p>
-      </>,
+            <p className="phone-v2-date">{formatTime({ weekday: 'long', day: 'numeric', month: 'long' })}</p>
+      </div>,
       photo: (
-              <button type="button" onClick={() => open(phone.widgetPhoto ? 'gallery' : 'settings')} className={`relative grid w-full aspect-square place-items-center overflow-hidden rounded-2xl ${glass}`} aria-label={phone.widgetPhoto ? labels.gallery : es ? 'Elegir foto del widget' : 'Choose widget photo'}>
+              <button type="button" onClick={() => open(phone.widgetPhoto ? 'gallery' : 'settings')} className={`phone-v2-widget relative grid w-full aspect-square place-items-center overflow-hidden ${glass}`} aria-label={phone.widgetPhoto ? labels.gallery : es ? 'Elegir foto del widget' : 'Choose widget photo'}>
                 {phone.widgetPhoto ? <img src={widgetImage || undefined} alt="" className="absolute inset-0 h-full w-full object-cover" /> : <Image size={23} />}
               </button>
       ),
       'music-widget': (
-              <button type="button" onClick={() => open('music')} className={`flex aspect-square w-full min-w-0 flex-col justify-between rounded-2xl p-3 text-left ${glass}`}>
+              <button type="button" onClick={() => open('music')} className={`phone-v2-widget flex aspect-square w-full min-w-0 flex-col justify-between p-3 text-left ${glass}`}>
                 {trackCover ? <img src={trackCover} alt="" className="size-10 rounded-lg object-cover" /> : <Music2 size={20} className="text-primary" />}
                 <span className="mt-2 block min-w-0"><span className="block truncate text-sm font-semibold">{phone.lastTrack?.title ?? 'ECHO Studio'}</span>
                 <span className="block truncate text-xs text-white/70">{phone.lastTrack ? (es ? 'Último tema' : 'Last played') : (es ? 'Biblioteca' : 'Library')}</span></span>
@@ -383,10 +383,10 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   }
 
   if (screen === 'home') return (
-    <main className="mx-auto h-[100dvh] w-full sm:max-w-[520px] sm:p-3">
+    <main className="phone-v2-launcher mx-auto h-[100dvh] w-full sm:max-w-[640px] sm:p-3">
       <div className={`relative isolate flex h-full min-h-0 flex-col overflow-hidden bg-[#15121a] pt-safe text-white sm:rounded-[2rem] sm:border sm:border-white/10 ${phone.wallpaper ? 'phone-wallpaper' : ''}`}>
         {backdrop}
-        <header className="flex shrink-0 items-center justify-between gap-2 px-4 py-2">
+        <header className="phone-v2-header flex shrink-0 items-center justify-between gap-2 px-4 py-2">
           <button type="button" onClick={back} aria-label={es ? 'Volver' : 'Back'} className={glassControl}><ChevronLeft size={20} /></button>
           <span className="truncate text-sm font-medium">{arranging ? (es ? 'Organizar inicio' : 'Arrange home') : account.name}</span>
           <button type="button" onClick={() => { setArranging(current => !current); setSelectedItem(undefined); }} aria-label={arranging ? (es ? 'Listo' : 'Done') : (es ? 'Organizar inicio' : 'Arrange home')} className={glassControl}>
@@ -400,20 +400,20 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
         }} className="flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none]">
           {(['first', 'second'] as const).map(region => <section key={region} data-phone-region={region}
             aria-label={region === 'first' ? (es ? 'Inicio' : 'Home') : (es ? 'Aplicaciones' : 'Apps')}
-            className="w-full shrink-0 snap-start overflow-y-auto px-5 py-[clamp(12px,4dvh,36px)]">
-            <div className="flex min-h-full flex-col gap-4">
-              <div className="grid grid-cols-6 items-start gap-x-3 gap-y-5">
+            className="phone-v2-page w-full shrink-0 snap-start overflow-y-auto px-5">
+            <div className="phone-v2-page-content flex min-h-full flex-col gap-4">
+              <div className="grid grid-cols-8 items-start gap-x-3 gap-y-5">
                 {layout[region].filter(item => !isAtBottom(item)).map(item => renderItem(item, region))}
                 {arranging && <button type="button" data-phone-region={region} disabled={!selectedItem} onClick={() => selectedItem && moveItem(selectedItem, region)}
-                  className="col-span-6 min-h-10 rounded-xl border border-dashed border-white/30 px-2 text-xs text-white/75 disabled:opacity-50">
+                  className="col-span-8 min-h-10 rounded-xl border border-dashed border-white/30 px-2 text-xs text-white/75 disabled:opacity-50">
                   {es ? 'Mover arriba' : 'Move to top'}
                 </button>}
               </div>
-              <div data-phone-region={region} data-phone-bottom="" className="mt-auto grid grid-cols-6 items-end gap-3">
+              <div data-phone-region={region} data-phone-bottom="" className="mt-auto grid grid-cols-8 items-end gap-3">
                 {layout[region].filter(isAtBottom).map(item => renderItem(item, region))}
                 {arranging && <button type="button" disabled={!selectedItem || !canMoveToBottom(selectedItem)}
                   onClick={() => selectedItem && moveItem(selectedItem, region, undefined, true)}
-                  className="col-span-6 min-h-10 rounded-xl border border-dashed border-white/30 px-2 text-xs text-white/75 disabled:opacity-50">
+                  className="col-span-8 min-h-10 rounded-xl border border-dashed border-white/30 px-2 text-xs text-white/75 disabled:opacity-50">
                   {es ? 'Mover widget abajo' : 'Move widget to bottom'}
                 </button>}
               </div>
@@ -431,7 +431,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
             {arranging ? (es ? `Pantalla ${index + 1}` : `Page ${index + 1}`) : <span className={`size-1.5 rounded-full ${showPage === index ? 'bg-primary' : 'bg-white/45'}`} />}
           </button>)}
         </nav>
-        <div data-phone-region="dock" className={`mx-4 mb-[max(12px,env(safe-area-inset-bottom))] mt-1 grid min-h-16 shrink-0 grid-cols-4 gap-2 rounded-3xl p-2 ${glass}`}>
+        <div data-phone-region="dock" className={`phone-v2-dock mx-auto mb-[max(12px,env(safe-area-inset-bottom))] mt-1 grid min-h-16 shrink-0 grid-cols-4 gap-2 p-2 ${glass}`}>
           {layout.dock.map(item => renderItem(item, 'dock'))}
           {arranging && layout.dock.length < 4 && <button type="button" aria-label={es ? 'Mover al dock' : 'Move to dock'} disabled={!selectedItem || isWidget(selectedItem)}
             onClick={() => selectedItem && moveItem(selectedItem, 'dock')} className="rounded-xl border border-dashed border-white/30 text-lg">+</button>}
