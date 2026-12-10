@@ -1723,6 +1723,6 @@ test("spontaneous memes are opt-in, locally rendered, budgeted and bound to the 
  assert.equal(run('applyMemeAuto(snapshot,task,"r",parseMemeAuto("SKIP"),null,now,make)'),true);assert.equal(s.phone.length,0);assert.equal(s.chats[0].messages.length,1);
  s.receipts=[];reserve();assert.equal(run('applyMemeAuto(snapshot,task,"r",parseMemeAuto("SEND: rehearsal|again"),image,now,make)'),true);assert.equal(s.phone.length,1);assert.equal(s.chats[0].messages.length,1);assert.equal(s.phone[0].share,"private");c.validate(s);
  s.receipts=[];reserve();s.autonomy.gallery_chat=true;s.chats[0].members.push("d");assert.equal(run('applyMemeAuto(snapshot,task,"r",parseMemeAuto("SEND: rehearsal|again"),image,now,make)'),false);assert.equal(s.phone.length,1);assert.equal(s.chats[0].messages.length,1);
- s.chats[0].members.pop();s.receipts=[];reserve();assert.equal(run('applyMemeAuto(snapshot,task,"r",parseMemeAuto("SEND: rehearsal|again"),image,now,make)'),true);assert.equal(s.chats[0].messages.length,2);assert.equal(s.chats[0].messages[1].images[0],image);c.validate(s);
+ s.chats[0].members.pop();s.receipts=[];reserve();assert.equal(run('applyMemeAuto(snapshot,task,"r",parseMemeAuto("SEND: rehearsal|again"),image,now,make)'),true);assert.equal(s.chats[0].messages.length,2);assert.equal(s.chats[0].messages[1].images[0],ctx.image);c.validate(s);
  const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8");assert.match(source,/else if\(choice\.kind==="meme_create"\)await runMemeAuto\(choice\)/);
 });
