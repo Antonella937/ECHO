@@ -1,3 +1,6 @@
+import { scanBridgeReceipts,recoverBridgeDm } from "./echo-bridge-recovery";
+import { hasBridgeDmReceipt } from "./kindroid-dm-recovery";
+import { bridgeScopeMatches } from "../ai-engine/echo-bridge-dm";
 import { characterEngine, hasSecondaryKyruneParticipant } from '../ai-engine/character-engine';
 import { deliverLongKindroidGroupMessage } from "./kindroid-group-delivery";
 import { atelierLink, atelierSocialEnabled, isAtelierUniverse } from "../ai-engine/atelier-bridge";
@@ -154,12 +157,13 @@ export async function triggerImmediateDmReply(ownerId: string, universeId: strin
   // Coalesce rapid consecutive saves before contacting the AI provider.
   // Only the latest incoming DM in the same thread is allowed to trigger.
   // This is a best-effort debounce, not a durable delivery queue.
-  await new Promise<void>(resolve => setTimeout(resolve, 1800));
+  if(!bridgeScopeMatches({ownerId,universeId,characterId}))await new Promise<void>(resolve => setTimeout(resolve, 1800));
   const snapshot = await readUniverse(ownerId, universeId);
   const parsed = SaveUniverseBody.shape.state.safeParse(snapshot.state);
   if (!parsed.success) return;
   const incoming = parsed.data.messages.find(message => message.id === messageId);
   if (!incoming || incoming.recipientId !== characterId) return;
+  if(await hasBridgeDmReceipt(ownerId,universeId,characterId,messageId)){await recoverBridgeDm(ownerId,universeId,characterId,messageId);return;}
   const latestInThread = parsed.data.messages
     .filter(message => message.threadId === incoming.threadId &&
       message.senderId === incoming.senderId && message.recipientId === characterId)
@@ -431,6 +435,7 @@ export function startAutonomyBackgroundWorker() {
     enabled: AUTONOMY_LIVE_EXECUTION_ENABLED,
     intervalMs: 20_000,
     tick: async () => {
+      await scanBridgeReceipts().catch(()=>logger.warn("Bridge receipt recovery unavailable"));
       await scanPendingKindroidDms();
       await scanPendingSecondaryKyruneDms().catch(error=>logger.warn({code:error instanceof Error?error.name:"UNKNOWN"},"Secondary Kyrune DM recovery failed"));
       await recoverLongKindroidGroupTurn().catch(error=>logger.warn({code:error instanceof Error?error.message:"UNKNOWN"},"Long Kindroid group recovery failed"));
