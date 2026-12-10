@@ -3,7 +3,7 @@ import { EngineError, unknownUsage, type TextProvider } from "./contracts";
 
 const endpoint="https://echo-bridge-hyunnn-pilot.onrender.com/api/bridge-pilot";
 type Scope={ownerId:string;universeId:string;characterId:string};
-type Turn=Scope & {kinId:string;messageId:string;createdAt:Date|string;prompt:string;history:Array<{speaker:string;text:string}>;knownContext?:string;beforeSubmit?:()=>Promise<void>};
+type Turn=Scope & {kinId:string;messageId:string;createdAt:Date|string;prompt:string;history:Array<{speaker:string;text:string}>;knownContext?:string;beforeSubmit?:(prompt:string,jobId:string)=>Promise<void>};
 type Env=Record<string,string|undefined>;
 export function bridgeScopeMatches(scope:Scope,env:Env=process.env){
   return env.ECHO_BRIDGE_DM_ENABLED==="true" &&
@@ -24,11 +24,19 @@ export async function readBridgeResult(scope:Scope,kinId:string,messageId:string
  const jobId=bridgeJobId(scope,messageId);
  try{
   const r=await request(endpoint+"/status",{method:"POST",headers:{Authorization:"Bearer "+env.ECHO_BRIDGE_DM_OPERATOR_TOKEN,"Content-Type":"application/json"},body:JSON.stringify({jobId}),signal:AbortSignal.timeout(5000),redirect:"error",cache:"no-store"});
+  if(r.status===404)return {status:"missing",answer:null};
   if(!r.ok)return null;
   const v=await r.json() as {id?:string;status?:string;answer?:unknown};
   if(v.id!==jobId)return null;
   return {status:v.status,answer:typeof v.answer==="string"&&v.answer.trim()&&v.answer.length<=4000&&!/^<<(?:HTTP_)?ERROR>>/.test(v.answer.trim())?v.answer.trim():null};
  }catch{return null;}
+}
+export async function submitStoredBridgeJob(scope:Scope,kinId:string,messageId:string,stored:{jobId:string;prompt:string},env:Env=process.env,request:typeof fetch=fetch){
+ if(!bridgeScopeMatches(scope,env)||kinId!==env.ECHO_BRIDGE_DM_KIN_ID||!env.ECHO_BRIDGE_DM_OPERATOR_TOKEN||env.ECHO_BRIDGE_DM_OPERATOR_TOKEN.length<32||stored.jobId!==bridgeJobId(scope,messageId)||!stored.prompt.trim()||stored.prompt.length>7600)return false;
+ try{
+  const r=await request(endpoint+"/submit",{method:"POST",headers:{Authorization:"Bearer "+env.ECHO_BRIDGE_DM_OPERATOR_TOKEN,"Content-Type":"application/json"},body:JSON.stringify(stored),signal:AbortSignal.timeout(8000),redirect:"error",cache:"no-store"});
+  return r.ok;
+ }catch{return false;}
 }
 export function bridgeJobId(scope:Scope,messageId:string){
   const h=createHash("sha256").update(JSON.stringify(["echo-bridge-dm-v1",scope.ownerId,scope.universeId,scope.characterId,messageId])).digest("hex");
@@ -58,7 +66,7 @@ export function echoBridgeDmProvider(turn:Turn,{env=process.env,request=fetch,sl
     }
     // Submit once; if the transport is ambiguous, query the SAME ID, never the old provider.
     const prompt=bridgePrompt(turn);
-    await turn.beforeSubmit?.();
+    await turn.beforeSubmit?.(prompt,jobId);
     try{await post("submit",{jobId,prompt});}catch{/* A committed submit may have lost its acknowledgement. */}
     const deadline=Date.now()+110_000;
     for(let i=0;i<maxPolls&&Date.now()<deadline;i++){
