@@ -1672,3 +1672,18 @@ test("private phone calendar refreshes when an enabled fictional pregnancy start
  p.pregnancy.episodes[0].status="archived";assert.equal(get("a","calendar"),before);
  const src=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8");assert.match(src,/registerPhoneLive\(page,id,"secret",\(\)=>intimacyHome\(id,mode\)\)/);
 });
+
+
+test("Meme library reuses private gallery storage and isolates owners",()=>{
+ const c=require("./core.js"),s=c.validate(c.empty()),ctx=screenModel();
+ s.profiles.push({id:"a",name:"A",bio:"",type:"kin"},{id:"b",name:"B",bio:"",type:"kin"});
+ ctx.snapshot=s;ctx.image="data:image/jpeg;base64,/9j/2Q==";
+ vm.runInContext('let memeSeq=0; memeSave(snapshot,"a",image,"Test meme",()=>"meme-"+(++memeSeq),1);memeSave(snapshot,"a",image,"Second meme",()=>"meme-"+(++memeSeq),2)',ctx);
+ c.validate(s);assert.equal(s.profiles[0].galleryAlbums.length,1);assert.equal(s.phone.length,2);
+ assert.ok(s.phone.every(e=>e.author==="a"&&e.share==="private"&&e.autonomousPublish===false));
+ assert.equal(vm.runInContext('memeRows(snapshot,"a").length',ctx),2);
+ assert.equal(vm.runInContext('memeRows(snapshot,"b").length',ctx),0);
+ s.phone[0].favorite=true;assert.equal(vm.runInContext('memeRows(snapshot,"a",true).length',ctx),1);
+ const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8");
+ for(const fn of ["chatPhotoComposer","socialComposer","phoneTextsThread","pulseCompose"]){const start=source.indexOf("function "+fn+"("),end=source.indexOf("\nfunction ",start+1);assert.ok(source.slice(start,end<0?undefined:end).includes("memePanel(id"),fn);}
+});
