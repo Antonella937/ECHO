@@ -648,6 +648,10 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
     const reservation = await db.transaction(async tx=>{
       const locked=await tx.execute(sql`SELECT status FROM echo_scenes WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId.data} FOR UPDATE`);
       if(locked.rows[0]?.status!=="active")return {rows:[]};
+      if(nativeSceneCheckpointsEnabled()&&turn?.kindroidGroupId){
+        const pending=await tx.execute(sql`SELECT 1 FROM echo_scene_events WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId.data} AND ((text='' AND photo_path IS NULL) OR native_delivery_state IN ('dispatching','uncertain')) LIMIT 1`);
+        if(pending.rows.length)return {rows:[]};
+      }
       const latest=await tx.execute(sql`SELECT event_id FROM echo_scene_events WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId.data} AND (text<>\'\' OR photo_path IS NOT NULL) ORDER BY created_at DESC,event_id DESC LIMIT 1`);
       if((latest.rows[0]?.event_id??null)!==(history.rows[0]?.event_id??null))return {rows:[]};
       return tx.execute(sql`INSERT INTO echo_scene_events
