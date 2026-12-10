@@ -138,11 +138,12 @@ export function addStoryComment(state: SocialState, storyId: string, actor: stri
   if (comments.length >= 500) throw Error('Esta historia alcanzó el límite de comentarios.');
   const entry = {...comment, text};
   const notice: Notification = { id: 'story-comment:' + comment.id, recipientId: story.authorId, actorId: actor, kind: 'story_comment', postId: null, commentId: null, storyId, excerpt: text.slice(0,180), createdAt: comment.createdAt, read: false };
-  return {...state, stories: state.stories.map(s => s.id === storyId ? {...s, storyComments: [...comments, entry]} : s), notifications: actor === story.authorId ? state.notifications : [notice,...state.notifications]};
+  const mentions: Notification[] = mentionIds(text,state.characters).filter(id => id !== actor && id !== story.authorId && state.characters.some(c=>c.id===id&&!c.archived) && canViewStory(story,id,state)).map(id=>({...notice,id:'story-comment:'+comment.id+':mention:'+id,recipientId:id,kind:'mention'}));
+  return {...state, stories: state.stories.map(s => s.id === storyId ? {...s, storyComments: [...comments, entry]} : s), notifications: [...(actor === story.authorId ? [] : [notice]),...mentions,...state.notifications]};
 }
 export function removeStoryComment(state: SocialState, storyId: string, actor: string, commentId: string): SocialState {
   const story = state.stories.find(s => s.id === storyId);
   const comment = story?.storyComments?.find(c => c.id === commentId);
   if (!story || !comment || !canViewStory(story, actor, state) || !state.characters.some(c => c.id === actor && !c.archived) || (actor !== story.authorId && actor !== comment.authorId)) throw Error('No podés eliminar este comentario.');
-  return {...state, stories: state.stories.map(s => s.id === storyId ? {...s, storyComments: (s.storyComments ?? []).filter(c => c.id !== commentId)} : s), notifications: state.notifications.filter(n => n.id !== 'story-comment:' + commentId)};
+  return {...state, stories: state.stories.map(s => s.id === storyId ? {...s, storyComments: (s.storyComments ?? []).filter(c => c.id !== commentId)} : s), notifications: state.notifications.filter(n => n.id !== 'story-comment:' + commentId && !n.id.startsWith('story-comment:' + commentId + ':mention:'))};
 }
