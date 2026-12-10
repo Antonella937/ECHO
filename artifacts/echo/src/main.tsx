@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 
 import App from './App';
+import { finishInitialLoading } from '@/components/echo/skeletons';
 import { ErrorBoundary } from '@/components/error-boundary';
 
 import './index.css';
@@ -35,7 +36,20 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   });
 }
 
-createRoot(document.getElementById('root')!, {
+const root=document.getElementById('root')!;
+const launchOverlay=document.getElementById('echo-launch-overlay');
+// The HTML splash survives React mounting, auth checks and universe loading.
+// Remove it once a real screen (or a recoverable error) has committed.
+if(launchOverlay){
+ const observer=new MutationObserver(()=>{
+   if(!root.firstElementChild||root.querySelector('[data-echo-startup-wait]'))return;
+   finishInitialLoading();
+   launchOverlay.remove();
+   observer.disconnect();
+ });
+ observer.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['data-echo-startup-wait']});
+}else{finishInitialLoading();}
+createRoot(root, {
   // Keeps caught errors off reportError(), which would raise the dev overlay.
   onCaughtError: (error, errorInfo) => {
     console.error(error, errorInfo.componentStack);
