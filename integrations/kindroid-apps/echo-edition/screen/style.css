@@ -2556,3 +2556,46 @@ dialog.sms-shell>#compose-content{height:100%;min-height:0;overflow:hidden}
 .mood-day-recorded>span{font-size:10px}
 .mood-day[aria-pressed=true]{outline-offset:0}
 @media(max-width:360px){.mood-choices button>.mood-mascot{width:32px;height:32px}.mood-day-recorded>.mood-mascot{width:20px;height:20px}}
+
+
+/* Final phone glass pass: only native phone pages, never social or artwork.
+   Preserve app-specific palettes, PIN pads, music artwork and media controls. */
+dialog.phone-session .phone-glass-page :is(button,input,select,textarea,summary):focus-visible{
+ outline:2px solid var(--accent);outline-offset:2px;
+}
+dialog.phone-session .phone-glass-page :is(h1,h2,h3,p,label,small){overflow-wrap:anywhere}
+dialog.phone-session .phone-glass-page :is(input,textarea,select):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]){
+ min-width:0;max-width:100%;box-sizing:border-box;
+}
+dialog.phone-session .phone-glass-page .gallery-header>strong{
+ overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;
+}
+dialog.phone-session .phone-glass-page .gallery-header>.icon-button{flex-shrink:0}
+dialog.phone-session .browser-page :is(.browser-ai-panel,.browser-detail-card,.browser-review-row){
+ min-width:0;max-width:100%;box-sizing:border-box;border-color:var(--phone-glass-line);background:var(--phone-glass);
+}
+dialog.phone-session .browser-page .browser-ai-panel{gap:10px;padding:14px;border-radius:var(--phone-glass-radius)}
+dialog.phone-session .browser-ai-panel>input[type=text]{
+ width:100%;min-height:44px;font-size:16px;border-radius:14px;background:var(--phone-glass-raised);border:1px solid var(--phone-glass-line);
+}
+dialog.phone-session .browser-page .browser-ai-panel>small{font-size:12px;line-height:1.4;color:var(--muted)}
+dialog.phone-session .browser-page article.browser-card{
+ background:var(--phone-glass)!important;gap:9px;padding:14px;border-radius:var(--phone-glass-radius);
+}
+dialog.phone-session .browser-page article.browser-card>p{
+ display:block;-webkit-line-clamp:unset;overflow:visible;white-space:normal;font-size:13px;line-height:1.5;
+}
+dialog.phone-session .browser-page article.browser-card>small{overflow-wrap:anywhere;line-height:1.4}
+dialog.phone-session .browser-page article.browser-card>button{
+ min-height:40px;border-radius:14px;background:var(--phone-glass-raised);border-color:var(--phone-glass-line);white-space:normal;
+}
+dialog.phone-session .browser-page article.browser-card>.browser-ai-panel{padding:10px;border-radius:15px;background:var(--phone-glass-soft)}
+@media(max-width:480px){
+ dialog.phone-session .phone-glass-page :is(input:not([type]),input[type=text],input[type=search],input[type=email],input[type=url],input[type=number],input[type=date],input[type=time],textarea,select){font-size:16px}
+ /* Preserve compact map controls over the painted district. */
+ dialog.phone-session .world-city-stage .world-city-selects select{font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){
+ dialog.phone-session .phone-glass-page :is(button,input,summary){transition-duration:.01ms!important}
+ dialog.phone-session .phone-glass-page{scroll-behavior:auto!important}
+}
