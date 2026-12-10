@@ -82,6 +82,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   useEffect(()=>{if(screen!=='home')return;let active=true;void customFetch<{state:{pregnancy:{enabled:boolean}}}>('/api/character-phone/wellness?'+new URLSearchParams({universeId,characterId:account.id}),{responseType:'json'}).then(r=>{if(active)setPregnancyEnabled(r.state.pregnancy.enabled);}).catch(()=>{});return()=>{active=false;};},[screen,universeId,account.id]);
   const collection=useMusicCollection(user?.id??'',universeId,account.id,screen==='music');
   const [phonePeer,setPhonePeer]=useState('');
+  const wellnessReturn=useRef<Screen>('home');
   const [outfitSeed,setOutfitSeed]=useState<{day:string;eventId?:string}>();
   const [keepsakeSeed,setKeepsakeSeed]=useState<{title:string;day:string;note:string;eventId?:string}>();
   const [arranging, setArranging] = useState(false);
@@ -159,6 +160,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
     setResponse(null);
   }
   function open(next: Screen) {
+    if(next==='cycle'||next==='pregnancy'||next==='intimacy')wellnessReturn.current=screen==='calendar'?'calendar':'home';
     dragCleanup.current?.();setOutfitSeed(undefined);setKeepsakeSeed(undefined);
     setPhonePeer('');
     setArranging(false);
@@ -303,10 +305,10 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
     const preview=()=>{const target=hit()?.dataset.phoneItem as HomeItem|undefined;setDragPreview({item,x,y,target,contents,width});};
     const start=()=>{active=true;held=true;suppressClick.current=true;setArranging(true);setSelectedItem(item);preview();};
     const stopEdge=()=>{window.clearTimeout(edgeTimer);edgeTimer=0;edgePage.current=-1;};
-    const cleanup=()=>{window.clearTimeout(timer);stopEdge();document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up);document.removeEventListener('pointercancel',cancel);document.removeEventListener('touchmove',touchMove);setDragPreview(undefined);dragCleanup.current=undefined;};
-    const touchMove=(e:TouchEvent)=>{if(active)e.preventDefault();};
-    const move=(e:PointerEvent)=>{
-      if(e.pointerId!==pointer)return;x=e.clientX;y=e.clientY;
+    const isTouch=event.pointerType==='touch';
+    const cleanup=()=>{window.clearTimeout(timer);stopEdge();document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up);document.removeEventListener('pointercancel',cancel);document.removeEventListener('touchmove',touchMove);document.removeEventListener('touchend',touchEnd);document.removeEventListener('touchcancel',touchCancel);setDragPreview(undefined);dragCleanup.current=undefined;};
+    const update=(nextX:number,nextY:number)=>{
+      x=nextX;y=nextY;
       if(!active){if(Math.hypot(x-startX,y-startY)>10)cleanup();return;}
       if(Math.hypot(x-startX,y-startY)>5){moved=true;suppressClick.current=true;preview();}
       if(!moved)return;
@@ -314,16 +316,24 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
       const page=rect&&y>=rect.top&&y<=rect.bottom?(x<rect.left+28?0:x>rect.right-28?1:-1):-1;
       if(page!==edgePage.current){stopEdge();if(page>=0){edgePage.current=page;edgeTimer=window.setTimeout(()=>{scrollPage(page);edgeTimer=0;},450);}}
     };
-    const up=(e:PointerEvent)=>{
-      if(e.pointerId!==pointer)return;x=e.clientX;y=e.clientY;
+    const finish=(nextX:number,nextY:number)=>{
+      x=nextX;y=nextY;
       const target=hit(),destination=target?.dataset.phoneRegion as Region|undefined,targetItem=target?.dataset.phoneItem as HomeItem|undefined;
       if(active&&(moved||held)){suppressClick.current=true;
         if(moved&&destination&&regions.includes(destination)&&targetItem!==item)moveItem(item,destination,targetItem,Boolean(target?.closest('[data-phone-bottom]')));
       }
       cleanup();
     };
+    // iOS can cancel pointer events when the native scroll recognizer starts.
+    // Use the actual touch stream for touch dragging, blocking pan only after hold.
+    const touchMove=(e:TouchEvent)=>{if(e.touches.length!==1){cleanup();return;}if(active&&e.cancelable)e.preventDefault();const t=e.touches[0];update(t.clientX,t.clientY);};
+    const touchEnd=(e:TouchEvent)=>{const t=e.changedTouches[0];if(t){if(active&&(moved||held)&&e.cancelable)e.preventDefault();finish(t.clientX,t.clientY);}else cleanup();};
+    const touchCancel=()=>cleanup();
+    const move=(e:PointerEvent)=>{if(e.pointerId===pointer)update(e.clientX,e.clientY);};
+    const up=(e:PointerEvent)=>{if(e.pointerId===pointer)finish(e.clientX,e.clientY);};
     const cancel=(e:PointerEvent)=>{if(e.pointerId===pointer)cleanup();};
-    document.addEventListener('pointermove',move);document.addEventListener('pointerup',up);document.addEventListener('pointercancel',cancel);document.addEventListener('touchmove',touchMove,{passive:false});
+    if(isTouch){document.addEventListener('touchmove',touchMove,{passive:false});document.addEventListener('touchend',touchEnd,{passive:false});document.addEventListener('touchcancel',touchCancel);}
+    else{document.addEventListener('pointermove',move);document.addEventListener('pointerup',up);document.addEventListener('pointercancel',cancel);}
     dragCleanup.current=cleanup;if(!active)timer=window.setTimeout(start,450);
   }
   function wrapItem(item: HomeItem, region: Region, contents: React.ReactNode) {
@@ -448,7 +458,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   const entries = screen === 'calendar' ? [...(phone.events ?? [])].sort((first, second) => (first.date ?? '').localeCompare(second.date ?? '')) : (screen === 'diary' ? phone.diary : phone.notes) ?? [];
   const pulseApp = screen === 'pulse' ? <PhonePulse account={account} es={es} universeId={universeId} legacyKey={pulseKey} onExit={()=>open('home')} /> : null;
   if (pulseApp) return pulseApp;
-  const secretApp = screen === 'diary' || screen==='cycle' || screen==='pregnancy' || screen==='intimacy' ? <PhoneSecret key={screen} account={account} universeId={universeId} es={es} legacy={phone.diary??[]} initialWellness={screen==='diary'?undefined:screen} pin={phone.secretPin??'1428'} onExit={()=>open('home')}/> : null;
+  const secretApp = screen === 'diary' || screen==='cycle' || screen==='pregnancy' || screen==='intimacy' ? <PhoneSecret key={screen} account={account} universeId={universeId} es={es} legacy={phone.diary??[]} initialWellness={screen==='diary'?undefined:screen} pin={phone.secretPin??'1428'} onExit={()=>open(screen==='diary'?'home':wellnessReturn.current)}/> : null;
   if(secretApp) return secretApp;
   if(screen==='mail') return <PhoneMail account={account} universeId={universeId} es={es} initialPeer={phonePeer} onExit={()=>open('home')}/>;
   if(screen==='messages') return <PhoneTexts ownerKey={ownerKey} account={account} universeId={universeId} es={es} initialPeer={phonePeer} onExit={()=>open('home')}/>;
@@ -480,7 +490,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
       <details className="phone-pref-section"><summary><Grip size={20}/><span>Dock</span><ChevronDown size={18}/></summary><div className="phone-pref-body"><p className="text-xs opacity-70">{es?'Hasta cuatro apps. Arrastrá sobre una app del dock para intercambiarla.':'Up to four apps. Drag onto a dock app to swap.'}</p><div className="grid grid-cols-4 gap-2">{layout.dock.map(i=><span key={i} className="text-center text-xs">{titles[i]}</span>)}</div><button className="phone-pref-primary" onClick={()=>{open('home');setArranging(true);}}>{es?'Editar dock':'Edit dock'}</button></div></details>
       {(['wallpaper','widgetPhoto','lockWallpaper'] as const).map(field=><details key={field} className="phone-pref-section"><summary><Image size={20}/><span>{field==='wallpaper'?(es?'Fondo del celular':'Custom wallpaper'):field==='widgetPhoto'?(es?'Foto del widget':'Widget photo'):(es?'Fondo de pantalla bloqueada':'Lock screen wallpaper')}</span><ChevronDown size={18}/></summary><div className="phone-pref-body">{phone[field]&&<img src={phone[field]!.startsWith('data:')?phone[field]:resolve(phone[field]!)} alt="" className="mx-auto max-h-40 rounded-2xl object-cover"/>}<label className="phone-pref-secondary flex cursor-pointer items-center justify-center gap-2"><Image size={18}/>{uploadingImage?(es?'Cargando…':'Loading…'):(es?'Elegir imagen':'Choose image')}<input type="file" accept="image/*" disabled={uploadingImage} className="sr-only" onChange={e=>void changeImage(field,e.currentTarget.files?.[0])}/></label>{galleryPhotos.length>0&&<div className="grid grid-cols-4 gap-2">{galleryPhotos.map(photo=><button key={photo.id} type="button" aria-pressed={phone[field]===photo.mediaRef} disabled={uploadingImage} aria-label={es?'Usar foto del carrete':'Use camera roll photo'} onClick={()=>save({...phoneRef.current,[field]:photo.mediaRef})} className="aspect-square overflow-hidden rounded-xl border border-white/15 aria-pressed:ring-2 aria-pressed:ring-primary"><img src={resolve(photo.mediaRef)||undefined} alt="" loading="lazy" className="size-full object-cover"/></button>)}</div>}{phone[field]&&<button className="phone-pref-secondary" disabled={uploadingImage} onClick={()=>save({...phoneRef.current,[field]:undefined})}>{es?'Quitar imagen':'Remove image'}</button>}{field==='lockWallpaper'&&<button className="phone-pref-secondary" onClick={()=>open('lock')}>{es?'Ver pantalla bloqueada':'Preview lock screen'}</button>}</div></details>)}
       <details className="phone-pref-section"><summary><Bell size={20}/><span>{es?'Ajustes de notificaciones':'Notification settings'}</span><ChevronDown size={18}/></summary><div className="phone-pref-body"><p className="text-xs opacity-70">{es?'Mostrar en el centro de notificaciones del personaje. No modifica las push de ECHO.':'Show in this character’s notification center. Does not change ECHO push notifications.'}</p>{(['mail','messages','calls','echo','pulse','calendar','notes','music'] as const).map(i=><label className="phone-pref-row" key={i}><span>{titles[i]}</span><input type="checkbox" role="switch" checked={!(phone.quietApps??[]).includes(i)} onChange={e=>save({...phoneRef.current,quietApps:e.target.checked?(phone.quietApps??[]).filter(x=>x!==i):[...new Set([...(phone.quietApps??[]),i])]})}/></label>)}</div></details>
-      <details className="phone-pref-section"><summary><Lock size={20}/><span>{es?'PIN del teléfono y Secret Space':'Phone and Secret Space PIN'}</span><ChevronDown size={18}/></summary><div className="phone-pref-body"><p className="text-xs opacity-70">{es?'Bloqueo simbólico del personaje, no una protección adicional de la cuenta.':'Simulated character lock, not an extra account security boundary.'}</p><form className="space-y-3" onSubmit={e=>{e.preventDefault();const data=new FormData(e.currentTarget),p=String(data.get('phone')??''),secret=String(data.get('secret')??'');if((p&&!/^\\d{4}$/.test(p))||(secret&&!/^\\d{4}$/.test(secret)))return;save({...phoneRef.current,phonePin:p||undefined,secretPin:secret||phone.secretPin||'1428'});}}><label className="block text-xs">{es?'PIN teléfono (vacío = sin bloqueo)':'Phone PIN (empty = off)'}<input className="phone-pref-input" name="phone" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} defaultValue={phone.phonePin??''}/></label><label className="block text-xs">{es?'Nuevo PIN Secret Space':'New Secret Space PIN'}<input className="phone-pref-input" name="secret" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} placeholder="••••"/></label><p className="text-xs opacity-60">{es?'PIN inicial de Secret Space: 1428.':'Initial Secret Space PIN: 1428.'}</p><button className="phone-pref-primary">{es?'Guardar PIN':'Save PIN'}</button></form></div></details>
+      <details className="phone-pref-section"><summary><Lock size={20}/><span>{es?'PIN del teléfono y Secret Space':'Phone and Secret Space PIN'}</span><ChevronDown size={18}/></summary><div className="phone-pref-body"><p className="text-xs opacity-70">{es?'Bloqueo simbólico del personaje, no una protección adicional de la cuenta.':'Simulated character lock, not an extra account security boundary.'}</p><form className="space-y-3" onSubmit={e=>{e.preventDefault();const data=new FormData(e.currentTarget),p=String(data.get('phone')??''),secret=String(data.get('secret')??'');if((p&&!/^\\d{4}$/.test(p))||(secret&&!/^\\d{4}$/.test(secret)))return;save({...phoneRef.current,phonePin:p||undefined,secretPin:secret||phone.secretPin||'1428'});}}><label className="block text-xs">{es?'PIN teléfono (vacío = sin bloqueo)':'Phone PIN (empty = off)'}<input className="phone-pref-input" name="phone" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} defaultValue={phone.phonePin??''}/></label><label className="block text-xs">{es?'Nuevo PIN Secret Space':'New Secret Space PIN'}<input className="phone-pref-input" name="secret" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} placeholder="••••"/></label>{!phone.secretPin&&<p className="text-xs opacity-60">{es?'PIN inicial de Secret Space: 1428.':'Initial Secret Space PIN: 1428.'}</p>}<button className="phone-pref-primary">{es?'Guardar PIN':'Save PIN'}</button></form></div></details>
       <button className="phone-pref-primary w-full" onClick={()=>open('home')}>{es?'Listo · volver al teléfono':'Done · back to phone'}</button>
     </div>}
     {screen === 'music' && <section className="phone-v2-music space-y-4 px-1">{(collection.error||globalPlayer.error)&&<p role="alert" className="text-xs text-rose-300">{collection.error||globalPlayer.error}</p>}<div className="phone-v2-music-hero"><p className="text-xs opacity-65">{account.name} · {es?'Biblioteca privada':'Private library'}</p><h2 className="text-3xl font-semibold">ECHO Music</h2><p className="text-xs opacity-65">{tracks.length} {es?'canciones':'tracks'}</p></div>
