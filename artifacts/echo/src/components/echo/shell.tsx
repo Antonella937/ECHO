@@ -9,7 +9,7 @@ import { useSocial } from '@/store/social-store';
 import { CharacterAvatar } from './avatar';
 import { cn } from '@/lib/utils';
 import { useTranslation } from '@/lib/i18n';
-import { useUnreadCounts } from '@/hooks/use-social-selectors';
+import { useUnreadCounts, useThreads } from '@/hooks/use-social-selectors';
 
 function useCreatorNotificationCount() {
   const { user } = useUser();
@@ -43,8 +43,10 @@ export function Shell({ children }: { children: ReactNode }) {
   const [location] = useLocation();
   const t = useTranslation();
   const shared = useSharedShellText();
-  const { me, state, character } = useSocial();
+  const { me, state } = useSocial();
   const { notifications, messages } = useUnreadCounts();
+  const threads = useThreads();
+  const recentDmPeers = [...threads].sort((a, b) => Number(b.unread > 0) - Number(a.unread > 0) || b.last.createdAt.localeCompare(a.last.createdAt)).slice(0, 3);
   const creatorUnread = useCreatorNotificationCount();
   const creatorDmStatus = useCreatorHubDmStatus();
   const creatorDmUnread = creatorDmStatus.enabled ? creatorDmStatus.items.filter(item => item.unread).length : 0;
@@ -61,16 +63,17 @@ export function Shell({ children }: { children: ReactNode }) {
   ];
   const mobileItems = items.filter(it => it.href !== '/create');
   const profileActive = location === `/profile/${me.id}`;
-  const friends = (state.follows[me.id] ?? []).map(character).filter(Boolean);
 
   return (
-    <div className="grain min-h-[100dvh] bg-background text-foreground lg:grid lg:grid-cols-[248px_minmax(0,1fr)] xl:grid-cols-[248px_minmax(0,1fr)_300px]">
+    <div className="grain min-h-[100dvh] bg-background text-foreground lg:grid lg:grid-cols-[76px_minmax(0,1fr)] xl:grid-cols-[76px_minmax(0,1fr)_252px]">
       {/* Desktop rail */}
-      <aside className="sticky top-0 hidden h-[100dvh] min-h-0 flex-col overflow-y-auto border-r border-border/70 px-4 py-8 lg:flex">
-        <Link href="/" className="echo-interface-wordmark px-3 text-foreground" data-testid="link-wordmark-rail">
-          Echo
+      <aside className="echo-desktop-rail-slot hidden lg:block">
+      <div className="echo-desktop-rail" data-testid="desktop-rail">
+        <Link href="/" aria-label="Echo" className="echo-rail-logo" data-testid="link-wordmark-rail">
+          <img src={`${import.meta.env.BASE_URL}icon.svg`} className="echo-rail-icon" alt="" width={30} height={30} />
+          <span className="echo-interface-wordmark echo-rail-wordmark" aria-hidden="true">Echo</span>
         </Link>
-        <nav className="mt-10 flex flex-col gap-1">
+        <nav className="echo-rail-links" aria-label={shared("Navegación principal")}>
           {items.map((it) => {
             const active = it.match(location);
             return (
@@ -78,45 +81,52 @@ export function Shell({ children }: { children: ReactNode }) {
                 key={it.href}
                 href={it.href}
                 className={cn(
-                  'flex h-12 items-center gap-4 rounded-2xl px-3 text-[15px] transition-colors hover:bg-secondary',
+                  'echo-rail-link',
                   active ? 'font-semibold text-foreground' : 'text-muted-foreground',
                 )}
+                aria-label={it.label}
+                aria-current={active ? "page" : undefined}
                 data-testid={`link-rail-${it.label.toLowerCase()}`}
               >
                 <span className="relative">
                   <it.icon className="h-6 w-6" strokeWidth={active ? 2 : 1.6} />
                   {!!it.badge && <Dot />}
                 </span>
-                {it.label}
+                <span className="echo-rail-label">{it.label}</span>
               </Link>
             );
           })}
           <Link
-            href="/saved"
-            className={cn('flex h-12 items-center gap-4 rounded-2xl px-3 text-[15px] hover:bg-secondary', location === '/saved' ? 'font-semibold' : 'text-muted-foreground')}
-            data-testid="link-rail-saved"
-          >
-            <Bookmark className="h-6 w-6" strokeWidth={1.6} /> {t('saved')}
-          </Link>
-          <Link
             href={`/profile/${me.id}`}
-            className={cn('flex h-12 items-center gap-4 rounded-2xl px-3 text-[15px] hover:bg-secondary', profileActive ? 'font-semibold' : 'text-muted-foreground')}
+            className={cn('echo-rail-link', profileActive ? 'font-semibold' : 'text-muted-foreground')}
+            aria-label={t("profile")}
+            aria-current={profileActive ? "page" : undefined}
             data-testid="link-rail-profile"
           >
-            <CharacterAvatar character={me} size={26} /> {t('profile')}
+            <CharacterAvatar character={me} size={26} /><span className="echo-rail-label">{t('profile')}</span>
+          </Link>
+          <Link
+            href="/saved"
+            className={cn('echo-rail-link', location === '/saved' ? 'font-semibold' : 'text-muted-foreground')}
+            aria-label={t("saved")}
+            aria-current={location === "/saved" ? "page" : undefined}
+            data-testid="link-rail-saved"
+          >
+            <Bookmark className="h-6 w-6" strokeWidth={1.6} /><span className="echo-rail-label">{t('saved')}</span>
           </Link>
         </nav>
-        <div className="mt-auto">
-          <Link href="/settings" className="flex h-12 items-center gap-4 rounded-2xl px-3 text-[15px] text-muted-foreground hover:bg-secondary" data-testid="link-rail-settings">
-            <Settings className="h-6 w-6" strokeWidth={1.6} /> {t('settings')}
+        <div className="echo-rail-bottom">
+          <Link href="/settings" className="echo-rail-link text-muted-foreground" aria-label={t('settings')} aria-current={location === '/settings' ? 'page' : undefined} data-testid="link-rail-settings">
+            <Settings className="h-6 w-6" strokeWidth={1.6} /><span className="echo-rail-label">{t('settings')}</span>
           </Link>
         </div>
+      </div>
       </aside>
 
       <main className={cn('mx-auto min-w-0 w-full max-w-[520px] lg:max-w-[600px]', !inConversation && 'pb-nav lg:pb-10')}>{children}</main>
 
       {/* Desktop right column */}
-      <aside className="sticky top-0 hidden h-[100dvh] min-h-0 flex-col gap-6 overflow-y-auto px-6 py-10 xl:flex">
+      <aside className="sticky top-0 hidden h-[100dvh] min-h-0 flex-col gap-6 px-6 py-10 xl:flex">
         <div className="rounded-3xl border border-card-border bg-card p-4">
           <div className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">{shared("Publicando como")}</div>
           <Link href={`/profile/${me.id}`} className="mt-3 flex items-center gap-3" data-testid="link-current-identity">
@@ -130,22 +140,6 @@ export function Shell({ children }: { children: ReactNode }) {
             {shared('Cambiar identidad')}
           </Link>
         </div>
-        <div>
-          <div className="mb-3 px-1 text-[11px] uppercase tracking-[0.18em] text-muted-foreground">{shared("Amistades")}</div>
-          <div className="flex flex-col gap-1">
-            {friends.map((f) =>
-              f ? (
-                <Link key={f.id} href={`/profile/${f.id}`} className="flex items-center gap-3 rounded-2xl p-2 hover:bg-secondary" data-testid={`link-friend-${f.id}`}>
-                  <CharacterAvatar character={f} size={36} />
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-medium">{f.name}</div>
-                    <div className="truncate text-xs text-muted-foreground">{f.occupation} · {f.location}</div>
-                  </div>
-                </Link>
-              ) : null,
-            )}
-          </div>
-        </div>
         <div className="mt-auto space-y-4 pt-6">
         <p className="px-1 text-[11px] leading-relaxed text-muted-foreground/70">
           {state.creatorSetup ? `${shared('Universo privado: ')}${state.creatorSetup.universeName}.` : shared('Universo privado.')} {shared('Los personajes y sus respuestas todavía son simulados.')}
@@ -153,6 +147,18 @@ export function Shell({ children }: { children: ReactNode }) {
         <Link href="/creator-hub" aria-label="Creator Hub" className="flex min-h-11 items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-4 text-xs font-semibold text-primary transition-colors hover:bg-primary/20" data-testid="link-aside-creator-hub"><Palette className="h-5 w-5" strokeWidth={1.7} /><span>Creator Hub</span></Link>
         </div>
       </aside>
+
+      {/* Desktop feed shortcut: a normal inbox link, never a floating chat. */}
+      {location === '/' && (
+        <Link href="/messages" className="echo-feed-dm-shortcut" aria-label={t('messages') + (messages ? ` (${messages})` : '')} data-testid="link-feed-dm-shortcut">
+          <span className="echo-feed-dm-symbol" aria-hidden="true">
+            <Send className="h-6 w-6" strokeWidth={1.7} />
+            {messages > 0 && <span className="echo-feed-dm-count">{messages > 9 ? '9+' : messages}</span>}
+          </span>
+          <span>{t('messages')}</span>
+          {recentDmPeers.length > 0 && <span className="echo-feed-dm-avatars" aria-hidden="true">{recentDmPeers.map(({other}) => <CharacterAvatar key={other.id} character={other} size={25} />)}</span>}
+        </Link>
+      )}
 
       {/* Mobile bottom nav */}
       {!inConversation && (

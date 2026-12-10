@@ -1,0 +1,70 @@
+name: ECHO Kindroid edition
+on:
+  push:
+    branches:
+      - 'feat/echo-kindroid-app-preview'
+    paths:
+      - 'integrations/kindroid-apps/**'
+      - 'artifacts/api-server/src/routes/private-app-text.ts'
+      - 'artifacts/api-server/src/vision/private-app-*.ts'
+      - 'artifacts/api-server/src/ai-engine/private-app-text.sql'
+      - '.github/workflows/echo-kindroid-edition.yml'
+  pull_request:
+    paths:
+      - 'integrations/kindroid-apps/**'
+      - '.github/workflows/echo-kindroid-edition.yml'
+concurrency:
+  group: echo-kindroid-edition-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: integrations/kindroid-apps/echo-edition
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check screen/app.js && node --check main.js
+      - run: node --test test.cjs ../release-isolation.test.cjs
+      - name: Build clean public package (not published)
+        run: node ../build-public.cjs "$RUNNER_TEMP/echo-public"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: echo-public-candidate
+          path: ${{ runner.temp }}/echo-public/
+          retention-days: 14
+      - run: node preview.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: echo-visual-preview
+          path: integrations/kindroid-apps/echo-edition/preview-dist/index.html
+          retention-days: 14
+
+      - run: npm install --prefix "$RUNNER_TEMP/echo-browser" --no-save playwright@1.56.1
+      - name: Install Chromium for mobile preview checks
+        run: |
+          "$RUNNER_TEMP/echo-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - run: NODE_PATH="$RUNNER_TEMP/echo-browser/node_modules" node browser-smoke.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: echo-phone-screenshots
+          path: integrations/kindroid-apps/echo-edition/preview-dist/screenshots/
+          retention-days: 14
+
+  windows-offline:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: integrations/kindroid-apps/echo-edition
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test test.cjs ../release-isolation.test.cjs

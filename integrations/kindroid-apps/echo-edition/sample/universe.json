@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "revision": 1,
+  "world": "After Hours",
+  "profiles": [
+    {
+      "id": "sample-mira",
+      "name": "Mira Vale",
+      "bio": "Illustration, late-night cafés and little adventures.",
+      "type": "npc"
+    },
+    {
+      "id": "sample-jules",
+      "name": "Jules Rowan",
+      "bio": "Indie musician.",
+      "type": "npc"
+    }
+  ],
+  "posts": [
+    {
+      "id": "sample-post-1",
+      "author": "sample-mira",
+      "text": "The studio is finally quiet. One last sketch before heading home. ☕",
+      "at": 1796688000000,
+      "source": "manual",
+      "likes": [
+        "sample-jules"
+      ],
+      "comments": [
+        {
+          "id": "sample-comment-1",
+          "author": "sample-jules",
+          "text": "Save me a seat at the café tomorrow!",
+          "at": 1796688060000
+        }
+      ]
+    },
+    {
+      "id": "sample-post-2",
+      "author": "sample-jules",
+      "text": "A new melody stuck in my head all afternoon. Maybe it's the beginning of something.",
+      "at": 1796685000000,
+      "source": "manual",
+      "likes": [],
+      "comments": []
+    }
+  ],
+  "stories": [],
+  "journal": []
+}

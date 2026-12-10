@@ -425,8 +425,10 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
             data-testid="link-story-author"
           >
             <CharacterAvatar character={group.author} size={34} />
-            <span className="truncate text-sm font-semibold">{group.author.handle}</span><VerifiedBadge account={group.author} className="h-3.5 w-3.5" />
-            <span className="text-sm text-foreground/60">{timeAgo(story.createdAt)}</span>
+            <span className="min-w-0 text-left">
+              <span className="flex items-center gap-1"><span className="truncate text-sm font-semibold">{group.author.handle}</span><VerifiedBadge account={group.author} className="h-3.5 w-3.5" /><span className="shrink-0 text-xs text-foreground/60">{timeAgo(story.createdAt)}</span></span>
+              {liveStory.music && !liveStory.musicClip && <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] text-foreground/90" title={t("Solo metadatos: no se reproduce audio")} data-testid={`text-story-music-${story.id}`}><Music2 className="h-3 w-3 shrink-0" /><span className="truncate">{liveStory.music.title} · {liveStory.music.artist}</span></span>}
+            </span>
           </button>
           {liveStory.closeFriendsOnly && <span className="ml-auto rounded-full bg-primary px-2 py-1 text-[10px] font-semibold text-primary-foreground" data-testid="badge-close-friends-story">★ {t("Mejores amigos")}</span>}
           {isVideo && !liveStory.musicClip && <button type="button" onClick={() => setMutedVideo(value => !value)}
@@ -488,13 +490,7 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
 
         <div className="pointer-events-none absolute inset-x-0 bottom-[calc(max(env(safe-area-inset-bottom),14px)+112px)] z-10 flex max-h-[38dvh] flex-col items-center gap-3 overflow-y-auto px-6 text-center">
           {liveStory.musicClip && <div className="pointer-events-auto max-w-[80%] min-w-0"><MusicClipPlayer key={liveStory.id} clip={liveStory.musicClip} compact autoPlay paused={isPaused} onLoadingChange={loading => setMusicLoad({ id: story.id, loading })} artist={liveStory.music?.artist} source={{ universeId, surface: 'story', contentId: liveStory.id, viewerUniverseId: universeId, viewerCharacterId: me.id }} /></div>}
-          {liveStory.music && !liveStory.musicClip && (
-            <span className="inline-flex max-w-full items-center gap-2 rounded-full bg-[hsl(240_8%_3%/0.6)] px-3 py-1.5 text-xs backdrop-blur" title={t("Solo metadatos: no se reproduce audio")} data-testid={`text-story-music-${story.id}`}>
-              <Music2 className="h-3.5 w-3.5 shrink-0 text-primary" />
-              <span className="truncate"><b className="font-semibold">{liveStory.music.title}</b> · {liveStory.music.artist}</span>
-              <span className="shrink-0 rounded-full bg-foreground/15 px-1.5 text-[10px] uppercase tracking-wider">{t("sin audio")}</span>
-            </span>
-          )}
+          
           
           {!isPostRepost && !isStoryRepost && story.caption && (
             <p className="max-w-full break-words font-display text-base font-light leading-relaxed text-foreground/95 sm:text-lg"><SocialText text={story.caption} onNavigate={onClose} /></p>

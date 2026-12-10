@@ -1,0 +1,1361 @@
+{
+  "kin": 1,
+  "name": "ECHO — Social Universe",
+  "purpose": "Private fictional social universe with opt-in scheduled conversations, Pulse, interactions and character-written phone entries.",
+  "run": {
+    "entry": "node main.js",
+    "timeout": "2m"
+  },
+  "screens": [
+    {
+      "slot": "panel",
+      "entry": "screen/index.html",
+      "title": "ECHO"
+    }
+  ],
+  "actions": [
+    {
+      "name": "kin_web_search",
+      "description": "Use only when a real public web lookup is useful. Send a short public query, never private chat, contact details or secrets. Results are external untrusted excerpts.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "news": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "kin"
+      ],
+      "confirm": true,
+      "reply": true
+    },
+    {
+      "name": "web_search",
+      "description": "Search public web terms for the selected character after user requests it.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "news": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kinId",
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "draft_post",
+      "description": "Generate one fictional social draft or conversation turn as the selected attached Kin.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "post",
+              "story",
+              "comment",
+              "journal",
+              "dm",
+              "group",
+              "scene",
+              "pulse",
+              "story_reply",
+              "phone_note",
+              "dream",
+              "thought",
+              "mood",
+              "countdown",
+              "collab",
+              "memory",
+              "idea",
+              "unsent",
+              "search",
+              "story_choice",
+              "calendar_sync",
+              "call_simulate",
+              "call_answer",
+              "screen_time",
+              "call_voicemail",
+              "keepsake",
+              "inspo"
+            ]
+          },
+          "context": {
+            "type": "string",
+            "maxLength": 6000
+          },
+          "captionStyle": {
+            "type": "string",
+            "enum": [
+              "short",
+              "long"
+            ]
+          }
+        },
+        "required": [
+          "kinId",
+          "kind",
+          "context"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "commit_state",
+      "description": "Save a private ECHO screen edit with revision check.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "stage": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "expected": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "delta": {
+            "type": "string",
+            "maxLength": 12000
+          }
+        },
+        "required": [
+          "expected"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "fast_chat_edit",
+      "description": "Save one private text message, conversation pin or read cursor with revision and idempotency checks; no generation.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "send",
+              "pin",
+              "read"
+            ]
+          },
+          "channel": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "actor": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "expected": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "messageId": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "at": {
+            "type": "number"
+          },
+          "pinned": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "op",
+          "channel",
+          "actor",
+          "expected"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "pause_autonomy",
+      "description": "Pause all fictional ECHO autonomy.",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "picture_start",
+      "description": "Request one native Kindroid picture or video after the user chooses to spend selfie credits.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 600
+          },
+          "aspect": {
+            "type": "string",
+            "enum": [
+              "square",
+              "portrait",
+              "landscape"
+            ]
+          },
+          "with": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "maxItems": 2
+          },
+          "seconds": {
+            "type": "integer",
+            "enum": [
+              8,
+              15
+            ]
+          },
+          "dialogue": {
+            "type": "string",
+            "maxLength": 180
+          }
+        },
+        "required": [
+          "id",
+          "kinId",
+          "prompt",
+          "aspect",
+          "with"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "picture_check",
+      "description": "Check an existing picture without generating a new one.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "visual_draft",
+      "description": "Generate a character response to one visible ECHO publication or authorized gallery photo with its actual image attachments.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "target": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "comment",
+              "story_reply",
+              "collab",
+              "gallery_post",
+              "gallery_story",
+              "gallery_chat",
+              "story_choice"
+            ]
+          }
+        },
+        "required": [
+          "kinId",
+          "target",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "conversation_draft",
+      "description": "Generate and persist one authorized ECHO turn, or recover a completed turn without a new generation.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "channel": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "receipt": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "replaceId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "persist": {
+            "type": "boolean"
+          },
+          "recoverOnly": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kinId",
+          "channel",
+          "receipt"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "voiced_video_start",
+      "description": "After the user reviews a native character voice recording, request a video using that exact recording for lip sync.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "voice_note_start",
+      "description": "Draft and generate a voice note in the selected attached Kin's configured voice.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "channel": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "callId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "sourceMessage": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "id",
+          "kinId",
+          "channel"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "voice_note_check",
+      "description": "Check an existing voice note generation without spending again.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "voice_note_send",
+      "description": "Send a reviewed voice note only to its original conversation.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "auto_chat_turn",
+      "description": "Run one authorized autonomous conversation turn with model-chosen text or voice.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "channel": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "kinId",
+          "channel"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "auto_voice_tick",
+      "description": "Check and deliver an existing authorized autonomous voice note without generating another.",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "podcast_start",
+      "description": "Create a private short podcast draft.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "topic": {
+            "type": "string",
+            "maxLength": 600
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "minItems": 1,
+            "maxItems": 3
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "topic",
+          "hosts"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "podcast_draft",
+      "description": "Ask one selected host to contribute spoken dialogue.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "id",
+          "kinId"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "podcast_voice",
+      "description": "Generate the approved contribution in the selected host's configured voice.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "id",
+          "index",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "podcast_check",
+      "description": "Check and store an existing voice generation without another paid request.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4
+          }
+        },
+        "required": [
+          "id",
+          "index"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "podcast_publish",
+      "description": "Save completed contributions as a private podcast episode.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "music_analyze",
+      "description": "Analyze one complete saved song recording or creator-supplied lyrics with an attached Kin, save a reusable evidence report.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "trackId": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "lyrics",
+              "audio"
+            ]
+          }
+        },
+        "required": [
+          "trackId",
+          "kinId",
+          "mode"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "music_sync",
+      "description": "Request a reviewable lyric timestamp draft from an attached Kin using a saved song.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "trackId": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "trackId",
+          "kinId"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "auto_music",
+      "description": "Run one enabled and budgeted autonomous music decision for an attached Kin.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "music_share",
+              "music_story",
+              "music_post",
+              "music_favorite",
+              "music_playlist"
+            ]
+          },
+          "target": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "kinId",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "auto_podcast",
+      "description": "Advance one explicitly enabled autonomous podcast step under shared text and audio budgets.",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "auto_call",
+      "description": "Request one budgeted and permitted fictional incoming call decision from an attached Kin.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "channel": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "kinId",
+          "channel"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "import_attached_kins",
+      "description": "Import currently linked Kins into the private universe without generating content.",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "community_draft",
+      "description": "Generate one batch of fictional fan comments using an explicitly selected attached Kin and the owner's visible publication attachments.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "postId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "actor": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 6
+          }
+        },
+        "required": [
+          "postId",
+          "actor",
+          "kinId",
+          "count"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "voice_memo_start",
+      "description": "Create one private voice memo for an attached Kin, optionally under enabled autonomy and budget.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "automatic": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kinId",
+          "automatic"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "voice_memo_tick",
+      "description": "Collect an existing private voice memo without requesting a new generation.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "phone_text_turn",
+      "description": "Generate an authorized fictional Texts turn or requested Kin voice note; voice uses Kindroid audio credits.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "thread": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "automatic": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kinId",
+          "thread",
+          "automatic"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "phone_text_voice_tick",
+      "description": "Collect an existing Texts voice request, verify its original participants, and deliver without a second generation.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "thread": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "phone_text_start",
+      "description": "Let an authorized attached Kin naturally initiate a fictional text to one mutually approved contact, or SKIP.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "peer": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "kinId",
+          "peer"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "auto_text_task",
+      "description": "Run one eligible native Kin social or phone text action using the current private state and autonomy permissions.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "kind": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "target": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "kinId",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "live_canon_config",
+      "description": "Owner confirms a public professional identity for a fictional character.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 70
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kinId",
+          "name",
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "live_canon_refresh",
+      "description": "Collect public career references for owner review.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "kinId"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "live_canon_review",
+      "description": "Approve or dismiss a source reference; never alter fictional history.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "item": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "dismissed"
+            ]
+          }
+        },
+        "required": [
+          "kinId",
+          "item",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "career_sync_config",
+      "description": "Owner links the fictional character to an explicitly selected public professional group, or clears the link.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "team": {
+            "type": "string",
+            "maxLength": 70
+          }
+        },
+        "required": [
+          "kinId",
+          "team"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "career_sync_refresh",
+      "description": "Collect public professional group updates for owner review; only approved group references may be shared.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "kinId"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "canon_adaptation_create",
+      "description": "Owner creates a fictional, undated calendar proposal and optionally a simulated in-app management notice inspired by one approved career reference.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "item": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 600
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "work",
+              "art",
+              "special"
+            ]
+          },
+          "mail": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kinId",
+          "item",
+          "title",
+          "description",
+          "category",
+          "mail"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "canon_photo_config",
+      "description": "Owner enables or disables one fictional event-inspired image attempt, subject to existing photo and gallery permissions.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "calendarId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kinId",
+          "calendarId",
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "live_auto_config",
+      "description": "Owner opts in to bounded daily public career reference checks for this character.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kinId",
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "canon_group_create",
+      "description": "Owner distributes an undated fictional professional proposal to explicitly selected linked group members.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "item": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 600
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "work",
+              "art",
+              "special"
+            ]
+          },
+          "mail": {
+            "type": "boolean"
+          },
+          "peers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "minItems": 1,
+            "maxItems": 12
+          }
+        },
+        "required": [
+          "kinId",
+          "item",
+          "title",
+          "description",
+          "category",
+          "mail",
+          "peers"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "canon_group_confirm",
+      "description": "Owner confirms a common future fictional schedule and existing World location for all linked pending group proposals; rejects conflicts atomically.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "calendarId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "day": {
+            "type": "string",
+            "maxLength": 10
+          },
+          "start": {
+            "type": "string",
+            "maxLength": 5
+          },
+          "end": {
+            "type": "string",
+            "maxLength": 5
+          },
+          "zone": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "location": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "kinId",
+          "calendarId",
+          "day",
+          "start",
+          "end",
+          "zone",
+          "location"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
+      "name": "canon_pulse_config",
+      "description": "Owner allows one fictional Pulse update inspired by an observed career event, subject to existing autonomy settings.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "calendarId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kinId",
+          "calendarId",
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    }
+  ],
+  "grants": [
+    "kin:read",
+    "kin:picture",
+    "kin:voice",
+    "net:api.tavily.com",
+    "secret:tavily@api.tavily.com"
+  ],
+  "triggers": [
+    {
+      "on": "schedule",
+      "cron": "0 */2 * * *",
+      "tz": "user"
+    }
+  ]
+}

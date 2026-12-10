@@ -1,0 +1,806 @@
+{
+  "name": "Pretty Violence · Buenos Aires",
+  "places": [
+    {
+      "id": "pv-ba-void",
+      "world": "buenos-aires",
+      "name": "VOID Studio",
+      "kind": "tattoo",
+      "x": 82,
+      "y": 46,
+      "lore": "Nela and Elliot's tattoo studio.",
+      "rooms": [
+        "Reception",
+        "Tattoo stations",
+        "Sterilization room",
+        "Art corner"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-hollow",
+      "world": "buenos-aires",
+      "name": "The Hollow",
+      "kind": "arena",
+      "x": 86,
+      "y": 65,
+      "lore": "Large concert arena for major shows and touring bands; not the underground dance venue.",
+      "rooms": [
+        "Main stage",
+        "Standing floor",
+        "Backstage",
+        "Dressing rooms"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-vanta",
+      "world": "buenos-aires",
+      "name": "VANTA Studio",
+      "kind": "fashion",
+      "x": 65,
+      "y": 46,
+      "lore": "Mar's fashion atelier, production workshop and showroom.",
+      "rooms": [
+        "Showroom",
+        "Design workshop",
+        "Fitting room",
+        "Photo studio"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-pv",
+      "world": "buenos-aires",
+      "name": "Pretty Violence Rehearsal Room",
+      "kind": "rehearsal",
+      "x": 82,
+      "y": 65,
+      "lore": "Pretty Violence's own rehearsal and writing room.",
+      "rooms": [
+        "Live room",
+        "Drum area",
+        "Storage"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-dead-static",
+      "world": "buenos-aires",
+      "name": "Dead Static Warehouse",
+      "kind": "rehearsal",
+      "x": 94,
+      "y": 65,
+      "lore": "Dead Static's rehearsal warehouse and collaboration space.",
+      "rooms": [
+        "Live room",
+        "Lounge",
+        "Equipment storage"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-recording",
+      "world": "buenos-aires",
+      "name": "Estudio Feral",
+      "kind": "recording",
+      "x": 82,
+      "y": 85,
+      "lore": "Renowned recording and production studio regularly used by False Halo (False Hall).",
+      "rooms": [
+        "Live room",
+        "Control room",
+        "Vocal booth",
+        "Lounge"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-gallery",
+      "world": "buenos-aires",
+      "name": "Galería Umbral",
+      "kind": "gallery",
+      "x": 42,
+      "y": 25,
+      "lore": "Contemporary art gallery with exhibitions and openings.",
+      "rooms": [
+        "Main gallery",
+        "Project room",
+        "Courtyard"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-records",
+      "world": "buenos-aires",
+      "name": "Surco Negro",
+      "kind": "records",
+      "x": 22,
+      "y": 46,
+      "lore": "Independent record shop where Noah Hayes works; vinyl and music culture.",
+      "rooms": [
+        "Record shop",
+        "Listening station",
+        "Counter",
+        "Stockroom"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-konex",
+      "world": "buenos-aires",
+      "name": "Centro Cultural La Fábrica",
+      "kind": "club",
+      "x": 65,
+      "y": 65,
+      "lore": "Large converted industrial cultural center inspired by Konex: underground bands, dancing, DJs, bars and courtyard shows; more informal than The Hollow.",
+      "rooms": [
+        "Courtyard stage",
+        "Indoor stage",
+        "Dance floor",
+        "Bar",
+        "Terrace"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-nela",
+      "world": "buenos-aires",
+      "name": "Casa de Nela",
+      "kind": "home",
+      "x": 42,
+      "y": 85,
+      "lore": "Nela's home with an upstairs balcony overlooking the neighborhood, art studio, drum space and patio.",
+      "rooms": [
+        "Living room",
+        "Kitchen",
+        "Bedroom",
+        "Bathroom",
+        "Art studio",
+        "Drum room",
+        "Patio",
+        "Upstairs balcony"
+      ],
+      "canon": "pretty-violence",
+      "resident": "Nela"
+    },
+    {
+      "id": "pv-ba-mar",
+      "world": "buenos-aires",
+      "name": "Casa de Mar",
+      "kind": "home",
+      "x": 63,
+      "y": 85,
+      "lore": "Mar's home with a large dressing room and creative workspace.",
+      "rooms": [
+        "Living room",
+        "Kitchen",
+        "Bedroom",
+        "Dressing room",
+        "Creative workspace"
+      ],
+      "canon": "pretty-violence",
+      "resident": "Mar Mulligan"
+    },
+    {
+      "id": "pv-ba-noah",
+      "world": "buenos-aires",
+      "name": "Casa de Noah",
+      "kind": "home",
+      "x": 84,
+      "y": 95,
+      "lore": "Noah's home with guitars and a music space.",
+      "rooms": [
+        "Living room",
+        "Kitchen",
+        "Bedroom",
+        "Music room"
+      ],
+      "canon": "pretty-violence",
+      "resident": "Noah Hayes"
+    },
+    {
+      "id": "pv-ba-elliot",
+      "world": "buenos-aires",
+      "name": "Casa de Elliot",
+      "kind": "home",
+      "x": 42,
+      "y": 95,
+      "lore": "Elliot's residence.",
+      "rooms": [],
+      "canon": "pretty-violence",
+      "resident": "Elliot Graves"
+    },
+    {
+      "id": "pv-ba-luca",
+      "world": "buenos-aires",
+      "name": "Casa de Luca",
+      "kind": "home",
+      "x": 63,
+      "y": 95,
+      "lore": "Luca's residence.",
+      "rooms": [],
+      "canon": "pretty-violence",
+      "resident": "Luca"
+    },
+    {
+      "id": "pv-ba-theo",
+      "world": "buenos-aires",
+      "name": "Casa de Theo",
+      "kind": "home",
+      "x": 22,
+      "y": 85,
+      "lore": "Theo's residence.",
+      "rooms": [],
+      "canon": "pretty-violence",
+      "resident": "Theo"
+    },
+    {
+      "id": "pv-ba-evan",
+      "world": "buenos-aires",
+      "name": "Casa de Evan",
+      "kind": "home",
+      "x": 22,
+      "y": 95,
+      "lore": "Evan Cole's residence.",
+      "rooms": [],
+      "canon": "pretty-violence",
+      "resident": "Evan Cole"
+    },
+    {
+      "id": "pv-ba-gael",
+      "world": "buenos-aires",
+      "name": "Departamento de Gael",
+      "kind": "home",
+      "x": 7,
+      "y": 26,
+      "lore": "Gael Navarro is currently renting this apartment in fictional Buenos Aires. It is his rented residence, not a property he owns. The interior layout is not established yet.",
+      "rooms": [],
+      "canon": "pretty-violence",
+      "resident": "Gael Navarro",
+      "architecture": "apartment"
+    },
+    {
+      "id": "pv-ba-coffee",
+      "world": "buenos-aires",
+      "name": "Café Miga",
+      "kind": "cafe",
+      "x": 22,
+      "y": 25,
+      "lore": "Neighborhood specialty coffee shop and breakfast meeting spot.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-eter",
+      "world": "buenos-aires",
+      "name": "Bar Éter",
+      "kind": "bar",
+      "x": 42,
+      "y": 46,
+      "lore": "Nighttime bar for informal gatherings.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-restaurant",
+      "world": "buenos-aires",
+      "name": "Restaurante Bruma",
+      "kind": "restaurant",
+      "x": 42,
+      "y": 12,
+      "lore": "Riverside restaurant for dates and group dinners.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-market",
+      "world": "buenos-aires",
+      "name": "Mercado La Esquina",
+      "kind": "market",
+      "x": 22,
+      "y": 65,
+      "lore": "Everyday grocery shopping.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-shopping",
+      "world": "buenos-aires",
+      "name": "Paseo Distrito Sur",
+      "kind": "shopping",
+      "x": 42,
+      "y": 65,
+      "lore": "Shopping center for clothes, gifts and errands.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-books",
+      "world": "buenos-aires",
+      "name": "Librería El Margen",
+      "kind": "books",
+      "x": 63,
+      "y": 25,
+      "lore": "Bookshop for reading and art inspiration.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-flowers",
+      "world": "buenos-aires",
+      "name": "Florería Jacarandá",
+      "kind": "flowers",
+      "x": 63,
+      "y": 46,
+      "lore": "Florist for gifts and special occasions.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-gym",
+      "world": "buenos-aires",
+      "name": "Pulso Gym",
+      "kind": "gym",
+      "x": 63,
+      "y": 55,
+      "lore": "Neighborhood gym and training space.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-hair",
+      "world": "buenos-aires",
+      "name": "Salón Nébula",
+      "kind": "hair",
+      "x": 22,
+      "y": 55,
+      "lore": "Hair salon and styling studio.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-cinema",
+      "world": "buenos-aires",
+      "name": "Cine Prisma",
+      "kind": "cinema",
+      "x": 31,
+      "y": 65,
+      "lore": "Independent cinema.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-pharmacy",
+      "world": "buenos-aires",
+      "name": "Farmacia del Parque",
+      "kind": "pharmacy",
+      "x": 42,
+      "y": 55,
+      "lore": "Everyday pharmacy.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-hospital",
+      "world": "buenos-aires",
+      "name": "Clínica del Sur",
+      "kind": "hospital",
+      "x": 12,
+      "y": 65,
+      "lore": "Fictional clinic for appointments and story events.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-university",
+      "world": "buenos-aires",
+      "name": "Instituto Superior de Artes del Río",
+      "kind": "university",
+      "x": 12,
+      "y": 46,
+      "lore": "Visual arts school with classes, workshops and exhibitions.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-waterfront",
+      "world": "buenos-aires",
+      "name": "Paseo del Río",
+      "kind": "waterfront",
+      "x": 65,
+      "y": 7,
+      "lore": "Public riverside promenade with benches and walking paths.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-park",
+      "world": "buenos-aires",
+      "name": "Parque de los Jacarandás",
+      "kind": "park",
+      "x": 84,
+      "y": 25,
+      "lore": "Large public green park.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-marina",
+      "world": "buenos-aires",
+      "name": "Marina del Plata",
+      "kind": "marina",
+      "x": 84,
+      "y": 8,
+      "lore": "Small recreational marina and waterfront cafés.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-lookout",
+      "world": "buenos-aires",
+      "name": "Mirador La Última Luz",
+      "kind": "lookout",
+      "x": 94,
+      "y": 9,
+      "lore": "Quiet public riverside lookout for evening walks.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-bridge",
+      "world": "buenos-aires",
+      "name": "Puente del Sur",
+      "kind": "bridge",
+      "x": 12,
+      "y": 5,
+      "lore": "Landmark bridge and waterfront connection.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-airport",
+      "world": "buenos-aires",
+      "name": "Aeropuerto Internacional del Plata",
+      "kind": "airport",
+      "x": 5,
+      "y": 95,
+      "lore": "Fictional international airport connecting Buenos Aires and Seoul.",
+      "rooms": [
+        "Departures",
+        "Arrivals",
+        "Terminal"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-train",
+      "world": "buenos-aires",
+      "name": "Estación Horizonte",
+      "kind": "train",
+      "x": 12,
+      "y": 85,
+      "lore": "Rail and commuter station.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-metro",
+      "world": "buenos-aires",
+      "name": "Estación Subte Umbral",
+      "kind": "metro",
+      "x": 31,
+      "y": 36,
+      "lore": "Central metro station.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-bus",
+      "world": "buenos-aires",
+      "name": "Terminal Parque Sur",
+      "kind": "bus",
+      "x": 5,
+      "y": 75,
+      "lore": "Bus terminal and regional connections.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-agency",
+      "world": "seoul",
+      "name": "Mirae Entertainment Center",
+      "kind": "office",
+      "x": 26,
+      "y": 35,
+      "lore": "Fictional management and creative headquarters used by the group; not a real agency address.",
+      "rooms": [
+        "Reception",
+        "Management offices",
+        "Meeting room"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-practice",
+      "world": "seoul",
+      "name": "Studio Namu",
+      "kind": "rehearsal",
+      "x": 41,
+      "y": 46,
+      "lore": "Fictional group dance rehearsal and choreography studio.",
+      "rooms": [
+        "Dance studio",
+        "Warm-up room",
+        "Lounge"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-recording",
+      "world": "seoul",
+      "name": "Orbit Sound Lab",
+      "kind": "recording",
+      "x": 24,
+      "y": 54,
+      "lore": "Fictional recording and production studio for the group.",
+      "rooms": [
+        "Control room",
+        "Vocal booth",
+        "Recording room"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-dorm",
+      "world": "seoul",
+      "name": "Residencia Haneul",
+      "kind": "home",
+      "x": 63,
+      "y": 84,
+      "lore": "Fictional residential building with private apartments and shared accommodation options; no specific member's actual home or current whereabouts.",
+      "rooms": [
+        "Lobby",
+        "Apartments",
+        "Shared lounge"
+      ],
+      "canon": "pretty-violence",
+      "architecture": "apartment"
+    },
+    {
+      "id": "pv-kr-art",
+      "world": "seoul",
+      "name": "Atelier Dal",
+      "kind": "gallery",
+      "x": 63,
+      "y": 45,
+      "lore": "Fictional painting atelier and creative exhibition space.",
+      "rooms": [
+        "Art studio",
+        "Gallery",
+        "Courtyard"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-cafe",
+      "world": "seoul",
+      "name": "Café Onyu",
+      "kind": "cafe",
+      "x": 42,
+      "y": 25,
+      "lore": "Quiet fictional neighborhood cafe for coffee and casual meetings.",
+      "rooms": [
+        "Counter",
+        "Tables",
+        "Terrace"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-bakery",
+      "world": "seoul",
+      "name": "Bori Bakehouse",
+      "kind": "cafe",
+      "x": 22,
+      "y": 65,
+      "lore": "Fictional bakery for pastries and coffee.",
+      "rooms": [
+        "Counter",
+        "Bakery"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-restaurant",
+      "world": "seoul",
+      "name": "Soban Kitchen",
+      "kind": "restaurant",
+      "x": 64,
+      "y": 28,
+      "lore": "Fictional Korean restaurant for dinners and group meals.",
+      "rooms": [
+        "Dining room",
+        "Private dining room"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-market",
+      "world": "seoul",
+      "name": "Mercado Daldong",
+      "kind": "market",
+      "x": 84,
+      "y": 48,
+      "lore": "Fictional everyday grocery and convenience store.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-shopping",
+      "world": "seoul",
+      "name": "Mosaic Seoul",
+      "kind": "shopping",
+      "x": 42,
+      "y": 65,
+      "lore": "Fictional fashion and shopping complex.",
+      "rooms": [
+        "Stores",
+        "Food hall"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-gym",
+      "world": "seoul",
+      "name": "Core District",
+      "kind": "gym",
+      "x": 63,
+      "y": 65,
+      "lore": "Fictional fitness and training center.",
+      "rooms": [
+        "Gym",
+        "Changing rooms"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-venue",
+      "world": "seoul",
+      "name": "Lumen Arena",
+      "kind": "arena",
+      "x": 84,
+      "y": 65,
+      "lore": "Fictional large concert venue for rehearsals and major performances.",
+      "rooms": [
+        "Main stage",
+        "Backstage",
+        "Dressing rooms"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-club",
+      "world": "seoul",
+      "name": "Basement 27",
+      "kind": "club",
+      "x": 83,
+      "y": 85,
+      "lore": "Fictional independent live music and nightlife venue.",
+      "rooms": [
+        "Stage",
+        "Bar",
+        "Dance floor"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-river",
+      "world": "seoul",
+      "name": "Paseo Haneul",
+      "kind": "waterfront",
+      "x": 64,
+      "y": 18,
+      "lore": "Public fictional riverside promenade inspired by the Han River.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-park",
+      "world": "seoul",
+      "name": "Parque Namu",
+      "kind": "park",
+      "x": 83,
+      "y": 28,
+      "lore": "Fictional riverside green space for walks and picnics.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-bridge",
+      "world": "seoul",
+      "name": "Puente Mirae",
+      "kind": "bridge",
+      "x": 51,
+      "y": 18,
+      "lore": "Fictional bridge connecting the city districts.",
+      "rooms": [],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-airport",
+      "world": "seoul",
+      "name": "Aeropuerto Internacional Haneul",
+      "kind": "airport",
+      "x": 7,
+      "y": 95,
+      "lore": "Fictional international airport linking Seoul and Buenos Aires; not a real terminal.",
+      "rooms": [
+        "Departures",
+        "Arrivals",
+        "Terminal"
+      ],
+      "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-kr-station",
+      "world": "seoul",
+      "name": "Estación central Orbit",
+      "kind": "train",
+      "x": 24,
+      "y": 85,
+      "lore": "Fictional rail and subway interchange.",
+      "rooms": [
+        "Platforms",
+        "Concourse"
+      ],
+      "canon": "pretty-violence"
+    }
+  ],
+  "aliases": {
+    "pv-ba-records": [
+      "record shop",
+      "disquería"
+    ],
+    "pv-ba-recording": [
+      "recording studio",
+      "estudio de grabación"
+    ],
+    "pv-ba-gallery": [
+      "art gallery",
+      "galería de arte"
+    ],
+    "pv-ba-pv": [
+      "sala de ensayo de pv"
+    ],
+    "pv-ba-dead-static": [
+      "warehouse de dead static"
+    ],
+    "pv-ba-nela": [
+      "nela's house"
+    ],
+    "pv-ba-gael": [
+      "gael's apartment",
+      "departamento de gael navarro",
+      "casa de gael"
+    ]
+  },
+  "seoulNames": [
+    "hyunjin",
+    "felix",
+    "bang chan",
+    "changbin",
+    "lee know",
+    "minho",
+    "han jisung",
+    "seungmin",
+    "jeongin",
+    "i n",
+    "han",
+    "in"
+  ],
+  "cityNames": {
+    "buenos-aires": "Pretty Violence · Buenos Aires",
+    "seoul": "Seoul · Artist life"
+  }
+}

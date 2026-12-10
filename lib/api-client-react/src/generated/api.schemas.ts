@@ -755,6 +755,7 @@ export type CharacterIdentity = {
 };
 
 export interface Character {
+  inboxNote?: { text: string; at: number };
   configuration?: CharacterConfiguration;
   accountType?: CharacterAccountType;
   privateAccount?: boolean;
@@ -827,6 +828,7 @@ export type PostDisplayMetrics = {
 };
 
 export interface Post {
+  music?: StoryMusic;
   /** @maxItems 50 */
   taggedAccountIds?: string[];
   commentsEnabled?: boolean;

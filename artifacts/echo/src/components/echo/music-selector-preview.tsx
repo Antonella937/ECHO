@@ -15,10 +15,16 @@ export function MusicSelectorPreview({ title, artist, onTitleChange, onArtistCha
   onTrackChange?: (track: SelectedTrack | null) => void;
 }) {
   const [showLibrary, setShowLibrary] = useState(false);
-  return <section className="rounded-2xl border border-input bg-card p-4" aria-label="ECHO Music">
-    <div className="flex items-center gap-2 text-sm font-semibold"><Music2 className="h-4 w-4 text-primary" /> Música de ECHO</div>
+  const [mode, setMode] = useState<'library' | 'credit'>(!selectedTrack && (title || artist) ? 'credit' : 'library');
+  const switchMode = (next: 'library' | 'credit') => { if (next === mode) return; setMode(next); setShowLibrary(false); onTrackChange?.(null); onTitleChange(''); onArtistChange(''); };
+  return <section className="rounded-xl border border-input bg-card p-3" aria-label="ECHO Music">
+    <div className="flex items-center gap-2 text-xs font-semibold"><Music2 className="h-4 w-4 text-primary" /> Música de ECHO</div>
+    <div className="mt-2 grid grid-cols-2 gap-1 rounded-lg bg-secondary/50 p-1" role="group" aria-label="Tipo de música">
+      {([['library','Mi biblioteca'],['credit','Solo etiqueta']] as const).map(([key,label]) => <button key={key} type="button" aria-pressed={mode === key} onClick={() => switchMode(key)} className={`min-h-9 rounded-md px-2 text-xs font-medium ${mode === key ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground'}`}>{label}</button>)}
+    </div>
+    {mode === 'library' && <>
     <button type="button" onClick={() => setShowLibrary(value => !value)}
-      className="mt-3 flex h-11 w-full items-center gap-2 rounded-xl border border-border bg-secondary px-3 text-left text-sm">
+      className="mt-2 flex h-9 w-full items-center gap-2 rounded-lg border border-border bg-secondary px-3 text-left text-xs">
       <Music2 className="h-4 w-4 text-primary" /> {showLibrary ? 'Cerrar Mi biblioteca' : selectedTrack ? 'Cambiar canción de Mi biblioteca' : 'Elegir de Mi biblioteca'}
     </button>
     {showLibrary && <div className="mt-3"><MusicLibraryPicker storyClip={story} onCancel={() => setShowLibrary(false)} onSelect={selection => {
@@ -38,7 +44,7 @@ export function MusicSelectorPreview({ title, artist, onTitleChange, onArtistCha
       <div className="flex gap-2">{([15, 30] as const).map(seconds =>
         <button key={seconds} type="button" onClick={() => onTrackChange?.({ ...selectedTrack, clipSeconds: seconds,
           startSeconds: Math.min(selectedTrack.startSeconds, Math.max(0, selectedTrack.durationSeconds - seconds)) })}
-          className={`rounded-full px-4 py-2 text-sm ${selectedTrack.clipSeconds === seconds ? 'bg-primary text-primary-foreground' : 'bg-card'}`}>{seconds} s</button>)}</div>
+          className={`rounded-full px-3 py-1.5 text-xs ${selectedTrack.clipSeconds === seconds ? 'bg-primary text-primary-foreground' : 'bg-card'}`}>{seconds} s</button>)}</div>
       <input aria-label="Inicio del fragmento" type="range" min={0}
         max={Math.max(0, selectedTrack.durationSeconds - selectedTrack.clipSeconds)}
         value={Math.min(selectedTrack.startSeconds, Math.max(0, selectedTrack.durationSeconds - selectedTrack.clipSeconds))}
@@ -48,16 +54,17 @@ export function MusicSelectorPreview({ title, artist, onTitleChange, onArtistCha
       <MusicClipPlayer clip={{ trackId: selectedTrack.id, title: selectedTrack.title,
         startSeconds: selectedTrack.startSeconds, clipSeconds: selectedTrack.clipSeconds }} libraryPreview />
     </div>}
-    <div className="mt-4 grid grid-cols-2 gap-2">
+    </>}
+    {mode === 'credit' && <><div className="mt-3 grid grid-cols-2 gap-2">
       <label className="text-xs text-muted-foreground">Canción
         <input value={title} onChange={event => onTitleChange(event.target.value.slice(0, 160))}
-          placeholder="Nombre de canción" className="mt-1 h-11 w-full min-w-0 rounded-xl bg-secondary px-3 text-sm text-foreground" />
+          placeholder="Nombre de canción" className="mt-1 h-9 w-full min-w-0 rounded-lg bg-secondary px-3 text-sm text-foreground" />
       </label>
       <label className="text-xs text-muted-foreground">Artista
         <input value={artist} onChange={event => onArtistChange(event.target.value.slice(0, 160))}
-          placeholder="Nombre del artista" className="mt-1 h-11 w-full min-w-0 rounded-xl bg-secondary px-3 text-sm text-foreground" />
+          placeholder="Nombre del artista" className="mt-1 h-9 w-full min-w-0 rounded-lg bg-secondary px-3 text-sm text-foreground" />
       </label>
     </div>
-    {story && !selectedTrack && title.trim() && <p className="mt-2 text-xs text-muted-foreground">Para que se escuche en la historia, adjuntá una canción desde Mi biblioteca.</p>}
+    <p className="mt-2 text-xs text-muted-foreground">Solo se muestra el título y el artista. No se adjunta ni reproduce audio.</p></>}
   </section>;
 }

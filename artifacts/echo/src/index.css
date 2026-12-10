@@ -533,3 +533,62 @@ html.theme-light .echo-phone :not(.phone-wallpaper) > time[class~="text-transpar
   border: 0;
   box-shadow: none;
 }
+
+/* Desktop navigation: reserve only the collapsed width; hover overlays, never reflows the feed. */
+.echo-desktop-rail{position:fixed;inset:0 auto 0 0;z-index:35;width:76px;display:flex;flex-direction:column;gap:0;padding:22px 12px 18px;border-right:1px solid var(--color-border);background:var(--color-background);overflow-x:hidden;overflow-y:auto;scrollbar-width:none;transition:width .18s ease,box-shadow .18s ease}
+.echo-desktop-rail::-webkit-scrollbar{display:none}
+.echo-desktop-rail:is(:hover,:has(:focus-visible)){width:240px;box-shadow:12px 0 32px #0002}
+.echo-rail-logo{display:flex;align-items:center;height:50px;min-height:50px;padding:0 11px;text-decoration:none;white-space:nowrap}
+.echo-rail-icon{width:30px;height:30px;flex:none;border-radius:7px}
+.echo-rail-wordmark{display:none}
+.echo-desktop-rail:is(:hover,:has(:focus-visible)) .echo-rail-icon{display:none}
+.echo-desktop-rail:is(:hover,:has(:focus-visible)) .echo-rail-wordmark{display:block}
+.echo-rail-links{display:flex;flex-direction:column;gap:4px;margin-top:18px}
+.echo-rail-link{display:flex;align-items:center;gap:16px;height:48px;min-height:48px;padding:0 12px;border-radius:10px;text-decoration:none;white-space:nowrap;font-size:15px;transition:background .15s ease}
+.echo-rail-link>svg,.echo-rail-link>.relative,.echo-rail-link>img{flex:none}
+.echo-rail-link:hover,.echo-rail-link:focus-visible{background:var(--color-secondary);color:var(--color-foreground)}
+.echo-rail-link[aria-current=page]{font-weight:600;color:var(--color-foreground)}
+.echo-rail-label{opacity:0;visibility:hidden;transition:opacity .12s ease}
+.echo-desktop-rail:is(:hover,:has(:focus-visible)) .echo-rail-label{opacity:1;visibility:visible}
+.echo-rail-bottom{margin-top:auto;padding-top:16px}
+@media(prefers-reduced-motion:reduce){.echo-desktop-rail,.echo-rail-label{transition:none}}
+
+/* Desktop feed only: floating shortcut to the full messages route. */
+.echo-feed-dm-shortcut{display:none}
+@media(min-width:1024px) and (hover:hover) and (pointer:fine){
+ .echo-feed-dm-shortcut{position:fixed;right:20px;bottom:24px;z-index:30;display:inline-flex;align-items:center;gap:12px;min-height:48px;padding:10px 16px;border:1px solid var(--color-border);border-radius:999px;background:var(--color-card);color:var(--color-foreground);font-size:14px;font-weight:600;white-space:nowrap;text-decoration:none;box-shadow:0 5px 24px #0002;transition:background .15s ease,box-shadow .15s ease}
+ .echo-feed-dm-shortcut:is(:hover,:focus-visible){background:var(--color-secondary);box-shadow:0 6px 26px #0003}
+ .echo-feed-dm-symbol{position:relative;display:grid;place-items:center;flex:none}
+ .echo-feed-dm-count{position:absolute;bottom:-5px;right:-8px;min-width:18px;height:18px;padding:0 3px;display:grid;place-items:center;border-radius:999px;background:#e34f60;color:#fff;font-size:10px;font-weight:600;line-height:1;border:1px solid var(--color-card)}
+ .echo-feed-dm-avatars{display:none}
+}
+@media(min-width:1280px) and (hover:hover) and (pointer:fine){
+ .echo-feed-dm-shortcut{gap:14px;right:24px}
+ .echo-feed-dm-avatars{display:flex;align-items:center;padding-left:2px}
+ .echo-feed-dm-avatars>span+span{margin-left:-6px}
+ .echo-feed-dm-avatars>span{border:1px solid var(--color-card);border-radius:50%}
+}
+@media(prefers-reduced-motion:reduce){.echo-feed-dm-shortcut{transition:none}}
+
+/* Compact composer only — leave other headers and virtual phone unchanged. */
+.echo-create-page>header h1{font-size:15px;letter-spacing:0}
+.echo-create-page>header>div{height:48px}
+.echo-create-page>form textarea{scroll-margin-top:58px}
+
+/* Social inbox only: independent tabs, compact notes and lightweight chat rows. */
+.echo-inbox-tabs,.inbox-tabs{display:flex;align-items:stretch;gap:0;border-bottom:1px solid var(--line,var(--color-border));padding:0 12px;background:transparent}
+.echo-inbox-tabs>*{flex:1;display:grid;place-items:center;min-height:42px;font-size:13px;font-weight:500;color:var(--color-muted-foreground);text-decoration:none;border-bottom:2px solid transparent}
+.echo-inbox-tabs>[aria-current=page]{color:var(--color-foreground);border-bottom-color:var(--color-foreground);font-weight:600}
+.echo-inbox-notes{display:flex;gap:12px;overflow-x:auto;scrollbar-width:none;padding:14px 16px 12px;align-items:flex-end}
+.echo-inbox-notes::-webkit-scrollbar{display:none}
+.echo-inbox-notes .echo-note-item{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;flex:0 0 86px;width:86px;min-width:0;padding:0 0 3px;border:0;background:transparent;box-shadow:none;color:inherit;font-weight:400}
+.echo-note-item .avatar{width:54px;height:54px}
+.echo-inbox-notes .echo-note-bubble{position:relative;z-index:1;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere;text-align:center;font-size:11px;line-height:1.2;font-weight:500;border-radius:14px;padding:7px 6px;margin-bottom:-13px;width:100%;background:var(--surface-raised,var(--color-secondary));color:var(--ink,var(--color-foreground));box-shadow:0 2px 6px #0002}
+.echo-note-label{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;color:var(--muted,var(--color-muted-foreground))}
+.echo-inbox-list-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 16px 4px}
+.echo-inbox-list-heading>h2,.echo-inbox-list-heading>strong{font-size:14px;font-weight:600;margin:0}
+.echo-inbox-list-heading>button{border:0;background:transparent;color:var(--accent,var(--color-primary));padding:5px 0;font-size:12px;font-weight:500;box-shadow:none}
+
+.echo-inbox-page>header h1{font-size:16px;letter-spacing:0}
+.echo-inbox-page>header>div{height:50px}
+.echo-inbox-page [data-testid=list-threads]{padding-top:4px}

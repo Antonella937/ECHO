@@ -112,7 +112,8 @@ export default function CreatePage() {
   const previewLoaded = Boolean(previewUrl && loadedPreviewUrl === previewUrl);
   const firstIsVideo = items[0]?.type === 'video';
   const tooManyForStory = mode === 'story' && items.length > 1;
-  const musicPartial = mode === 'story' && !selectedMusicTrack && !!musicTitle.trim() !== !!musicArtist.trim();
+  const musicPartial = !selectedMusicTrack && (!!musicTitle.trim() !== !!musicArtist.trim());
+  const musicCredit = !selectedMusicTrack && musicTitle.trim() && musicArtist.trim() ? { title: musicTitle.trim().slice(0,160), artist: musicArtist.trim().slice(0,160) } : undefined;
   const musicClip = selectedMusicTrack ? { trackId: selectedMusicTrack.id, title: selectedMusicTrack.title, startSeconds: selectedMusicTrack.startSeconds, clipSeconds: selectedMusicTrack.clipSeconds } : undefined;
 
   const pick = (replace: number | null) => {
@@ -252,19 +253,15 @@ export default function CreatePage() {
       setError(t('Elige una foto para continuar.'));
       return;
     }
+    if (musicPartial) { setError(t("Completá título y artista de la música, o dejá ambos vacíos.")); return; }
     try {
       if (mode === 'story') {
         if (tooManyForStory) {
           setError(t("Las historias admiten un solo archivo. Quitá archivos hasta dejar uno."));
           return;
         }
-        if (musicPartial) { setError(t("Completá título y artista de la música, o dejá ambos vacíos.")); return; }
-        if (!musicClip && musicTitle.trim()) {
-          setError('La canción figura solo como título y artista. Elegí un fragmento reproducible de ECHO Music antes de publicar la historia.');
-          return;
-        }
         actions.createStory({ image, caption, closeFriendsOnly, mediaMimeType: items[0]?.mimeType, ...(musicClip ? { musicClip } : {}), ...(mentioned.length ? { mentionedAccountIds: mentioned } : {}), ...(depicted.length ? { depictedCharacterIds: depicted } : {}),
-          ...(musicTitle.trim() ? { music: { title: musicTitle.trim().slice(0, 160), artist: musicArtist.trim().slice(0, 160) } } : {}) });
+          ...(musicCredit ? { music: musicCredit } : selectedMusicTrack && musicTitle.trim() && musicArtist.trim() ? { music: { title: musicTitle.trim().slice(0,160), artist: musicArtist.trim().slice(0,160) } } : {}) });
         toast({ title: t('Historia publicada'), description: `${t('Como')} ${me.name}` });
         navigate('/');
         return;
@@ -274,9 +271,9 @@ export default function CreatePage() {
         setError(extra(7)); return;
       }
       const poll = pollEnabled ? { question: pollQuestion.trim().slice(0, 200), options: pollOptions.map((text, i) => ({ id: `option_${i}`, text: text.trim().slice(0, 100) })), votes: {} as Record<string, string>, closesAt: new Date(Date.now() + Number(pollDuration) * 60 * 60_000).toISOString() } : undefined;
-      const id = actions.createPost({ image, media: items, caption, location, ...(tagged.length ? { taggedAccountIds: tagged } : {}), ...(depicted.length ? { depictedCharacterIds: depicted } : {}), ...(collaborators.length ? { collaborationInvites: collaborators } : {}), ...(poll ? { poll } : {}), commentsEnabled, ...(musicClip ? { musicClip } : {}) });
+      const id = actions.createPost({ image, media: items, caption, location, ...(tagged.length ? { taggedAccountIds: tagged } : {}), ...(depicted.length ? { depictedCharacterIds: depicted } : {}), ...(collaborators.length ? { collaborationInvites: collaborators } : {}), ...(poll ? { poll } : {}), commentsEnabled, ...(musicCredit ? { music: musicCredit } : {}), ...(musicClip ? { musicClip } : {}) });
       const cover = items[0];
-      if (alsoStory && cover) actions.createStory({ image: cover.url, mediaMimeType: cover.mimeType, caption: '', ...(items.length === 1 && depicted.length ? { depictedCharacterIds: depicted } : {}) });
+      if (alsoStory && cover) actions.createStory({ image: cover.url, mediaMimeType: cover.mimeType, caption: '', ...(musicCredit ? { music: musicCredit } : {}), ...(musicClip ? { musicClip } : {}), ...(items.length === 1 && depicted.length ? { depictedCharacterIds: depicted } : {}) });
       toast({ title: t('Publicado'), description: `${t('Como')} ${me.name}` });
       navigate(`/p/${id}`, { replace: true });
     } catch (err) {
@@ -285,10 +282,10 @@ export default function CreatePage() {
   };
 
   return (
-    <div>
+    <div className="echo-create-page">
       <TopBar title={t(mode === 'story' ? 'Nueva historia' : 'Nueva publicación')} onBack={back} />
-      <form onSubmit={submit} className="px-4 pb-6 pt-4">
-        <div className="mb-5 grid grid-cols-2 rounded-2xl bg-card p-1" role="tablist" aria-label={t("Tipo de contenido")}>
+      <form onSubmit={submit} className="px-4 pb-6 pt-3">
+        <div className="mb-3 grid grid-cols-2 rounded-xl bg-card p-1" role="tablist" aria-label={t("Tipo de contenido")}>
           {(['post', 'story'] as Mode[]).map((m) => (
             <button
               key={m}
@@ -297,7 +294,7 @@ export default function CreatePage() {
               aria-selected={mode === m}
               disabled={busy}
               onClick={() => { setMode(m); setError(null); }}
-              className={cn('h-11 rounded-xl text-sm font-semibold transition-colors', mode === m ? 'bg-secondary text-foreground' : 'text-muted-foreground')}
+              className={cn('h-9 rounded-lg text-[13px] font-medium transition-colors', mode === m ? 'bg-secondary text-foreground' : 'text-muted-foreground')}
               data-testid={`tab-mode-${m}`}
             >
               {t(m === 'post' ? 'Publicación' : 'Historia')}
@@ -305,31 +302,31 @@ export default function CreatePage() {
           ))}
         </div>
 
-        <div className="mb-5 flex items-center gap-3 rounded-2xl border border-border p-3">
-          <CharacterAvatar character={me} size={40} className="shrink-0" />
+        <div className="mb-3 flex items-center gap-2.5 rounded-xl border border-border px-3 py-2">
+          <CharacterAvatar character={me} size={32} className="shrink-0" />
           <div className="min-w-0 flex-1">
-            <div className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">{t("Publicando como")}</div>
-            <div className="truncate text-sm font-semibold" data-testid="text-posting-as">{me.name} · @{me.handle}</div>
+            <div className="text-[10px] uppercase tracking-[0.10em] text-muted-foreground">{t("Publicando como")}</div>
+            <div className="truncate text-xs font-semibold" data-testid="text-posting-as">{me.name} · @{me.handle}</div>
           </div>
-          <Link href="/settings" className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-secondary px-4 text-xs font-semibold" data-testid="link-create-switch">
+          <Link href="/settings" className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-secondary px-3 text-[11px] font-medium" data-testid="link-create-switch">
             <RefreshCw className="h-3.5 w-3.5" /> {t("Cambiar")}
           </Link>
         </div>
 
-        {mode === 'story' && <div className="mb-4 rounded-2xl border border-border bg-card/60 p-4" data-testid="story-audience">
-          <p className="text-sm font-semibold">{t("¿Quién puede ver esta historia?")}</p>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <button type="button" aria-pressed={!closeFriendsOnly} onClick={() => setCloseFriendsOnly(false)} className={cn('h-11 rounded-xl text-sm', !closeFriendsOnly ? 'bg-primary text-primary-foreground' : 'bg-secondary')} data-testid="button-story-audience-everyone">{t("Todos")}</button>
-            <button type="button" aria-pressed={closeFriendsOnly} onClick={() => setCloseFriendsOnly(true)} className={cn('h-11 rounded-xl text-sm', closeFriendsOnly ? 'bg-primary text-primary-foreground' : 'bg-secondary')} data-testid="button-story-audience-close-friends">★ {t("Mejores amigos")}</button>
+        {mode === 'story' && <div className="mb-3 rounded-xl border border-border bg-card/60 p-3" data-testid="story-audience">
+          <p className="text-xs font-medium">{t("¿Quién puede ver esta historia?")}</p>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <button type="button" aria-pressed={!closeFriendsOnly} onClick={() => setCloseFriendsOnly(false)} className={cn('h-9 rounded-lg text-xs font-medium', !closeFriendsOnly ? 'bg-primary text-primary-foreground' : 'bg-secondary')} data-testid="button-story-audience-everyone">{t("Todos")}</button>
+            <button type="button" aria-pressed={closeFriendsOnly} onClick={() => setCloseFriendsOnly(true)} className={cn('h-9 rounded-lg text-xs font-medium', closeFriendsOnly ? 'bg-primary text-primary-foreground' : 'bg-secondary')} data-testid="button-story-audience-close-friends">★ {t("Mejores amigos")}</button>
           </div>
           {closeFriendsOnly && <p className="mt-2 text-xs text-muted-foreground">{state.closeFriends?.[me.id]?.length ?? 0} {t('mejores amigos seleccionados. Podés editarlos en Ajustes.')}</p>}
         </div>}
-        <div className="mb-4 grid grid-cols-2 gap-2 rounded-2xl bg-card p-1" role="tablist" aria-label={t("Origen de imagen")}>
+        <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-card p-1" role="tablist" aria-label={t("Origen de imagen")}>
           <button type="button" role="tab" aria-selected={mediaSource === 'upload'} onClick={() => setMediaSource('upload')}
-            className={cn('flex h-11 items-center justify-center gap-2 rounded-xl text-xs font-semibold', mediaSource === 'upload' ? 'bg-secondary text-foreground' : 'text-muted-foreground')}
+            className={cn('flex h-9 items-center justify-center gap-1.5 rounded-lg text-xs font-medium', mediaSource === 'upload' ? 'bg-secondary text-foreground' : 'text-muted-foreground')}
             data-testid="tab-media-upload"><ImagePlus className="h-4 w-4" /> {t("Subir foto o video")}</button>
           <button type="button" role="tab" aria-selected={mediaSource === 'ai'} onClick={() => setMediaSource('ai')}
-            className={cn('flex h-11 items-center justify-center gap-2 rounded-xl text-xs font-semibold', mediaSource === 'ai' ? 'bg-secondary text-foreground' : 'text-muted-foreground')}
+            className={cn('flex h-9 items-center justify-center gap-1.5 rounded-lg text-xs font-medium', mediaSource === 'ai' ? 'bg-secondary text-foreground' : 'text-muted-foreground')}
             data-testid="tab-media-ai"><Sparkles className="h-4 w-4" /> {t("Generar con IA")}</button>
         </div>
         {mediaSource === 'ai' && <section className="mb-5 rounded-2xl border border-border bg-card/60 p-4" data-testid="section-ai-image-compose">
@@ -370,7 +367,7 @@ export default function CreatePage() {
 
           </div>}
           <textarea aria-label={t("Descripción de imagen IA")} value={aiPrompt} onChange={e => { setAiPrompt(e.target.value.slice(0, 2000)); setAiPreview(false); setAiPrepared(null); setAiGeneratedPath(null); setAiTransferAcknowledged(false); }}
-            rows={4} maxLength={2000} placeholder={`${t('Ej.:')} ${me.name} ${t('sacándose una selfie en el backstage después de un concierto, luz tenue, expresión espontánea.')}`}
+            rows={3} maxLength={2000} placeholder={`${t('Ej.:')} ${me.name} ${t('sacándose una selfie en el backstage después de un concierto, luz tenue, expresión espontánea.')}`}
             className="mt-3 min-h-28 w-full resize-y rounded-xl border border-input bg-background px-3 py-3 text-sm focus:border-primary/60 focus:outline-none"
             data-testid="input-ai-image-prompt" />
           <div className="mt-3 rounded-xl border border-border bg-background/40 p-3 text-xs">
@@ -492,7 +489,7 @@ export default function CreatePage() {
             onChange={(e) => setCaption(e.target.value.slice(0, mode === 'story' ? 600 : 5000))}
             rows={4}
             placeholder={t(mode === 'story' ? 'Texto sobre la historia (opcional)' : 'Escribe un pie de foto…')}
-            className="min-h-[76px] w-full resize-none rounded-2xl border border-input bg-card px-4 py-3 text-[15px] leading-relaxed placeholder:text-muted-foreground focus:border-primary/60 focus:outline-none"
+            className="min-h-[76px] w-full resize-none rounded-xl border border-input bg-card px-3 py-2.5 text-sm leading-relaxed placeholder:text-muted-foreground focus:border-primary/60 focus:outline-none"
             data-testid="input-caption"
           />
           {mode !== "story" && <span className="mt-1 block text-right text-xs text-muted-foreground">{caption.length}/5000</span>}
@@ -518,7 +515,7 @@ export default function CreatePage() {
                 value={location}
                 onChange={(e) => setLocation(e.target.value.slice(0, 80))}
                 placeholder={t("Añadir ubicación")}
-                className="h-12 flex-1 bg-transparent text-[15px] placeholder:text-muted-foreground focus:outline-none"
+                className="h-10 flex-1 bg-transparent text-sm placeholder:text-muted-foreground focus:outline-none"
                 data-testid="input-location"
               />
             </label>
@@ -563,7 +560,7 @@ export default function CreatePage() {
         <button
           type="submit"
           disabled={mediaSource === 'ai' || !image || busy || galleryLoading || galleryIdentityMismatch || tooManyForStory || musicPartial}
-          className="tap mt-6 h-12 w-full rounded-2xl bg-primary text-[15px] font-semibold text-primary-foreground disabled:opacity-40"
+          className="tap mt-4 h-10 w-full rounded-xl bg-primary text-sm font-semibold text-primary-foreground disabled:opacity-40"
           data-testid="button-publish"
         >
           {t(mode === 'story' ? 'Publicar historia' : 'Publicar')}

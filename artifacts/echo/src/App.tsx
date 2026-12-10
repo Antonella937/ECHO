@@ -503,13 +503,13 @@ function AuthenticatedExperience() {
       </main>
     );
   }
-  if (universeQuery.isLoading || !universeQuery.data) return <AppSkeleton />;
+  if (universeQuery.isLoading || !universeQuery.data) return <EchoSplash />;
 
   const isNewOwner = universeQuery.data.state === null;
   const hasCheckedLegacy = legacyCheck?.ownerId === user.id && legacyCheck.status !== 'checking';
   const hasLegacyData = legacyCheck?.ownerId === user.id && legacyCheck.status === 'present';
   const shouldOnboard = shouldShowCreatorOnboarding(universeQuery.data.state !== null, hasLegacyData);
-  if (isNewOwner && !hasCheckedLegacy) return <AppSkeleton />;
+  if (isNewOwner && !hasCheckedLegacy) return <EchoSplash />;
   if (isNewOwner && legacyCheck?.ownerId === user.id && legacyCheck.status === 'error') {
     return (
       <main className="echo-public ep-onboarding">
@@ -567,7 +567,7 @@ function AuthenticatedExperience() {
   }
 
   return (
-    <SocialStoreProvider key={user.id} userId={user.id} fallback={<AppSkeleton />}>
+    <SocialStoreProvider key={user.id} userId={user.id} fallback={<EchoSplash />}>
       <AppearanceSync />
       <StoryViewerProvider>
         <ProtectedRouter />

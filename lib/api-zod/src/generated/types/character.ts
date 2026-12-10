@@ -12,6 +12,7 @@ import type { CharacterIdentity } from './characterIdentity';
 import type { CharacterProviderRef } from './characterProviderRef';
 
 export interface Character {
+  inboxNote?: { text: string; at: number };
   configuration?: CharacterConfiguration;
   accountType?: CharacterAccountType;
   privateAccount?: boolean;

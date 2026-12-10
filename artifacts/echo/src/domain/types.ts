@@ -48,6 +48,7 @@ export function accountsForPerson(characters: Character[], account: Character): 
 }
 
 export interface Character {
+  inboxNote?: { text: string; at: number };
   /** Shared AI identity key across personal, professional or alternate accounts.
    * For a legacy single-account character, defaults to id.
    * Set this to the original character's personId/id when adding another account.
@@ -83,6 +84,7 @@ export type PostMedia = import('@workspace/api-client-react').PostMedia;
 export interface MusicClip { trackId: string; title: string; artist?: string; startSeconds: number; clipSeconds: 15 | 30; }
 
 export interface Post {
+  music?: import('@workspace/api-client-react').StoryMusic;
   poll?: { question: string; options: Array<{ id: string; text: string }>; votes: Record<string, string>; closesAt?: ISODate };
   /** Collaboration invitations are not co-authorship until accepted. */
   collaborationInvites?: string[];
