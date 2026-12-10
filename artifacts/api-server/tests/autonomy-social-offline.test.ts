@@ -178,3 +178,23 @@ test("Kindroid history recovery imports only the original matching turn", async 
   assert.equal(originalKindroidReply([user,reply,{...user,id:"u2",timestamp:sentAt/1000+40}],expected,"kin-id",sentAt),null);
   assert.equal(originalKindroidReply([{...user,message:"unrelated"},reply],expected,"kin-id",sentAt),null);
 });
+
+test("opt-in autonomous story comment is public, bounded and unique",()=>{
+  const previous=process.env.ECHO_AUTONOMOUS_STORY_COMMENTS_ENABLED;
+  try {
+    process.env.ECHO_AUTONOMOUS_STORY_COMMENTS_ENABLED="true";
+    const s=fixture();
+    s.stories=[{id:"story-comment-test",authorId:"noah",image:"",caption:"Coffee",createdAt:NOW,seenBy:[],origin:"user"}];
+    const op={situation:"story_reaction",storyId:"story-comment-test"} as Opportunity;
+    const d={...decision("draft","story_reaction","Coffee time! @nela"),reaction:null};
+    const out=apply(s,op,d);
+    assert.equal(out.state.stories[0].storyComments?.[0].text,d.text);
+    assert.equal(out.state.messages.length,0);
+    assert.ok(out.state.notifications.some(n=>n.kind==="story_comment"));
+    assert.ok(out.state.notifications.some(n=>n.kind==="mention"&&n.recipientId==="nela"));
+    assert.throws(()=>apply(out.state,op,d),SocialExecutionError);
+    assert.throws(()=>apply({...s,stories:[{...s.stories[0],closeFriendsOnly:true}]},op,d),SocialExecutionError);
+    process.env.ECHO_AUTONOMOUS_STORY_COMMENTS_ENABLED="false";
+    assert.throws(()=>apply(s,op,d),SocialExecutionError);
+  } finally {if(previous===undefined)delete process.env.ECHO_AUTONOMOUS_STORY_COMMENTS_ENABLED;else process.env.ECHO_AUTONOMOUS_STORY_COMMENTS_ENABLED=previous;}
+});
