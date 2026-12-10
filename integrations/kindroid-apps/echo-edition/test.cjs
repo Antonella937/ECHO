@@ -1245,7 +1245,7 @@ test("phone sync projects only the current character and authorized shared app r
 test("phone live refresh registers read-only app routes and does not require autonomy for read receipts",()=>{
  const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8");
  for(const kind of ["home","notices","mail","calendar","calls","contacts","pulse","gallery","music","notes","secret","usage","browser","memos","keepsakes","closet","mood","countdown"])assert.ok(source.includes(',id,"'+kind+'",'),kind);
- assert.ok(source.includes("state.revision!==revision"));assert.ok(source.includes("phoneLive=null;preservePhoneHome()"));assert.ok(source.includes("if(!state.autonomy.enabled)return;"));assert.doesNotMatch(source.match(/function smsLiveCanAct[^\n]*/)[0],/autonomy/);
+ assert.ok(source.includes("state.revision!==revision"));assert.match(source,/function open\(title\)\{phoneLive=null;[^\n]*preservePhoneHome\(\)/);assert.ok(source.includes("if(!state.autonomy.enabled)return;"));assert.doesNotMatch(source.match(/function smsLiveCanAct[^\n]*/)[0],/autonomy/);
 });
 
 test("reciprocal peer restrictions and pending requests exclude private phone context and voice generation",()=>{
@@ -1262,3 +1262,5 @@ test("SMS generation receipts are server managed and changing phone owner clears
 });
 
 test("Texts glass uses a real audio scrubber and reuses existing contact threads",()=>{const source=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8"),css=fs.readFileSync(path.join(dir,"screen/style.css"),"utf8");for(const marker of ["function smsAudioControl(audio)","audio.currentTime=Number(progress.value)","sms-recipient-chips","phoneTextPair(state,id,peer)?.id","sms-input-pill","permission.hidden=allowed","registerPhoneLive(screen,id,\"world\""])assert.ok(source.includes(marker),marker);assert.ok(css.includes("dialog.sms-shell>#compose-content"));assert.ok(css.includes(".sms-audio-control input[type=range]"));assert.equal((source.match(/el\("summary",/g)||[]).length,1);});
+
+test("Phone personalization and music return to the active launcher page",()=>{const s=fs.readFileSync(path.join(dir,"screen/app.js"),"utf8");assert.match(s,/function musicHubExit\(id\)[^\n]*phone\(id,phoneNavigation\?\.page\?\?0\)/);assert.ok(s.includes('button(t("Back to phone"),()=>phone(id,returnPage),"quiet phone-preference-back")'));});
