@@ -1568,3 +1568,24 @@ test("Canon Adaptation creates only reviewed fictional calendar proposals and op
  calendar.date="2026-12-18T18:30:00.000Z";assert.equal(c.canonCalendarTransitionOk(before,s),true);c.validate(s);
  assert.ok(c.liveCanonReview(s,"a",item.id,"dismissed"));assert.equal(c.canonAdaptationReference(s,"b",item.id),null);assert.equal(s.profiles[1].canonAdaptations.length,1);
 });
+
+
+
+test("Canon World uses confirmed fictional attendance, not elapsed time alone, for private career memories",()=>{
+ const c=require("./core.js"),start=Date.parse("2026-12-19T15:00:00Z"),end=start+3600000,attached=new Set(["kin"]);
+ const event={id:"event",author:"kin",kind:"calendar",at:start-86400000,title:"Fictional editorial",text:"",date:new Date(start).toISOString(),calendar:{status:"confirmed",category:"work",allDay:false,repeat:"none",zone:"UTC",participants:[],location:"Studio",end:new Date(end).toISOString()}};
+ const adaptation={url:"https://example.com/editorial",title:"Public artist campaign",calendarId:"event",at:event.at};
+ const s={profiles:[{id:"kin",name:"Fictional artist",type:"kin",canonAdaptations:[adaptation]}],autonomy:{enabled:true,world_memory:true,world_activity:true,world_travel:true,characters:["kin"],rules:[]},places:[{id:"home",name:"Home",kind:"home",world:"buenos-aires",x:0,y:0},{id:"studio",name:"Studio",kind:"fashion",world:"buenos-aires",x:25,y:0}],positions:[{character:"kin",from:null,to:"home",start:start-7200000,end:start-7200000}],phone:[event]};
+ const make=()=> "career-memory";
+ assert.equal(c.applyCanonWorld(s,attached,end+1000,make),false);
+ assert.equal(c.applyWorldTravel(s,attached,start-18*60000),true);
+ assert.equal(c.applyCanonWorld(s,attached,start-10*60000,make),false);
+ const before=structuredClone(s);assert.equal(c.applyCanonWorld(before,attached,end+1000,make),false);
+ assert.equal(c.applyCanonWorld(s,attached,start+5*60000,make),true);assert.ok(adaptation.observation);assert.equal(c.canonAdaptationsOk(s.profiles[0]),true);
+ assert.equal(c.applyCanonWorld(s,attached,start+10*60000,make),false);
+ const moved=structuredClone(s);moved.positions[0].to="home";assert.equal(c.applyCanonWorld(moved,attached,end,make),true);assert.equal(moved.phone.length,1);assert.equal(moved.profiles[0].canonAdaptations[0].observation,undefined);
+ const cancelled=structuredClone(s);cancelled.phone[0].calendar.status="cancelled";assert.equal(c.applyCanonWorld(cancelled,attached,end,make),true);assert.equal(cancelled.phone.length,1);
+ const disabled=structuredClone(s);disabled.autonomy.world_memory=false;assert.equal(c.applyCanonWorld(disabled,attached,end,make),false);
+ assert.equal(c.applyCanonWorld(s,attached,end,make),true);assert.equal(adaptation.memoryId,"career-memory");assert.equal(c.canonAdaptationsOk(s.profiles[0]),true);assert.equal(s.phone[0].kind,"memories");assert.match(s.phone[0].text,/No results, photos or specific interactions/);assert.match(c.canonWorldContext(s,"kin"),/Fictional editorial/);
+ assert.equal(c.applyCanonWorld(s,attached,end+60000,make),false);assert.equal(s.phone.filter(e=>e.kind==="memories").length,1);
+});
