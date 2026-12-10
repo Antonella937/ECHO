@@ -49,6 +49,10 @@ function splitVoiceTranscript(text: string, hasAudio: boolean): { visibleText: s
 interface Pending { key: string; kind: MessageAttachment['type']; preview: string; name: string; uploading: boolean; file: File | Blob; durationSeconds?: number; attachment?: MessageAttachment; transcript?: string; transcriptionWarning?: string; error?: string }
 
 export default function ConversationPage() {
+  const {id}=useParams<{id:string}>();const {me,universeId}=useSocial();const {user}=useUser();
+  return <ConversationView key={JSON.stringify([user?.id,universeId,me.id,id])}/>;
+}
+function ConversationView() {
   const t = useConversationText();
   const { id } = useParams<{ id: string }>();
   const { user } = useUser();
