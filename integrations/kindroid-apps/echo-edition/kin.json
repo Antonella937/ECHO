@@ -105,6 +105,59 @@
       ]
     },
     {
+      "name": "fast_chat_edit",
+      "description": "Save one private text message, conversation pin or read cursor with revision and idempotency checks; no generation.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "send",
+              "pin",
+              "read"
+            ]
+          },
+          "channel": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "actor": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "expected": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "messageId": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "at": {
+            "type": "number"
+          },
+          "pinned": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "op",
+          "channel",
+          "actor",
+          "expected"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
+    },
+    {
       "name": "pause_autonomy",
       "description": "Pause all fictional ECHO autonomy.",
       "input": {
