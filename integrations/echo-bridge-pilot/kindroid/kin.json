@@ -16,7 +16,7 @@
   "grants": [
     "inbound:turn",
     "kin:read",
-    "net:echo-private-beta-api.onrender.com",
-    "secret:bridge@echo-private-beta-api.onrender.com"
+    "net:echo-bridge-pilot.invalid",
+    "secret:bridge@echo-bridge-pilot.invalid"
   ]
 }
