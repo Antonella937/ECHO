@@ -615,6 +615,32 @@ router.post("/character-phone/hub/draft",requireAuth,async(req,res)=>{
 });
 
 
+
+ // Private fictional journals are separate from general phone state and model prompts.
+const wellnessLog=z.object({day:calendarDay,period:z.enum(["none","start","during","end"]),flow:z.enum(["","spotting","light","medium","heavy"]),symptoms:z.array(z.string().max(60)).max(30),temperature:z.number().min(30).max(45).nullable(),mucus:z.enum(["","dry","sticky","creamy","watery","egg-white"]),note:z.string().max(500)}).strict();
+const wellnessTest=z.object({id:extraId,day:calendarDay,type:z.enum(["ovulation","pregnancy"]),result:z.enum(["positive","negative","invalid","peak","high","low"]),note:z.string().max(500)}).strict();
+const cycleJournal=z.object({enabled:z.boolean(),length:z.number().int().min(15).max(90),periodLength:z.number().int().min(1).max(15),logs:z.array(wellnessLog).max(730),tests:z.array(wellnessTest).max(500)}).strict().refine(c=>c.periodLength<c.length&&new Set(c.logs.map(e=>e.day)).size===c.logs.length&&new Set(c.tests.map(e=>e.id)).size===c.tests.length);
+const pregnancyEntry=z.object({id:extraId,day:calendarDay,kind:z.enum(["diary","milestone","appointment","symptoms","memory"]),title:z.string().max(120),note:z.string().max(1900)}).strict();
+const pregnancyJournal=z.object({enabled:z.boolean(),episodes:z.array(z.object({id:extraId,baby:z.string().max(100),due:calendarDay,status:z.enum(["active","archived"]),entries:z.array(pregnancyEntry).max(500)}).strict()).max(20)}).strict().refine(p=>p.episodes.filter(e=>e.status==="active").length<=1&&new Set(p.episodes.map(e=>e.id)).size===p.episodes.length&&p.episodes.every(e=>new Set(e.entries.map(x=>x.id)).size===e.entries.length));
+const intimacyJournal=z.object({enabled:z.boolean(),linkCycle:z.boolean(),entries:z.array(z.object({id:extraId,day:calendarDay,kind:z.enum(["closeness","kiss","affection","intimate","memory","checkin","solo"]),partner:z.string().max(100),title:z.string().max(120),connection:z.enum(["","close","comfortable","neutral","uncertain","distant"]),note:z.string().max(500),archived:z.boolean(),adults:z.literal(true)}).strict()).max(500)}).strict().refine(p=>new Set(p.entries.map(e=>e.id)).size===p.entries.length);
+const wellnessState=z.object({cycle:cycleJournal,pregnancy:pregnancyJournal,intimacy:intimacyJournal}).strict();
+const defaultWellness={cycle:{enabled:false,length:28,periodLength:5,logs:[],tests:[]},pregnancy:{enabled:false,episodes:[]},intimacy:{enabled:false,linkCycle:false,entries:[]}};
+router.get("/character-phone/wellness",requireAuth,async(req,res)=>{
+ const q=extraKey.safeParse(req.query);if(!q.success){res.sendStatus(400);return;}
+ try{const ownerId=req.userId!,{universeId,characterId}=q.data;if(!await extraAccount(ownerId,universeId,characterId)){res.sendStatus(404);return;}
+ const r=await db.execute(sql`SELECT revision,state FROM echo_phone_wellness WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId}`);
+ res.setHeader("Cache-Control","private, no-store");res.json(r.rows[0]??{revision:0,state:defaultWellness});
+ }catch{res.status(502).json({error:"WELLNESS_UNAVAILABLE"});}
+});
+router.put("/character-phone/wellness",requireAuth,async(req,res)=>{
+ const q=extraKey.extend({revision:z.number().int().nonnegative(),state:wellnessState}).strict().safeParse(req.body);if(!q.success){res.status(400).json({error:"INVALID_WELLNESS"});return;}
+ try{const ownerId=req.userId!,{universeId,characterId,revision,state}=q.data;if(!await extraAccount(ownerId,universeId,characterId)){res.sendStatus(404);return;}
+ const json=JSON.stringify(state);
+ const r=revision===0?await db.execute(sql`INSERT INTO echo_phone_wellness(owner_id,universe_id,character_id,state) VALUES (${ownerId},${universeId},${characterId},${json}::jsonb) ON CONFLICT DO NOTHING RETURNING revision`):await db.execute(sql`UPDATE echo_phone_wellness SET state=${json}::jsonb,revision=revision+1,updated_at=now() WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND revision=${revision} RETURNING revision`);
+ if(!r.rows[0]){res.status(409).json({error:"WELLNESS_CONFLICT"});return;}res.setHeader("Cache-Control","private, no-store");res.json({revision:r.rows[0].revision,state});
+ }catch{res.status(502).json({error:"WELLNESS_UNAVAILABLE"});}
+});
+
 const secretFolder=z.object({id:extraId,name:z.string().trim().min(1).max(80)}).strict();
 const secretDetail=z.object({weather:z.string().max(80).optional(),energy:z.string().max(80).optional(),tag:z.string().max(80).optional(),pinned:z.boolean().optional(),person:z.string().max(80).optional(),meaning:z.string().max(500).optional(),status:z.enum(["raw","evolving","almost"]).optional(),checklist:z.array(z.object({id:extraId,text:z.string().trim().min(1).max(160),done:z.boolean()}).strict()).max(20).optional(),recipient:z.string().max(100).optional(),reflection:z.string().max(500).optional(),symbols:z.string().max(240).optional(),sleep:z.enum(["poor","fair","good","restful"]).optional()}).strict();
 const secretEntry=z.object({detail:secretDetail.optional(),id:extraId,folderId:extraId,title:z.string().max(120),text:z.string().trim().max(6000),mood:z.string().max(80),date:calendarDay,createdAt:commDate,updatedAt:commDate,signature:z.string().max(100)}).strict().refine(e=>!!e.text.trim()||(e.folderId==="ideas"&&(!!e.title.trim()||!!e.detail?.checklist?.length)));
