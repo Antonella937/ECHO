@@ -56,6 +56,8 @@ export function universeAccountError(state: SocialState): string | null {
       new Set(message.reactions?.map(r => r.actorId)).size !== (message.reactions?.length ?? 0)) return 'Reacción de mensaje inválida.';
   }
   for (const story of state.stories) {
+    const storyComments = (story as typeof story & {storyComments?: {id:string;authorId:string;text:string}[]}).storyComments ?? [];
+    if (storyComments.length > 500 || new Set(storyComments.map(c => c.id)).size !== storyComments.length || storyComments.some(c => !ids.has(c.authorId) || !c.text.trim() || c.text.length > 500)) return 'Comentario de historia inválido.';
     if (story.reactions?.some(r => !ids.has(r.actorId)) ||
       new Set(story.reactions?.map(r => r.actorId)).size !== (story.reactions?.length ?? 0)) return 'Reacción de historia inválida.';
   }
