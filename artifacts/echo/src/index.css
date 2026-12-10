@@ -771,3 +771,40 @@ html.theme-light .echo-phone :not(.phone-wallpaper) > time[class~="text-transpar
 .echo-phone .phone-world-person{width:30px;height:30px;border:2px solid white;background:#172529;color:white;border-radius:50%;font-size:10px;z-index:4;transition:left .35s linear,top .35s linear}
 .echo-phone .phone-world-stage[data-weather=rain] .phone-world-canvas:after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(115deg,transparent 0 19px,#d6eaf233 20px,transparent 21px 36px);z-index:2}
 @media(prefers-reduced-motion:reduce){.echo-phone .phone-world-person{transition:none}}
+
+/* Phone launcher and preferences — consistent translucent chrome, independent of app data. */
+.echo-phone .phone-v2-launcher .phone-v2-header,.echo-phone .phone-lock-screen .phone-v2-header{background:transparent!important;box-shadow:none!important;border:0!important;backdrop-filter:none;-webkit-backdrop-filter:none}
+.echo-phone .phone-v2-launcher .phone-v2-page-content{max-width:340px}
+.echo-phone .phone-v2-launcher .phone-v2-time{color:color-mix(in srgb,var(--phone-ink) 73%,transparent);font-size:clamp(52px,8.8dvh,76px);font-weight:650}
+.echo-phone .phone-v2-launcher .phone-v2-widget,.echo-phone .phone-v2-launcher .phone-app-icon{background:color-mix(in srgb,var(--phone-accent) 12%,var(--phone-glass))!important;border:1px solid color-mix(in srgb,var(--phone-ink) 6%,transparent);box-shadow:inset 0 1px 0 rgb(255 255 255/.07)!important}
+.echo-phone .phone-v2-launcher .phone-app-letter{color:var(--phone-ink)!important;font-weight:500}
+.echo-phone .phone-v2-launcher .phone-v2-dock{background:color-mix(in srgb,var(--phone-accent) 6%,var(--phone-glass))!important}
+.echo-phone .phone-draggable{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.echo-phone .phone-draggable img{-webkit-user-drag:none;pointer-events:none}
+.echo-phone .phone-draggable.phone-arranging{touch-action:none}
+.echo-phone .phone-draggable[data-phone-dragging=true]>div{opacity:.28}
+.echo-phone .phone-draggable[data-phone-drop=true]{outline:2px solid var(--phone-accent);outline-offset:4px;border-radius:20px}
+.echo-phone .phone-drag-ghost{filter:drop-shadow(0 12px 20px rgb(0 0 0/.35));opacity:.94;transform:translate(-50%,-50%) scale(1.08)}
+.echo-phone .phone-pref-section{border:1px solid var(--phone-line);background:color-mix(in srgb,var(--phone-glass) 85%,transparent);border-radius:24px;overflow:hidden;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);box-shadow:inset 0 1px 0 rgb(255 255 255/.05)}
+.echo-phone .phone-pref-section>summary{display:flex;min-height:59px;align-items:center;gap:13px;padding:14px 17px;cursor:pointer;list-style:none;font-size:14px}
+.echo-phone .phone-pref-section>summary::-webkit-details-marker{display:none}
+.echo-phone .phone-pref-section>summary>svg:first-child{color:var(--phone-accent);flex:none}
+.echo-phone .phone-pref-section>summary>span{flex:1;min-width:0}
+.echo-phone .phone-pref-section>summary>svg:last-child{color:var(--phone-muted);transition:transform .18s}
+.echo-phone .phone-pref-section[open]>summary>svg:last-child{transform:rotate(180deg)}
+.echo-phone .phone-pref-body{display:grid;gap:12px;padding:4px 16px 16px}
+.echo-phone .phone-pref-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px;font-size:13px}
+.echo-phone .phone-pref-row input[role=switch]{appearance:none;-webkit-appearance:none;flex:none;width:42px;height:24px;border-radius:99px;background:var(--phone-panel);border:1px solid var(--phone-line);position:relative;transition:background .15s}
+.echo-phone .phone-pref-row input[role=switch]::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;background:#fff;border-radius:50%;transition:transform .15s}
+.echo-phone .phone-pref-row input[role=switch]:checked{background:var(--phone-accent)}
+.echo-phone .phone-pref-row input[role=switch]:checked::after{transform:translateX(18px)}
+.echo-phone .phone-pref-primary,.echo-phone .phone-pref-secondary,.echo-phone .phone-pref-input{min-height:44px;border-radius:16px;padding:12px 16px;font-size:14px;line-height:1.25}
+.echo-phone .phone-pref-primary{background:var(--phone-accent)!important;color:var(--phone-on-accent)!important;font-weight:600}
+.echo-phone .phone-pref-secondary,.echo-phone .phone-pref-input{background:var(--phone-glass)!important;border:1px solid var(--phone-line);color:var(--phone-ink)!important}
+.echo-phone .phone-pref-input{font-size:16px;width:100%;outline:none}
+.echo-phone .phone-pref-input:focus-visible{outline:2px solid var(--phone-accent);outline-offset:2px}
+.echo-phone .phone-pref-primary:disabled{opacity:.45}
+.echo-phone .secret-unlock-icon{background:var(--phone-glass);border:1px solid var(--phone-line);color:var(--phone-accent);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.echo-phone .phone-lock-time{display:block;margin-top:10px;font-family:ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold","Nunito",system-ui,sans-serif;font-weight:650;font-size:clamp(72px,14vw,112px);letter-spacing:-.06em;line-height:1.15;color:color-mix(in srgb,var(--phone-ink) 68%,transparent);-webkit-text-stroke:.6px color-mix(in srgb,var(--phone-ink) 70%,transparent)}
+.echo-phone .phone-v2-app-header,.echo-phone .phone-v2-secret>header{background:color-mix(in srgb,var(--phone-chrome) 65%,transparent)!important;box-shadow:none;backdrop-filter:blur(24px) saturate(125%);-webkit-backdrop-filter:blur(24px) saturate(125%)}
+@media(prefers-reduced-motion:reduce){.echo-phone .phone-pref-section *,.echo-phone .phone-pref-row *{transition:none!important}}
