@@ -1,3 +1,4 @@
+import {ChatIdentity,ChatContext} from '@/components/echo/chat-controls';
 import MemeMaker from '@/components/echo/meme-maker';
 import { useAutosizeComposer } from '@/hooks/use-autosize-composer';
 import { DmAppearanceSettings, readDmAppearance, dmBackgroundStyle } from '@/components/echo/dm-appearance';
@@ -150,7 +151,6 @@ function ConversationView() {
   const activeThreadRef = useRef(id); activeThreadRef.current = id;
   const unreadCount = messages.filter((m) => m.recipientId === me.id && !m.readBy.includes(me.id)).length;
   const byId = useMemo(() => new Map(messages.map(m => [m.id, m])), [messages]);
-  const lastMineId = useMemo(() => [...messages].reverse().find(m => m.senderId === me.id)?.id, [messages, me.id]);
 
   useEffect(() => {
     if (unreadCount > 0) actions.markThreadRead(id);
@@ -400,7 +400,7 @@ function ConversationView() {
   }, [id, messages.length]);
 
   return (
-    <div className="echo-v2-chat relative isolate flex h-[100dvh] min-h-0 min-w-0 flex-col overflow-hidden bg-transparent">
+    <div className="echo-v2-chat echo-private-chat relative isolate flex h-[100dvh] min-h-0 min-w-0 flex-col overflow-hidden bg-transparent">
       {appearance.background !== "none" && <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0" style={{...dmBackgroundStyle(wallpaperAppearance),backgroundPosition:"center",backgroundSize:"cover",backgroundRepeat:"no-repeat"}} />}
       <header className="relative z-30 border-0 bg-transparent pt-safe">
         <div className="echo-dm-header flex min-h-[62px] items-center gap-2 px-3 py-2">
@@ -442,7 +442,6 @@ function ConversationView() {
               showTime={i === 0 || new Date(m.createdAt).getTime() - new Date(messages[i - 1].createdAt).getTime() > 3 * 3600_000}
               state={state} quoted={m.quoteMessageId ? byId.get(m.quoteMessageId) ?? null : undefined}
               names={{ [me.id]: me.name, [other.id]: other.name }}
-              isLastMine={m.id === lastMineId}
               reacting={reacting === m.id}
               onToggleReacting={() => setReacting(r => r === m.id ? null : m.id)}
               onReact={(v) => { try { actions.reactMessage(m.id, v); } catch (e) { setError((e as Error).message); } setReacting(null); }}
@@ -620,7 +619,7 @@ function ConversationView() {
         ) : (
           <div>
           {([...text.matchAll(SHARED_PROFILE)].map(match => state.characters.find(c => c.id === match[1])).filter((c): c is NonNullable<typeof c> => !!c)).map(c => <div key={c.id} className="mb-2 flex items-center justify-between rounded-2xl border border-border bg-card px-3 py-2 text-sm" data-testid="composer-shared-profile"><div><span className="block font-semibold">{c.name}</span><span className="text-xs text-muted-foreground">@{c.handle} · Se enviará junto con tu mensaje</span></div><button type="button" className="rounded-lg px-2 py-1 text-xs text-muted-foreground" onClick={()=>setText(prev=>prev.replace(`[ECHO_PROFILE:${c.id}]`, '').trim())}>Quitar</button></div>)}
-           <div className="mb-2 flex items-center gap-2 px-1 text-xs text-muted-foreground"><CharacterAvatar character={me} size={22}/><span>{t("Escribir como")} <strong className="font-semibold text-primary">{me.name}</strong></span></div>
+           <ChatIdentity excluded={other.id} disabled={bridgePending||otherTyping||uploading||recorder.status!=='idle'} hasDraft={!!text.trim()||pending.length>0}/>
            {formattingOpen&&<FormattingToolbar inputRef={composerRef} value={text} onChange={setText} maxLength={10000} className="mb-2" />}
           <div className="flex min-w-0 items-end gap-2 pb-1">
             <input ref={fileRef} type="file" multiple hidden accept="image/*,video/mp4,video/webm,audio/webm,audio/ogg,audio/mp4,audio/mpeg,audio/wav,audio/x-wav"
@@ -683,9 +682,9 @@ function summarize(m: Message, t: (key: string) => string): string {
   return t('Mensaje');
 }
 
-function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names, isLastMine, reacting, onToggleReacting, onReact, onReply, onCreateScene, onJump, hiding, onToggleHiding, onHide, canListen, listening, onListen, onRequestVoice, onRewind, onSave, onEdit, onApplyTweak, universeId }: {
+function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names, reacting, onToggleReacting, onReact, onReply, onCreateScene, onJump, hiding, onToggleHiding, onHide, canListen, listening, onListen, onRequestVoice, onRewind, onSave, onEdit, onApplyTweak, universeId }: {
   m: Message; layout: 'chat' | 'narrative'; mine: boolean; meId: string; otherId: string; showTime: boolean; state: ReturnType<typeof useSocial>['state'];
-  quoted: Message | null | undefined; names: Record<string, string>; isLastMine: boolean; reacting: boolean;
+  quoted: Message | null | undefined; names: Record<string, string>;  reacting: boolean;
   onToggleReacting(): void; onReact(v: string): void; onReply(): void; onCreateScene(): void; onJump(id: string): void;
   hiding: boolean; onToggleHiding(): void; onHide(): void;
   canListen: boolean; listening: boolean; onListen(): void; onRequestVoice(): void;
@@ -828,7 +827,7 @@ function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names
         </div>
       ) : null}
       {menuOpen && (
-        <div role="menu" aria-label={t("Opciones del mensaje")} className="echo-chat-message-menu mt-1 flex w-[min(250px,85vw)] flex-col gap-0.5 rounded-2xl p-2 shadow-lg" data-testid={`menu-message-${m.id}`}>
+        <ChatContext text={cleanVisibleText} mine={mine} onClose={()=>setMenuOpen(false)}><div data-testid={`menu-message-${m.id}`} className="contents">
           {!!cleanVisibleText && <button type="button" onClick={()=>{void navigator.clipboard.writeText(cleanVisibleText).then(()=>{setCopied(true);setMenuOpen(false);}).catch(()=>setCopied(false));}} className="rounded-xl bg-secondary px-3 py-2 text-xs">{copied?"Copiado":"Copiar"}</button>}
           {canListen && <button type="button" disabled={listening} onClick={() => { setMenuOpen(false); onListen(); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t("Escuchar con su voz")}</button>}
           {!mine && <button type="button" onClick={() => { setMenuOpen(false); onRequestVoice(); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t("Pedir respuesta en audio")}</button>}
@@ -841,7 +840,7 @@ function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names
           {mine && <button type="button" onClick={() => { setMenuOpen(false); setDraft(m.text); setEditing(true); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t('Editar mensaje')}</button>}
           <button type="button" onClick={()=>{setMenuOpen(false);onToggleHiding();}} className="rounded-xl px-3 py-2 text-xs text-destructive">{t("Eliminar para mí")}</button>
           <button type="button" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-2 text-xs">{t("Cerrar")}</button>
-        </div>
+        </div></ChatContext>
       )}
       {transcript && (
         <details className={cn('mt-1 max-w-[min(20rem,85vw)] rounded-xl border border-border/60 px-3 py-2 text-xs', mine ? 'bg-primary/5' : 'bg-secondary/50')}
@@ -876,7 +875,7 @@ function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names
       <div className={cn('echo-dm-meta flex min-w-0 max-w-[86%] items-center gap-2 px-1 text-[10px] text-muted-foreground',mine?'self-end':'self-start')}>
         {mine&&<span className="min-w-0 truncate">{names[meId]}</span>}
         <time className="shrink-0" title={new Date(m.createdAt).toLocaleString()}>{new Date(m.createdAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}{m.editedAt ? ` · ${t('Editado')}` : ''}</time>
-        {mine&&isLastMine&&<span className={cn('flex shrink-0 items-center gap-0.5',m.readBy.includes(otherId)&&'text-primary')} data-testid={`status-read-${m.id}`}><CheckCheck size={14}/>{t(m.readBy.includes(otherId)?'Visto':'Enviado')}</span>}
+        {mine&&<span className={cn('flex shrink-0 items-center gap-0.5',m.readBy.includes(otherId)&&'text-primary')} data-testid={`status-read-${m.id}`}><CheckCheck size={14}/>{t(m.readBy.includes(otherId)?'Visto':'Enviado')}</span>}
         <button type="button" aria-label={t("Reaccionar")} onClick={onToggleReacting} className="grid size-7 shrink-0 place-items-center rounded-full hover:bg-secondary"><Heart size={15} strokeWidth={1.5}/></button>
         <button type="button" onClick={()=>setMenuOpen(v=>!v)} aria-label={t("Opciones del mensaje")} aria-expanded={menuOpen} className="echo-chat-more grid size-7 shrink-0 place-items-center rounded-full" data-testid={`button-message-menu-${m.id}`}><MoreHorizontal size={16}/></button>
         {!mine&&<span className="min-w-0 truncate">{names[otherId]}</span>}
