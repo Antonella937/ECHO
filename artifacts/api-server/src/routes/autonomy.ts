@@ -1,5 +1,5 @@
 import { recoverBridgeDm } from "../autonomy/echo-bridge-recovery";
-import { bridgeScopeMatches,bridgeReceiptKey,readBridgeResult,bridgeTurnMatches } from "../ai-engine/echo-bridge-dm";
+import { bridgeScopeMatches,readBridgeResult,bridgeTurnMatches } from "../ai-engine/echo-bridge-dm";
 import { hasBridgeDmReceipt } from "../autonomy/kindroid-dm-recovery";
 import { claimKindroidHistoryRead, backoffKindroidHistory } from "../lib/kindroid-history-budget";
 import {
@@ -132,17 +132,18 @@ router.get("/autonomy/typing",requireAuth,async(req,res):Promise<void>=>{
  if(typeof universeId!=="string"||typeof characterId!=="string"||typeof identityId!=="string"||[universeId,characterId,identityId].some(v=>!v||v.length>120)){res.status(400).json({error:"INVALID_TYPING_SCOPE"});return;}
  try{
   const ownerId=req.userId!,scope={ownerId,universeId,characterId};
-  const snapshot=await readUniverse(ownerId,universeId);
-  const parsed=SaveUniverseBody.shape.state.safeParse(snapshot.state);
-  if(!parsed.success||identityId!==parsed.data.primaryCharacterId||!parsed.data.characters.some(c=>c.id===characterId&&!c.archived)){res.json({typing:false});return;}
+  // Only project identity and an active receipt; do not deserialize the universe
+  // every two seconds or query Kindroid while the conversation is idle.
+  const row=await db.execute(sql`SELECT u.state->>'primaryCharacterId' AS primary_id,
+    EXISTS(SELECT 1 FROM jsonb_array_elements(u.state->'characters') c WHERE c->>'id'=${characterId} AND COALESCE(c->>'archived','false')<>'true') AS visible,
+    (SELECT target_id FROM echo_ai_autonomy_runs WHERE owner_id=u.owner_id AND universe_id=u.universe_id AND character_id=${characterId} AND status='bridge_payload' AND created_at>now()-interval '5 minutes' ORDER BY created_at DESC LIMIT 1) AS pending_id,
+    (SELECT kin_id FROM echo_kindroid_character_links WHERE owner_id=u.owner_id AND universe_id=u.universe_id AND character_id=${characterId} AND enabled=true LIMIT 1) AS kin_id
+    FROM echo_universes u WHERE u.owner_id=${ownerId} AND u.universe_id=${universeId} AND u.archived_at IS NULL AND u.deleted_at IS NULL LIMIT 1`);
+  const v=row.rows[0];
+  if(!v||v.primary_id!==identityId||v.visible!==true){res.json({typing:false});return;}
   if(!bridgeScopeMatches(scope)){res.json({typing:isAutonomyDmTyping(ownerId,universeId,characterId)});return;}
-  const latest=parsed.data.messages.filter(m=>m.senderId===identityId&&m.recipientId===characterId&&m.origin==="user"&&!m.storyId&&!m.hiddenForIds?.includes(characterId)).sort((a,b)=>new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime())[0];
-  if(!latest||!bridgeTurnMatches(scope,latest.createdAt)){res.json({typing:false});return;}
-  const receipt=await db.execute(sql`SELECT 1 FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND idempotency_key=${bridgeReceiptKey(characterId,latest.id)} AND status='bridge_payload' LIMIT 1`);
-  if(!receipt.rows.length){res.json({typing:false});return;}
-  const link=await db.execute(sql`SELECT kin_id FROM echo_kindroid_character_links WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND enabled=true LIMIT 1`);
-  const kinId=link.rows[0]?.kin_id;
-  const status=typeof kinId==="string"?await readBridgeResult(scope,kinId,latest.id):null;
+  if(typeof v.pending_id!=="string"||typeof v.kin_id!=="string"){res.json({typing:false});return;}
+  const status=await readBridgeResult(scope,v.kin_id,v.pending_id);
   res.json({typing:status?.status==="started",phase:status?.status==="queued"?"queued":status?.status==="started"?"generating":status?.status==="done"?"saving":status?.status==="uncertain"?"uncertain":"unknown"});
  }catch{res.status(503).json({error:"TYPING_UNAVAILABLE"});}
 });
