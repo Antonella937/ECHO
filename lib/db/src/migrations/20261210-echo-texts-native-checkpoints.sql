@@ -8,3 +8,5 @@ CREATE TABLE IF NOT EXISTS echo_phone_native_text_replies (
 );
 CREATE INDEX IF NOT EXISTS echo_phone_native_text_pending_idx
  ON echo_phone_native_text_replies(created_at) WHERE delivered_at IS NULL;
+
+ALTER TABLE echo_phone_native_text_replies ADD COLUMN IF NOT EXISTS native_group_id text, ADD COLUMN IF NOT EXISTS native_kin_id text, ADD COLUMN IF NOT EXISTS native_dispatch_at timestamptz;
