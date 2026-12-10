@@ -12,7 +12,7 @@ export async function askBridgeAuxiliary(scope:Scope,kinId:string,runId:string,c
  const jobKey="aux:"+context+":"+runId;
  const jobId=bridgeJobId(scope,jobKey);
  // Remote queue is persistent and idempotent. Do not use native chat as fallback.
- await submitStoredBridgeJob(scope,kinId,jobKey,{jobId,prompt});
+ if(!await submitStoredBridgeJob(scope,kinId,jobKey,{jobId,prompt}))throw new EngineError('ASK_BRIDGE_SUBMISSION_UNCONFIRMED',503);
  const end=Date.now()+110000;
  while(Date.now()<end){
   const result=await readBridgeResult(scope,kinId,jobKey);
