@@ -8,7 +8,7 @@
       "kind": "tattoo",
       "x": 82,
       "y": 46,
-      "lore": "Nela and Elliot's tattoo studio.",
+      "lore": "Nela and Elliot's tattoo studio. · Distrito: Distrito Bruma.",
       "rooms": [
         "Reception",
         "Tattoo stations",
@@ -24,7 +24,7 @@
       "kind": "arena",
       "x": 86,
       "y": 65,
-      "lore": "Large concert arena for major shows and touring bands; not the underground dance venue.",
+      "lore": "Large concert arena for major shows and touring bands; not the underground dance venue. · Distrito: Costanera Negra.",
       "rooms": [
         "Main stage",
         "Standing floor",
@@ -40,7 +40,7 @@
       "kind": "fashion",
       "x": 65,
       "y": 46,
-      "lore": "Mar's fashion atelier, production workshop and showroom.",
+      "lore": "Mar's fashion atelier, production workshop and showroom. · Distrito: Distrito Bruma.",
       "rooms": [
         "Showroom",
         "Design workshop",
@@ -54,9 +54,9 @@
       "world": "buenos-aires",
       "name": "Pretty Violence Rehearsal Room",
       "kind": "rehearsal",
-      "x": 82,
-      "y": 65,
-      "lore": "Pretty Violence's own rehearsal and writing room.",
+      "x": 73,
+      "y": 56,
+      "lore": "Pretty Violence's own rehearsal and writing room. · Distrito: Costanera Negra.",
       "rooms": [
         "Live room",
         "Drum area",
@@ -70,8 +70,8 @@
       "name": "Dead Static Warehouse",
       "kind": "rehearsal",
       "x": 94,
-      "y": 65,
-      "lore": "Dead Static's rehearsal warehouse and collaboration space.",
+      "y": 57,
+      "lore": "Dead Static's rehearsal warehouse and collaboration space. · Distrito: Costanera Negra.",
       "rooms": [
         "Live room",
         "Lounge",
@@ -84,9 +84,9 @@
       "world": "buenos-aires",
       "name": "Estudio Feral",
       "kind": "recording",
-      "x": 82,
-      "y": 85,
-      "lore": "Renowned recording and production studio regularly used by False Halo (False Hall).",
+      "x": 92,
+      "y": 44,
+      "lore": "Renowned recording and production studio regularly used by False Halo (False Hall). · Distrito: Distrito Bruma.",
       "rooms": [
         "Live room",
         "Control room",
@@ -100,9 +100,9 @@
       "world": "buenos-aires",
       "name": "Galería Umbral",
       "kind": "gallery",
-      "x": 42,
-      "y": 25,
-      "lore": "Contemporary art gallery with exhibitions and openings.",
+      "x": 57,
+      "y": 38,
+      "lore": "Contemporary art gallery with exhibitions and openings. · Distrito: Distrito Bruma.",
       "rooms": [
         "Main gallery",
         "Project room",
@@ -115,9 +115,9 @@
       "world": "buenos-aires",
       "name": "Surco Negro",
       "kind": "records",
-      "x": 22,
-      "y": 46,
-      "lore": "Independent record shop where Noah Hayes works; vinyl and music culture.",
+      "x": 54,
+      "y": 53,
+      "lore": "Independent record shop where Noah Hayes works; vinyl and music culture. · Distrito: Distrito Bruma.",
       "rooms": [
         "Record shop",
         "Listening station",
@@ -133,7 +133,7 @@
       "kind": "club",
       "x": 65,
       "y": 65,
-      "lore": "Large converted industrial cultural center inspired by Konex: underground bands, dancing, DJs, bars and courtyard shows; more informal than The Hollow.",
+      "lore": "Large converted industrial cultural center inspired by Konex: underground bands, dancing, DJs, bars and courtyard shows; more informal than The Hollow. · Distrito: Costanera Negra.",
       "rooms": [
         "Courtyard stage",
         "Indoor stage",
@@ -150,7 +150,7 @@
       "kind": "home",
       "x": 42,
       "y": 85,
-      "lore": "Nela's home with an upstairs balcony overlooking the neighborhood, art studio, drum space and patio.",
+      "lore": "Nela's home with an upstairs balcony overlooking the neighborhood, art studio, drum space and patio. · Distrito: Jardines del Río.",
       "rooms": [
         "Living room",
         "Kitchen",
@@ -171,7 +171,7 @@
       "kind": "home",
       "x": 63,
       "y": 85,
-      "lore": "Mar's home with a large dressing room and creative workspace.",
+      "lore": "Mar's home with a large dressing room and creative workspace. · Distrito: Jardines del Río.",
       "rooms": [
         "Living room",
         "Kitchen",
@@ -189,7 +189,7 @@
       "kind": "home",
       "x": 84,
       "y": 95,
-      "lore": "Noah's home with guitars and a music space.",
+      "lore": "Noah's home with guitars and a music space. · Distrito: Jardines del Río.",
       "rooms": [
         "Living room",
         "Kitchen",
@@ -206,7 +206,7 @@
       "kind": "home",
       "x": 42,
       "y": 95,
-      "lore": "Elliot's residence.",
+      "lore": "Elliot's residence. · Distrito: Jardines del Río.",
       "rooms": [],
       "canon": "pretty-violence",
       "resident": "Elliot Graves"
@@ -218,7 +218,7 @@
       "kind": "home",
       "x": 63,
       "y": 95,
-      "lore": "Luca's residence.",
+      "lore": "Luca's residence. · Distrito: Jardines del Río.",
       "rooms": [],
       "canon": "pretty-violence",
       "resident": "Luca"
@@ -230,7 +230,7 @@
       "kind": "home",
       "x": 22,
       "y": 85,
-      "lore": "Theo's residence.",
+      "lore": "Theo's residence. · Distrito: Jardines del Río.",
       "rooms": [],
       "canon": "pretty-violence",
       "resident": "Theo"
@@ -242,7 +242,7 @@
       "kind": "home",
       "x": 22,
       "y": 95,
-      "lore": "Evan Cole's residence.",
+      "lore": "Evan Cole's residence. · Distrito: Jardines del Río.",
       "rooms": [],
       "canon": "pretty-violence",
       "resident": "Evan Cole"
@@ -252,9 +252,9 @@
       "world": "buenos-aires",
       "name": "Departamento de Gael",
       "kind": "home",
-      "x": 7,
-      "y": 26,
-      "lore": "Gael Navarro is currently renting this apartment in fictional Buenos Aires. It is his rented residence, not a property he owns. The interior layout is not established yet.",
+      "x": 51,
+      "y": 90,
+      "lore": "Gael Navarro is currently renting this apartment in fictional Buenos Aires. It is his rented residence, not a property he owns. The interior layout is not established yet. · Distrito: Jardines del Río.",
       "rooms": [],
       "canon": "pretty-violence",
       "resident": "Gael Navarro",
@@ -265,9 +265,9 @@
       "world": "buenos-aires",
       "name": "Café Miga",
       "kind": "cafe",
-      "x": 22,
-      "y": 25,
-      "lore": "Neighborhood specialty coffee shop and breakfast meeting spot.",
+      "x": 32,
+      "y": 94,
+      "lore": "Neighborhood specialty coffee shop and breakfast meeting spot. · Distrito: Jardines del Río.",
       "rooms": [],
       "canon": "pretty-violence"
     },
@@ -278,7 +278,7 @@
       "kind": "bar",
       "x": 42,
       "y": 46,
-      "lore": "Nighttime bar for informal gatherings.",
+      "lore": "Nighttime bar for informal gatherings. · Distrito: Puerto Central.",
       "rooms": [],
       "canon": "pretty-violence"
     },
@@ -289,7 +289,7 @@
       "kind": "restaurant",
       "x": 42,
       "y": 12,
-      "lore": "Riverside restaurant for dates and group dinners.",
+      "lore": "Riverside restaurant for dates and group dinners. · Distrito: Parque del Estuario.",
       "rooms": [],
       "canon": "pretty-violence"
     },
@@ -300,7 +300,7 @@
       "kind": "market",
       "x": 22,
       "y": 65,
-      "lore": "Everyday grocery shopping.",
+      "lore": "Everyday grocery shopping. · Distrito: Puerto Central.",
       "rooms": [],
       "canon": "pretty-violence"
     },
@@ -311,7 +311,7 @@
       "kind": "shopping",
       "x": 42,
       "y": 65,
-      "lore": "Shopping center for clothes, gifts and errands.",
+      "lore": "Shopping center for clothes, gifts and errands. · Distrito: Puerto Central.",
       "rooms": [],
       "canon": "pretty-violence"
     },
@@ -322,7 +322,7 @@
       "kind": "books",
       "x": 63,
       "y": 25,
-      "lore": "Bookshop for reading and art inspiration.",
+      "lore": "Bookshop for reading and art inspiration. · Distrito: Puerto Central.",
       "rooms": [],
       "canon": "pretty-violence"
     },
@@ -333,7 +333,7 @@
       "kind": "flowers",
       "x": 63,
       "y": 46,
-      "lore": "Florist for gifts and special occasions.",
+      "lore": "Florist for gifts and special occasions. · Distrito: Distrito Bruma.",
       "rooms": [],
       "canon": "pretty-violence"
     },
@@ -344,7 +344,7 @@
       "kind": "gym",
       "x": 63,
       "y": 55,
-      "lore": "Neighborhood gym and training space.",
+      "lore": "Neighborhood gym and training space. · Distrito: Costanera Negra.",
       "rooms": [],
       "canon": "pretty-violence"
     },
@@ -355,7 +355,7 @@
       "kind": "hair",
       "x": 22,
       "y": 55,
-      "lore": "Hair salon and styling studio.",
+      "lore": "Hair salon and styling studio. · Distrito: Puerto Central.",
       "rooms": [],
       "canon": "pretty-violence"
     },
@@ -366,7 +366,7 @@
       "kind": "cinema",
       "x": 31,
       "y": 65,
-      "lore": "Independent cinema.",
+      "lore": "Independent cinema. · Distrito: Puerto Central.",
       "rooms": [],
       "canon": "pretty-violence"
     },
@@ -377,7 +377,7 @@
       "kind": "pharmacy",
       "x": 42,
       "y": 55,
-      "lore": "Everyday pharmacy.",
+      "lore": "Everyday pharmacy. · Distrito: Puerto Central.",
       "rooms": [],
       "canon": "pretty-violence"
     },
@@ -388,7 +388,7 @@
       "kind": "hospital",
       "x": 12,
       "y": 65,
-      "lore": "Fictional clinic for appointments and story events.",
+      "lore": "Fictional clinic for appointments and story events. · Distrito: Puerto Central.",
       "rooms": [],
       "canon": "pretty-violence"
     },
@@ -399,7 +399,7 @@
       "kind": "university",
       "x": 12,
       "y": 46,
-      "lore": "Visual arts school with classes, workshops and exhibitions.",
+      "lore": "Visual arts school with classes, workshops and exhibitions. · Distrito: Puerto Central.",
       "rooms": [],
       "canon": "pretty-violence"
     },
@@ -410,7 +410,7 @@
       "kind": "waterfront",
       "x": 65,
       "y": 7,
-      "lore": "Public riverside promenade with benches and walking paths.",
+      "lore": "Public riverside promenade with benches and walking paths. · Distrito: Parque del Estuario.",
       "rooms": [],
       "canon": "pretty-violence"
     },
@@ -419,9 +419,9 @@
       "world": "buenos-aires",
       "name": "Parque de los Jacarandás",
       "kind": "park",
-      "x": 84,
-      "y": 25,
-      "lore": "Large public green park.",
+      "x": 95,
+      "y": 90,
+      "lore": "Large public green park. · Distrito: Jardines del Río.",
       "rooms": [],
       "canon": "pretty-violence"
     },
@@ -432,7 +432,7 @@
       "kind": "marina",
       "x": 84,
       "y": 8,
-      "lore": "Small recreational marina and waterfront cafés.",
+      "lore": "Small recreational marina and waterfront cafés. · Distrito: Parque del Estuario.",
       "rooms": [],
       "canon": "pretty-violence"
     },
@@ -443,7 +443,7 @@
       "kind": "lookout",
       "x": 94,
       "y": 9,
-      "lore": "Quiet public riverside lookout for evening walks.",
+      "lore": "Quiet public riverside lookout for evening walks. · Distrito: Parque del Estuario.",
       "rooms": [],
       "canon": "pretty-violence"
     },
@@ -452,9 +452,9 @@
       "world": "buenos-aires",
       "name": "Puente del Sur",
       "kind": "bridge",
-      "x": 12,
-      "y": 5,
-      "lore": "Landmark bridge and waterfront connection.",
+      "x": 31,
+      "y": 75,
+      "lore": "Landmark bridge and waterfront connection. · Distrito: Puente del Sur.",
       "rooms": [],
       "canon": "pretty-violence"
     },
@@ -465,7 +465,7 @@
       "kind": "airport",
       "x": 5,
       "y": 95,
-      "lore": "Fictional international airport connecting Buenos Aires and Seoul.",
+      "lore": "Fictional international airport connecting Buenos Aires and Seoul. · Distrito: Jardines del Río.",
       "rooms": [
         "Departures",
         "Arrivals",
@@ -480,7 +480,7 @@
       "kind": "train",
       "x": 12,
       "y": 85,
-      "lore": "Rail and commuter station.",
+      "lore": "Rail and commuter station. · Distrito: Jardines del Río.",
       "rooms": [],
       "canon": "pretty-violence"
     },
@@ -491,7 +491,7 @@
       "kind": "metro",
       "x": 31,
       "y": 36,
-      "lore": "Central metro station.",
+      "lore": "Central metro station. · Distrito: Puerto Central.",
       "rooms": [],
       "canon": "pretty-violence"
     },
@@ -501,8 +501,8 @@
       "name": "Terminal Parque Sur",
       "kind": "bus",
       "x": 5,
-      "y": 75,
-      "lore": "Bus terminal and regional connections.",
+      "y": 68,
+      "lore": "Bus terminal and regional connections. · Distrito: Puerto Central.",
       "rooms": [],
       "canon": "pretty-violence"
     },
@@ -755,6 +755,17 @@
         "Concourse"
       ],
       "canon": "pretty-violence"
+    },
+    {
+      "id": "pv-ba-bruma-bridge",
+      "world": "buenos-aires",
+      "name": "Puente Bruma",
+      "kind": "bridge",
+      "x": 74,
+      "y": 75,
+      "lore": "Second crossing connecting Distrito Bruma and Jardines del Río.",
+      "rooms": [],
+      "canon": "pretty-violence"
     }
   ],
   "aliases": {
@@ -802,5 +813,47 @@
   "cityNames": {
     "buenos-aires": "Pretty Violence · Buenos Aires",
     "seoul": "Seoul · Artist life"
+  },
+  "legacyBuenosAiresCoordinates": {
+    "pv-ba-pv": [
+      82,
+      65
+    ],
+    "pv-ba-dead-static": [
+      94,
+      65
+    ],
+    "pv-ba-recording": [
+      82,
+      85
+    ],
+    "pv-ba-gallery": [
+      42,
+      25
+    ],
+    "pv-ba-records": [
+      22,
+      46
+    ],
+    "pv-ba-gael": [
+      7,
+      26
+    ],
+    "pv-ba-coffee": [
+      22,
+      25
+    ],
+    "pv-ba-park": [
+      84,
+      25
+    ],
+    "pv-ba-bridge": [
+      12,
+      5
+    ],
+    "pv-ba-bus": [
+      5,
+      75
+    ]
   }
 }
