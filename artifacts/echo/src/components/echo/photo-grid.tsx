@@ -1,24 +1,20 @@
-import { useMemo, useState } from 'react';
+import { useContext, useMemo } from 'react';
 import { Link } from 'wouter';
-import { Copy, Heart, MessageCircle, Pin, Play } from 'lucide-react';
+import { Copy, Heart, MessageCircle, Pin, Play, LoaderCircle, ImageIcon } from 'lucide-react';
 import { postMedia } from '@/domain/post-media';
 import { useSocial } from '@/store/social-store';
-import { useMediaResolver } from '@/lib/media';
+import { useMediaResolver, MediaScopeContext, isMediaUnavailable } from '@/lib/media';
+import { mediaSourceFor } from '@/lib/media-source';
+import { GracefulImage } from './graceful-image';
 import type { Post } from '@/domain/types';
 
 export function PhotoGrid({ posts, showPinned = false, continuous = false }: { posts: Post[]; showPinned?: boolean; continuous?: boolean }) {
   const resolveMedia = useMediaResolver();
+  const scope=useContext(MediaScopeContext);
   const { state } = useSocial();
   const initialImageIds = useMemo(() => posts.slice(0, 12)
     .filter(p => postMedia(p).some(item => item.type === 'image'))
     .map(p => p.id), [posts]);
-  const [readyIds, setReadyIds] = useState<Set<string>>(() => new Set());
-  const markReady = (id: string) => setReadyIds(previous => {
-    if (previous.has(id)) return previous;
-    const next = new Set(previous);
-    next.add(id);
-    return next;
-  });
   return (
     <div className="grid grid-cols-3 gap-[3px] sm:gap-1.5">
       {posts.map((p) => {
@@ -26,7 +22,9 @@ export function PhotoGrid({ posts, showPinned = false, continuous = false }: { p
         const media = postMedia(p);
         const cover = media.find((item) => item.type === 'image') ?? media[0];
         const inInitialBatch = initialImageIds.includes(p.id);
-        const holdImage = !readyIds.has(p.id);
+        const hint={sourceType:'post' as const,sourceContentId:p.id};
+        const src=cover?resolveMedia(cover.url,hint):'';
+        const failed=cover?isMediaUnavailable(cover.url,mediaSourceFor(scope,cover.url,hint)):false;
         return (
           <Link key={p.id} href={continuous ? `/p/${p.id}?from=profile&account=${encodeURIComponent(p.authorId)}` : `/p/${p.id}`} className="group relative block overflow-hidden bg-card sm:rounded-lg" data-testid={`link-grid-post-${p.id}`}>
             {!cover ? (
@@ -36,18 +34,10 @@ export function PhotoGrid({ posts, showPinned = false, continuous = false }: { p
             ) : cover.type === 'video' ? (
               <video src={`${resolveMedia(cover.url, { sourceType: 'post', sourceContentId: p.id })}#t=0.1`} muted playsInline preload="metadata" aria-label={p.caption || 'Video'} className="pointer-events-none aspect-[4/5] w-full bg-black object-cover" data-testid={`video-grid-post-${p.id}`} />
             ) : (
-              <>
-                <div className={`absolute inset-0 animate-pulse bg-secondary ${holdImage ? '' : 'hidden'}`} aria-hidden="true" />
-                <img
-                  src={resolveMedia(cover.url, { sourceType: 'post', sourceContentId: p.id })}
-                  alt={p.caption}
-                  loading={inInitialBatch ? 'eager' : 'lazy'}
-                  onLoad={() => markReady(p.id)}
-                  onError={() => markReady(p.id)}
-                  className={`aspect-[4/5] w-full object-cover transition-opacity duration-300 ${holdImage ? 'opacity-0' : 'opacity-100'}`}
-                />
-              </>
-            )}
+              <GracefulImage key={src} src={src} alt={p.caption} loading={inInitialBatch?'eager':'lazy'}
+                containerClassName="aspect-[4/5] w-full" className="absolute inset-0 h-full w-full object-cover"
+                fallback={failed?<ImageIcon className="size-5 text-muted-foreground"/>:<LoaderCircle className="size-4 text-muted-foreground motion-safe:animate-spin" strokeWidth={1.5}/>}
+                errorFallback={<ImageIcon className="size-5 text-muted-foreground"/>}/>           )}
             <span className="pointer-events-none absolute right-1.5 top-1.5 flex gap-1 drop-shadow">
               {showPinned && p.pinned && <Pin className="h-4 w-4 fill-foreground" aria-label="Fijada" data-testid={`status-grid-pinned-${p.id}`} />}
               {media.length > 1 ? <Copy className="h-4 w-4" aria-label="Carrusel" /> : cover?.type === 'video' && <Play className="h-4 w-4 fill-foreground" aria-label="Video" />}
