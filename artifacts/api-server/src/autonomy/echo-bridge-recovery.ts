@@ -3,7 +3,7 @@ import {bridgeReplyId,bridgeIncomingRunKey,bridgeTargetAnswered} from "../ai-eng
 import {db,echoUniversesTable,echoAutonomyOwnersTable,echoAutonomyCharactersTable,echoMemoryArchiveTable} from "@workspace/db";
 import {SaveUniverseBody} from "@workspace/api-zod";
 import {and,eq,sql} from "drizzle-orm";
-import {bridgeScopeMatches,bridgeReceiptKey,bridgeFingerprint,readBridgeResult,submitStoredBridgeJob} from "../ai-engine/echo-bridge-dm";
+import {orderedBridgeScopeMatches,orderedBridgeKinId,orderedBridgeCharacterIds,bridgeReceiptKey,bridgeFingerprint,readBridgeResult,submitStoredBridgeJob} from "../ai-engine/echo-bridge-dm";
 import {applyAutonomyDecision,canCommitKindroidOwnerReply,incomingDmFingerprint} from "./executor";
 import {isNativeBridgePayload,runNativeBridgeJob} from "../ai-engine/native-bridge-dm";
 import {repairUniverseJson} from "../lib/universeRepository";
@@ -13,7 +13,7 @@ import {isAutonomyLiveExecutionEnabled,isAutonomyOwnerAuthorized} from "./consta
 
 // Retire a pending job only when its exact turn was answered, imported, or removed.
 export async function cancelObsoleteBridgeReceipt(ownerId:string,universeId:string,characterId:string,messageId:string):Promise<boolean>{
- if(!bridgeScopeMatches({ownerId,universeId,characterId}))return false;
+ if(!orderedBridgeScopeMatches({ownerId,universeId,characterId}))return false;
  const key=bridgeReceiptKey(characterId,messageId);
  return db.transaction(async tx=>{
   const [u]=await tx.select().from(echoUniversesTable).where(and(eq(echoUniversesTable.ownerId,ownerId),eq(echoUniversesTable.universeId,universeId))).for("update").limit(1);
@@ -29,12 +29,12 @@ export async function cancelObsoleteBridgeReceipt(ownerId:string,universeId:stri
 }
 export async function recoverBridgeDm(ownerId:string,universeId:string,characterId:string,messageId:string):Promise<"recovered"|"pending"|"uncertain"|"not_verified"|"unavailable">{
  const scope={ownerId,universeId,characterId};
- if(!isAutonomyLiveExecutionEnabled()||!isAutonomyOwnerAuthorized(ownerId)||!bridgeScopeMatches(scope))return "unavailable";
+ if(!isAutonomyLiveExecutionEnabled()||!isAutonomyOwnerAuthorized(ownerId)||!orderedBridgeScopeMatches(scope))return "unavailable";
  const key=bridgeReceiptKey(characterId,messageId);
  const normalKey=bridgeIncomingRunKey(ownerId,universeId,characterId,messageId);
  const link=await db.execute(sql`SELECT kin_id FROM echo_kindroid_character_links WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND enabled=true LIMIT 1`);
  const kinId=link.rows[0]?.kin_id;
- if(typeof kinId!=="string")return "unavailable";
+ if(typeof kinId!=="string"||kinId!==orderedBridgeKinId(scope))return "unavailable";
  const receipt=await db.execute(sql`SELECT status FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND idempotency_key=${key} AND target_id=${messageId} LIMIT 1`);
  if(receipt.rows[0]?.status!=="bridge_payload")return "not_verified";
  if(await cancelObsoleteBridgeReceipt(ownerId,universeId,characterId,messageId))return "not_verified";
@@ -114,8 +114,9 @@ export async function recoverBridgeDm(ownerId:string,universeId:string,character
  return outcome;
 }
 export async function scanBridgeReceipts(){
- if(process.env.ECHO_BRIDGE_DM_ENABLED!=="true"||!process.env.ECHO_BRIDGE_DM_OWNER_ID||!process.env.ECHO_BRIDGE_DM_CHARACTER_ID)return;
- const r=await db.execute(sql`SELECT owner_id,universe_id,character_id,target_id FROM echo_ai_autonomy_runs WHERE owner_id=${process.env.ECHO_BRIDGE_DM_OWNER_ID} AND universe_id='primary' AND character_id=${process.env.ECHO_BRIDGE_DM_CHARACTER_ID} AND status='bridge_payload' AND target_id IS NOT NULL AND updated_at<now()-interval '120 seconds' ORDER BY updated_at LIMIT 3`);
+ const ids=orderedBridgeCharacterIds();
+ if(!ids.length)return;
+ const r=await db.execute(sql`SELECT owner_id,universe_id,character_id,target_id FROM echo_ai_autonomy_runs WHERE owner_id=${process.env.ECHO_BRIDGE_DM_OWNER_ID} AND universe_id='primary' AND character_id IN (${sql.join(ids.map(id=>sql`${id}`),sql`, `)}) AND status='bridge_payload' AND target_id IS NOT NULL AND updated_at<now()-interval '120 seconds' ORDER BY updated_at LIMIT 3`);
  for(const row of r.rows){
   await recoverBridgeDm(String(row.owner_id),String(row.universe_id),String(row.character_id),String(row.target_id)).catch(()=>{});
   await db.execute(sql`UPDATE echo_ai_autonomy_runs SET updated_at=now() WHERE owner_id=${String(row.owner_id)} AND universe_id=${String(row.universe_id)} AND idempotency_key=${bridgeReceiptKey(String(row.character_id),String(row.target_id))} AND status='bridge_payload'`);
