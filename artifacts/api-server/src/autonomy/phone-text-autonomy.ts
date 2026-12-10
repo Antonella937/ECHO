@@ -51,14 +51,41 @@ async function attachVoice(r:Route,id:string,text:string){
 
 async function activeMembers(r:Route){const u=await readUniverse(r.ownerId,r.universeId);const w=u.state as {characters?:{id:string;archived?:boolean}[]}|null;return new Set((w?.characters??[]).filter(c=>!c.archived).map(c=>c.id));}
 async function groupOpportunity(r:Route,s:State,now:number){return groupTextOpportunity(s,r,await activeMembers(r),now);}
-async function commitGroup(r:Route,id:string,text:string,choice:NonNullable<Awaited<ReturnType<typeof groupOpportunity>>>){
+type SavedChoice={anchor?:string;fingerprint:string;members?:string};
+async function commitSavedText(r:Route,id:string,text:string,choice:SavedChoice){
  for(let n=0;n<4;n++){
- const fresh=await read(r);if(!fresh||!await eligible(r))return;
- const g=fresh.state.textGroups?.find(g=>g.id===r.peer);
- if(!g||!g.members.includes(r.actor)||[...g.members].sort().join('|')!==choice.members||!groupTextAllowed(fresh.state,g,await activeMembers(r)))return;
- const rows=fresh.state.groupMessages??[];const last=rows.filter(m=>m.groupId===g.id).sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id)).at(-1);
- if(rows.length>=3000||rows.some(m=>m.id===id)||last?.id!==choice.anchor||textAnchor(last?{...last,to:g.id}:undefined)!==choice.fingerprint||!fresh.state.textAutoAttempts?.some(a=>a.id===id))return;
- if(await write(r,fresh.revision,{...fresh.state,groupMessages:[{id,groupId:g.id,from:r.actor,text,date:new Date().toISOString(),readBy:[r.actor]},...rows]})){await attachVoice(r,id,text).catch(()=>{});return;}
+  const fresh=await read(r);if(!fresh)return false;
+  const rows=r.group?(fresh.state.groupMessages??[]):fresh.state.messages;
+  if(rows.some(m=>m.id===id))return true;
+  if(!await eligible(r)||rows.length>=3000||!fresh.state.textAutoAttempts?.some(a=>a.id===id&&a.actor===r.actor&&a.peer===r.peer))return false;
+  if(r.group){
+   const g=fresh.state.textGroups?.find(g=>g.id===r.peer);
+   if(!g||!g.members.includes(r.actor)||[...g.members].sort().join('|')!==choice.members||!groupTextAllowed(fresh.state,g,await activeMembers(r)))return false;
+   const groupRows=fresh.state.groupMessages??[];
+   const last=groupRows.filter(m=>m.groupId===g.id).sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id)).at(-1);
+   if(last?.id!==choice.anchor||textAnchor(last?{...last,to:g.id}:undefined)!==choice.fingerprint)return false;
+   if(await write(r,fresh.revision,{...fresh.state,groupMessages:[{id,groupId:g.id,from:r.actor,text,date:new Date().toISOString(),readBy:[r.actor]},...groupRows]})){await attachVoice(r,id,text).catch(()=>{});return true;}
+  }else{
+   if(!canText(fresh.state,r.actor,r.peer))return false;
+   const last=pair(fresh.state,r.actor,r.peer).at(-1);
+   if(last?.id!==choice.anchor||textAnchor(last)!==choice.fingerprint||last?.hiddenFor?.includes(r.actor))return false;
+   if(await write(r,fresh.revision,{...fresh.state,messages:[{id,from:r.actor,to:r.peer,text,date:new Date().toISOString()},...fresh.state.messages]})){await attachVoice(r,id,text).catch(()=>{});return true;}
+  }
+ }
+ return false;
+}
+const checkpointsEnabled=()=>process.env.ECHO_NATIVE_TEXT_CHECKPOINTS_ENABLED==='true';
+async function markDelivered(r:Route,id:string){
+ await db.execute(sql`UPDATE echo_phone_native_text_replies SET delivered_at=now() WHERE owner_id=${r.ownerId} AND universe_id=${r.universeId} AND attempt_id=${id} AND delivered_at IS NULL`);
+}
+export async function recoverSavedNativeTexts(){
+ if(!checkpointsEnabled()||process.env.ECHO_AUTONOMOUS_TEXTS_ENABLED!=='true')return;
+ const config=routes.parse(JSON.parse(process.env.ECHO_AUTONOMOUS_TEXTS_ROUTES_JSON??'[]'));
+ const pending=await db.execute(sql`SELECT owner_id,universe_id,actor_id,peer_id,attempt_id,is_group,anchor_id,fingerprint,members,reply_text FROM echo_phone_native_text_replies WHERE delivered_at IS NULL AND created_at>now()-interval '7 days' ORDER BY created_at LIMIT 10`);
+ for(const p of pending.rows){
+  const r=config.find(r=>r.ownerId===p.owner_id&&r.universeId===p.universe_id&&r.actor===p.actor_id&&r.peer===p.peer_id&&!!r.group===p.is_group);
+  if(!r||!textKinRoute(r.ownerId,r.universeId,r.actor,r.peer)||typeof p.reply_text!=='string')continue;
+  if(await commitSavedText(r,String(p.attempt_id),p.reply_text,{anchor:typeof p.anchor_id==='string'?p.anchor_id:undefined,fingerprint:String(p.fingerprint),members:typeof p.members==='string'?p.members:undefined}))await markDelivered(r,String(p.attempt_id));
  }
 }
 
@@ -77,13 +104,10 @@ export async function scanAutonomousTexts(){
  if(attempts.length>=2000||!await write(r,snap.revision,{...snap.state,textAutoAttempts:[...attempts,{id,actor:r.actor,peer:r.peer,at,anchor:choice.anchor}]}))continue;
  // One model call at most globally per slot, even if it fails.
  const text=await draftIsolatedText(r.ownerId,r.universeId,r.actor,r.peer,choice.history,choice.direction,true,r.group===true);
- if(text.toUpperCase()==='SKIP'||!await eligible(r))return;
- if(r.group){if(groupChoice)await commitGroup(r,id,text,groupChoice);return;}
- for(let n=0;n<4;n++){const fresh=await read(r);if(!fresh||!canText(fresh.state,r.actor,r.peer)||fresh.state.messages.length>=3000)return;
- const last=pair(fresh.state,r.actor,r.peer).at(-1);if(last?.id!==choice.anchor||textAnchor(last)!==choice.fingerprint||last?.hiddenFor?.includes(r.actor)||!fresh.state.textAutoAttempts?.some(a=>a.id===id))return;
- if(fresh.state.messages.some(m=>m.id===id))return;
- if(await write(r,fresh.revision,{...fresh.state,messages:[{id,from:r.actor,to:r.peer,text,date:new Date().toISOString()},...fresh.state.messages]})){await attachVoice(r,id,text).catch(()=>{});return;}
- }
+ if(text.toUpperCase()==='SKIP')return;
+ const savedChoice={anchor:choice.anchor,fingerprint:choice.fingerprint,members:groupChoice?.members};
+ if(checkpointsEnabled())await db.execute(sql`INSERT INTO echo_phone_native_text_replies(owner_id,universe_id,actor_id,peer_id,attempt_id,is_group,anchor_id,fingerprint,members,reply_text) VALUES(${r.ownerId},${r.universeId},${r.actor},${r.peer},${id},${!!r.group},${savedChoice.anchor??null},${savedChoice.fingerprint},${savedChoice.members??null},${text}) ON CONFLICT DO NOTHING`);
+ if(await commitSavedText(r,id,text,savedChoice)&&checkpointsEnabled())await markDelivered(r,id);
  return;
  }
 }
