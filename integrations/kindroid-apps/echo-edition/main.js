@@ -119,11 +119,13 @@ function deliverConversationTurn(p){
  const s=readState(),c=s.chats.find(x=>x.id===p?.channel),r=s.receipts.find(x=>x.id===p?.receipt);
  if(!c||!r||r.kind!=="chat"||r.auto||r.channel!==c.id||r.author!==p.kinId||!c.members.includes(r.author)||!attachedIds().has(r.author)||c.members.some(peer=>peer!==r.author&&(!core.peerAllowed(s,r.author,peer)||!core.peerAllowed(s,peer,r.author))))throw Error("Conversation unavailable");
  if(r.status==="done")return "Turn already saved";
- if(r.status!=="pending"||c.ended||r.anchor!==core.chatAnchor(c)||!core.dmRequestOpen(s,c)||(!p.replaceId&&c.messages.length>=core.MAX_CHAT))throw Error("Turn no longer available");
- const old=c.messages.at(-1);if(p.replaceId!==undefined&&(old?.id!==p.replaceId||old.author!==r.author||!["kin","auto"].includes(old.source)||!old.text.trim()||old.images?.length||old.music||old.sharedProfileId||old.callId||old.storyReplyId))throw Error("Message cannot be regenerated");
+ if(r.status!=="pending"||c.ended||r.anchor!==core.chatAnchor(c)||!core.dmRequestOpen(s,c))throw Error("Turn no longer available");
  // A receipt-scoped checkpoint is written before generation. Re-entry never blindly charges again.
- const checkpoint="turn-"+stateHash(r.id)+".json",binding={receipt:r.id,channel:c.id,author:r.author,anchor:r.anchor,replaceId:p.replaceId||null};
- const raw=get(checkpoint,true);let answer;
+ const checkpoint="turn-"+stateHash(r.id)+".json",raw=get(checkpoint,true);
+ if(p.recoverOnly&&raw!==null){const previous=JSON.parse(raw).binding;if(previous?.receipt===r.id&&previous.channel===c.id&&previous.author===r.author&&previous.anchor===r.anchor)p={...p,replaceId:previous.replaceId||undefined};}
+ const old=c.messages.at(-1);if(p.replaceId!==undefined&&(old?.id!==p.replaceId||old.author!==r.author||!["kin","auto"].includes(old.source)||!old.text.trim()||old.images?.length||old.music||old.sharedProfileId||old.callId||old.storyReplyId))throw Error("Message cannot be regenerated");
+ if(!p.replaceId&&c.messages.length>=core.MAX_CHAT)throw Error("Conversation full");
+ const binding={receipt:r.id,channel:c.id,author:r.author,anchor:r.anchor,replaceId:p.replaceId||null};let answer;
  if(raw!==null){const saved=JSON.parse(raw);if(JSON.stringify(saved.binding)!==JSON.stringify(binding))throw Error("Turn checkpoint mismatch");if(typeof saved.answer!=="string"||!saved.answer.trim())throw Error("Generation outcome unknown; no duplicate request");answer=saved.answer;}
  else{
   if(p.recoverOnly)throw Error("No completed turn to recover");
