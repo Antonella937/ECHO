@@ -8,7 +8,18 @@ function jobs(pool,kinId,wakeKey){
  if(typeof wakeKey!=="string"||wakeKey.length<32)throw Error("missing pilot wake key");
  const wakeFor=jobId=>createHmac("sha256",wakeKey).update("echo-bridge-wake-v1:"+jobId).digest("hex");
  if(!/^[A-Za-z0-9_-]{1,160}$/.test(kinId||""))throw Error("pilot Kin not configured");
- async function enqueue(prompt){if(typeof prompt!=="string"||!prompt.trim()||prompt.length>7900)throw Error("invalid prompt");const jobId=randomUUID(),wake=wakeFor(jobId);await pool.query("INSERT INTO echo_bridge_pilot_jobs(id,wake_hash,kin_id,prompt) VALUES($1,$2,$3,$4)",[jobId,hash(wake),kinId,prompt]);return {jobId,wake};}
+ async function enqueue(prompt,jobId=randomUUID()){
+  if(!validId(jobId)||typeof prompt!=="string"||!prompt.trim()||prompt.length>7900)throw Error("invalid job");
+  const wake=wakeFor(jobId);
+  const inserted=await pool.query("INSERT INTO echo_bridge_pilot_jobs(id,wake_hash,kin_id,prompt) VALUES($1,$2,$3,$4) ON CONFLICT(id) DO NOTHING RETURNING id",[jobId,hash(wake),kinId,prompt]);
+  if(!inserted.rows.length){const existing=await pool.query("SELECT prompt,wake_hash FROM echo_bridge_pilot_jobs WHERE id=$1 AND kin_id=$2",[jobId,kinId]);if(existing.rows[0]?.prompt!==prompt||existing.rows[0]?.wake_hash!==hash(wake))throw Error("job conflict");}
+  return {jobId,status:inserted.rows.length?"queued":"existing"};
+ }
+ async function status(jobId){
+  if(!validId(jobId))throw Error("invalid job");
+  const r=await pool.query("SELECT id,status,created_at,claimed_at,completed_at,answer,model_ms FROM echo_bridge_pilot_jobs WHERE id=$1 AND kin_id=$2",[jobId,kinId]);
+  return r.rows[0]||null;
+ }
  async function handle(op,input){
   if(!validId(input?.jobId)||!validWake(input?.wake))return {status:"ignored"};
   const key=[input.jobId,hash(input.wake),kinId];
@@ -32,6 +43,6 @@ function jobs(pool,kinId,wakeKey){
   throw Error("unknown operation");
  }
  async function wakeForQueuedJob(jobId){if(!validId(jobId))throw Error("invalid job");const r=await pool.query("SELECT status FROM echo_bridge_pilot_jobs WHERE id=$1 AND kin_id=$2",[jobId,kinId]);if(!r.rows.length||r.rows[0].status==="done")return null;return {jobId,wake:wakeFor(jobId)};}
- return {enqueue,handle,wakeForQueuedJob};
+ return {enqueue,status,handle,wakeForQueuedJob};
 }
 module.exports={jobs,auth};
