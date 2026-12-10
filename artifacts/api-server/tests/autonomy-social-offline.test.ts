@@ -200,7 +200,7 @@ test("opt-in autonomous story comment is public, bounded and unique",()=>{
   } finally {if(previous===undefined)delete process.env.ECHO_AUTONOMOUS_STORY_COMMENTS_ENABLED;else process.env.ECHO_AUTONOMOUS_STORY_COMMENTS_ENABLED=previous;}
 });
 
-import { canText, phoneTextOpportunity, textAnchor } from "../src/autonomy/phone-text-policy";
+import { canText, phoneTextOpportunity, textAnchor, groupTextAllowed } from "../src/autonomy/phone-text-policy";
 test("Texts permission is mutual and a channel-only block denies both directions",()=>{
  const prefs={a:{aliases:{b:"B"},favorites:[]},b:{aliases:{a:"A"},favorites:[]}};
  assert.equal(canText({prefs},"a","b"),true);
@@ -222,4 +222,13 @@ test("Texts automation waits for an unanswered incoming message and cannot repea
  assert.ok(phoneTextOpportunity({...s,messages:[]},route,now));
  assert.notEqual(textAnchor(message),textAnchor({...message,text:"changed"}));
  assert.notEqual(textAnchor(message),textAnchor({...message,hiddenFor:["a"]}));
+});
+
+test("Texts group requires all members active and mutually saved, including non-creator pairs",()=>{
+ const prefs={a:{aliases:{b:"B",c:"C"},favorites:[]},b:{aliases:{a:"A",c:"C"},favorites:[]},c:{aliases:{a:"A",b:"B"},favorites:[]}};
+ const group={members:["a","b","c"]};const active=new Set(group.members);
+ assert.equal(groupTextAllowed({prefs},group,active),true);
+ assert.equal(groupTextAllowed({prefs},group,new Set(["a","b"])),false);
+ assert.equal(groupTextAllowed({prefs,textBlocks:{b:["c"]}},group,active),false);
+ assert.equal(groupTextAllowed({prefs}, {members:["a","a","b"]},active),false);
 });
