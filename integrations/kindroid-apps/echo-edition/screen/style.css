@@ -2529,3 +2529,17 @@ dialog.sms-shell>#compose-content{height:100%;min-height:0;overflow:hidden}
 .sms-kin-voice-page>p{padding:12px 14px;border-radius:18px;background:var(--phone-glass);border:1px solid var(--phone-glass-line);line-height:1.45;font-size:13px}
 .sms-typing{margin-bottom:2px}
 @media(max-width:360px){.sms-page{--phone-gutter:10px;gap:8px}.sms-conversation{gap:4px}.sms-thread-row{gap:9px}.sms-conversation-header{min-height:66px!important}.sms-bubble{padding:9px 11px}.sms-voice-bubble{width:min(235px,74vw)}}
+
+/* Social finish: shared visual rhythm, without changing the phone's glass theme. */
+#view .section-header>div,#view .profile-header>strong,.publication-page-header>div,.chat-identity,.post-thread-body,.inbox-chat>div{min-width:0}
+#view .section-header strong,#view .profile-header>strong,.publication-page-header strong,.chat-identity strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#view .post-caption,#view .profile-bio,#view .chat-bubble p,.post-comments-sheet .post-thread-body{overflow-wrap:anywhere}
+#view .search-input input,#view .chat-composer textarea,.publish-page textarea,.post-comments-sheet textarea{resize:none;font-family:inherit}
+#view .search-filters,#view .inbox-tabs{scrollbar-width:none;overscroll-behavior-inline:contain}
+#view .search-filters::-webkit-scrollbar,#view .inbox-tabs::-webkit-scrollbar{display:none}
+#view .chat-log,.post-comments-sheet .post-comment-list,.story-interaction-panel{overscroll-behavior:contain}
+#view .settings-stack>.menu-row,#view .settings-stack>.identity-settings-panel{border-radius:14px}
+#view .settings-stack>.menu-row{min-height:58px}
+#view button:focus-visible,#nav button:focus-visible,#desktop-rail button:focus-visible,dialog:not(.phone-session) button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:480px){#view .search-input input,#view .chat-composer textarea,.publish-page textarea,.post-comments-sheet textarea{font-size:16px}}
+@media(prefers-reduced-motion:reduce){#view .echo-post-frame *,#nav *,#desktop-rail *,dialog:not(.phone-session) .clean-sheet-header{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important}}
