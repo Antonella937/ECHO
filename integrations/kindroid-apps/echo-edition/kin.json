@@ -839,6 +839,35 @@
       "by": [
         "user"
       ]
+    },
+    {
+      "name": "auto_text_task",
+      "description": "Run one eligible native Kin social or phone text action using the current private state and autonomy permissions.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "kind": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "target": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "kinId",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
     }
   ],
   "grants": [
