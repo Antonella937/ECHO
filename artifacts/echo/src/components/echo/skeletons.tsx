@@ -11,8 +11,12 @@ export function AppSkeleton({testId}: {testId?:string} = {}) {
 let startupFinished=false;
 export function finishInitialLoading(){startupFinished=true;}
 export function InitialLoading({testId}: {testId?:string} = {}) {
-  return startupFinished ? <AppSkeleton testId={testId}/> : <EchoSplash testId={testId}/>;
+  if(startupFinished)return <AppSkeleton testId={testId}/>;
+  return <div data-echo-startup-wait="true" data-testid={testId}>{typeof document!=='undefined'&&document.getElementById('echo-launch-overlay')?null:<EchoSplash/>}</div>;
 }
+
+/** Only startup may cover the UI. Rare lazy routes have no separate loading screen. */
+export function RouteLoading(){return startupFinished?null:<InitialLoading/>;}
 
 export function EmptyState({ title, body, action }: { title: string; body: string; action?: ReactNode }) {
   return (
