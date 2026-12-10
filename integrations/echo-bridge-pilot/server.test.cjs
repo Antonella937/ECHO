@@ -38,3 +38,32 @@ test("dispatch carries only wake and ID, and failed network is unconfirmed",asyn
  assert.equal((await d(id)).status,"wake_unconfirmed");
  assert.throws(()=>dispatcher("https://example.com/test",store));
 });
+
+test("followup retrieves only the confirmed previous job in the selected Kin scope",async()=>{
+ const previous="bbbb1111-bbbb-bbbb-bbbb-bbbbbbbbbbbb",rows=new Map();
+ const pool={query:async(sql,args)=>{
+  if(sql.startsWith("SELECT prompt,answer")){assert.deepEqual(args,[previous,"test_kin"]);return {rows:[{prompt:"Our test phrase is violet umbrella 1234",answer:"Got it."}]};}
+  if(sql.startsWith("INSERT")){if(rows.has(args[0]))return {rows:[]};rows.set(args[0],{wake_hash:args[1],prompt:args[3]});return {rows:[{id:args[0]}]};}
+  if(sql.startsWith("SELECT prompt,wake_hash"))return {rows:[rows.get(args[0])]};
+  throw Error("unexpected SQL");
+ }};
+ const s=jobs(pool,"test_kin","w".repeat(64));
+ assert.equal((await s.enqueueFollowup(id,previous,"What was our phrase?")).status,"queued");
+ const prompt=rows.get(id).prompt;assert.ok(prompt.includes("violet umbrella 1234"));assert.ok(prompt.includes("Got it."));assert.ok(prompt.includes("What was our phrase?"));
+ assert.equal((await s.enqueueFollowup(id,previous,"What was our phrase?")).status,"existing");
+ await assert.rejects(s.enqueueFollowup(id,previous,"changed"));
+ await assert.rejects(s.enqueueFollowup(id,id,"same job"));
+ const missing=jobs({query:async()=>({rows:[]})},"test_kin","w".repeat(64));
+ await assert.rejects(missing.enqueueFollowup(id,previous,"hello"));
+});
+test("mobile page contains no secrets; followup remains operator-only",async()=>{
+ const server=makeServer({store:{enqueueFollowup:async(jobId,previousJobId,message)=>({jobId,status:"queued"})},dispatch:async()=>({}),operatorToken:operator,bridgeToken:bridge});
+ server.listen(0,"127.0.0.1");await once(server,"listening");
+ const base="http://127.0.0.1:"+server.address().port;
+ try{
+  const page=await fetch(base+"/pilot");assert.equal(page.status,200);assert.match(page.headers.get("content-security-policy"),/frame-ancestors 'none'/);const html=await page.text();assert.ok(!html.includes(operator));assert.ok(!html.includes(bridge));
+  const script=await fetch(base+"/pilot.js");assert.equal(script.status,200);assert.ok(!(await script.text()).includes(operator));
+  const post=token=>fetch(base+"/api/bridge-pilot/followup",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({jobId:id,previousJobId:"bbbb1111-bbbb-bbbb-bbbb-bbbbbbbbbbbb",message:"test"})});
+  assert.equal((await post(bridge)).status,401);assert.equal((await post(operator)).status,202);
+ }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
+});
