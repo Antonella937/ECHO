@@ -76,12 +76,12 @@ export function findVerifiedKindroidReply(history: HistoryMessage[], kinId: stri
   const matches = ordered.map((m,i) => ({ m,i })).filter(({m}) =>
     role(m,kinId) === "user" && typeof m.message === "string" &&
     (payloadHash ? hashText(m.message)===payloadHash : m.message.trim() === expected) &&
-    timeMs(m) >= sentAt - 5000);
+    timeMs(m) >= sentAt - 5000 && timeMs(m) <= sentAt + 300_000);
   if (matches.length !== 1) return null;
   const {m,i} = matches[0]!;
   const reply = ordered[i+1];
   if (!reply || role(reply,kinId) !== "ai" || !Number.isFinite(timeMs(reply)) ||
-      timeMs(reply) < timeMs(m) || (!reply.id && !reply.timestamp)) return null;
+      timeMs(reply) < timeMs(m) || timeMs(reply) > sentAt + 300_000 || (!reply.id && !reply.timestamp)) return null;
   const answer = reply.message?.trim().split("\n")
     .filter(line => !/^\s*(?:(?:<<|\[|<)\s*)?(?:start|end)[ _-]*message\s*(?:(?:>>|\]|>))?\s*:?\s*$/i.test(line))
     .join("\n").trim();
@@ -102,6 +102,7 @@ export async function recoverKindroidDmFromHistory(ownerId: string, universeId: 
   if (!incoming) return "not_verified";
   if(await hasBridgeDmReceipt(ownerId,universeId,characterId,messageId))return "not_verified";
   const sentAt = new Date(incoming.createdAt).getTime();
+  if (incoming.historyOnly || (snapshot.state as {settings?:{autonomyPaused?:boolean}})?.settings?.autonomyPaused) return "not_verified";
   const hasAdvanced = (state: typeof parsed.data) => state.messages.some(m => m.id !== incoming.id &&
     m.threadId === incoming.threadId && !m.storyId &&
     ((m.senderId === characterId && m.recipientId === incoming.senderId) ||
@@ -113,10 +114,26 @@ export async function recoverKindroidDmFromHistory(ownerId: string, universeId: 
   const kinId = link.rows[0]?.kin_id;
   const key = process.env.ECHO_KINDROID_API_KEY;
   if (typeof kinId !== "string" || !key) return "unavailable";
-  const progressKey=JSON.stringify([ownerId,universeId,characterId,messageId]);
+  // Only recover a recorded native dispatch, never infer delivery from matching
+  // text alone (e.g. imported/manual history or another conversation).
+  const receipt=await db.execute(sql`SELECT context_hash,updated_at FROM echo_ai_autonomy_runs WHERE
+    owner_id=${ownerId} AND universe_id=${universeId} AND idempotency_key=${payloadKey(characterId,messageId)}
+    AND character_id=${characterId} AND status='kindroid_payload' LIMIT 1`);
+  const payloadHash=receipt.rows[0]?.context_hash;
+  const rawDispatchAt=receipt.rows[0]?.updated_at;
+  const dispatchAt=rawDispatchAt instanceof Date?rawDispatchAt.getTime():new Date(String(rawDispatchAt)).getTime();
+  if(typeof payloadHash!=="string"||!Number.isFinite(dispatchAt))return "not_verified";
+  const allowed=await db.execute(sql`SELECT 1 FROM echo_ai_autonomy_owners o
+    JOIN echo_ai_autonomy_characters c ON c.owner_id=o.owner_id
+    WHERE o.owner_id=${ownerId} AND o.kill_switch_engaged=false AND c.universe_id=${universeId}
+      AND c.character_id=${characterId} AND c.direct_reply_enabled=true
+      AND NOT EXISTS(SELECT 1 FROM echo_dm_request_decisions WHERE owner_id=${ownerId}
+        AND universe_id=${universeId} AND actor_id=${incoming.senderId} AND sender_id=${characterId} AND status='blocked')`);
+  if(!allowed.rows.length)return "not_verified";
+  const progressKey=JSON.stringify([ownerId,universeId,characterId,messageId,kinId,payloadHash,dispatchAt]);
   for(const [k,v] of historyProgress) if(v.expires<=Date.now()) historyProgress.delete(k);
   const progress=historyProgress.get(progressKey);
-  let cursor = progress?.cursor ?? Math.floor(sentAt / 1000) - 300;
+  let cursor = progress?.cursor ?? Math.floor(dispatchAt / 1000) - 5;
   const history: HistoryMessage[] = progress?.history ?? [];
   for (let page=0; page<5; page++) {
     const url = new URL("https://api.kindroid.ai/v1/get-chat-messages");
@@ -143,27 +160,22 @@ export async function recoverKindroidDmFromHistory(ownerId: string, universeId: 
     historyProgress.set(progressKey,{cursor,history,expires:Date.now()+24*60*60_000});
     return "unavailable";
   }
-  const receipt=await db.execute(sql`SELECT context_hash FROM echo_ai_autonomy_runs WHERE
-    owner_id=${ownerId} AND universe_id=${universeId} AND idempotency_key=${payloadKey(characterId,messageId)}
-    AND status='kindroid_payload' LIMIT 1`);
-  const payloadHash=typeof receipt.rows[0]?.context_hash==="string"?receipt.rows[0].context_hash:undefined;
-  const match = findVerifiedKindroidReply(history,kinId,incoming.text,sentAt,payloadHash);
+  const match = findVerifiedKindroidReply(history,kinId,incoming.text,dispatchAt,payloadHash);
   if (!match) return "not_verified";
   const replyId = "kindroid_recovered_" + createHash("sha256").update(JSON.stringify([characterId,messageId,match.reply.id ?? match.reply.timestamp])).digest("hex").slice(0,40);
   // Re-read and compare-and-swap: unrelated conversation activity is harmless.
   for (let attempt=0; attempt<4; attempt++) {
     const fresh = await readUniverse(ownerId,universeId);
     const current = SaveUniverseBody.shape.state.safeParse(fresh.state);
-    if (!current.success) return "not_verified";
+    if (!current.success || (fresh.state as {settings?:{autonomyPaused?:boolean}})?.settings?.autonomyPaused) return "not_verified";
     if (current.data.messages.some(m=>m.id===replyId)) return "recovered";
     const target = current.data.messages.find(m=>m.id===messageId);
     if (!target || target.text!==incoming.text || target.threadId!==incoming.threadId ||
         target.senderId!==incoming.senderId || target.recipientId!==characterId ||
-        target.hiddenForIds?.includes(characterId) || hasAdvanced(current.data)) return "not_verified";
-    const controls = await db.execute(sql`SELECT 1 FROM echo_ai_autonomy_owners o JOIN echo_kindroid_character_links k
-      ON k.owner_id=o.owner_id WHERE o.owner_id=${ownerId} AND o.kill_switch_engaged=false
-      AND k.universe_id=${universeId} AND k.character_id=${characterId} AND k.enabled=true AND k.kin_id=${kinId}`);
-    if (!controls.rows.length) return "not_verified";
+        target.historyOnly || target.hiddenForIds?.includes(characterId) || hasAdvanced(current.data)) return "not_verified";
+    // Recheck the original receipt, linked Kin and all permissions inside the
+    // same transaction that commits the recovered message.
+    const permissionDenied = "RECOVERY_PERMISSION_CHANGED";
     const createdAt = new Date().toISOString();
     const candidate = {...current.data, messages:[...current.data.messages,{
       id:replyId,threadId:incoming.threadId,senderId:characterId,recipientId:incoming.senderId,
@@ -173,7 +185,30 @@ export async function recoverKindroidDmFromHistory(ownerId: string, universeId: 
       excerpt:match.text.slice(0,180),postId:null,commentId:null,storyId:null,createdAt,read:false,
     }]};
     if (!SaveUniverseBody.shape.state.safeParse(candidate).success) return "not_verified";
-    if (await writeUniverse(ownerId,candidate,fresh.revision,universeId)) return "recovered";
+    try {
+      if (await writeUniverse(ownerId,candidate,fresh.revision,universeId,async tx=>{
+        const controls=await tx.execute(sql`SELECT 1 FROM echo_ai_autonomy_owners o
+          JOIN echo_ai_autonomy_characters c ON c.owner_id=o.owner_id
+          JOIN echo_kindroid_character_links k ON k.owner_id=o.owner_id AND k.universe_id=c.universe_id AND k.character_id=c.character_id
+          WHERE o.owner_id=${ownerId} AND o.kill_switch_engaged=false
+            AND c.universe_id=${universeId} AND c.character_id=${characterId} AND c.direct_reply_enabled=true
+            AND k.enabled=true AND k.kin_id=${kinId} FOR SHARE OF o,c,k`);
+        const blocked=await tx.execute(sql`SELECT 1 FROM echo_dm_request_decisions WHERE owner_id=${ownerId}
+          AND universe_id=${universeId} AND actor_id=${incoming.senderId} AND sender_id=${characterId} AND status='blocked'`);
+        const sameReceipt=await tx.execute(sql`SELECT 1 FROM echo_ai_autonomy_runs
+          WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId}
+          AND idempotency_key=${payloadKey(characterId,messageId)} AND status='kindroid_payload'
+          AND context_hash=${payloadHash} AND date_trunc('milliseconds',updated_at)=${new Date(dispatchAt).toISOString()}::timestamptz FOR UPDATE`);
+        if(!controls.rows.length||blocked.rows.length||!sameReceipt.rows.length)throw new Error(permissionDenied);
+        // Close the receipt atomically: recovery cannot commit twice.
+        await tx.execute(sql`UPDATE echo_ai_autonomy_runs SET status='kindroid_recovered',finished_at=now(),updated_at=now()
+          WHERE owner_id=${ownerId} AND universe_id=${universeId} AND idempotency_key=${payloadKey(characterId,messageId)} AND status='kindroid_payload'`);
+      })) return "recovered";
+    } catch(error) {
+      if(error instanceof Error && error.message===permissionDenied)return "not_verified";
+      // A concurrent write or deadlock rolls back the entire recovery.
+      return "unavailable";
+    }
   }
   return "unavailable";
 }
