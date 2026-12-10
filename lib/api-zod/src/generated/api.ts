@@ -1391,6 +1391,7 @@ export const GetUniverseResponse = zod.object({
   "musicTitle": zod.string().optional(),
   "hiddenForIds": zod.array(zod.string()).max(getUniverseResponseStateOneMessagesItemHiddenForIdsMax).optional(),
   "quoteMessageId": zod.string().optional(),
+  "historyOnly": zod.boolean().optional(),
   "attachments": zod.array(zod.object({
   "id": zod.string(),
   "type": zod.enum(['image', 'video', 'audio']),
@@ -1948,6 +1949,7 @@ export const SaveUniverseBody = zod.object({
   "musicTitle": zod.string().optional(),
   "hiddenForIds": zod.array(zod.string()).max(saveUniverseBodyStateMessagesItemHiddenForIdsMax).optional(),
   "quoteMessageId": zod.string().optional(),
+  "historyOnly": zod.boolean().optional(),
   "attachments": zod.array(zod.object({
   "id": zod.string(),
   "type": zod.enum(['image', 'video', 'audio']),
@@ -2495,6 +2497,7 @@ export const SaveUniverseResponse = zod.object({
   "musicTitle": zod.string().optional(),
   "hiddenForIds": zod.array(zod.string()).max(saveUniverseResponseStateOneMessagesItemHiddenForIdsMax).optional(),
   "quoteMessageId": zod.string().optional(),
+  "historyOnly": zod.boolean().optional(),
   "attachments": zod.array(zod.object({
   "id": zod.string(),
   "type": zod.enum(['image', 'video', 'audio']),
@@ -3090,6 +3093,7 @@ export const VerifyUniverseResponse = zod.object({
   "musicTitle": zod.string().optional(),
   "hiddenForIds": zod.array(zod.string()).max(verifyUniverseResponseOneStateOneMessagesItemHiddenForIdsMax).optional(),
   "quoteMessageId": zod.string().optional(),
+  "historyOnly": zod.boolean().optional(),
   "attachments": zod.array(zod.object({
   "id": zod.string(),
   "type": zod.enum(['image', 'video', 'audio']),
@@ -3958,6 +3962,7 @@ export const CreateCreatorUniverseBody = zod.object({
   "musicTitle": zod.string().optional(),
   "hiddenForIds": zod.array(zod.string()).max(createCreatorUniverseBodyStateMessagesItemHiddenForIdsMax).optional(),
   "quoteMessageId": zod.string().optional(),
+  "historyOnly": zod.boolean().optional(),
   "attachments": zod.array(zod.object({
   "id": zod.string(),
   "type": zod.enum(['image', 'video', 'audio']),
@@ -4503,6 +4508,7 @@ export const CreateCreatorUniverseResponse = zod.object({
   "musicTitle": zod.string().optional(),
   "hiddenForIds": zod.array(zod.string()).max(createCreatorUniverseResponseStateMessagesItemHiddenForIdsMax).optional(),
   "quoteMessageId": zod.string().optional(),
+  "historyOnly": zod.boolean().optional(),
   "attachments": zod.array(zod.object({
   "id": zod.string(),
   "type": zod.enum(['image', 'video', 'audio']),
