@@ -1718,6 +1718,19 @@ test("Kindroid history reconciliation only imports a unique reply to the exact i
   assert.equal(findVerifiedKindroidReply(history,"kin-id","Hi Evan",sent*1000+60_000),null);
   assert.equal(findVerifiedKindroidReply([...history,{sender_type:"user",message:"Hi Evan",timestamp:sent+10}],"kin-id","Hi Evan",sent*1000),null);
   assert.equal(findVerifiedKindroidReply(history.filter(m=>m.id!=="answer"),"kin-id","Hi Evan",sent*1000),null);
+  // A repeated message hours later is not evidence of the original dispatch.
+  assert.equal(findVerifiedKindroidReply([
+    {sender_type:"user",message:"Hi Evan",timestamp:sent+3600},
+    {sender_type:"ai",message:"Unrelated later reply",timestamp:sent+3601,id:"late"},
+  ],"kin-id","Hi Evan",sent*1000),null);
+  assert.equal(findVerifiedKindroidReply([
+    {sender_type:"user",message:"Hi Evan",timestamp:sent},
+    {sender_type:"ai",message:"Too late to attribute safely",timestamp:sent+301,id:"late"},
+  ],"kin-id","Hi Evan",sent*1000),null);
+  assert.equal(findVerifiedKindroidReply([
+    {sender_type:"user",message:"Hi Evan",timestamp:sent},
+    {sender_type:"ai",message:"*I smile.*\n\nHey Nela",timestamp:sent+120,id:"valid"},
+  ],"kin-id","Hi Evan",sent*1000)?.text,"*I smile.*\n\nHey Nela");
 });
 
 
