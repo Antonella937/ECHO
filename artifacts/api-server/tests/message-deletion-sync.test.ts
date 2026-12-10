@@ -107,3 +107,15 @@ test('a missing recovery base does not silently discard a locally present DM', (
   const result = mergeUniverse(null, local, remote);
   assert.ok(result.state.messages.some(m => m.id === 'legacy-local'));
 });
+
+import {rewindDm,rewindTail} from "../../echo/src/domain/dm-rewind";
+test("rewind retains selected anchor and unrelated conversation, rejects changed tail",()=>{
+ const anchor=message("anchor","Keep");
+ const next={...message("later","Remove"),createdAt:"2026-11-14T10:01:00.000Z"};
+ const unrelated={...message("other","Keep other"),threadId:"nela__mar",senderId:"nela",recipientId:"mar"};
+ const state={...withMessages(anchor,next,unrelated),currentCharacterId:"vivienne"};
+ assert.deepEqual(rewindTail(state,"vivienne","ezra","anchor"),["later"]);
+ assert.deepEqual(rewindDm(state,"vivienne","ezra","anchor",["later"]).messages.map(m=>m.id),["anchor","other"]);
+ assert.throws(()=>rewindDm(state,"vivienne","ezra","anchor",["wrong"]));
+ assert.throws(()=>rewindDm(state,"nela","mar","anchor",["later"]));
+});
