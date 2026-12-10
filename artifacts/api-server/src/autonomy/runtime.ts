@@ -241,7 +241,7 @@ async function recoverPersistedDmOnce(includeLegacy: boolean): Promise<void> {
   // Preserve the explicit legacy allowlist; Kyrune additionally recovers opted-in
   // recent owner messages without requiring a Kindroid link or a per-DM env var.
   const legacy = includeLegacy && process.env.ECHO_DM_RECOVERY_ENABLED === "true" ? (process.env.ECHO_DM_RECOVERY_TARGETS ?? "").split(",").map(x=>x.trim()).filter(Boolean) : [];
-  const apartment = isApartment4BKyruneEnabled() ? (await listLiveOptInTargets()).filter(t=>(t.socialEnabled||t.dmEnabled)&&isApartment4BKyruneUniverse(t.ownerId,t.universeId)).map(t=>t.ownerId+":"+t.universeId+":"+t.characterId) : [];
+  const apartment = isApartment4BKyruneEnabled() ? (await listLiveOptInTargets()).filter(t=>t.directReplyEnabled&&isApartment4BKyruneUniverse(t.ownerId,t.universeId)).map(t=>t.ownerId+":"+t.universeId+":"+t.characterId) : [];
   const allowlist=[...new Set([...apartment,...legacy])];
   if(!allowlist.length)return;
   const cutoff = Date.now() - 48 * 60 * 60_000;
