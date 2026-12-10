@@ -439,15 +439,16 @@ async function liveCanonAction(event){
  const p=event.input||{},s=readState(),actor=s.profiles.find(x=>x.id===p.kinId);
  if(!actor||!["kin","npc"].includes(actor.type)||actor.type==="kin"&&!attachedIds().has(actor.id))throw Error("Character unavailable");
  if(event.action==="live_canon_config"){if(!core.liveCanonConfigure(s,actor.id,p.name,p.enabled))throw Error("Invalid public identity");s.revision++;save(s);return "Public identity saved";}
+ if(event.action==="career_sync_config"){if(!core.careerSyncConfigure(s,actor.id,p.team))throw Error("Invalid professional group");s.revision++;save(s);return "Professional group saved";}
  if(event.action==="live_canon_review"){if(!core.liveCanonReview(s,actor.id,p.item,p.status))throw Error("Reference unavailable");s.revision++;save(s);return "Reference reviewed";}
- const now=Date.now(),query=core.liveCanonQuery(s,actor.id,now);if(!query)throw Error("Live Canon is disabled or cooling down");
+ const group=event.action==="career_sync_refresh",now=Date.now(),query=group?core.careerSyncQuery(s,actor.id,now):core.liveCanonQuery(s,actor.id,now);if(!query)throw Error("Live Canon is disabled or cooling down");
  const results=await fetchPublicWeb(query,true,8000),latest=readState();
- if(latest.revision!==s.revision||!core.liveCanonCollect(latest,actor.id,query,results,Date.now(),randomUUID))throw Error("Live Canon state changed");
+ if(latest.revision!==s.revision||!(group?core.careerSyncCollect:core.liveCanonCollect)(latest,actor.id,query,results,Date.now(),randomUUID))throw Error("Live Canon state changed");
  latest.revision++;save(latest);return "Public references collected for review";
 }
 
 if(require.main===module){try{const event=JSON.parse(fs.readFileSync(0,"utf8"));
- if(event.trigger==="action"&&["live_canon_config","live_canon_refresh","live_canon_review"].includes(event.action)){liveCanonAction(event).then(v=>finish(true,v)).catch(()=>finish(false,"Live Canon unavailable, denied or timed out."));}else
+ if(event.trigger==="action"&&["live_canon_config","live_canon_refresh","live_canon_review","career_sync_config","career_sync_refresh"].includes(event.action)){liveCanonAction(event).then(v=>finish(true,v)).catch(()=>finish(false,"Live Canon unavailable, denied or timed out."));}else
  if(event.trigger==="action"&&["web_search","kin_web_search"].includes(event.action)){webSearch(event).then(summary=>finish(true,summary)).catch(()=>finish(false,"Web search unavailable, denied or timed out. No automatic retry."));}else
  if(event.trigger==="schedule"||event.trigger==="wake"){background().then(v=>finish(true,v)).catch(()=>finish(false,"Operation failed. Refresh before retrying; no automatic retry."));}
  else if(event.trigger==="action"&&event.action==="import_attached_kins"){finish(true,importAttachedKins());}
