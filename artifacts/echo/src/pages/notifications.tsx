@@ -28,6 +28,7 @@ const VERB: Record<Notification['kind'], string> = {
   mention: 'te ha mencionado',
   message: 'te ha escrito',
   story_reply: 'ha respondido a tu historia',
+  story_comment: 'comentó tu historia',
   story_like: 'le ha gustado tu historia',
   follow: 'ahora te sigue',
   collaboration_invite: 'te invitó a colaborar en una publicación',
