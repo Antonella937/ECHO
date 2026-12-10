@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import { ownerMessageBadge } from "./push-badge";
+import { privateMessageCopy, groupMessageCopy, pushText, pushDestination, batchLikes } from "./push-copy";
 /** Server-only OneSignal delivery. Never expose the REST API key to the browser. */
 const APP_ID = "96bd4106-2422-40f1-a5dd-238b511758d8";
 type PushCategory = "messages" | "likes" | "comments" | "mentions";
-type SocialNotification = { id: string; recipientId: string; actorId: string; kind: string };
+type SocialNotification = { id: string; recipientId: string; actorId: string; kind: string; excerpt?: string; postId?: string | null };
 type SocialSnapshot = { currentCharacterId: string; primaryCharacterId?: string; notifications: SocialNotification[]; characters: Array<{ id: string; name: string }> };
 const categoryFor = (kind: string): PushCategory =>
   kind === "message" || kind === "story_reply" ? "messages" : kind === "like" ? "likes" :
@@ -22,17 +23,20 @@ export async function sendNewOwnerPush(ownerId: string, previous: SocialSnapshot
   const human=next.primaryCharacterId??'nela';
   const added = next.notifications.filter(n => !seen.has(n.id) && n.recipientId === human && n.actorId !== human);
   if(!added.length)return;
-  const preferences=await (async()=>{try{const {clerkClient}=await import("@clerk/express");const owner=await clerkClient.users.getUser(ownerId);return owner.privateMetadata?.echoSocialPush as {enabled?:boolean;categories?:Partial<Record<PushCategory,boolean>>}|undefined;}catch{return undefined;}})();
+  const preferences=await (async()=>{try{const {clerkClient}=await import("@clerk/express");const owner=await clerkClient.users.getUser(ownerId);return owner.privateMetadata?.echoSocialPush as {enabled?:boolean;preview?:boolean;categories?:Partial<Record<PushCategory,boolean>>}|undefined;}catch{return undefined;}})();
   if(preferences?.enabled===false)return;
   const badge=await badgeData(ownerId,universeId);
-  for (const notice of added.slice(0, 10)) {
+  for (const batch of batchLikes(added).slice(0, 10)) {
+    const notice=batch[0];
     const category = categoryFor(notice.kind);
     if(preferences?.categories?.[category]===false)continue;
     const actor = next.characters.find(c => c.id === notice.actorId);
-    const title = category === "messages" ? (actor?.name ?? "Nuevo mensaje") : "ECHO";
-    const body = category === "messages" ? "Tenés un mensaje nuevo" :
-      category === "likes" ? "Le dieron me gusta a tu publicación" :
-      category === "comments" ? "Tenés un comentario o respuesta nueva" : "Te mencionaron o etiquetaron";
+    const name=pushText(actor?.name,64)||"Alguien";
+    const copy=category==="messages"?privateMessageCopy(actor?.name,notice.excerpt,preferences?.preview===true):{
+      title:"ECHO",body:category==="likes"?(batch.length>1?name+" y "+(batch.length-1)+(batch.length===2?" persona más indicaron":" personas más indicaron")+" que les gusta tu publicación.":name+" indicó que le gusta tu publicación."):category==="comments"?name+" comentó o respondió a tu publicación.":name+" te mencionó o etiquetó."
+    };
+    const {title,body}=copy;
+    const eventKey=batch.length===1?notice.id:"likes:"+batch.map(n=>n.id).sort().join(":");
     try {
       const response = await fetch("https://api.onesignal.com/notifications", {
         method: "POST",
@@ -43,8 +47,8 @@ export async function sendNewOwnerPush(ownerId: string, previous: SocialSnapshot
           include_aliases: { external_id: [ownerId] },
           headings: { es: title, en: title },
           contents: { es: body, en: body },
-          url: category === "messages" ? "https://echo-3o2.pages.dev/messages" : "https://echo-3o2.pages.dev/notifications",
-          idempotency_key: pushEventKey(ownerId,notice.id,category),
+          url: pushDestination(category === "messages" ? "/messages/"+encodeURIComponent(notice.actorId) : "/notifications",universeId),
+          idempotency_key: pushEventKey(ownerId,eventKey,category),
           data: { event_id: notice.id, category, ...badge },
         }),
         signal: AbortSignal.timeout(7000),
@@ -106,23 +110,25 @@ export async function sendCreatorHubDmPush(input: {
 
 /** Send one push for a newly committed group message. Historical backfills must not alert. */
 export async function sendGroupMessagePush(input: {
-  ownerId: string; universeId?:string; groupId: string; groupName: string; senderName: string; messageId: string;
+  ownerId: string; universeId?:string; groupId: string; groupName: string; senderName: string; messageId: string; excerpt?:string;
 }): Promise<void> {
   const key = process.env.ECHO_ONESIGNAL_REST_API_KEY;
   if (!key) return;
   try {
     const { clerkClient } = await import("@clerk/express");
     const owner = await clerkClient.users.getUser(input.ownerId);
-    if (owner.privateMetadata?.echoGroupPushEnabled === false) return;
+    const prefs=owner.privateMetadata?.echoSocialPush as {enabled?:boolean;preview?:boolean}|undefined;
+    if (owner.privateMetadata?.echoGroupPushEnabled === false || prefs?.enabled===false) return;
+    const copy=groupMessageCopy(input.groupName,input.senderName,input.excerpt,prefs?.preview===true);
     const response = await fetch("https://api.onesignal.com/notifications", {
       method: "POST",
       headers: { Authorization: `Key ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         app_id: APP_ID, target_channel: "push",
         include_aliases: { external_id: [input.ownerId] },
-        headings: { en: input.groupName },
-        contents: { en: `${input.senderName} envió un mensaje al grupo` },
-        url: `https://echo-3o2.pages.dev/messages/group/${encodeURIComponent(input.groupId)}?from=messages`,
+        headings: { en: copy.title, es:copy.title },
+        contents: { en: copy.body, es:copy.body },
+        url: pushDestination(`/messages/group/${encodeURIComponent(input.groupId)}?from=messages`,input.universeId),
         data: { event_id: input.messageId, category: "groups", group_id: input.groupId, ...await badgeData(input.ownerId,input.universeId) },
         idempotency_key: pushEventKey(input.ownerId,input.messageId,"groups"),
       }),
