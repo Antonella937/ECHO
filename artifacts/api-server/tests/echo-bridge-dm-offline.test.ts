@@ -27,7 +27,9 @@ test("bridge keeps full native narrative examples and the unmodified latest mess
  assert.ok(p.includes(narrative));
  assert.ok(p.endsWith(latest));
  assert.ok(!p.includes('{"latest":'));
- assert.match(p,/Do not summarize, shorten/);
+ assert.ok(!p.includes("Do not summarize, shorten"));
+ assert.ok(!p.includes("first-person narration"));
+ assert.ok(p.indexOf("Earlier question")<p.indexOf(narrative));
 });
 test("one submission and same-ID status recovery after a lost acknowledgement",async()=>{
  const calls:Array<{op:string;body:{jobId:string}}>=[];
