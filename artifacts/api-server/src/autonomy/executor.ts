@@ -1,5 +1,5 @@
 import { bridgeReplyId,bridgeTargetAnswered } from "../ai-engine/bridge-order";
-import { bridgeReceiptKey,bridgeScopeMatches } from "../ai-engine/echo-bridge-dm";
+import { bridgeReceiptKey,orderedBridgeScopeMatches,orderedBridgeKinId } from "../ai-engine/echo-bridge-dm";
 import { atelierLink, atelierSocialEnabled, isAtelierUniverse, isAtelierIncomingDm } from "../ai-engine/atelier-bridge";
 import { randomUUID } from "node:crypto";
 import { and, eq, gte, sql } from "drizzle-orm";
@@ -395,10 +395,10 @@ export async function executeAutonomyDecision(input: {
     const incomingDmReplyEnabled = input.opportunity.situation === "dm" &&
       Boolean(input.opportunity.messageId) && characterControl?.dmEnabled === true;
     // A direct owner-initiated bridge reply uses its enabled scoped Kin link.
-    const scopedBridgeReply = rebaseKindroidReply && bridgeScopeMatches({ownerId:input.ownerId,universeId,characterId:input.characterId});
+    const scopedBridgeReply = rebaseKindroidReply && orderedBridgeScopeMatches({ownerId:input.ownerId,universeId,characterId:input.characterId});
     const bridgeLink = scopedBridgeReply ? await tx.execute(sql`SELECT 1 FROM echo_kindroid_character_links
       WHERE owner_id=${input.ownerId} AND universe_id=${universeId} AND character_id=${input.characterId}
-        AND kin_id=${process.env.ECHO_BRIDGE_DM_KIN_ID??''} AND enabled=true LIMIT 1`) : null;
+        AND kin_id=${orderedBridgeKinId({ownerId:input.ownerId,universeId,characterId:input.characterId})??''} AND enabled=true LIMIT 1`) : null;
     const authorized = scopedBridgeReply ? !!bridgeLink?.rows.length && characterControl?.directReplyEnabled===true : !!(characterControl?.enabled || incomingDmReplyEnabled || (input.opportunity.situation==='dm' && (characterControl?.directReplyEnabled || characterControl?.storyReplyEnabled || characterControl?.dmEnabled)));
     if ((owner?.killSwitchEngaged ?? true) || !authorized) {
       await tx.update(echoAutonomyRunsTable).set({

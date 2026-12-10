@@ -17,6 +17,45 @@ export function bridgeTurnMatches(scope:Scope,createdAt:Date|string,env:Env=proc
   const cutoff=Date.parse(env.ECHO_BRIDGE_DM_CUTOVER_AT??"");
   return bridgeScopeMatches(scope,env) && Number.isFinite(cutoff) && new Date(createdAt).getTime()>=cutoff;
 }
+// Keep the existing Ask pilot strictly single-Kin. Expanded native DMs
+// are a separate explicit owner-scoped allowlist with a per-character cutoff.
+type NativeLink={kinId:string;cutoverAt:string};
+function expandedNativeLinks(env:Env):Record<string,NativeLink>{
+ if(env.ECHO_BRIDGE_DM_ENABLED!=="true"||env.ECHO_BRIDGE_DM_GENERATION!=="native")return {};
+ try{
+  const raw=JSON.parse(env.ECHO_NATIVE_DM_LINKS_JSON??"{}") as unknown;
+  if(!raw||typeof raw!=="object"||Array.isArray(raw))return {};
+  const entries=Object.entries(raw);
+  const result:Record<string,NativeLink>=Object.create(null);
+  const counts=new Map<string,number>();
+  for(const [id,value] of entries){
+   if(!id||id===env.ECHO_BRIDGE_DM_CHARACTER_ID||!value||typeof value!=="object")continue;
+   const v=value as Partial<NativeLink>;
+   if(typeof v.kinId!=="string"||!v.kinId.trim()||v.kinId===env.ECHO_BRIDGE_DM_KIN_ID||typeof v.cutoverAt!=="string"||!Number.isFinite(Date.parse(v.cutoverAt)))continue;
+   result[id]={kinId:v.kinId,cutoverAt:v.cutoverAt};counts.set(v.kinId,(counts.get(v.kinId)??0)+1);
+  }
+  for(const [id,v] of Object.entries(result))if(counts.get(v.kinId)!==1)delete result[id];
+  return result;
+ }catch{return {};}
+}
+export function orderedBridgeKinId(scope:Scope,env:Env=process.env):string|undefined{
+ if(bridgeScopeMatches(scope,env))return env.ECHO_BRIDGE_DM_KIN_ID;
+ if(!env.ECHO_BRIDGE_DM_OWNER_ID||scope.ownerId!==env.ECHO_BRIDGE_DM_OWNER_ID||scope.universeId!=="primary")return undefined;
+ return expandedNativeLinks(env)[scope.characterId]?.kinId;
+}
+export function orderedBridgeScopeMatches(scope:Scope,env:Env=process.env){return bridgeScopeMatches(scope,env)||!!orderedBridgeKinId(scope,env);}
+export function orderedBridgeCutover(scope:Scope,env:Env=process.env){
+ if(bridgeScopeMatches(scope,env))return Date.parse(env.ECHO_BRIDGE_DM_CUTOVER_AT??"");
+ return orderedBridgeScopeMatches(scope,env)?Date.parse(expandedNativeLinks(env)[scope.characterId]?.cutoverAt??""):NaN;
+}
+export function orderedBridgeTurnMatches(scope:Scope,createdAt:Date|string,env:Env=process.env){
+ const cutoff=orderedBridgeCutover(scope,env);
+ return orderedBridgeScopeMatches(scope,env)&&Number.isFinite(cutoff)&&new Date(createdAt).getTime()>=cutoff;
+}
+export function orderedBridgeCharacterIds(env:Env=process.env):string[]{
+ if(env.ECHO_BRIDGE_DM_ENABLED!=="true"||!env.ECHO_BRIDGE_DM_OWNER_ID||!env.ECHO_BRIDGE_DM_CHARACTER_ID)return [];
+ return [env.ECHO_BRIDGE_DM_CHARACTER_ID,...Object.keys(expandedNativeLinks(env))];
+}
 export function bridgeReceiptKey(characterId:string,messageId:string){
  return "kindroid-dm-payload:"+createHash("sha256").update(JSON.stringify([characterId,messageId])).digest("hex");
 }
