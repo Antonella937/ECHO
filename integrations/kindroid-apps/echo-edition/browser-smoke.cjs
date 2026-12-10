@@ -21,6 +21,16 @@ async function checkPhoneGlass(frame){
   exitPhone();return {permissionRefresh:disabled!==enabled,pages};
  });
  assert.deepEqual(integration,{permissionRefresh:true,pages:[0,1]},"Phone notification back and live browser permission updates");
+ const visual=await frame.evaluate(()=>{
+  const id="demo-mira";phone(id,1);liveCanonPage(id);
+  const page=document.querySelector("dialog .browser-page"),panel=page?.querySelector(".browser-ai-panel"),input=panel?.querySelector('input[type=text]');
+  if(!panel||!input){exitPhone();return null;}
+  const card=document.createElement("article");card.className="browser-card";const p=document.createElement("p");p.textContent="A long public reference for review. ".repeat(18);card.append(p);page.append(card);
+  const style=getComputedStyle(p),result={clamp:style.webkitLineClamp,overflow:style.overflowY,font:parseFloat(getComputedStyle(input).fontSize),fits:input.getBoundingClientRect().right<=panel.getBoundingClientRect().right+1};
+  card.remove();exitPhone();return result;
+ });
+ assert.ok(visual,"Live Canon uses the phone browser shell");assert.equal(visual.clamp,"none");assert.equal(visual.overflow,"visible");assert.ok(visual.font>=16);assert.equal(visual.fits,true);
+
  await frame.waitForFunction(()=>!busy);await frame.evaluate(()=>phoneAddressBook("demo-mira"));const app=frame.locator(".address-book-page");await app.waitFor({state:"visible"});assert.equal(await app.locator(".address-book-search").count(),1);
  const rows=app.locator(".address-book-row");if(await rows.count()){assert.ok(await rows.first().evaluate(n=>!!n.closest(".address-book-group")));await rows.first().click();assert.equal(await app.locator(".address-portrait-halo").count(),1);await app.locator(".address-book-edit").click();assert.ok(await app.locator(".address-card-block").count()>=2);}
  await frame.evaluate(()=>phoneSettings("demo-mira"));assert.ok(await frame.locator(".phone-preference-section").count()>0);await frame.evaluate(()=>{close();go("feed");});console.log("PASS unified phone glass contacts and settings");
