@@ -407,7 +407,7 @@ router.post("/group-dms/:groupId/messages", async (req, res) => {
     const linked = await db.execute(sql`SELECT kindroid_group_id FROM echo_group_conversations
       WHERE owner_id = ${req.userId!} AND universe_id = ${universeId} AND id = ${groupId}`);
     const target = linked.rows[0]?.kindroid_group_id;
-    if (typeof target === "string" && target && text.length > 1500) {
+    if (typeof target === "string" && target && (text.length > 1500 || (process.env.ECHO_NATIVE_GROUP_QUEUE_ENABLED==="true" && Number.isFinite(Date.parse(process.env.ECHO_NATIVE_GROUP_QUEUE_CUTOVER_AT??"")) && attachments.length===0 && text.trim() && actorId==="nela"))) {
       // The persistent worker owns long text delivery and reply generation.\n      // Return promptly; do not run the immediate reply path a second time.\n      kindroidDelivery = "queued";
     } else if (typeof target === "string" && target) {
       try {
