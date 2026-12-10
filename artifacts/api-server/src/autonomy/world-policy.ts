@@ -16,9 +16,9 @@ export function worldDecision(w:World,actor:Actor,now:number):Position|undefined
  if(!p||p.end>now||(p.manualUntil??0)>now||(p.activity?.until??0)>now)return;
  const origin=w.places.find(x=>x.id===p.to);if(!origin)return;
  // Explicit overlapping plans are ambiguous; do not choose one silently.
- const due=(w.agenda??[]).filter(a=>a.character===actor.id&&a.start<=now&&a.end>now&&a.id!==p.sourceKey);
+ const due=(w.agenda??[]).filter(a=>a.character===actor.id&&a.start<=now&&a.end>now);
  if(due.length>1)return;
- const plan=due[0];
+ const plan=due[0];if(plan?.id===p.sourceKey)return;
  let dest:Place|undefined,label='',key='',until=0,flight=false;
  if(plan){dest=w.places.find(x=>x.id===plan.placeId);if(!dest)return;
   flight=plan.kind==='flight';
@@ -43,4 +43,12 @@ export function completedVisit(w:World,actor:string,now:number):Visit|undefined{
  const p=w.positions.find(x=>x.character===actor);if(!p||p.end>now||!p.from||p.from===p.to||!w.places.some(x=>x.id===p.to))return;
  const id=actor+':'+p.end+':'+p.to;if(id.length>300||w.visits?.some(v=>v.id===id))return;
  return {id,character:actor,placeId:p.to,arrivedAt:p.end,...(p.activity?{label:p.activity.label}:{})};
+}
+
+export function ownWorldContext(w:World,actor:string,now:number){
+ const p=w.positions.find(x=>x.character===actor);if(!p)return;
+ const to=w.places.find(x=>x.id===p.to),from=w.places.find(x=>x.id===p.from);if(!to)return;
+ const travelling=!!from&&p.end>now;
+ const current=travelling?from!:to;
+ return {city:current.world,place:current.name.slice(0,80),...(travelling?{destination:to.name.slice(0,80),transport:p.route,arrival:new Date(p.end).toISOString()}:p.activity&&p.activity.at<=now&&p.activity.until>now?{activity:p.activity.label.slice(0,120),room:p.activity.room.slice(0,80)}:{}),date:local(now,zone(current.world)).date};
 }
