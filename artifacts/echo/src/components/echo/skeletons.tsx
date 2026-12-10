@@ -1,28 +1,9 @@
 import type { ReactNode } from 'react';
-import { EchoLoader } from '../branding/echo-brand';
+import { EchoSplash } from '../branding/echo-brand';
+
+/** All full app/route waits use the same launch branding, not placeholder cards. */
 export function AppSkeleton() {
-  return (
-    <div className="min-h-[100dvh] bg-background" aria-busy="true" aria-label="Cargando ECHO">
-      <div className="mx-auto max-w-[520px]">
-        <div className="flex h-16 items-center justify-center">
-          <EchoLoader />
-        </div>
-        <div className="flex gap-4 px-4 pb-5">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="flex flex-col items-center gap-2">
-              <div className="h-[70px] w-[70px] animate-pulse rounded-full bg-card" />
-              <div className="h-2 w-12 animate-pulse rounded bg-card" />
-            </div>
-          ))}
-        </div>
-        <div className="flex items-center gap-3 px-4 pb-3">
-          <div className="h-9 w-9 animate-pulse rounded-full bg-card" />
-          <div className="h-3 w-32 animate-pulse rounded bg-card" />
-        </div>
-        <div className="aspect-[4/5] w-full animate-pulse bg-card sm:rounded-[22px]" />
-      </div>
-    </div>
-  );
+  return <EchoSplash />;
 }
 
 export function EmptyState({ title, body, action }: { title: string; body: string; action?: ReactNode }) {
