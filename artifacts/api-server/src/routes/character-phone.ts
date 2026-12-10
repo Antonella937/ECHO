@@ -634,7 +634,7 @@ router.get("/character-phone/wellness",requireAuth,async(req,res)=>{
 });
 // Return only consented day markers, never symptoms, notes, tests or intimate entries.
 router.get("/character-phone/wellness/calendar",requireAuth,async(req,res)=>{
- const q=extraKey.extend({month:z.string().regex(/^\\d{4}-(0[1-9]|1[0-2])$/),today:calendarDay}).safeParse(req.query);if(!q.success){res.sendStatus(400);return;}
+ const q=extraKey.extend({month:z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),today:calendarDay}).safeParse(req.query);if(!q.success){res.sendStatus(400);return;}
  try{const ownerId=req.userId!,{universeId,characterId,month,today}=q.data;if(!await extraAccount(ownerId,universeId,characterId)){res.sendStatus(404);return;}
  const row=(await db.execute(sql`SELECT state FROM echo_phone_wellness WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId}`)).rows[0];
  const c=wellnessState.safeParse(row?.state??defaultWellness);const marks:Record<string,"recorded"|"estimated"|"spotting">={};
