@@ -1319,10 +1319,10 @@ Object.assign(module.exports,{directChatReply,applyFastChatEdit});
 
 const EDIT_DELTA_LIMIT=12000;
 function stateEditDelta(current,next){
- const ops=[],same=(a,b)=>JSON.stringify(a)===JSON.stringify(b),safe=k=>!["__proto__","prototype","constructor","format"].includes(k);
+ const ops=[],same=(a,b)=>a===b||JSON.stringify(a)===JSON.stringify(b),safe=k=>!["__proto__","prototype","constructor","format"].includes(k);
  for(const k of new Set([...Object.keys(current),...Object.keys(next)])){
   if(!safe(k))return null;const a=current[k],b=next[k];
-  if(same(a,b))continue;
+  if(a===b||(!(Array.isArray(a)&&Array.isArray(b))&&same(a,b)))continue;
   if(!Object.prototype.hasOwnProperty.call(next,k)){ops.push(["del",k]);continue;}
   if(Array.isArray(a)&&Array.isArray(b)){
    if(a.length===b.length){for(let i=0;i<a.length;i++)if(!same(a[i],b[i]))ops.push(["item",k,i,b[i]]);}
