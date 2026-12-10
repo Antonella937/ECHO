@@ -2,7 +2,7 @@
 const {spawnSync}=require("node:child_process");
 const {createHash}=require("node:crypto");
 const fs=require("node:fs");
-const BASE="https://echo-private-beta-api.onrender.com/api/bridge-pilot";
+const BASE="https://echo-bridge-pilot.invalid/api/bridge-pilot";
 function kin(args,input,timeout=15000){const r=spawnSync("kin",args,{input,encoding:"utf8",timeout,maxBuffer:1024*1024});if(r.error||r.status!==0)throw Error("kin_command_failed");return r.stdout.trim();}
 function read(path){return kin(["files","get",path]);}
 function write(path,value){kin(["files","put",path],JSON.stringify(value));}
