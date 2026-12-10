@@ -19,6 +19,18 @@ test("bridge prompt retains latest turn and bounds history",()=>{
  assert.match(p,/Latest fictional message/);assert.ok(p.length<=7600);
  assert.throws(()=>bridgePrompt({...turn,prompt:"x".repeat(8000)}),/BRIDGE_CONTEXT_TOO_LONG/);
 });
+test("bridge keeps full native narrative examples and the unmodified latest message last",()=>{
+ const narrative="*I sit down and turn the page.*\n\n"+("My usual voice and dialogue. ".repeat(36))+"\n\n*I smile at the screen.*";
+ const latest="*I pick up my phone.*\n\nHey, how are you?";
+ const p=bridgePrompt({...turn,prompt:latest,history:[{speaker:"character",text:narrative},{speaker:"user",text:"Earlier question"}]});
+ assert.ok(narrative.length>800);
+ assert.ok(p.includes(narrative));
+ assert.ok(p.endsWith(latest));
+ assert.ok(!p.includes('{"latest":'));
+ assert.ok(!p.includes("Do not summarize, shorten"));
+ assert.ok(!p.includes("first-person narration"));
+ assert.ok(p.indexOf("Earlier question")<p.indexOf(narrative));
+});
 test("one submission and same-ID status recovery after a lost acknowledgement",async()=>{
  const calls:Array<{op:string;body:{jobId:string}}>=[];
  const request:typeof fetch=async(url,opts)=>{
