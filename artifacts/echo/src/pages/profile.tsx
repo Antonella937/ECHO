@@ -6,6 +6,7 @@ import { Link, useLocation, useParams, useSearch } from 'wouter';
 import { Archive, LockKeyhole, Bookmark, Grid3x3, UserSquare2, MapPin, MessageCircle, Pencil, PlusSquare, Repeat2, Settings, Smartphone } from 'lucide-react';
 import { useSocial } from '@/store/social-store';
 import { TopBar, useBack } from '@/components/echo/top-bar';
+import { SocialText } from '@/components/echo/social-text';
 import { CharacterAvatar } from '@/components/echo/avatar';
 import { PhotoGrid } from '@/components/echo/photo-grid';
 import { EmptyState } from '@/components/echo/skeletons';
@@ -75,7 +76,7 @@ export default function ProfilePage() {
   const following = shownCount(person.displayMetrics?.following, real.following);
 
   return (
-    <div>
+    <div className="echo-v2-profile">
       <TopBar
         title={`@${person.handle}`}
         onBack={back}
@@ -104,8 +105,8 @@ export default function ProfilePage() {
         }
       />
 
-      <section className="px-5 pt-6">
-        <div className="flex items-center gap-5">
+      <section className="px-5 pt-5">
+        <div className="flex items-center gap-4">
           <button
             onClick={() => (stories.length ? openStories(person.id, true) : undefined)}
             className="tap shrink-0 rounded-full"
@@ -123,7 +124,7 @@ export default function ProfilePage() {
         </div>
 
         <div className="mt-4">
-          <h2 className="font-display text-[19px] font-medium tracking-wide" data-testid="text-profile-name"><span className="inline-flex min-w-0 items-center gap-1.5"><span className="truncate">{person.name}</span><VerifiedBadge account={person} className="h-[18px] w-[18px] shrink-0" /></span></h2>
+          <h2 className="text-[20px] font-semibold tracking-tight" data-testid="text-profile-name"><span className="inline-flex min-w-0 items-center gap-1.5"><span className="truncate">{person.name}</span><VerifiedBadge account={person} className="h-[18px] w-[18px] shrink-0" /></span></h2>
           <p className="text-sm text-muted-foreground">@{person.handle} · {person.occupation || accountTypes[person.accountType ?? 'personal']}</p>
           {person.accountType && person.accountType !== 'personal' && <p className="mt-1 text-xs text-muted-foreground">{person.professionalCategory || t(accountTypes[person.accountType])}</p>}
           {person.accountType && person.accountType !== 'personal' && (person.contactEmail || person.website) && <div className="mt-2 flex flex-wrap gap-3 text-xs">{person.contactEmail && <a href={`mailto:${person.contactEmail}`} className="text-primary">{t('Contacto')}</a>}{person.website && /^https?:\/\//i.test(person.website) && <a href={person.website} target="_blank" rel="noopener noreferrer" className="text-primary">{t('Sitio web')}</a>}</div>}
@@ -134,7 +135,7 @@ export default function ProfilePage() {
               <Archive className="h-3.5 w-3.5" /> {t("Cuenta archivada · historial conservado")}
             </p>
           )}
-          <p className="mt-2 max-w-[440px] whitespace-pre-wrap break-words text-[14.5px] leading-relaxed text-foreground/90" data-testid="text-profile-bio">{person.bio}</p>
+          <p className="mt-2 max-w-[440px] whitespace-pre-wrap break-words text-[14.5px] leading-relaxed text-foreground/90" data-testid="text-profile-bio"><SocialText text={person.bio}/></p>
           {person.location && <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
             <MapPin className="h-3.5 w-3.5" strokeWidth={1.6} /> {person.location}
           </p>}
@@ -249,8 +250,8 @@ function Stat({ value, label, testId }: { value: number; label: string; testId: 
   const shown = formatCount(value);
   return (
     <div>
-      <dd className="font-display text-lg font-medium" data-testid={testId}>{shown}</dd>
-      <dt className="text-[11.5px] text-muted-foreground">{label}</dt>
+      <dd className="text-[clamp(15px,4.4vw,23px)] font-semibold tabular-nums" data-testid={testId}>{shown}</dd>
+      <dt className="text-[clamp(10px,2.9vw,13px)] text-muted-foreground">{label}</dt>
     </div>
   );
 }
