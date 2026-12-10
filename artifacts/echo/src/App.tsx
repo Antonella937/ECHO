@@ -25,6 +25,7 @@ import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { SocialStoreProvider } from '@/store/social-store';
+import { MusicPlayerProvider } from '@/store/music-player';
 import { StoryViewerProvider } from '@/components/echo/story-viewer';
 import { Shell } from '@/components/echo/shell';
 import { MessageSoundObserver } from '@/components/echo/message-sound-observer';
@@ -573,7 +574,7 @@ function AuthenticatedExperience() {
     <SocialStoreProvider key={user.id} userId={user.id} fallback={<AppSkeleton />}>
       <AppearanceSync />
       <StoryViewerProvider>
-        <ProtectedRouter />
+        <MusicPlayerProvider><ProtectedRouter /></MusicPlayerProvider>
       </StoryViewerProvider>
     </SocialStoreProvider>
   );
