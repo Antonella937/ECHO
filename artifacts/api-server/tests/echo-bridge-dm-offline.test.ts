@@ -95,3 +95,16 @@ test("memory envelope retains scope and exact payload on replay",async()=>{
  const decoded=decodeBridgeSubmission(stored);assert.equal(decoded.op,"echo-memory-submit");assert.equal(decoded.body.message,"Second");
  assert.equal(await submitStoredBridgeJob(scope,"kin_fixture","msg1",stored,env,async(url,opts)=>{assert.ok(String(url).endsWith("/echo-memory-submit"));assert.deepEqual(JSON.parse(String(opts?.body)),decoded.body);return new Response("{}",{status:202});}),true);
 });
+
+import {confirmedRewindTail,noteFromCaption} from "../src/lib/channel-rewind";
+test("channel rewind retains anchor, rejects stale or partially visible tails",()=>{
+ const rows=[{id:"a"},{id:"b"},{id:"hidden"},{id:"c"}];
+ assert.deepEqual(confirmedRewindTail(rows,"a",["b","hidden","c"]),["b","hidden","c"]);
+ for(const bad of [["b","c"],["c","hidden","b"],["b","hidden","c","d"],[]])assert.equal(confirmedRewindTail(rows,"a",bad),null);
+ assert.equal(confirmedRewindTail(rows,"missing",["c"]),null);
+ assert.equal(confirmedRewindTail(rows,"c",[]),null);
+});
+test("autonomous note reuse is short and excludes annotations, links and mentions",()=>{
+ assert.equal(noteFromCaption("  Studio today.  "), "Studio today.");
+ for(const bad of ["","x".repeat(61),"https://example.com","@someone","[private]","*narration*","#tag",null])assert.equal(noteFromCaption(bad),null);
+});
