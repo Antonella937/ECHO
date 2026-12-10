@@ -1,3 +1,5 @@
+import {randomUUID} from "node:crypto";
+import {bridgeReplyId} from "../ai-engine/bridge-order";
 import {db,echoUniversesTable,echoAutonomyOwnersTable,echoAutonomyCharactersTable,echoMemoryArchiveTable} from "@workspace/db";
 import {SaveUniverseBody} from "@workspace/api-zod";
 import {and,eq,sql} from "drizzle-orm";
@@ -38,7 +40,7 @@ export async function recoverBridgeDm(ownerId:string,universeId:string,character
     return null;
    }
    const opportunity={situation:"dm" as const,messageId,recipientId:target.senderId,reasonCode:"OPPORTUNITY_SELECTED" as const,reason:"Stored bridge request",localHour:0,timezone:"UTC"};
-   if(!canCommitKindroidOwnerReply(parsed.data,characterId,opportunity,incomingDmFingerprint(target)))return null;
+   if(!canCommitKindroidOwnerReply(parsed.data,characterId,opportunity,incomingDmFingerprint(target),true))return null;
    const permission=await tx.execute(sql`SELECT 1 FROM echo_kindroid_character_links WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND kin_id=${kinId} AND enabled=true AND NOT EXISTS(SELECT 1 FROM echo_dm_request_decisions WHERE owner_id=${ownerId} AND universe_id=${universeId} AND actor_id=${target.senderId} AND sender_id=${characterId} AND status='blocked')`);
    if(!permission.rows.length)return null;
    const r=await tx.execute(sql`UPDATE echo_bridge_dm_outbox SET replay_attempts=replay_attempts+1 WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND message_id=${messageId} AND kin_id=${kinId} AND replay_attempts<3 RETURNING job_id,prompt`);
@@ -70,10 +72,11 @@ export async function recoverBridgeDm(ownerId:string,universeId:string,character
    return "not_verified" as const;
   }
   const opportunity={situation:"dm" as const,messageId,recipientId:target.senderId,reasonCode:"OPPORTUNITY_SELECTED" as const,reason:"Confirmed bridge response",localHour:0,timezone:"UTC"};
-  if(!canCommitKindroidOwnerReply(state,characterId,opportunity,incomingDmFingerprint(target)))return "not_verified" as const;
+  if(!canCommitKindroidOwnerReply(state,characterId,opportunity,incomingDmFingerprint(target),true))return "not_verified" as const;
   const permission=await tx.execute(sql`SELECT 1 FROM echo_kindroid_character_links WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND kin_id=${kinId} AND enabled=true AND NOT EXISTS(SELECT 1 FROM echo_dm_request_decisions WHERE owner_id=${ownerId} AND universe_id=${universeId} AND actor_id=${target.senderId} AND sender_id=${characterId} AND status='blocked')`);
   if(!permission.rows.length)return "not_verified" as const;
-  const mutation=applyAutonomyDecision(state,characterId,opportunity,{action:"draft",situation:"dm",text:answer,reason:"Recovered confirmed bridge answer",suggestedDelayMinutes:0,contextSections:[],galleryPhotoId:null,reaction:null});
+  let firstId=true;
+  const mutation=applyAutonomyDecision(state,characterId,opportunity,{action:"draft",situation:"dm",text:answer,reason:"Recovered confirmed bridge answer",suggestedDelayMinutes:0,contextSections:[],galleryPhotoId:null,reaction:null},new Date(),()=>{if(firstId){firstId=false;return bridgeReplyId(characterId,messageId);}return randomUUID();});
   if(!mutation.changed||!SaveUniverseBody.shape.state.safeParse(mutation.state).success)return "not_verified" as const;
   await tx.update(echoUniversesTable).set({state:repairUniverseJson(mutation.state as unknown as Record<string,unknown>),revision:sql`${echoUniversesTable.revision}+1`,updatedAt:new Date()}).where(and(eq(echoUniversesTable.ownerId,ownerId),eq(echoUniversesTable.universeId,universeId)));
   if(process.env.ECHO_MEMORY_ARCHIVE_ENABLED==="true"){
