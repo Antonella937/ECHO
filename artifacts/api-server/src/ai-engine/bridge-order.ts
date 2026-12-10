@@ -1,5 +1,9 @@
 import {createHash} from "node:crypto";
 import type {Message} from "@workspace/api-zod";
+export function bridgeIncomingRunKey(ownerId:string,universeId:string,characterId:string,messageId:string){
+ const h=createHash("sha256").update(`incoming-dm:${ownerId}:${universeId}:${characterId}:${messageId}`).digest("hex");
+ return `${h.slice(0,8)}-${h.slice(8,12)}-5${h.slice(13,16)}-a${h.slice(17,20)}-${h.slice(20,32)}`;
+}
 const ms=(m:Message)=>new Date(m.createdAt).getTime();
 export const bridgeReplyId=(characterId:string,messageId:string)=>"bridge_reply_"+createHash("sha256").update(JSON.stringify([characterId,messageId])).digest("hex").slice(0,40);
 const samePair=(m:Message,target:Message)=>m.threadId===target.threadId&&((m.senderId===target.senderId&&m.recipientId===target.recipientId)||(m.senderId===target.recipientId&&m.recipientId===target.senderId));
@@ -14,5 +18,5 @@ export function nextBridgeTarget(messages:Message[],ownerCharacterId:string,char
  if(!Number.isFinite(cutoff))return undefined;
  return messages.filter(m=>m.senderId===ownerCharacterId&&m.recipientId===characterId&&m.origin==="user"&&!m.storyId&&!m.hiddenForIds?.includes(characterId)&&
   Number.isFinite(ms(m))&&ms(m)>=cutoff&&(!!m.text.trim()||!!m.attachments?.length||!!m.musicTrackId||!!m.postId)&&
-  !terminal.has(m.id)&&!bridgeTargetAnswered(messages,m)).sort((a,b)=>ms(a)-ms(b)||a.id.localeCompare(b.id))[0];
+  !terminal.has(m.id)&&!bridgeTargetAnswered(messages,m)).sort((a,b)=>ms(a)-ms(b)||(a.id<b.id?-1:a.id>b.id?1:0))[0];
 }
