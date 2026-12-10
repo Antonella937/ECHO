@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight, ImageIcon, Expand, Shrink } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ImageIcon, Expand, Shrink, LoaderCircle } from 'lucide-react';
 import { GracefulImage } from './graceful-image';
-import { MediaScopeContext, retryPrivateMedia, useMediaResolver } from '@/lib/media';
+import { MediaScopeContext, retryPrivateMedia, useMediaResolver, isMediaUnavailable } from '@/lib/media';
 import { mediaSourceFor, objectPathForMedia, privateMediaUrl } from '@/lib/media-source';
 import { customFetch } from '@workspace/api-client-react';
 import { cn } from '@/lib/utils';
@@ -56,8 +56,10 @@ function PostVideo({postId,media,alt,testId}:{postId:string;media:PostMedia;alt:
 
 /** Single photo renders exactly like legacy posts; 2+ becomes a native scroll-snap carousel. */
 export function PostMediaView({ postId, media, alt, eager, onTap, overlay }: Props) {
+  const scope = useContext(MediaScopeContext);
   const resolveScopedMedia = useMediaResolver();
-  const resolveMedia = (ref: string) => resolveScopedMedia(ref, { sourceType: 'post', sourceContentId: postId });
+  const hint = {sourceType:'post' as const,sourceContentId:postId};
+  const resolveMedia = (ref: string) => resolveScopedMedia(ref, hint);
   const scroller = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const [fit, setFit] = useState(false);
@@ -72,6 +74,8 @@ export function PostMediaView({ postId, media, alt, eager, onTap, overlay }: Pro
   const count = media.length;
 
   const imageFallback = <span className="flex flex-col items-center gap-2 text-muted-foreground/55"><ImageIcon className="h-8 w-8" strokeWidth={1.2} /><span className="text-xs">Imagen no disponible</span></span>;
+  const loadingFallback = <span className="flex items-center justify-center text-muted-foreground/65" role="status" aria-label="Cargando imagen"><LoaderCircle className="h-6 w-6 motion-safe:animate-spin" strokeWidth={1.5}/></span>;
+  const fallbackFor = (ref:string) => isMediaUnavailable(ref,mediaSourceFor(scope,ref,hint)) ? imageFallback : loadingFallback;
   if (count <= 1 && media[0]?.type === 'video') {
     return (
       <div className="echo-v2-media relative w-full overflow-hidden bg-card">
@@ -84,7 +88,7 @@ export function PostMediaView({ postId, media, alt, eager, onTap, overlay }: Pro
   if (count <= 1) {
     return (
       <div className="echo-v2-media relative w-full overflow-hidden bg-card"><button onClick={onTap} className="relative block w-full overflow-hidden" aria-label="Doble toque para indicar que te gusta" data-testid={`button-image-${postId}`}>
-        <GracefulImage key={resolveMedia(media[0]?.url ?? '')} src={resolveMedia(media[0]?.url ?? '')} alt={alt} loading={eager ? 'eager' : 'lazy'} fetchPriority={eager ? 'high' : 'auto'} draggable={false} containerClassName={`w-full ${fit && imageRatios[media[0]?.id ?? ''] ? '' : 'aspect-[4/5]'}`} containerStyle={fittedAspect(media[0]?.id ?? '')} onLoad={event => rememberRatio(media[0]?.id ?? '', event.currentTarget)} className={`absolute inset-0 h-full w-full ${fit ? 'object-contain' : 'object-cover'}`} fallback={<span className="absolute inset-0 animate-pulse bg-card" />} errorFallback={imageFallback} data-testid={`img-post-${postId}`} />
+        <GracefulImage key={resolveMedia(media[0]?.url ?? '')} src={resolveMedia(media[0]?.url ?? '')} alt={alt} loading={eager ? 'eager' : 'lazy'} fetchPriority={eager ? 'high' : 'auto'} draggable={false} containerClassName={`w-full ${fit && imageRatios[media[0]?.id ?? ''] ? '' : 'aspect-[4/5]'}`} containerStyle={fittedAspect(media[0]?.id ?? '')} onLoad={event => rememberRatio(media[0]?.id ?? '', event.currentTarget)} className={`absolute inset-0 h-full w-full ${fit ? 'object-contain' : 'object-cover'}`} fallback={fallbackFor(media[0]?.url ?? '')} errorFallback={imageFallback} data-testid={`img-post-${postId}`} />
         {overlay}
       </button><button type="button" onClick={() => setFit(v => !v)} aria-label={fit ? "Ampliar foto" : "Ver foto completa"} title={fit ? "Ampliar foto" : "Ver foto completa"} className="absolute bottom-3 right-3 z-10 grid h-9 w-9 place-items-center rounded-full bg-black/65 text-white" data-testid={`button-post-fit-${postId}`}>{fit ? <Shrink className="h-4 w-4" /> : <Expand className="h-4 w-4" />}</button></div>
     );
@@ -126,7 +130,7 @@ export function PostMediaView({ postId, media, alt, eager, onTap, overlay }: Pro
             {m.type === 'video' ? (
               <PostVideo postId={postId} media={m} alt={`${alt} · video ${i + 1} de ${count}`} testId={`video-post-${postId}-${i}`} />
             ) : (
-              <GracefulImage key={resolveMedia(m.url)} src={resolveMedia(m.url)} alt={`${alt} · foto ${i + 1} de ${count}`} loading={eager && i === 0 ? 'eager' : 'lazy'} draggable={false} containerClassName="relative h-full w-full" onLoad={event => rememberRatio(m.id, event.currentTarget)} className={`absolute inset-0 h-full w-full ${fit ? 'object-contain' : 'object-cover'}`} fallback={imageFallback} data-testid={i === 0 ? `img-post-${postId}` : `img-post-${postId}-${i}`} />
+              <GracefulImage key={resolveMedia(m.url)} src={resolveMedia(m.url)} alt={`${alt} · foto ${i + 1} de ${count}`} loading={eager && i === 0 ? 'eager' : 'lazy'} draggable={false} containerClassName="relative h-full w-full" onLoad={event => rememberRatio(m.id, event.currentTarget)} className={`absolute inset-0 h-full w-full ${fit ? 'object-contain' : 'object-cover'}`} fallback={fallbackFor(m.url)} errorFallback={imageFallback} data-testid={i === 0 ? `img-post-${postId}` : `img-post-${postId}-${i}`} />
             )}
           </div>
         ))}
