@@ -2,6 +2,7 @@ import {approvedPublicCanon,directPublicEvidence} from "../lib/public-web-canon"
 import { incomingDmFingerprint } from "../autonomy/executor";
 import { bridgeFingerprint } from "./echo-bridge-dm";
 import { bridgeScopeMatches, bridgeTurnMatches, echoBridgeDmProvider, bridgeMemoryEvidence, bridgeRecentHistory } from "./echo-bridge-dm";
+import { nativeBridgeEnabled,nativeBridgeProvider } from "./native-bridge-dm";
 import { hybridPeerProvider } from "./hybrid-peer-bridge";
 import { characterEngine } from './character-engine';
 import { claimBridgeDmReceipt, kindroidDmDispatchReceipt } from '../autonomy/kindroid-dm-recovery';
@@ -913,10 +914,11 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
         const bridgeTarget=dependencies.liveDmReply&&isDirectReply&&requested&&recipientId===parsed.data.state.primaryCharacterId&&!input.storyId&&requested.origin==="user";
         if(bridgeTarget&&bridgeScopeMatches(bridgeScope)&&!Number.isFinite(Date.parse(process.env.ECHO_BRIDGE_DM_CUTOVER_AT??"")))throw new EngineError("BRIDGE_CUTOVER_INVALID",503);
         if(bridgeTarget&&bridgeTurnMatches(bridgeScope,requested.createdAt)){
-          selectedProvider=echoBridgeDmProvider({...bridgeScope,kinId,messageId:requested.id,createdAt:requested.createdAt,prompt:outgoingPrompt,
+          const beforeSubmit=(prompt:string,jobId:string)=>claimBridgeDmReceipt(ownerId,bridgeScope.universeId,input.characterId,requested.id,snapshot.revision,bridgeFingerprint(incomingDmFingerprint(requested)),kinId,jobId,prompt);
+          selectedProvider=nativeBridgeEnabled()?nativeBridgeProvider({...bridgeScope,kinId,messageId:requested.id,createdAt:requested.createdAt,message:outgoingPrompt,beforeSubmit}):echoBridgeDmProvider({...bridgeScope,kinId,messageId:requested.id,createdAt:requested.createdAt,prompt:outgoingPrompt,
             history:bridgeRecentHistory(bridgeScope,requested,thread),
             memory:bridgeMemoryEvidence(bridgeScope,requested,thread),
-            knownContext:socialContext,beforeSubmit:(prompt,jobId)=>claimBridgeDmReceipt(ownerId,bridgeScope.universeId,input.characterId,requested.id,snapshot.revision,bridgeFingerprint(incomingDmFingerprint(requested)),kinId,jobId,prompt)});
+            knownContext:socialContext,beforeSubmit});
         }else selectedProvider = kindroidDmProvider(outgoingPrompt, kinId,
           // The selected story already has its exact visual and audio evidence.
           // Never inject previously viewed stories again as a new DM event.
