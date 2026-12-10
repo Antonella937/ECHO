@@ -1190,6 +1190,17 @@ components:
       type: object
       required: [id, authorId, image, caption, createdAt, seenBy, origin]
       properties:
+        storyComments:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            required: [id, authorId, text, createdAt]
+            properties:
+              id: { type: string, minLength: 1, maxLength: 160 }
+              authorId: { type: string, minLength: 1 }
+              text: { type: string, minLength: 1, maxLength: 500 }
+              createdAt: { type: string, format: date-time }
         displayMetrics:
           type: object
           properties:
@@ -1479,6 +1490,17 @@ components:
       type: object
       required: [id, authorId, image, caption, createdAt, seenBy, origin]
       properties:
+        storyComments:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            required: [id, authorId, text, createdAt]
+            properties:
+              id: { type: string, minLength: 1, maxLength: 160 }
+              authorId: { type: string, minLength: 1 }
+              text: { type: string, minLength: 1, maxLength: 500 }
+              createdAt: { type: string, format: date-time }
         displayMetrics:
           type: object
           properties:
@@ -1579,6 +1601,17 @@ components:
       type: object
       required: [id, authorId, image, caption, createdAt, seenBy, origin]
       properties:
+        storyComments:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            required: [id, authorId, text, createdAt]
+            properties:
+              id: { type: string, minLength: 1, maxLength: 160 }
+              authorId: { type: string, minLength: 1 }
+              text: { type: string, minLength: 1, maxLength: 500 }
+              createdAt: { type: string, format: date-time }
         displayMetrics:
           type: object
           properties:
@@ -1868,6 +1901,17 @@ components:
       type: object
       required: [id, authorId, image, caption, createdAt, seenBy, origin]
       properties:
+        storyComments:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            required: [id, authorId, text, createdAt]
+            properties:
+              id: { type: string, minLength: 1, maxLength: 160 }
+              authorId: { type: string, minLength: 1 }
+              text: { type: string, minLength: 1, maxLength: 500 }
+              createdAt: { type: string, format: date-time }
         displayMetrics:
           type: object
           properties:
