@@ -16,7 +16,7 @@
   "grants": [
     "inbound:turn",
     "kin:read",
-    "net:echo-bridge-pilot.invalid",
-    "secret:bridge@echo-bridge-pilot.invalid"
+    "net:echo-bridge-hyunnn-pilot.onrender.com",
+    "secret:bridge@echo-bridge-hyunnn-pilot.onrender.com"
   ]
 }
