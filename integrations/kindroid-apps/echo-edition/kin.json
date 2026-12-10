@@ -1152,6 +1152,35 @@
       "by": [
         "user"
       ]
+    },
+    {
+      "name": "canon_photo_config",
+      "description": "Owner enables or disables one fictional event-inspired image attempt, subject to existing photo and gallery permissions.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kinId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "calendarId": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kinId",
+          "calendarId",
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "by": [
+        "user"
+      ]
     }
   ],
   "grants": [
