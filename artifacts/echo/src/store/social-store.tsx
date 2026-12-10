@@ -65,7 +65,7 @@ export interface SocialActions {
   deleteStory(storyId: string): void;
   toggleCloseFriend(characterId: string): void;
   seeStory(storyId: string): void;
-  sendMessage(to: CharacterId, text: string, extra?: { storyId?: string; postId?: string; quoteMessageId?: string; attachments?: MessageAttachment[]; musicTrackId?: string; musicTitle?: string }): void;
+  sendMessage(to: CharacterId, text: string, extra?: { storyId?: string; postId?: string; historyOnly?: boolean; quoteMessageId?: string; attachments?: MessageAttachment[]; musicTrackId?: string; musicTitle?: string }): void;
   markThreadRead(otherId: CharacterId): void;
   markNotificationRead(id: string): void;
   markAllNotificationsRead(): void;
@@ -184,7 +184,7 @@ export function SocialStoreProvider({ children, fallback, userId }: { children: 
       const read = cur().messages.some(m => m.threadId === threadId && m.recipientId === myId() && !m.readBy.includes(myId())) ? makeEvent({type:'thread.read',threadId,actorId:myId()},'user') : null;
       const sent = makeEvent({ type: 'message.sent', message: { id: uid('m'), threadId, senderId: myId(), recipientId: to,
         text: text.trim(), createdAt: new Date().toISOString(), storyId: extra?.storyId ?? null, postId: extra?.postId ?? null,
-        readBy: [myId()], origin: 'user', ...(extra?.quoteMessageId ? { quoteMessageId: extra.quoteMessageId } : {}),
+        readBy: [myId()], origin: 'user', ...(extra?.historyOnly ? { historyOnly: true } : {}), ...(extra?.quoteMessageId ? { quoteMessageId: extra.quoteMessageId } : {}),
         ...(extra?.attachments?.length ? { attachments: extra.attachments } : {}),
         ...(extra?.musicTrackId ? { musicTrackId: extra.musicTrackId, musicTitle: extra.musicTitle ?? 'ECHO Music' } : {}) } }, 'user');
       engine.edit(s => applyEvent(read ? applyEvent(s,read) : s,sent));
