@@ -717,13 +717,11 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
       // The user event is delivered when it is created. Continuing a turn
       // only requests a response from the chosen Kin in the existing group.
       const completion = await withGroupLock(groupId, async () => {
-        if(nativeSceneCheckpointsEnabled()){
-          if(publicCanon)await sendKindroidSocialGroupContext(groupId,"[Public references only, not narrative events] "+publicCanon.slice(0,1250));
+        if(publicCanon)await sendKindroidSocialGroupContext(groupId,"[Public references only, not narrative events] "+publicCanon.slice(0,1250));
+        return kindroidPeerGroupProvider(groupId, kinId, characterId, fetch, true,nativeSceneCheckpointsEnabled()?async()=>{
           await markNativeSceneReply({ownerId,universeId,sceneId:sceneId.data,eventId},groupId,kinId);
           nativeCheckpoint=true;
-        }
-        if(!nativeCheckpoint&&publicCanon)await sendKindroidSocialGroupContext(groupId,"[Public references only, not narrative events] "+publicCanon.slice(0,1250));
-        return kindroidPeerGroupProvider(groupId, kinId, characterId, fetch, true).complete({ system: "", context: "", outputSchema: sceneOutputSchema });
+        }:undefined).complete({ system: "", context: "", outputSchema: sceneOutputSchema });
       });
       const draft = z.object({ action: z.literal("draft"), text: z.string().trim().min(1).max(8000) })
         .passthrough().parse(JSON.parse(completion.text));
