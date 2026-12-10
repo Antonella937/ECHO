@@ -1,5 +1,5 @@
 import {randomUUID} from "node:crypto";
-import {bridgeReplyId} from "../ai-engine/bridge-order";
+import {bridgeReplyId,bridgeIncomingRunKey} from "../ai-engine/bridge-order";
 import {db,echoUniversesTable,echoAutonomyOwnersTable,echoAutonomyCharactersTable,echoMemoryArchiveTable} from "@workspace/db";
 import {SaveUniverseBody} from "@workspace/api-zod";
 import {and,eq,sql} from "drizzle-orm";
@@ -14,6 +14,7 @@ export async function recoverBridgeDm(ownerId:string,universeId:string,character
  const scope={ownerId,universeId,characterId};
  if(!isAutonomyLiveExecutionEnabled()||!isAutonomyOwnerAuthorized(ownerId)||!bridgeScopeMatches(scope))return "unavailable";
  const key=bridgeReceiptKey(characterId,messageId);
+ const normalKey=bridgeIncomingRunKey(ownerId,universeId,characterId,messageId);
  const link=await db.execute(sql`SELECT kin_id FROM echo_kindroid_character_links WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND enabled=true LIMIT 1`);
  const kinId=link.rows[0]?.kin_id;
  if(typeof kinId!=="string")return "unavailable";
@@ -54,6 +55,7 @@ export async function recoverBridgeDm(ownerId:string,universeId:string,character
  const answer=result.answer;
  const push:{snapshots?:[Parameters<typeof sendNewOwnerPush>[1],Parameters<typeof sendNewOwnerPush>[2]]}={};
  const outcome=await db.transaction(async tx=>{
+  await tx.execute(sql`SELECT id FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId} AND idempotency_key=${normalKey} FOR UPDATE`);
   // Same lock order as the normal executor. Receipt is closed with the
   // universe write, so normal delivery and recovery cannot both commit.
   const [owner]=await tx.select().from(echoAutonomyOwnersTable).where(eq(echoAutonomyOwnersTable.ownerId,ownerId)).for("update").limit(1);
@@ -85,6 +87,7 @@ export async function recoverBridgeDm(ownerId:string,universeId:string,character
   }
   await tx.execute(sql`UPDATE echo_ai_autonomy_runs SET status='bridge_delivered',finished_at=now(),updated_at=now() WHERE owner_id=${ownerId} AND universe_id=${universeId} AND idempotency_key=${key}`);
   await tx.execute(sql`DELETE FROM echo_bridge_dm_outbox WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND message_id=${messageId}`);
+  await tx.execute(sql`UPDATE echo_ai_autonomy_runs SET status='executed',action='draft',situation='dm',target_id=${target.senderId},model='kindroid',finished_at=now(),updated_at=now(),last_error_code=NULL WHERE owner_id=${ownerId} AND universe_id=${universeId} AND idempotency_key=${normalKey} AND status<>'executed'`);
   push.snapshots=[state,mutation.state];return "recovered" as const;
  });
  if(outcome==="recovered"&&push.snapshots)void sendNewOwnerPush(ownerId,...push.snapshots,universeId).catch(()=>{});
