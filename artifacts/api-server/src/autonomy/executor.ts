@@ -171,7 +171,7 @@ export function applyAutonomyDecision(
     const parent = opportunity.commentId
       ? state.comments.find((item) => item.id === opportunity.commentId && item.postId === post.id)
       : undefined;
-    if (opportunity.commentId && (!parent || parent.authorId === characterId)) {
+    if (opportunity.commentId && (!parent || parent.guestHandle || parent.authorId === characterId)) {
       throw new SocialExecutionError("REPLY_TARGET_UNAVAILABLE");
     }
     const postIsRelevant = relevantAuthor(state, characterId, post.authorId, !!post.taggedAccountIds?.includes(characterId));
