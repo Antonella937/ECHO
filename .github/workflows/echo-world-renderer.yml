@@ -1,0 +1,21 @@
+name: ECHO World renderer smoke
+on:
+  pull_request:
+    paths:
+      - 'artifacts/echo/src/lib/world-renderer*'
+      - 'artifacts/echo/src/lib/world-canon.json'
+      - 'artifacts/echo/tests/world-renderer-smoke.mjs'
+      - '.github/workflows/echo-world-renderer.yml'
+permissions:
+  contents: read
+jobs:
+  world-renderer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate geometry and render offline in Chrome
+        run: node artifacts/echo/tests/world-renderer-smoke.mjs
