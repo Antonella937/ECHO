@@ -1,3 +1,4 @@
+import MemeMaker from '@/components/echo/meme-maker';
 import { HybridChannelPanel } from '@/components/echo/hybrid-channel-panel';
 import { useAutosizeComposer } from '@/hooks/use-autosize-composer';
 import { SceneStage } from '@/components/echo/scene-stage';
@@ -431,6 +432,7 @@ export default function ScenesPage() {
           <span aria-hidden="true">+</span>
           <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy||active.status!=='active'} aria-label={es?'Adjuntar foto':'Attach photo'} className="absolute inset-0 cursor-pointer opacity-0" onChange={e=>{const file=e.currentTarget.files?.[0];if(file)setScenePhoto({sceneId:active.sceneId,file});e.currentTarget.value='';}}/>
         </label>
+        <MemeMaker key={universeId+":"+me.id+":"+active.sceneId} universeId={universeId} characterId={me.id} es={es} disabled={busy||active.status!=="active"} onUse={file=>setScenePhoto({sceneId:active.sceneId,file})}/>
         <textarea ref={sceneMessageRef} rows={1} value={message} onChange={event => setMessage(event.target.value)} maxLength={5000} placeholder={st("Escribí en la escena…")} className="box-border max-h-40 min-h-12 min-w-0 flex-1 resize-none overflow-y-auto rounded-3xl border border-white/25 bg-black/25 px-4 py-3 text-white placeholder:text-white/55 backdrop-blur-md"/><button disabled={busy||active.status!=='active'||(!message.trim()&&!pendingPhoto)} className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground disabled:opacity-50" aria-label={st("Enviar")}><span aria-hidden="true" className="text-xl">➤</span></button></form>}</section>}
     {error&&<p role="alert" className="relative z-20 px-3 text-sm text-destructive">{error}</p>}
   </main>;
