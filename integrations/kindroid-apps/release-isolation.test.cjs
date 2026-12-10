@@ -600,3 +600,15 @@ test("Public web grant is exact, paired and requires confirmation for Kin action
  assert.throws(()=>assertPublicSource("main.js",'const key="{{secret:other}}"'));
  assert.doesNotThrow(()=>assertPublicSource("main.js",'fetch("https://api.tavily.com/search")'));
 });
+
+
+
+test("secondary delivery persists public web evidence and reply together and does not repeat a completed turn",async()=>{
+ const env={ECHO_PRIVATE_APP_ENABLED:"true",ECHO_PRIVATE_APP_OWNER_ID:"o",ECHO_PRIVATE_APP_UNIVERSE_ID:"u",ECHO_PRIVATE_APP_PROFILE_IDS:"npc",ECHO_PRIVATE_APP_ENDPOINT:"https://example.invalid/text",ECHO_PRIVATE_APP_TOKEN:"x".repeat(40)};
+ let s={revision:1,profiles:[{id:"npc",type:"npc",name:"Artist",bio:"Painter",privateTextEnabled:true},{id:"me",type:"user",name:"Me"}],chats:[{id:"chat",kind:"dm",members:["npc","me"],messages:[{id:"last",author:"me",text:"latest news"}]}],receipts:[{id:"r",author:"npc",channel:"chat",anchor:"last",kind:"chat",status:"pending",auto:false}],autonomy:{rules:[]},phone:[]};
+ const core={MAX_CHAT:5000,chatAnchor:c=>c.messages.at(-1)?.id,conversationContext:()=> "current chat",dmRequestOpen:()=>true,webSearchRecord:(state,id,query,results,at)=>{state.phone.push({author:id,query,results,at});return true;}};
+ let calls=0,lookups=0,saves=0;
+ const bridge=createPrivateChat({env,core,readState:()=>structuredClone(s),save:next=>{s=structuredClone(next);saves++;},prepareWeb:async(state,c,id,plan)=>{lookups++;assert.equal(id,"npc");assert.equal(await plan("public query planner"),'{"search":true}');return {evidence:"Public source evidence",record:{query:"latest news",results:[],at:123}};},fetchImpl:async(_,o)=>{calls++;const p=JSON.parse(o.body);if(p.requestId==="r-web")assert.equal(p.prompt,"public query planner");else assert.match(p.prompt,/Public source evidence/);return new Response(JSON.stringify({requestId:p.requestId,profileId:"npc",text:p.requestId==="r-web"?'{"search":true}':"Here is the public update."}),{headers:{"content-type":"application/json"}});}});
+ const p={kinId:"npc",channel:"chat",receipt:"r"};
+ assert.equal(await bridge.deliver(p),"Turn saved");assert.equal(saves,1);assert.equal(s.phone.length,1);assert.equal(s.chats[0].messages.at(-1).text,"Here is the public update.");assert.equal(s.receipts[0].status,"done");assert.equal(await bridge.deliver(p),"Turn already saved");assert.equal(lookups,1);assert.equal(calls,2);
+});
