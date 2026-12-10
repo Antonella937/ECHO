@@ -434,7 +434,7 @@ async function ownPhoneWorldContext(owner:string,universe:string,actor:string){
  return {...location,...(looks.length===1?{outfit:looks[0].title.slice(0,80),garments:looks[0].items.slice(0,4).map(g=>g.title.slice(0,50))}:{})};
 }
 
-export async function draftIsolatedText(owner:string,universe:string,actor:string,peer:string,history:{from:string;text:string;audioRef?:string}[],direction:string,allowSkip=false,isGroup=false,includePublicCanon=true,shortForm=false){
+export async function draftIsolatedText(owner:string,universe:string,actor:string,peer:string,history:{from:string;text:string;audioRef?:string}[],direction:string,allowSkip=false,isGroup=false,includePublicCanon=true,shortForm=false,beforeGenerate?:(groupId:string,kinId:string)=>Promise<void>){
  const groupId=textKinRoute(owner,universe,actor,peer);if(!groupId)throw new EngineError('TEXTS_KINDROID_ROUTE_UNAVAILABLE',503);
  const links=await db.execute(sql`SELECT kin_id FROM echo_kindroid_character_links WHERE owner_id=${owner} AND universe_id=${universe} AND character_id=${actor} AND enabled=true LIMIT 1`);
  const kinId=links.rows[0]?.kin_id;if(typeof kinId!=='string'||!/^[-\w]{8,160}$/.test(kinId))throw new EngineError('TEXTS_KINDROID_NOT_LINKED',409);
@@ -451,7 +451,7 @@ export async function draftIsolatedText(owner:string,universe:string,actor:strin
  if(part)chunks.push(part);
  if(chunks.length>12)throw new EngineError("TEXTS_CONTEXT_TOO_LONG",400);
  const publicCanon=includePublicCanon?await approvedPublicCanon({owner,universe,actor}).catch(()=>''):'';
- const result=await withGroupLock(groupId,async()=>{if(publicCanon)await sendKindroidSocialGroupContext(groupId,'[Approved public career reference, not a message or fictional event.] '+publicCanon.slice(0,1250));for(const [index,chunk] of chunks.entries())await sendKindroidSocialGroupContext(groupId,`[Texts reference ${index+1}/${chunks.length}; not new dialogue]\n${chunk}`);await sendKindroidSocialGroupContext(groupId,prompt);return kindroidPeerGroupProvider(groupId,kinId,actor,fetch,true).complete({system:'',context:'',outputSchema:{}});});
+ const result=await withGroupLock(groupId,async()=>{if(publicCanon)await sendKindroidSocialGroupContext(groupId,'[Approved public career reference, not a message or fictional event.] '+publicCanon.slice(0,1250));for(const [index,chunk] of chunks.entries())await sendKindroidSocialGroupContext(groupId,`[Texts reference ${index+1}/${chunks.length}; not new dialogue]\n${chunk}`);await sendKindroidSocialGroupContext(groupId,prompt);await beforeGenerate?.(groupId,kinId);return kindroidPeerGroupProvider(groupId,kinId,actor,fetch,true).complete({system:'',context:'',outputSchema:{}});});
  const value=(JSON.parse(result.text) as {text?:string}).text?.trim();if(!value||value.length>(shortForm?300:3000)||(shortForm&&/[\r\n]/.test(value)))throw new EngineError('TEXTS_KINDROID_INVALID_DRAFT',502);return value;
 }
 
