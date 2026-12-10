@@ -1,6 +1,6 @@
 export type TextPermissionState={prefs:Record<string,{hidden?:string[];details?:Record<string,unknown>;aliases:Record<string,string>;favorites:string[]}>;textBlocks?:Record<string,string[]>};
 export type TextPolicyMessage={id:string;from:string;to:string;text:string;date:string;audioRef?:string;hiddenFor?:string[];editedAt?:string};
-export type TextPolicyState=TextPermissionState&{messages:TextPolicyMessage[];textAutoAttempts?:{actor:string;at:string}[]};
+export type TextPolicyState=TextPermissionState&{messages:TextPolicyMessage[];textAutoAttempts?:{id?:string;actor:string;at:string}[]};
 export type TextPolicyRoute={actor:string;peer:string;start:boolean;reply:boolean};
 export const TEXT_DAY=86400000;
 export function canText(s:TextPermissionState,a:string,b:string){
