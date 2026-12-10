@@ -246,8 +246,9 @@ function nativePictureTick(s,attached,now){
  return pictureStart({id:randomUUID(),kinId:cfg.id,prompt:core.nativePhotoPrompt(s,cfg),aspect:cfg.aspect,with:cfg.companions||[]},true);
 }
 function waitWrite(){Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1200);}
+function fastChatEdit(p){const s=readState();const changed=core.applyFastChatEdit(s,p);if(changed){if(!Number.isSafeInteger(p.expected)||s.revision!==p.expected)throw Error("Revision conflict. Refresh and try again.");s.revision++;save(s);}return JSON.stringify({revision:s.revision,changed});}
 function autoChatTurn(s,t,attached,backgroundRun=false){
- const c=s.chats.find(x=>x.id===t.channel),now=Date.now();if(!c||!attached.has(t.id)||!core.autoAllowed(s,t.id,c)||backgroundRun&&!s.autonomy.background||c.messages.length>=core.MAX_CHAT||c.messages.at(-1)?.author===t.id||core.voicePending(s,c,now)||!core.autoBudget(s,now)||s.receipts.length>=core.MAX_RECEIPTS||s.receipts.some(r=>r.status==="pending"&&now-r.at<300000||r.auto&&now-r.at<s.autonomy.interval*60000||r.kind==="chat"&&r.channel===c.id&&r.author===t.id&&r.anchor===core.chatAnchor(c)))return "No eligible conversation turn";
+ const c=s.chats.find(x=>x.id===t.channel),now=Date.now(),direct=!backgroundRun&&core.directChatReply(s,t.id,c);if(!c||!attached.has(t.id)||!core.autoAllowed(s,t.id,c)||backgroundRun&&!s.autonomy.background||c.messages.length>=core.MAX_CHAT||c.messages.at(-1)?.author===t.id||core.voicePending(s,c,now)||!core.autoBudget(s,now)||s.receipts.length>=core.MAX_RECEIPTS||s.receipts.some(r=>r.status==="pending"&&now-r.at<300000||!direct&&r.auto&&now-r.at<s.autonomy.interval*60000||r.kind==="chat"&&r.channel===c.id&&r.author===t.id&&r.anchor===core.chatAnchor(c)))return "No eligible conversation turn";
  const allowVoice=core.voiceCanChoose(s,t.id,c,now),receipt={id:randomUUID(),author:t.id,kind:"chat",channel:c.id,anchor:core.chatAnchor(c),at:now,auto:true,status:"pending"},roster=[...c.members];s.receipts.push(receipt);s.revision++;save(s);
  let parsed;try{const answer=ask({kinId:t.id,kind:c.kind,context:core.conversationContext(s,c,t.id),chooseVoice:allowVoice,freshMusic:!!c.messages.at(-1)?.music},core.conversationPhotos(s,c,t.id).map(x=>x.image),s,core.conversationMusic(s,c,t.id));parsed=core.parseChatFormat(answer,allowVoice);if(!parsed.text)throw Error("Empty turn");}catch{receipt.status="failed";waitWrite();s.revision++;save(s);return "Generation failed; no retry";}
  const latest=readState();if(latest.revision!==s.revision)throw Error("Conversation changed");if(!core.autoAllowed(s,t.id,c)||core.chatAnchor(c)!==receipt.anchor||backgroundRun&&!s.autonomy.background){receipt.status="failed";waitWrite();s.revision++;save(s);return "Turn canceled";}
@@ -365,6 +366,7 @@ if(require.main===module){try{const event=JSON.parse(fs.readFileSync(0,"utf8"));
  if(event.trigger==="schedule"||event.trigger==="wake"){finish(true,background());}
  else if(event.trigger==="action"&&event.action==="import_attached_kins"){finish(true,importAttachedKins());}
  else if(event.trigger==="action"&&event.action==="commit_state"){stageCommit(event.input);finish(true,"Saved");}
+ else if(event.trigger==="action"&&event.action==="fast_chat_edit"){finish(true,fastChatEdit(event.input));}
  else if(event.trigger==="action"&&event.action==="pause_autonomy"){const s=readState();s.autonomy.enabled=false;s.autonomy.background=false;s.revision++;save(s);finish(true,"Paused");}
  else if(event.trigger==="action"&&event.action==="draft_post"){finish(true,ask(event.input));}
  else if(event.trigger==="action"&&event.action==="community_draft"){finish(true,communityDraft(event.input));}
