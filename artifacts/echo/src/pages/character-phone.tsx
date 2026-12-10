@@ -453,9 +453,9 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
   if(screen==='notifications') return <PhoneNotifications account={account} universeId={universeId} es={es} onExit={()=>open('home')} onOpen={app=>{if(app==='echo'){if(!isActive)actions.switchIdentity(account.id);navigate('/');}else open(app);}} localNotices={[...(phone.events??[]).filter(e=>e.date&&e.date>=new Date().toISOString().slice(0,10)).map(e=>({id:'calendar:'+e.id,title:e.title||e.text,text:[e.date,e.start].filter(Boolean).join(' · '),app:'calendar' as const,date:e.date??''})),...(phone.notes??[]).map(e=>({id:'note:'+e.id+':'+(e.updatedAt??e.createdAt??''),title:es?'Nota guardada':'Note saved',text:e.title||e.text,app:'notes' as const,date:e.updatedAt??e.createdAt??e.date??''})),...(phone.lastTrack?[{id:'music:'+phone.lastTrack.id,title:es?'Último tema reproducido':'Last track played',text:phone.lastTrack.title,app:'music' as const,date:''}]:[])]}/>;
   if (screen === 'memos') return <PhoneMemos characterId={account.id} name={account.name} es={es} universeId={universeId} onExit={()=>open('home')}/>;
   if (screen === 'screen-time' || screen === 'browser' || screen === 'places') return <PhoneExtras key={screen} account={account} es={es} universeId={universeId} mode={screen} onExit={()=>open('home')}/>;
-  return <main className="relative isolate mx-auto min-h-[100dvh] max-w-[520px] px-4 pb-[max(20px,env(safe-area-inset-bottom))] pt-safe text-white">
+  return <main data-phone-app={screen} className="phone-v2-app relative isolate mx-auto min-h-[100dvh] max-w-[520px] px-4 pb-[max(20px,env(safe-area-inset-bottom))] pt-safe text-white">
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 phone-default-backdrop" />
-    <header className={`sticky top-[env(safe-area-inset-top)] z-10 mt-2 flex items-center gap-3 px-2 py-1.5 ${screen === 'notes' ? 'border-b border-white/10 bg-[#191722]' : 'rounded-2xl '+glass}`}>
+    <header className={`sticky top-[env(safe-area-inset-top)] z-10 mt-2 flex items-center gap-3 px-2 py-1.5 phone-v2-app-header`}>
       <button type="button" onClick={() => open('home')} aria-label={es ? 'Volver al inicio' : 'Back to home'} className={glassControl}><ChevronLeft size={20} /></button>
       <div className="min-w-0">
         <h1 className="truncate text-sm font-semibold">{labels[screen]}</h1>
@@ -643,16 +643,16 @@ function PhoneCalendar({ es, timezone, routine, universeId, characterId, events,
       </div>}
     </article>;
   }
-  return <section className="mt-6 space-y-4 pb-4">
+  return <section className="phone-v2-calendar mt-4 space-y-4 pb-4">
     <div className="flex items-center justify-between gap-2">
-      <div><h2 className="font-[family-name:Instrument_Serif,Georgia,serif] text-4xl capitalize">{new Intl.DateTimeFormat(lang,{month:'long',year:'numeric',timeZone:'UTC'}).format(first)}</h2><p className="mt-1 text-xs text-white/55">{timezone|| (es?'Hora local':'Local time')}</p></div>
+      <div><h2 className="font-display text-3xl font-semibold tracking-tight capitalize">{new Intl.DateTimeFormat(lang,{month:'long',year:'numeric',timeZone:'UTC'}).format(first)}</h2><p className="mt-1 text-xs text-white/55">{timezone|| (es?'Hora local':'Local time')}</p></div>
       <div className="flex gap-1"><button aria-label={es?'Mes anterior':'Previous month'} className="grid size-10 place-items-center rounded-full border border-white/15" onClick={()=>move(-1)}><ChevronLeft size={18}/></button><button aria-label={es?'Mes siguiente':'Next month'} className="grid size-10 place-items-center rounded-full border border-white/15" onClick={()=>move(1)}><ChevronRight size={18}/></button></div>
     </div>
     <div className={panel}>
-      <div className="grid grid-cols-7 gap-y-1 text-center">
+      <div className="grid grid-cols-7 gap-1 text-center">
         {(es?['Lu','Ma','Mi','Ju','Vi','Sá','Do']:['M','T','W','T','F','S','S']).map((d,i)=><span key={i} className="py-2 text-[11px] text-white/45">{d}</span>)}
         {Array.from({length:offset},(_,i)=><span key={'blank'+i}/>)}
-        {dates.map(day=><button type="button" key={day} aria-pressed={selected===day} aria-label={day} onClick={()=>{setSelected(day);setEditor(null);}} className={'relative mx-auto flex h-11 w-full max-w-11 flex-col items-center justify-center rounded-full text-sm '+(selected===day?'bg-[#df8fae] text-[#20121a]':day===today?'border border-[#df8fae] text-white':'text-white/80')}>
+        {dates.map(day=><button type="button" key={day} aria-pressed={selected===day} aria-label={day} onClick={()=>{setSelected(day);setEditor(null);}} className={'phone-v2-calendar-day relative mx-auto flex h-11 w-full max-w-11 flex-col items-center justify-center rounded-full text-sm '+(selected===day?'phone-v2-calendar-selected':day===today?'phone-v2-calendar-today':'text-white/80')}>
           {Number(day.slice(-2))}<span className="absolute bottom-1.5 flex gap-0.5">{Array.from(new Set(dayEvents(day).map(e=>e.category??'other'))).slice(0,3).map(c=><span key={c} className="size-1 rounded-full" style={{background:selected===day?'var(--phone-on-accent)':calendarColors[c]}}/>)}</span>
         </button>)}
       </div>
@@ -739,7 +739,7 @@ function PhoneNotes({es,timezone,universeId,characterId,notes,onSave}: {
     finally{if(current===request.current)setBusy(false);}
   }
   const visible=notes.filter(n=>kind(n)===tab&&(title(n)+' '+n.text).toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>(b.updatedAt??b.createdAt??b.date??'').localeCompare(a.updatedAt??a.createdAt??a.date??''));
-  return <section className="mt-6 space-y-5 pb-8 text-[#eee9e4]">
+  return <section className="phone-v2-notes mt-4 space-y-4 pb-8 text-[#eee9e4]">
     {editor?<form onSubmit={saveNote} className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <button type="button" onClick={closeNote} className="flex items-center gap-1 py-2 text-sm text-white/65"><ChevronLeft size={18}/>{es?'Notas':'Notes'}</button>
@@ -749,11 +749,14 @@ function PhoneNotes({es,timezone,universeId,characterId,notes,onSave}: {
       <div className="flex gap-2">
         {(['quick','note'] as const).map(t=><button key={t} type="button" disabled={busy} aria-pressed={editor.noteType===t} className={'rounded-full border px-4 py-2 text-sm '+(editor.noteType===t?'border-[#df8fae] text-[#df8fae]':'border-white/15 text-white/65')} onClick={()=>setEditor({...editor,noteType:t})}>{t==='quick'?'Quick Notes':'Notes'}</button>)}
       </div>
-      <input className={serif+' w-full bg-transparent py-2 text-3xl outline-none placeholder:text-white/35'} aria-label={es?'Título':'Title'} placeholder={es?'Título (opcional)':'Title (optional)'} maxLength={100} disabled={busy} value={editor.title??''} onChange={e=>setEditor({...editor,title:e.target.value})}/>
+      <div className="phone-v2-note-paper" style={{borderColor:color(editor)+'66',background:`color-mix(in srgb, ${color(editor)} 9%, var(--phone-glass))`}}>
+      <input className="phone-v2-note-title w-full bg-transparent py-2 text-xl outline-none" aria-label={es?'Título':'Title'} placeholder={es?'Título (opcional)':'Title (optional)'} maxLength={100} disabled={busy} value={editor.title??''} onChange={e=>setEditor({...editor,title:e.target.value})}/>
       <div className="flex items-center gap-3" aria-label={es?'Color de nota':'Note color'}>
         {noteColors.map((c,i)=><button type="button" key={c} disabled={busy} aria-label={(es?'Color ':'Color ')+(i+1)} aria-pressed={color(editor)===c} className="grid size-9 place-items-center rounded-full border border-white/15" style={{background:c,color:'#21131b'}} onClick={()=>setEditor({...editor,color:c})}>{color(editor)===c&&<Check size={17}/>}</button>)}
       </div>
-      <textarea className={field+' resize-y text-base leading-relaxed'} rows={editor.noteType==='note'?12:5} maxLength={editor.noteType==='note'?6000:Math.max(500,editor.text.length)} required disabled={busy} placeholder={es?'Escribí algo…':'Write something…'} value={editor.text} onChange={e=>setEditor({...editor,text:e.target.value})}/>
+      <textarea className="phone-v2-note-body w-full resize-none bg-transparent text-base leading-relaxed outline-none" rows={editor.noteType==='note'?12:5} maxLength={editor.noteType==='note'?6000:Math.max(500,editor.text.length)} required disabled={busy} placeholder={es?'Escribí algo…':'Write something…'} value={editor.text} onChange={e=>setEditor({...editor,text:e.target.value})}/>
+      <p className="text-right text-xs text-white/45">{editor.text.length} / {editor.noteType==='note'?6000:Math.max(500,editor.text.length)}</p>
+      </div>
       <button type="button" className="flex items-center gap-2 text-sm text-[#df8fae]" aria-expanded={showAI} onClick={()=>setShowAI(x=>!x)}><Sparkles size={17}/>{es?'Escribir con IA':'Write with AI'}</button>
       {showAI&&<div className={panel+' space-y-3'}>
         <input className={field} maxLength={300} disabled={busy} value={direction} onChange={e=>setDirection(e.target.value)} placeholder={es?'¿Sobre qué escribir?':'What should this note be about?'}/>
@@ -762,23 +765,23 @@ function PhoneNotes({es,timezone,universeId,characterId,notes,onSave}: {
       {notes.some(n=>n.id===editor.id)&&<button type="button" disabled={busy} className="flex items-center gap-2 text-sm text-white/55" onClick={()=>{if(window.confirm(es?'¿Eliminar esta nota?':'Delete this note?')&&onSave(notes.filter(n=>n.id!==editor.id)))closeNote();}}><Trash2 size={16}/>{es?'Eliminar nota':'Delete note'}</button>}
     </form>:<>
       <div className="flex items-end justify-between gap-4">
-        <div><p className="mb-2 text-sm text-white/45">{tab==='quick'?'the loose pieces':'organized thoughts'}</p><h2 className={serif+' text-5xl leading-none'}>{tab==='quick'?'Quick Notes':'Notes'}</h2></div>
+        <div><p className="mb-1 text-xs text-white/45">{tab==='quick'?'the loose pieces':'organized thoughts'}</p><h2 className="font-display text-3xl font-semibold tracking-tight">{tab==='quick'?'Quick Notes':'Notes'}</h2></div>
         <button type="button" aria-label={es?'Nueva nota':'New note'} className="grid size-12 shrink-0 place-items-center rounded-full bg-[#df8fae] text-3xl font-light text-[#21131b]" onClick={()=>openNote()}>+</button>
       </div>
       <div className="flex gap-1 rounded-full border border-white/10 bg-white/[0.04] p-1">
         {(['quick','note'] as const).map(t=><button type="button" key={t} aria-pressed={tab===t} className={'flex-1 rounded-full px-3 py-2 text-sm '+(tab===t?'bg-white/10 text-[#eee9e4]':'text-white/50')} onClick={()=>setTab(t)}>{t==='quick'?'Quick Notes':'Notes'}</button>)}
       </div>
-      {notes.length>4&&<input className={field} aria-label={es?'Buscar notas':'Search notes'} placeholder={es?'Buscar…':'Search…'} value={query} onChange={e=>setQuery(e.target.value)}/>}
-      <div className="space-y-3">
-        {visible.map(n=><button type="button" key={n.id} onClick={()=>openNote(n)} className={panel+' flex w-full items-start gap-3 text-left'}>
-          <span className="mt-2 size-2.5 shrink-0 rounded-full" style={{background:color(n)}}/>
+      {notes.length>0&&<input type="search" className={field} aria-label={es?'Buscar notas':'Search notes'} placeholder={es?'Buscar…':'Search…'} value={query} onChange={e=>setQuery(e.target.value)}/>}
+      <div className={tab==='quick'?'grid grid-cols-2 gap-3':'space-y-2'}>
+        {visible.map(n=><button type="button" key={n.id} onClick={()=>openNote(n)} className={tab==='quick'?'phone-v2-postit flex min-h-[128px] w-full flex-col gap-2 text-left':'phone-v2-long-note flex w-full items-start gap-3 text-left'} style={{borderColor:color(n)+'55',background:`color-mix(in srgb, ${color(n)} ${tab==='quick'?18:6}%, var(--phone-glass))`}}>
+          <span className="mt-1 size-2.5 shrink-0 rounded-full" style={{background:color(n)}}/>
           <span className="min-w-0 flex-1">
-            <span className={'block whitespace-pre-wrap break-words '+(tab==='note'?serif+' text-2xl leading-snug':'text-base leading-relaxed')}>{tab==='quick'?(n.title||n.text):title(n)}</span>
+            <span className={'block whitespace-pre-wrap break-words '+(tab==='note'?'text-base font-semibold leading-snug':'line-clamp-5 text-sm leading-relaxed')}>{tab==='quick'?(n.title||n.text):title(n)}</span>
             <span className="mt-2 block text-xs text-white/40">{tab==='note'?n.text.split('\n').length+' '+(es?'líneas':'lines')+' · ':''}{stamp(n)}</span>
             {(tab==='note'||n.title)&&<span className="mt-3 block truncate text-sm text-white/45">{n.text}</span>}
-          </span><ChevronRight className="mt-1 shrink-0 text-white/30" size={17}/>
+          </span>{tab==='note'&&<ChevronRight className="mt-1 shrink-0 text-white/30" size={17}/>}
         </button>)}
-        {!visible.length&&<p className="rounded-[26px] border border-dashed border-white/15 p-6 text-sm leading-relaxed text-white/50">{query?(es?'No hay coincidencias.':'No matches.'):(es?'Todavía no hay notas acá. Tocá + para crear una.':'Nothing here yet. Tap + to write a note.')}</p>}
+        {!visible.length&&<p className="col-span-full rounded-[26px] border border-dashed border-white/15 p-6 text-sm leading-relaxed text-white/50">{query?(es?'No hay coincidencias.':'No matches.'):(es?'Todavía no hay notas acá. Tocá + para crear una.':'Nothing here yet. Tap + to write a note.')}</p>}
       </div>
     </>}
     {error&&<p role="alert" className="text-sm text-rose-300">{error}</p>}
