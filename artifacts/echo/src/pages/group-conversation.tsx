@@ -24,7 +24,7 @@ import type { MessageAttachment } from '@/domain/types';
 
 type Group = { id: string; name: string; avatar?: string | null; wallpaperUrl?: string | null; createdBy: string; kindroidGroupId?:string|null; participantIds: string[] };
 type MusicAttachment = { id: string; type: 'music'; trackId: string; title: string; durationSeconds: number };
-type GroupMessage = { id: string; senderId: string; text: string; attachments?: Array<MessageAttachment | MusicAttachment>; createdAt: string; pinnedAt?: string | null; pinnedBy?: string | null };
+type GroupMessage = { id: string; senderId: string; text: string; attachments?: Array<MessageAttachment | MusicAttachment>; createdAt: string; pinnedAt?: string | null; pinnedBy?: string | null; readBy?: string[] };
 
 function PendingGroupFile({file, onRemove, disabled}: {file: File; onRemove: () => void; disabled: boolean}) {
   const [url, setUrl] = useState('');
@@ -41,6 +41,10 @@ function PendingGroupFile({file, onRemove, disabled}: {file: File; onRemove: () 
 }
 
 export default function GroupConversationPage() {
+ const {id}=useParams<{id:string}>();const {me,universeId}=useSocial();const {user}=useUser();
+ return <GroupConversationView key={JSON.stringify([user?.id,universeId,me.id,id])}/>;
+}
+function GroupConversationView() {
   const language = useLanguage();
   const gl = (label:string) => language === 'es' ? label : (groupLabels[language]?.[label] ?? groupLabels.en[label] ?? label);
   const { id } = useParams<{ id: string }>();
@@ -133,24 +137,28 @@ export default function GroupConversationPage() {
   const [archived, setArchived] = useState(false);
   const [preferencesLoaded, setPreferencesLoaded] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { bottomRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [messages.length]);
+  const scrollRef=useRef<HTMLElement>(null),followLatest=useRef(true),mutationEpoch=useRef(0);
+  useEffect(() => { if(followLatest.current)bottomRef.current?.scrollIntoView({ block: 'end' }); }, [messages.length]);
   const scope = new URLSearchParams({ universeId: getActiveUniverseId(user?.id ?? ''), actorId: me.id });
   useEffect(() => {
     if (!user?.id || !id) return;
-    let active = true;
+    let active = true, loading=false, markingRead=false;
+    const controller=new AbortController();
     const load = async () => {
+      if(!active||loading||document.visibilityState==='hidden')return;
+      loading=true;const epoch=mutationEpoch.current;
       try {
         // Group metadata and messages must load independently: a temporary failure
         // in one endpoint must not blank the whole conversation.
         const [groupResult, threadResult] = await Promise.allSettled([
-          customFetch<{ groups: Group[] }>(`/api/group-dms?${scope}`, { method: 'GET', responseType: 'json', cache: 'no-store' }),
-          customFetch<{ messages: GroupMessage[] }>(`/api/group-dms/${encodeURIComponent(id)}/messages?${scope}`, { method: 'GET', responseType: 'json', cache: 'no-store' }),
+          customFetch<{ groups: Group[] }>(`/api/group-dms?${scope}`, { method: 'GET', responseType: 'json', cache: 'no-store',signal:controller.signal }),
+          customFetch<{ messages: GroupMessage[] }>(`/api/group-dms/${encodeURIComponent(id)}/messages?${scope}`, { method: 'GET', responseType: 'json', cache: 'no-store',signal:controller.signal }),
         ]);
-        if (!active) return;
+        if (!active||epoch!==mutationEpoch.current) return;
         if (groupResult.status === 'fulfilled') {
           const found = groupResult.value.groups.find(g => g.id === id);
           if (found) {
-              setGroup(found);
+              setGroup(old=>JSON.stringify(old)===JSON.stringify(found)?old:found);
               if (found.wallpaperUrl) setWallpaper(found.wallpaperUrl);
               else if (wallpaperKey) {
                 // Migrate the old device-local wallpaper once to shared group storage.
@@ -165,16 +173,21 @@ export default function GroupConversationPage() {
               }
             }
         }
-        if (threadResult.status === 'fulfilled') { setMessages(threadResult.value.messages); void customFetch(`/api/group-dms/${encodeURIComponent(id)}/read`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({universeId:getActiveUniverseId(user.id),actorId:me.id}),responseType:"json"}).catch(()=>{}); }
+        if (threadResult.status === 'fulfilled') {
+          const incoming=threadResult.value.messages;
+          setMessages(old=>JSON.stringify(old)===JSON.stringify(incoming)?old:incoming);
+          const member=groupResult.status==='fulfilled'&&groupResult.value.groups.some(g=>g.id===id&&g.participantIds.includes(me.id));
+          if(member&&!markingRead&&incoming.some(m=>m.senderId!==me.id&&!m.readBy?.includes(me.id))){markingRead=true;void customFetch(`/api/group-dms/${encodeURIComponent(id)}/read`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({universeId:getActiveUniverseId(user.id),actorId:me.id}),responseType:'json',signal:controller.signal}).catch(()=>{}).finally(()=>{markingRead=false;});}
+        }
         setError(groupResult.status === 'rejected' && threadResult.status === 'rejected'
           ? 'No se pudo conectar con el grupo. Reintentando automáticamente…'
           : threadResult.status === 'rejected' ? 'No se pudieron actualizar los mensajes. Reintentando…'
           : groupResult.status === 'rejected' ? 'No se pudieron actualizar los datos del grupo. Reintentando…' : '');
-      } catch { if (active) setError('No se pudo cargar el grupo. Reintentando…'); }
+      } catch { if (active) setError('No se pudo cargar el grupo. Reintentando…'); } finally {loading=false;}
     };
     void load();
     const interval = window.setInterval(() => void load(), 10000);
-    return () => { active = false; window.clearInterval(interval); };
+    return () => { active = false; controller.abort(); window.clearInterval(interval); };
   }, [id, user?.id, me.id]);
   useEffect(() => {
     if (!id || !user?.id) return;
@@ -391,7 +404,8 @@ export default function GroupConversationPage() {
         method: 'POST', responseType: 'json', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ universeId: getActiveUniverseId(user?.id ?? ''), actorId: me.id, text: message, attachments }),
       });
-      setText(''); setPendingFiles([]);
+      mutationEpoch.current++;followLatest.current=true;
+      setText(current=>current.trim()===message?'':current); setPendingFiles([]);
       setMessages(current => current.some(item => item.id === saved.id) ? current : [...current, saved]);
       setKindroidNotice(saved.kindroidDelivery === 'too_long'
         ? 'Guardado en ECHO. Kindroid admite hasta 1.500 caracteres por mensaje grupal.'
@@ -473,7 +487,7 @@ export default function GroupConversationPage() {
       {group?.createdBy === me.id && <button onClick={() => void deleteGroup()} disabled={savingSettings} className="mt-3 ml-4 text-sm font-medium text-destructive disabled:opacity-50">{gl("Eliminar grupo definitivamente")}</button>}
       {!group?.participantIds.includes(me.id) && <div className="mt-3 space-y-2"><p className="text-xs text-muted-foreground">{gl("Estás viendo este grupo como espectadora. No sos participante.")}</p><button type="button" onClick={() => navigate('/messages')} className="rounded-lg border border-border px-3 py-2 text-sm">{gl("Salir del modo espectadora")}</button></div>}
     </div>}
-    <main className="relative z-10 min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-transparent px-4 py-5" data-testid="group-messages">
+    <main ref={scrollRef} onScroll={()=>{const el=scrollRef.current;if(el)followLatest.current=el.scrollHeight-el.scrollTop-el.clientHeight<100;}} className="relative z-10 min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-transparent px-4 py-5" data-testid="group-messages">
       {sceneLoaded && messages.length === 0 && <div className="mx-auto mt-12 max-w-xs text-center"><div className="mx-auto mb-3 grid h-16 w-16 place-items-center rounded-full bg-secondary"><Users className="h-7 w-7 text-muted-foreground" /></div><p className="font-semibold">El grupo está listo 🖤</p><p className="mt-1 text-sm text-muted-foreground">{isWatchingScene ? 'Tocá la foto de un personaje para empezar la conversación.' : 'Podés iniciar la conversación enviando un mensaje.'}</p></div>}
       {messages.filter(m => m.pinnedAt).length > 0 && <div className="mb-3 rounded-xl bg-secondary/70 px-3 py-2 text-xs"><Pin className="mr-1 inline h-3 w-3" /> {messages.filter(m => m.pinnedAt).length} mensaje(s) fijado(s)</div>}
       {messages.map(m => <div key={m.id} className={`flex items-end gap-2 ${m.senderId === me.id ? 'justify-end' : 'justify-start'}`}>
