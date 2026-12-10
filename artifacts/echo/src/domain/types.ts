@@ -5,7 +5,7 @@ export type ISODate = string;
 /** Media reference: either `asset:<key>` (bundled sample photo) or a data/blob/https URL. */
 export type MediaRef = string;
 
-export type ContentOrigin = 'seed' | 'user' | 'provider';
+export type ContentOrigin = 'seed' | 'user' | 'provider' | 'autonomy';
 
 /** Link between an ECHO character and an external character engine (e.g. a Kindroid Kin). */
 export interface CharacterProviderRef {
