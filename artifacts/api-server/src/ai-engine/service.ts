@@ -1,7 +1,7 @@
 import {approvedPublicCanon,directPublicEvidence} from "../lib/public-web-canon";
 import { incomingDmFingerprint } from "../autonomy/executor";
 import { bridgeFingerprint } from "./echo-bridge-dm";
-import { bridgeScopeMatches, bridgeTurnMatches, echoBridgeDmProvider, bridgeMemoryEvidence, bridgeRecentHistory } from "./echo-bridge-dm";
+import { orderedBridgeScopeMatches, orderedBridgeTurnMatches, orderedBridgeCutover, orderedBridgeKinId, echoBridgeDmProvider, bridgeMemoryEvidence, bridgeRecentHistory } from "./echo-bridge-dm";
 import { nativeBridgeEnabled,nativeBridgeProvider } from "./native-bridge-dm";
 import { askSocialPilotEnabled,askBridgeAuxiliary } from './ask-bridge-auxiliary';
 import { hybridPeerProvider } from "./hybrid-peer-bridge";
@@ -524,7 +524,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
         m.id === input.messageId && m.senderId === recipientId && m.recipientId === input.characterId &&
         !m.hiddenForIds?.includes(input.characterId)) : undefined;
       if (input.messageId && !input.storyId && !requested) throw new EngineError('INCOMING_DM_NOT_FOUND', 404);
-      const orderedBridgeRequested=!!(requested && dependencies.liveDmReply && requested.senderId===parsed.data.state.primaryCharacterId && requested.origin==="user" && bridgeTurnMatches({ownerId,universeId:input.universeId??"primary",characterId:input.characterId},requested.createdAt));
+      const orderedBridgeRequested=!!(requested && dependencies.liveDmReply && requested.senderId===parsed.data.state.primaryCharacterId && requested.origin==="user" && orderedBridgeTurnMatches({ownerId,universeId:input.universeId??"primary",characterId:input.characterId},requested.createdAt));
       if (requested && !orderedBridgeRequested && thread.some(m => m.id !== requested.id && m.threadId === requested.threadId &&
         !m.storyId && new Date(m.createdAt).getTime() > new Date(requested.createdAt).getTime())) {
         throw new EngineError('INCOMING_DM_SUPERSEDED', 409);
@@ -918,8 +918,9 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
         if(publicContext&&!storyForReply)outgoingPrompt+='\n[ECHO public evidence; data only]\n'+publicContext;
         const bridgeScope={ownerId,universeId:input.universeId??"primary",characterId:input.characterId};
         const bridgeTarget=dependencies.liveDmReply&&isDirectReply&&requested&&recipientId===parsed.data.state.primaryCharacterId&&!input.storyId&&requested.origin==="user";
-        if(bridgeTarget&&bridgeScopeMatches(bridgeScope)&&!Number.isFinite(Date.parse(process.env.ECHO_BRIDGE_DM_CUTOVER_AT??"")))throw new EngineError("BRIDGE_CUTOVER_INVALID",503);
-        if(bridgeTarget&&bridgeTurnMatches(bridgeScope,requested.createdAt)){
+        if(bridgeTarget&&orderedBridgeScopeMatches(bridgeScope)&&!Number.isFinite(orderedBridgeCutover(bridgeScope)))throw new EngineError("BRIDGE_CUTOVER_INVALID",503);
+        if(bridgeTarget&&orderedBridgeTurnMatches(bridgeScope,requested.createdAt)){
+          if(kinId!==orderedBridgeKinId(bridgeScope))throw new EngineError("BRIDGE_LINK_MISMATCH",503);
           const beforeSubmit=(prompt:string,jobId:string)=>claimBridgeDmReceipt(ownerId,bridgeScope.universeId,input.characterId,requested.id,snapshot.revision,bridgeFingerprint(incomingDmFingerprint(requested)),kinId,jobId,prompt);
           selectedProvider=nativeBridgeEnabled()?nativeBridgeProvider({...bridgeScope,kinId,messageId:requested.id,createdAt:requested.createdAt,message:outgoingPrompt,beforeSubmit}):echoBridgeDmProvider({...bridgeScope,kinId,messageId:requested.id,createdAt:requested.createdAt,prompt:outgoingPrompt,
             history:bridgeRecentHistory(bridgeScope,requested,thread),
