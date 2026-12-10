@@ -1,4 +1,4 @@
-import {ChatIdentity,ChatContext} from '@/components/echo/chat-controls';
+import {ChatIdentity,ChatContext,OwnMessageActions,ReceivedMessageActions} from '@/components/echo/chat-controls';
 import MemeMaker from '@/components/echo/meme-maker';
 import { useAutosizeComposer } from '@/hooks/use-autosize-composer';
 import { DmAppearanceSettings, readDmAppearance, dmBackgroundStyle } from '@/components/echo/dm-appearance';
@@ -784,7 +784,7 @@ function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names
           <span className="line-clamp-2 text-muted-foreground">{quoted ? summarize(quoted, t) : 'Mensaje no disponible'}</span>
         </button>
       )}
-      {editing && <form onSubmit={(e) => { e.preventDefault(); if (!draft.trim()) return; onEdit(draft); setEditing(false); }} className="my-2 flex w-full max-w-xl flex-col gap-2 rounded-xl border border-primary/40 bg-card p-3" data-testid={`edit-message-${m.id}`}>
+      {editing && <form onSubmit={(e) => { e.preventDefault(); if (!draft.trim()) return; if(mine){onEdit(draft);setEditing(false);}else if(onApplyTweak(m.text,draft)){setEditing(false);} }} className="my-2 flex w-full max-w-xl flex-col gap-2 rounded-xl border border-primary/40 bg-card p-3" data-testid={`edit-message-${m.id}`}>
         <textarea autoFocus maxLength={10000} value={draft} onChange={e => setDraft(e.target.value)} className="min-h-20 w-full resize-none rounded-lg border border-input bg-background p-2 text-sm" aria-label={t('Editar mensaje')} />
         <div className="flex justify-end gap-2"><button type="button" onClick={() => setEditing(false)} className="rounded-lg bg-secondary px-3 py-2 text-xs">{t('Cancelar')}</button><button type="submit" disabled={!draft.trim()} className="rounded-lg bg-primary px-3 py-2 text-xs text-primary-foreground disabled:opacity-50">{t('Guardar cambios')}</button></div>
       </form>}
@@ -830,19 +830,8 @@ function Bubble({ m, layout, mine, meId, otherId, showTime, state, quoted, names
         </div>
       ) : null}
       {menuOpen && (
-        <ChatContext text={cleanVisibleText} mine={mine} onClose={()=>setMenuOpen(false)}><div data-testid={`menu-message-${m.id}`} className="contents">
-          {!!cleanVisibleText && <button type="button" onClick={()=>{void navigator.clipboard.writeText(cleanVisibleText).then(()=>{setCopied(true);setMenuOpen(false);}).catch(()=>setCopied(false));}} className="rounded-xl bg-secondary px-3 py-2 text-xs">{copied?"Copiado":"Copiar"}</button>}
-          {canListen && <button type="button" disabled={listening} onClick={() => { setMenuOpen(false); onListen(); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t("Escuchar con su voz")}</button>}
-          {!mine && <button type="button" onClick={() => { setMenuOpen(false); onRequestVoice(); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t("Pedir respuesta en audio")}</button>}
-          <button type="button" onClick={() => { setMenuOpen(false); onReply(); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t("Responder")}</button>
-          <button type="button" onClick={() => { setMenuOpen(false); onCreateScene(); }} className="rounded-xl bg-secondary px-3 py-2 text-xs" data-testid={`create-scene-from-${m.id}`}>{t("Crear escena desde aquí")}</button>
-          <button type="button" onClick={() => { setMenuOpen(false); onToggleReacting(); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t("Reaccionar")}</button>
-          {onRewind&&<button type="button" onClick={()=>{setMenuOpen(false);onRewind();}} className="rounded-xl px-3 py-2 text-xs text-destructive">Rewind</button>}
-          <button type="button" onClick={() => { setMenuOpen(false); onSave(); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t(m.savedByIds?.includes(meId) ? 'Quitar de favoritos' : 'Guardar en favoritos')}</button>
-          {!mine && m.origin !== 'user' && <button type="button" onClick={() => { setMenuOpen(false); setTweakOpen(true); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t('Ajustar con IA')}</button>}
-          {mine && <button type="button" onClick={() => { setMenuOpen(false); setDraft(m.text); setEditing(true); }} className="rounded-xl bg-secondary px-3 py-2 text-xs">{t('Editar mensaje')}</button>}
-          <button type="button" onClick={()=>{setMenuOpen(false);onToggleHiding();}} className="rounded-xl px-3 py-2 text-xs text-destructive">{t("Eliminar para mí")}</button>
-          <button type="button" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-2 text-xs">{t("Cerrar")}</button>
+        <ChatContext text={cleanVisibleText} mine={mine} onClose={()=>setMenuOpen(false)} onReact={onReact} reaction={mineReaction}><div data-testid={`menu-message-${m.id}`} className="contents">
+          {mine?<OwnMessageActions es={t('Cerrar')==='Cerrar'} rewind={onRewind?()=>{setMenuOpen(false);onRewind();}:undefined} favorite={()=>{setMenuOpen(false);onSave();}} favorited={m.savedByIds?.includes(meId)} edit={()=>{setMenuOpen(false);setDraft(m.text);setEditing(true);}} scene={()=>{setMenuOpen(false);onCreateScene();}} copy={cleanVisibleText?()=>{void navigator.clipboard.writeText(cleanVisibleText).then(()=>{setCopied(true);setMenuOpen(false);}).catch(()=>setCopied(false));}:undefined}/>:<ReceivedMessageActions kind="dm" es={t('Cerrar')==='Cerrar'} rewind={onRewind?()=>{setMenuOpen(false);onRewind();}:undefined} favorite={()=>{setMenuOpen(false);onSave();}} favorited={m.savedByIds?.includes(meId)} edit={m.origin!=='user'?()=>{setMenuOpen(false);setDraft(m.text);setEditing(true);}:undefined} listen={canListen&&!listening?()=>{setMenuOpen(false);onListen();}:undefined} voice={()=>{setMenuOpen(false);onRequestVoice();}} scene={()=>{setMenuOpen(false);onCreateScene();}} copy={cleanVisibleText?()=>{void navigator.clipboard.writeText(cleanVisibleText).then(()=>setMenuOpen(false)).catch(()=>setCopied(false));}:undefined}/>} 
         </div></ChatContext>
       )}
       {transcript && (

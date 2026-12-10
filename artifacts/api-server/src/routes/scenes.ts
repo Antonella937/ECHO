@@ -23,6 +23,7 @@ import { MeteredTextProvider } from "../lib/metered-ai";
 import { kindroidPeerGroupProvider } from "../ai-engine/kindroid";
 import { sendKindroidSocialGroupContext, withGroupLock } from "../ai-engine/kindroid-social-group";
 import { EngineError } from "../ai-engine/contracts";
+import {nativeSceneCheckpointsEnabled,markNativeSceneReply,saveNativeSceneReply,commitNativeSceneReply} from "../autonomy/native-scene-checkpoints";
 
 export const scenesRouter: IRouter = Router();
 scenesRouter.use(requireAuth);
@@ -167,11 +168,47 @@ scenesRouter.get("/scenes/:sceneId/events", async (req, res) => {
       AND universe_id = ${parsed.data.universeId} AND scene_id = ${sceneId.data} LIMIT 1`);
     const members = scenes.rows[0]?.participant_ids;
     if (!Array.isArray(members) || !members.includes(viewer.data)) { res.status(403).json({ error: "SCENE_VIEWER_NOT_ALLOWED" }); return; }
-    const rows = await db.execute(sql`SELECT event_id AS "eventId", actor_id AS "actorId", visibility, audience_ids AS "audienceIds", text, photo_path AS "photoPath", created_at AS "createdAt"
+    const rows = await db.execute(sql`SELECT event_id AS "eventId", actor_id AS "actorId", visibility, audience_ids AS "audienceIds", text, photo_path AS "photoPath", reactions, saved_by AS "savedByIds", created_at AS "createdAt"
       FROM echo_scene_events WHERE owner_id = ${req.userId!} AND universe_id = ${parsed.data.universeId}
       AND scene_id = ${sceneId.data} AND (text <> '' OR photo_path IS NOT NULL) ORDER BY created_at, event_id LIMIT 500`);
     res.json({ events: rows.rows.filter(row => row.visibility === "public" || row.actorId === viewer.data || (Array.isArray(row.audienceIds) ? row.audienceIds.includes(viewer.data) : false) || (row.visibility === "participants" && (!Array.isArray(row.audienceIds) || row.audienceIds.length === 0))) });
   } catch { res.status(503).json({ error: "SCENE_EVENTS_UNAVAILABLE" }); }
+});
+// Per-character favorites and reactions. Editing is limited to a safe local turn.
+scenesRouter.patch("/scenes/:sceneId/events/:eventId/actions",async(req,res)=>{
+ const p=scope.extend({actorId:id,reaction:z.enum(["❤️","😂","😮","😢","🔥","👍","🖤"]).optional(),favorite:z.boolean().optional(),text:z.string().trim().min(1).max(5000).optional()}).strict().refine(v=>[v.reaction,v.favorite,v.text].filter(x=>x!==undefined).length===1).safeParse(req.body);
+ const s=id.safeParse(req.params.sceneId),e=id.safeParse(req.params.eventId);
+ if(!p.success||!s.success||!e.success){res.status(400).json({error:"INVALID_MESSAGE_ACTION"});return;}
+ const {universeId,actorId,reaction,favorite,text}=p.data,ownerId=req.userId!,sceneId=s.data,eventId=e.data;
+ try{
+ const result=await db.transaction(async tx=>{
+  const [u]=await tx.select().from(echoUniversesTable).where(and(eq(echoUniversesTable.ownerId,ownerId),eq(echoUniversesTable.universeId,universeId))).for("update").limit(1);
+  if(!u||u.archivedAt||u.deletedAt||u.state.currentCharacterId!==actorId)return {status:403,error:"INVALID_IDENTITY"};
+  const scene=(await tx.execute(sql`SELECT participant_ids,status,turn_settings FROM echo_scenes WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId} FOR UPDATE`)).rows[0];
+  if(!scene||!Array.isArray(scene.participant_ids)||!scene.participant_ids.includes(actorId))return {status:403,error:"SCENE_VIEWER_NOT_ALLOWED"};
+  const target=(await tx.execute(sql`SELECT actor_id,visibility,audience_ids,text,reactions,saved_by FROM echo_scene_events WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId} AND event_id=${eventId} FOR UPDATE`)).rows[0];
+  const audience=Array.isArray(target?.audience_ids)?target.audience_ids:[];
+  if(!target||!(target.actor_id===actorId||target.visibility==="public"||audience.includes(actorId)||(target.visibility==="participants"&&!audience.length)))return {status:404,error:"MESSAGE_NOT_FOUND"};
+  if(text!==undefined){
+   if(target.actor_id!==actorId)return {status:403,error:"NOT_OWN_MESSAGE"};
+   const turn=(scene.turn_settings??{}) as {kindroidGroupId?:string};
+   if(scene.status!=="paused"||turn.kindroidGroupId||await hasSharedChannelBinding({ownerId,universeId,kind:"scene",channelId:sceneId}))return {status:409,error:"EDIT_LINKED_OR_ACTIVE_SCENE"};
+   const latest=(await tx.execute(sql`SELECT event_id FROM echo_scene_events WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId} ORDER BY created_at DESC,event_id DESC LIMIT 1`)).rows[0];
+   const memory=(await tx.execute(sql`SELECT 1 FROM echo_scene_memory WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId} LIMIT 1`)).rows[0];
+   const setup=(u.state.creatorSetup??{}) as Record<string,unknown>;
+   if(latest?.event_id!==eventId||memory||String(setup.universeTimeline??"").includes("[scene:"+sceneId+":"+eventId+"]"))return {status:409,error:"EDIT_HISTORY_OR_CANON"};
+   await tx.execute(sql`UPDATE echo_scene_events SET text=${text} WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId} AND event_id=${eventId}`);
+   return {status:200,text};
+  }
+  const reactions={...((target.reactions??{}) as Record<string,string>)};
+  const saved=new Set<string>(Array.isArray(target.saved_by)?target.saved_by.filter((x):x is string=>typeof x==="string"):[]);
+  if(reaction!==undefined){if(reactions[actorId]===reaction)delete reactions[actorId];else reactions[actorId]=reaction;}
+  if(favorite!==undefined){if(favorite)saved.add(actorId);else saved.delete(actorId);}
+  const savedByIds=[...saved];
+  await tx.execute(sql`UPDATE echo_scene_events SET reactions=${JSON.stringify(reactions)}::jsonb,saved_by=${JSON.stringify(savedByIds)}::jsonb WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId} AND event_id=${eventId}`);
+  return {status:200,reactions,savedByIds};
+ });res.status(result.status).json(result);
+ }catch{res.status(503).json({error:"MESSAGE_ACTION_FAILED"});}
 });
 scenesRouter.post("/scenes/:sceneId/events/:eventId/voice", async (req, res) => {
   const input = scope.extend({ viewerId: id }).strict().safeParse(req.body);
@@ -356,7 +393,18 @@ scenesRouter.post("/scenes/events", async (req, res) => {
       return null;
     }) : null;
     if (photo && !description) { res.status(503).json({ error: "SCENE_IMAGE_ANALYSIS_UNAVAILABLE" }); return; }
-    await db.execute(sql`INSERT INTO echo_scene_events (owner_id,universe_id,scene_id,event_id,actor_id,visibility,audience_ids,text,photo_path,photo_description)
+    const durableDelivery=!!linkedGroup&&nativeSceneCheckpointsEnabled();
+    if(nativeSceneCheckpointsEnabled()){
+      const accepted=await db.transaction(async tx=>{
+        const lock=await tx.execute(sql`SELECT status FROM echo_scenes WHERE owner_id=${req.userId!} AND universe_id=${universeId} AND scene_id=${sceneId} FOR UPDATE`);
+        if(lock.rows[0]?.status!=="active")return false;
+        const pending=await tx.execute(sql`SELECT 1 FROM echo_scene_events WHERE owner_id=${req.userId!} AND universe_id=${universeId} AND scene_id=${sceneId} AND (native_reply_state IN ('dispatching','saved') OR native_delivery_state IN ('dispatching','uncertain')) LIMIT 1`);
+        if(pending.rows.length)return false;
+        await tx.execute(sql`INSERT INTO echo_scene_events (owner_id,universe_id,scene_id,event_id,actor_id,visibility,audience_ids,text,photo_path,photo_description,native_delivery_state) VALUES (${req.userId!},${universeId},${sceneId},${eventId},${actorId},${visibility},${audience}::jsonb,${text},${photo?.url??null},${description},${durableDelivery?'dispatching':null})`);
+        return true;
+      });
+      if(!accepted){res.status(409).json({error:"SCENE_NATIVE_TURN_PENDING"});return;}
+    }else await db.execute(sql`INSERT INTO echo_scene_events (owner_id,universe_id,scene_id,event_id,actor_id,visibility,audience_ids,text,photo_path,photo_description)
       VALUES (${req.userId!},${universeId},${sceneId},${eventId},${actorId},${visibility},${audience}::jsonb,${text},${photo?.url ?? null},${description})`);
     let kindroidDelivery: "not_linked" | "sent" | "failed" = "not_linked";
     if (linkedGroup) {
@@ -366,9 +414,14 @@ scenesRouter.post("/scenes/events", async (req, res) => {
         ? "[Photo: " + description.slice(0, Math.min(450, remaining - 9)) + "]" : "";
       const message = photoNote ? text + separator + photoNote : text;
       try {
-        await withGroupLock(linkedGroup, () => sendKindroidSocialGroupContext(linkedGroup, message));
+        await withGroupLock(linkedGroup, async()=>{
+          if(durableDelivery)await db.execute(sql`UPDATE echo_scene_events SET native_dispatch_at=now(),native_group_id=${linkedGroup},native_payload=${message} WHERE owner_id=${req.userId!} AND universe_id=${universeId} AND scene_id=${sceneId} AND event_id=${eventId} AND native_delivery_state='dispatching'`);
+          await sendKindroidSocialGroupContext(linkedGroup,message);
+        });
+        if(durableDelivery)await db.execute(sql`UPDATE echo_scene_events SET native_delivery_state='sent',native_payload=NULL WHERE owner_id=${req.userId!} AND universe_id=${universeId} AND scene_id=${sceneId} AND event_id=${eventId} AND native_delivery_state='dispatching'`);
         kindroidDelivery = "sent";
       } catch (error) {
+        if(durableDelivery)await db.execute(sql`UPDATE echo_scene_events SET native_delivery_state='uncertain' WHERE owner_id=${req.userId!} AND universe_id=${universeId} AND scene_id=${sceneId} AND event_id=${eventId} AND native_delivery_state='dispatching'`).catch(()=>{});
         kindroidDelivery = "failed";
         console.warn("ECHO_SCENE_KINDROID_DELIVERY_FAILED", {
           code: error instanceof EngineError ? error.code : "UNKNOWN",
@@ -524,6 +577,7 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
     res.status(503).json({ error: "APARTMENT_4B_AI_PAUSED" }); return;
   }
   let reservedId: string | null = null;
+  let nativeCheckpoint = false;
   try {
     const [universe] = await db.select({ state: echoUniversesTable.state }).from(echoUniversesTable)
       .where(and(eq(echoUniversesTable.ownerId, ownerId), eq(echoUniversesTable.universeId, universeId))).limit(1);
@@ -561,6 +615,10 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
         res.status(409).json({ error: "OUT_OF_ORDER" }); return;
       }
     }
+    if(nativeSceneCheckpointsEnabled()){
+      const pending=await db.execute(sql`SELECT 1 FROM echo_scene_events WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId.data} AND (native_reply_state IN ('dispatching','saved') OR native_delivery_state IN ('dispatching','uncertain')) LIMIT 1`);
+      if(pending.rows.length){res.status(409).json({error:"SCENE_NATIVE_TURN_PENDING"});return;}
+    }
     const history = await db.execute(sql`SELECT event_id, actor_id, text, visibility, audience_ids, photo_path, photo_description FROM echo_scene_events
       WHERE owner_id = ${ownerId} AND universe_id = ${universeId} AND scene_id = ${sceneId.data} AND (text <> '' OR photo_path IS NOT NULL)
       ORDER BY created_at DESC, event_id DESC LIMIT 60`);
@@ -593,6 +651,10 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
     const reservation = await db.transaction(async tx=>{
       const locked=await tx.execute(sql`SELECT status FROM echo_scenes WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId.data} FOR UPDATE`);
       if(locked.rows[0]?.status!=="active")return {rows:[]};
+      if(nativeSceneCheckpointsEnabled()&&turn?.kindroidGroupId){
+        const pending=await tx.execute(sql`SELECT 1 FROM echo_scene_events WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId.data} AND ((text='' AND photo_path IS NULL) OR native_delivery_state IN ('dispatching','uncertain')) LIMIT 1`);
+        if(pending.rows.length)return {rows:[]};
+      }
       const latest=await tx.execute(sql`SELECT event_id FROM echo_scene_events WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId.data} AND (text<>\'\' OR photo_path IS NOT NULL) ORDER BY created_at DESC,event_id DESC LIMIT 1`);
       if((latest.rows[0]?.event_id??null)!==(history.rows[0]?.event_id??null))return {rows:[]};
       return tx.execute(sql`INSERT INTO echo_scene_events
@@ -656,9 +718,12 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
       // only requests a response from the chosen Kin in the existing group.
       const completion = await withGroupLock(groupId, async () => {
         if(publicCanon)await sendKindroidSocialGroupContext(groupId,"[Public references only, not narrative events] "+publicCanon.slice(0,1250));
-        return kindroidPeerGroupProvider(groupId, kinId, characterId, fetch, true).complete({ system: "", context: "", outputSchema: sceneOutputSchema });
+        return kindroidPeerGroupProvider(groupId, kinId, characterId, fetch, true,nativeSceneCheckpointsEnabled()?async()=>{
+          await markNativeSceneReply({ownerId,universeId,sceneId:sceneId.data,eventId},groupId,kinId);
+          nativeCheckpoint=true;
+        }:undefined).complete({ system: "", context: "", outputSchema: sceneOutputSchema });
       });
-      const draft = z.object({ action: z.literal("draft"), text: z.string().trim().min(1).max(2000) })
+      const draft = z.object({ action: z.literal("draft"), text: z.string().trim().min(1).max(8000) })
         .passthrough().parse(JSON.parse(completion.text));
       replyText = draft.text;
     } else {
@@ -667,7 +732,11 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
       replyText = z.object({ text: z.string().trim().min(1).max(useKyrune?5000:2000) }).strict().parse(decoded).text;
     }
     const result = {text:replyText};
-    await db.execute(sql`UPDATE echo_scene_events SET text = ${result.text} WHERE owner_id = ${ownerId}
+    if(nativeCheckpoint){
+      const scope={ownerId,universeId,sceneId:sceneId.data,eventId};
+      await saveNativeSceneReply(scope,result.text);
+      if(!await commitNativeSceneReply(scope))throw new EngineError("SCENE_NATIVE_REPLY_SAVED_PENDING",409);
+    }else await db.execute(sql`UPDATE echo_scene_events SET text = ${result.text} WHERE owner_id = ${ownerId}
       AND universe_id = ${universeId} AND scene_id = ${sceneId.data} AND event_id = ${eventId}`);
     reservedId = null;
     if (oldEvents.length && !mixed) {
@@ -697,11 +766,11 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
     }
     const next = { ...turn, nextCharacterId: null, cursor: turn?.order?.length ? ((turn.order.indexOf(characterId) + 1) % turn.order.length) : 0 };
     const nextJson = JSON.stringify(next);
-    await db.execute(sql`UPDATE echo_scenes SET turn_settings = ${nextJson}::jsonb, updated_at = now()
+    if(!nativeCheckpoint)await db.execute(sql`UPDATE echo_scenes SET turn_settings = ${nextJson}::jsonb, updated_at = now()
       WHERE owner_id = ${ownerId} AND universe_id = ${universeId} AND scene_id = ${sceneId.data} AND status='active' AND EXISTS(SELECT 1 FROM echo_scene_events WHERE owner_id=${ownerId} AND universe_id=${universeId} AND scene_id=${sceneId.data} AND event_id=${eventId})`);
     res.json({ eventId, text: result.text, characterId });
   } catch (error) {
-    if (reservedId) {
+    if (reservedId && !nativeCheckpoint) {
       try { await db.execute(sql`DELETE FROM echo_scene_events WHERE owner_id = ${ownerId} AND universe_id = ${universeId}
         AND scene_id = ${sceneId.data} AND event_id = ${reservedId} AND text = ''`); } catch { /* retryable reservation */ }
     }

@@ -659,6 +659,7 @@ export async function runAutonomyLiveCycle(
         read: (id) => dependencies.repository.read(id, universeId), provider: dependencies.provider,
         vision: (id, state, input) => visionService.ensureForDecision(id, state, input),
         publishStory: opportunity.publishStory,
+        autonomyRunId:runId,
         liveDmReply: true, // All live text actions use linked Kindroid, not just DM replies.
       });
     } catch (error) {

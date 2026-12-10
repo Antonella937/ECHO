@@ -5,6 +5,7 @@ import {SaveUniverseBody} from "@workspace/api-zod";
 import {and,eq,sql} from "drizzle-orm";
 import {bridgeScopeMatches,bridgeReceiptKey,bridgeFingerprint,readBridgeResult,submitStoredBridgeJob} from "../ai-engine/echo-bridge-dm";
 import {applyAutonomyDecision,canCommitKindroidOwnerReply,incomingDmFingerprint} from "./executor";
+import {isNativeBridgePayload,runNativeBridgeJob} from "../ai-engine/native-bridge-dm";
 import {repairUniverseJson} from "../lib/universeRepository";
 import {displacedMemories} from "../lib/memoryArchive";
 import {sendNewOwnerPush} from "../lib/onesignal-push";
@@ -37,7 +38,9 @@ export async function recoverBridgeDm(ownerId:string,universeId:string,character
  const receipt=await db.execute(sql`SELECT status FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND idempotency_key=${key} AND target_id=${messageId} LIMIT 1`);
  if(receipt.rows[0]?.status!=="bridge_payload")return "not_verified";
  if(await cancelObsoleteBridgeReceipt(ownerId,universeId,characterId,messageId))return "not_verified";
- const result=await readBridgeResult(scope,kinId,messageId);
+ const storedJob=await db.execute(sql`SELECT prompt FROM echo_bridge_dm_outbox WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND message_id=${messageId}`);
+ const native=isNativeBridgePayload(storedJob.rows[0]?.prompt);
+ const result=native?await runNativeBridgeJob(scope,messageId,kinId):await readBridgeResult(scope,kinId,messageId);
  if(!result)return "unavailable";
  if(result.status==="missing"){
   // Replay only an explicit remote 404, using the exact payload committed

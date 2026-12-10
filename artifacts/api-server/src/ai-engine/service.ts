@@ -2,6 +2,8 @@ import {approvedPublicCanon,directPublicEvidence} from "../lib/public-web-canon"
 import { incomingDmFingerprint } from "../autonomy/executor";
 import { bridgeFingerprint } from "./echo-bridge-dm";
 import { bridgeScopeMatches, bridgeTurnMatches, echoBridgeDmProvider, bridgeMemoryEvidence, bridgeRecentHistory } from "./echo-bridge-dm";
+import { nativeBridgeEnabled,nativeBridgeProvider } from "./native-bridge-dm";
+import { askSocialPilotEnabled,askBridgeAuxiliary } from './ask-bridge-auxiliary';
 import { hybridPeerProvider } from "./hybrid-peer-bridge";
 import { characterEngine } from './character-engine';
 import { claimBridgeDmReceipt, kindroidDmDispatchReceipt } from '../autonomy/kindroid-dm-recovery';
@@ -44,6 +46,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
   vision?: (ownerId: string, state: import('@workspace/api-zod').SocialState, input: CharacterDecisionInput) => Promise<VisionContext>;
   liveDmReply?: boolean;
   publishStory?: boolean;
+  autonomyRunId?: string;
 }) {
   if (!ownerId) throw new EngineError('AUTHENTICATION_REQUIRED', 401);
   if (!PreviewCharacterDecisionBody.strict().safeParse(input).success) throw new EngineError('INVALID_PREVIEW_INPUT');
@@ -206,7 +209,9 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
   const founderSocial = !characterKyrune && !useKyrune && !useAtelier && !unscriptedOther && requiresIsolatedKindroidSocial({
     live: dependencies.liveDmReply === true, ownerId, situation: input.situation,
   });
-  const isolatedSocial = founderSocial && !!verifiedSocialGroupForActor(input.universeId ?? 'primary', input.characterId);
+  const socialScope={ownerId,universeId:input.universeId??'primary',characterId:input.characterId};
+  const askSocial=founderSocial&&askSocialPilotEnabled(socialScope);
+  const isolatedSocial = founderSocial && (askSocial || !!verifiedSocialGroupForActor(input.universeId ?? 'primary', input.characterId));
   // Never allow a private-history bypass: the founder requested isolation.
   if (founderSocial && !isolatedSocial) {
     throw new EngineError('KINDROID_SOCIAL_ISOLATION_REQUIRED', 503);
@@ -356,7 +361,8 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
   }
   if (founderSocial && isolatedSocial) {
     const groupId = verifiedSocialGroupForActor(input.universeId ?? 'primary', input.characterId);
-    if (!groupId) throw new EngineError('KINDROID_SOCIAL_GROUP_NOT_VERIFIED', 503);
+    if (!groupId && !askSocial) throw new EngineError('KINDROID_SOCIAL_GROUP_NOT_VERIFIED', 503);
+    if (askSocial && !dependencies.autonomyRunId) throw new EngineError('ASK_RUN_ID_REQUIRED', 503);
     const links = await db.execute(sql`SELECT kin_id FROM echo_kindroid_character_links
       WHERE owner_id = ${ownerId} AND universe_id = ${input.universeId ?? 'primary'}
       AND character_id = ${input.characterId} AND enabled = true LIMIT 1`);
@@ -439,7 +445,8 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
       publicCanon,
       'Use only this visible ECHO event; do not infer unseen image content or private messages.',
     ].filter(Boolean).join(String.fromCharCode(10));
-    selectedProvider = kindroidSocialGroupProvider(groupId, kinId, input.situation as import('./social-isolation').FounderSocialSituation, context, input.characterId, fetch, analyzedGallery.map(item => item.id), dependencies.publishStory);
+    const askContext=input.situation==='post'?(dependencies.publishStory?'story_caption':'post_caption'):input.situation==='comment'?'post_comment':input.situation==='story_reaction'?'reaction':'like';
+    selectedProvider = kindroidSocialGroupProvider(groupId??'', kinId, input.situation as import('./social-isolation').FounderSocialSituation, context, input.characterId, fetch, analyzedGallery.map(item => item.id), dependencies.publishStory, askSocial?(instruction,reference)=>askBridgeAuxiliary(socialScope,kinId,dependencies.autonomyRunId!,askContext,instruction,reference):undefined);
   }
   // Public social actions must only use the isolated Kindroid group above.
   // Never route social prompts through an individual Kin DM history.
@@ -913,10 +920,11 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
         const bridgeTarget=dependencies.liveDmReply&&isDirectReply&&requested&&recipientId===parsed.data.state.primaryCharacterId&&!input.storyId&&requested.origin==="user";
         if(bridgeTarget&&bridgeScopeMatches(bridgeScope)&&!Number.isFinite(Date.parse(process.env.ECHO_BRIDGE_DM_CUTOVER_AT??"")))throw new EngineError("BRIDGE_CUTOVER_INVALID",503);
         if(bridgeTarget&&bridgeTurnMatches(bridgeScope,requested.createdAt)){
-          selectedProvider=echoBridgeDmProvider({...bridgeScope,kinId,messageId:requested.id,createdAt:requested.createdAt,prompt:outgoingPrompt,
+          const beforeSubmit=(prompt:string,jobId:string)=>claimBridgeDmReceipt(ownerId,bridgeScope.universeId,input.characterId,requested.id,snapshot.revision,bridgeFingerprint(incomingDmFingerprint(requested)),kinId,jobId,prompt);
+          selectedProvider=nativeBridgeEnabled()?nativeBridgeProvider({...bridgeScope,kinId,messageId:requested.id,createdAt:requested.createdAt,message:outgoingPrompt,beforeSubmit}):echoBridgeDmProvider({...bridgeScope,kinId,messageId:requested.id,createdAt:requested.createdAt,prompt:outgoingPrompt,
             history:bridgeRecentHistory(bridgeScope,requested,thread),
             memory:bridgeMemoryEvidence(bridgeScope,requested,thread),
-            knownContext:socialContext,beforeSubmit:(prompt,jobId)=>claimBridgeDmReceipt(ownerId,bridgeScope.universeId,input.characterId,requested.id,snapshot.revision,bridgeFingerprint(incomingDmFingerprint(requested)),kinId,jobId,prompt)});
+            knownContext:socialContext,beforeSubmit});
         }else selectedProvider = kindroidDmProvider(outgoingPrompt, kinId,
           // The selected story already has its exact visual and audio evidence.
           // Never inject previously viewed stories again as a new DM event.

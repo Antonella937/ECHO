@@ -70,11 +70,15 @@ export async function runGroupAutonomyOnce(ownerId: string, universeId: string, 
       WHERE owner_id = ${ownerId} AND universe_id = ${universeId} AND group_id = ${groupId}
       ORDER BY created_at DESC, id DESC LIMIT 16`);
     const latest = messages.rows[0];
-    // Never generate from a linked long owner turn until the delivery worker
-    // has confirmed every chunk. Ordinary periodic autonomy cannot bypass it.
+    // Never let periodic generation overtake a queued owner message.
+    if(group.kindroid_group_id){
+      const undelivered=await db.execute(sql`SELECT 1 FROM echo_group_messages m JOIN echo_ai_autonomy_runs r ON r.owner_id=m.owner_id AND r.universe_id=m.universe_id AND r.target_id=m.id WHERE m.owner_id=${ownerId} AND m.universe_id=${universeId} AND m.group_id=${groupId} AND r.status='group_owner_queued' LIMIT 1`);
+      if(undelivered.rows.length)return {status:"skipped",reason:"GROUP_OWNER_DELIVERY_PENDING"};
+    }
+    // Legacy long-message receipts remain supported.
     if (group.kindroid_group_id && latest && !replyToMessageId && String(latest.body??"").length>1500) {
       const ready=await db.execute(sql`SELECT 1 FROM echo_ai_autonomy_runs WHERE owner_id=${ownerId} AND universe_id=${universeId}
-        AND target_id=${String(latest.id)} AND status='group_turn_started' LIMIT 1`);
+        AND target_id=${String(latest.id)} AND status IN('group_turn_started','group_owner_sent') LIMIT 1`);
       if(!ready.rows.length)return {status:"skipped",reason:"LONG_GROUP_DELIVERY_PENDING"};
     }
     if (replyToMessageId && latest?.id !== expectedLatestId) {
@@ -224,7 +228,7 @@ export async function runGroupAutonomyOnce(ownerId: string, universeId: string, 
       `Other members: ${participantIds.filter(id => id !== speakerId).map(id => characters.find(c => c.id === id)?.name ?? "Participant").join(", ").slice(0, 250)}.`,
       sceneCue ? `Situation: ${sceneCue}` : "",
       recentGroupTurns ? `Recent chat:\n${recentGroupTurns.slice(-1200)}` : "The chat has not started yet. Send the first natural message.",
-      "Write only your own next group message in English, naturally and briefly. Do not speak for others.",
+      "Continue this group conversation in your own voice. Write only your own next turn; do not speak for others.",
     ].filter(Boolean).join("\n");
     let completion;
     try {
