@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'wouter';
 import { Copy, Heart, MessageCircle, Pin, Play } from 'lucide-react';
 import { postMedia } from '@/domain/post-media';
@@ -13,15 +13,6 @@ export function PhotoGrid({ posts, showPinned = false, continuous = false }: { p
     .filter(p => postMedia(p).some(item => item.type === 'image'))
     .map(p => p.id), [posts]);
   const [readyIds, setReadyIds] = useState<Set<string>>(() => new Set());
-  const [batchTimeout, setBatchTimeout] = useState(false);
-  const batchKey = initialImageIds.join('|');
-  useEffect(() => {
-    setReadyIds(new Set());
-    setBatchTimeout(false);
-    const timer = window.setTimeout(() => setBatchTimeout(true), 12000);
-    return () => window.clearTimeout(timer);
-  }, [batchKey]);
-  const batchReady = batchTimeout || initialImageIds.every(id => readyIds.has(id));
   const markReady = (id: string) => setReadyIds(previous => {
     if (previous.has(id)) return previous;
     const next = new Set(previous);
@@ -35,9 +26,9 @@ export function PhotoGrid({ posts, showPinned = false, continuous = false }: { p
         const media = postMedia(p);
         const cover = media.find((item) => item.type === 'image') ?? media[0];
         const inInitialBatch = initialImageIds.includes(p.id);
-        const holdImage = inInitialBatch && !batchReady;
+        const holdImage = !readyIds.has(p.id);
         return (
-          <Link key={p.id} href={continuous ? `/p/${p.id}?from=profile&account=${encodeURIComponent(p.authorId)}` : `/p/${p.id}`} className="group relative block overflow-hidden bg-card sm:rounded-xl" data-testid={`link-grid-post-${p.id}`}>
+          <Link key={p.id} href={continuous ? `/p/${p.id}?from=profile&account=${encodeURIComponent(p.authorId)}` : `/p/${p.id}`} className="group relative block overflow-hidden bg-card sm:rounded-lg" data-testid={`link-grid-post-${p.id}`}>
             {!cover ? (
               <div className="grid aspect-[4/5] place-items-center px-3 py-2 text-center text-xs leading-snug text-muted-foreground" data-testid={`text-grid-post-${p.id}`}>
                 <span className="line-clamp-7">{p.caption || 'Publicación de texto'}</span>
