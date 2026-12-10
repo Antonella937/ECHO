@@ -3,7 +3,7 @@ import { Readable } from "node:stream";
 import { Router, raw, type IRouter } from "express";
 import { z } from "zod";
 import { requireAuth } from "../middlewares/requireAuth";
-import { readUniverse } from "../lib/universeRepository";
+import { unambiguousMusicCharacter as musicCharacterActive } from "../lib/musicCharacterScope";
 import { db, echoMediaTable, echoMusicLibraryTable, echoUniversesTable } from "@workspace/db";
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { ObjectStorageService } from "../lib/objectStorage";
@@ -401,7 +401,6 @@ const libraryItem = z.object({
 }).strict().refine(item => item.status !== "saved_audio" || !!item.audioPath);
 
 const scopedMusicKey=z.object({universeId:z.string().min(1).max(120),characterId:z.string().min(1).max(120)}).strict();
-async function musicCharacterActive(owner:string,universeId:string,characterId:string){const u=await readUniverse(owner,universeId);const state=u.state as {characters?:{id:string;archived?:boolean}[]}|null;return !!state?.characters?.some(c=>c.id===characterId&&!c.archived);}
 router.get("/music/library/scoped",async(req,res)=>{
  const q=scopedMusicKey.safeParse(req.query);if(!q.success){res.sendStatus(400);return;}
  try{const owner=req.userId!,{universeId,characterId}=q.data;if(!await musicCharacterActive(owner,universeId,characterId)){res.sendStatus(404);return;}
