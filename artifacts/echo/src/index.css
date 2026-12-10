@@ -747,3 +747,27 @@ html.theme-light .echo-phone :not(.phone-wallpaper) > time[class~="text-transpar
 .echo-phone .phone-v2-music-player{background:linear-gradient(160deg,color-mix(in srgb,var(--phone-accent) 15%,var(--phone-glass)),var(--phone-glass));padding:16px}
 .echo-phone .phone-v2-music-mini{position:fixed;z-index:25;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));width:min(calc(100% - 24px),496px);display:flex;align-items:center;gap:12px;padding:9px 12px;border:1px solid var(--phone-line);border-radius:18px;color:var(--phone-ink);background:color-mix(in srgb,var(--phone-base) 92%,transparent);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 8px 25px #0004}
 .echo-phone:has(.phone-v2-music-mini) main{padding-bottom:100px}
+
+/* Native World, using the existing Kindroid city materials and projection. */
+.echo-phone .phone-v2-world-panel{border:1px solid var(--phone-line);background:var(--phone-glass);border-radius:22px;padding:14px;min-width:0;overflow-wrap:anywhere}
+.echo-phone [data-phone-app=world] button[aria-pressed=true]{background:color-mix(in srgb,var(--phone-accent) 20%,var(--phone-glass));border-color:var(--phone-accent)}
+.echo-phone .phone-world-stage{position:relative;isolation:isolate;overflow:hidden;border-radius:24px;border:1px solid var(--phone-line);background:#355b47}
+.echo-phone .phone-world-viewport{height:clamp(430px,94vw,670px);overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y;scrollbar-width:none;cursor:grab}
+.echo-phone .phone-world-viewport::-webkit-scrollbar{display:none}
+.echo-phone .phone-world-stage.expanded .phone-world-viewport{height:clamp(430px,78dvh,920px)}
+.echo-phone .phone-world-canvas{position:relative;min-width:100%;min-height:100%;flex:none}
+.echo-phone .phone-world-art{position:absolute;inset:0;width:100%;height:100%}
+.echo-phone .phone-world-controls{position:absolute;top:10px;left:10px;right:10px;z-index:6;display:grid;gap:6px;pointer-events:none}
+.echo-phone .phone-world-controls input,.echo-phone .phone-world-controls select,.echo-phone .phone-world-bottom button,.echo-phone .phone-world-clock,.echo-phone .phone-world-pin{border:1px solid #ffffff45;background:#172529c9;color:#fff;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:16px;padding:8px;min-width:0;pointer-events:auto}
+.echo-phone .phone-world-controls input{width:100%;font-size:16px;padding:9px 12px}
+.echo-phone .phone-world-controls input::placeholder{color:#f3f6f3bb}
+.echo-phone .phone-world-controls select{font-size:11px;color-scheme:dark;max-width:100%}
+.echo-phone .phone-world-clock{justify-self:start;font-size:11px;padding:4px 9px;pointer-events:none;font-variant-numeric:tabular-nums}
+.echo-phone .phone-world-bottom{position:absolute;bottom:10px;left:10px;right:10px;display:flex;gap:5px;align-items:center;z-index:6;pointer-events:none}
+.echo-phone .phone-world-bottom button{border-radius:999px;min-height:38px;min-width:38px;display:grid;place-items:center;font-size:11px}
+.echo-phone .phone-world-pin,.echo-phone .phone-world-person{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;gap:4px;z-index:3;box-shadow:0 2px 8px #0006}
+.echo-phone .phone-world-pin{min-height:26px;padding:5px;font-size:10px;max-width:150px;white-space:nowrap}
+.echo-phone .phone-world-pin span{overflow:hidden;text-overflow:ellipsis}
+.echo-phone .phone-world-person{width:30px;height:30px;border:2px solid white;background:#172529;color:white;border-radius:50%;font-size:10px;z-index:4;transition:left .35s linear,top .35s linear}
+.echo-phone .phone-world-stage[data-weather=rain] .phone-world-canvas:after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(115deg,transparent 0 19px,#d6eaf233 20px,transparent 21px 36px);z-index:2}
+@media(prefers-reduced-motion:reduce){.echo-phone .phone-world-person{transition:none}}
