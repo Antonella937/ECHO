@@ -248,7 +248,19 @@ function nativePictureTick(s,attached,now){
 function waitWrite(){Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1200);}
 function fastChatEdit(p){const s=readState();const changed=core.applyFastChatEdit(s,p);if(changed){if(!Number.isSafeInteger(p.expected)||s.revision!==p.expected)throw Error("Revision conflict. Refresh and try again.");s.revision++;save(s);}return JSON.stringify({revision:s.revision,changed});}
 function autoChatTurn(s,t,attached,backgroundRun=false){
- const c=s.chats.find(x=>x.id===t.channel),now=Date.now(),direct=!backgroundRun&&core.directChatReply(s,t.id,c);if(!c||!attached.has(t.id)||!core.autoAllowed(s,t.id,c)||backgroundRun&&!s.autonomy.background||c.messages.length>=core.MAX_CHAT||c.messages.at(-1)?.author===t.id||core.voicePending(s,c,now)||!core.autoBudget(s,now)||s.receipts.length>=core.MAX_RECEIPTS||s.receipts.some(r=>r.status==="pending"&&now-r.at<300000||!direct&&r.auto&&now-r.at<s.autonomy.interval*60000||r.kind==="chat"&&r.channel===c.id&&r.author===t.id&&r.anchor===core.chatAnchor(c)))return "No eligible conversation turn";
+ const c=s.chats.find(x=>x.id===t.channel),now=Date.now(),direct=!backgroundRun&&core.directChatReply(s,t.id,c);
+ const blocked=reason=>backgroundRun?"No eligible conversation turn":"Reply blocked: "+reason;
+ if(!c||c.ended||!c.members.includes(t.id))return blocked("conversation unavailable");
+ if(!attached.has(t.id))return blocked("Kin is not attached");
+ if(!core.dmRequestOpen(s,c))return blocked("message request not accepted");
+ if(!core.autoAllowed(s,t.id,c)||backgroundRun&&!s.autonomy.background)return blocked("autonomy permissions");
+ if(c.messages.length>=core.MAX_CHAT||s.receipts.length>=core.MAX_RECEIPTS)return blocked("storage limit");
+ if(c.messages.at(-1)?.author===t.id)return blocked("already the last speaker");
+ if(core.voicePending(s,c,now))return blocked("voice reply pending");
+ if(!core.autoBudget(s,now))return blocked("daily generation limit");
+ if(s.receipts.some(r=>r.kind==="chat"&&r.channel===c.id&&r.author===t.id&&r.anchor===core.chatAnchor(c)))return blocked("this turn was already attempted");
+ if(s.receipts.some(r=>r.status==="pending"&&now-r.at<300000&&(!direct||r.channel===c.id)))return blocked("another turn is pending");
+ if(!direct&&s.receipts.some(r=>r.auto&&now-r.at<s.autonomy.interval*60000))return blocked("autonomy interval");
  const allowVoice=core.voiceCanChoose(s,t.id,c,now),receipt={id:randomUUID(),author:t.id,kind:"chat",channel:c.id,anchor:core.chatAnchor(c),at:now,auto:true,status:"pending"},roster=[...c.members];s.receipts.push(receipt);s.revision++;save(s);
  let parsed;try{const answer=ask({kinId:t.id,kind:c.kind,context:core.conversationContext(s,c,t.id),chooseVoice:allowVoice,freshMusic:!!c.messages.at(-1)?.music},core.conversationPhotos(s,c,t.id).map(x=>x.image),s,core.conversationMusic(s,c,t.id));parsed=core.parseChatFormat(answer,allowVoice);if(!parsed.text)throw Error("Empty turn");}catch{receipt.status="failed";waitWrite();s.revision++;save(s);return "Generation failed; no retry";}
  const latest=readState();if(latest.revision!==s.revision)throw Error("Conversation changed");if(!core.autoAllowed(s,t.id,c)||core.chatAnchor(c)!==receipt.anchor||backgroundRun&&!s.autonomy.background){receipt.status="failed";waitWrite();s.revision++;save(s);return "Turn canceled";}
