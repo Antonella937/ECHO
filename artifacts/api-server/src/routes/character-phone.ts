@@ -262,13 +262,32 @@ async function ownedTextAudio(owner:string,ref:string){if(!/^\/objects\/(?:uploa
 const textAction=z.object({universeId:pulseId,characterId:pulseId,peerId:pulseId,action:z.enum(['send','read','hide','typing','pin','edit','create-group','block']),id:pulseId.optional(),text:z.string().trim().max(3000).optional(),audioRef:textAudio.optional(),typing:z.boolean().optional(),pinned:z.boolean().optional(),blocked:z.boolean().optional(),readIds:z.array(pulseId).max(3000).optional(),members:z.array(pulseId).min(3).max(8).optional(),title:z.string().trim().min(1).max(80).optional(),expectedText:z.string().max(3000).optional()}).strict();
 const textTyping=new Map<string,number>();
 const typingKey=(owner:string,universe:string,a:string,b:string)=>JSON.stringify([owner,universe,a,b]);
+const sharedPresence=()=>process.env.ECHO_TEXTS_SHARED_PRESENCE==='true';
+async function setTextTyping(owner:string,universe:string,actor:string,thread:string,on:boolean){
+ if(sharedPresence()){
+ if(on){await db.execute(sql`DELETE FROM echo_texts_presence WHERE expires_at<=now() AND owner_id=${owner} AND universe_id=${universe}`);
+ await db.execute(sql`INSERT INTO echo_texts_presence(owner_id,universe_id,actor_id,thread_id,expires_at) VALUES(${owner},${universe},${actor},${thread},now()+interval '8 seconds') ON CONFLICT(owner_id,universe_id,actor_id,thread_id) DO UPDATE SET expires_at=excluded.expires_at`);}
+ else await db.execute(sql`DELETE FROM echo_texts_presence WHERE owner_id=${owner} AND universe_id=${universe} AND actor_id=${actor} AND thread_id=${thread}`);
+ return;
+ }
+ const k=typingKey(owner,universe,actor,thread);if(on){if(textTyping.size>=5000)for(const [key,v] of textTyping)if(v<=Date.now())textTyping.delete(key);if(textTyping.size<5000||textTyping.has(k))textTyping.set(k,Date.now()+8000);}else textTyping.delete(k);
+}
+async function textPresence(owner:string,universe:string,actor:string,peer:string,groupMembers?:string[]){
+ if(sharedPresence()){
+ const thread=groupMembers?peer:actor;
+ const rows=(await db.execute(sql`SELECT actor_id FROM echo_texts_presence WHERE owner_id=${owner} AND universe_id=${universe} AND thread_id=${thread} AND expires_at>now()`)).rows;
+ return (groupMembers??[peer]).filter(id=>id!==actor&&rows.some(r=>r.actor_id===id));
+ }
+ const now=Date.now();for(const [k,v] of textTyping)if(v<=now)textTyping.delete(k);
+ return (groupMembers??[peer]).filter(id=>id!==actor&&(textTyping.get(typingKey(owner,universe,id,groupMembers?peer:actor))??0)>now);
+}
 router.get('/character-phone/texts',requireAuth,async(req,res)=>{
  const q=z.object({universeId:pulseId,characterId:pulseId,peerId:pulseId.optional()}).safeParse(req.query);if(!q.success){res.sendStatus(400);return;}
  try{const owner=req.userId!,{universeId,characterId,peerId}=q.data;const u=await readUniverse(owner,universeId);const chars=(u.state as {characters?:{id:string;archived?:boolean}[]}|null)?.characters??[];if(!chars.some(c=>c.id===characterId&&!c.archived)){res.sendStatus(404);return;}
  const row=(await db.execute(sql`SELECT revision,state FROM echo_phone_comms WHERE owner_id=${owner} AND universe_id=${universeId}`)).rows[0];const parsed=commState.parse(row?.state??{contacts:[],messages:[],calls:[],prefs:{}});
  const activeIds=new Set(chars.filter(c=>!c.archived).map(c=>c.id));const groups=(parsed.textGroups??[]).filter(g=>g.members.includes(characterId));const allowedGroups=groups.filter(g=>groupAllowed(parsed,g,activeIds));const active=[...chars.filter(c=>!c.archived&&canText(parsed,characterId,c.id)).map(c=>c.id),...allowedGroups.map(g=>g.id)];
- const now=Date.now();for(const [k,v] of textTyping)if(v<=now)textTyping.delete(k);
- res.setHeader('Cache-Control','private, no-store');res.json({groups,blocked:parsed.textBlocks?.[characterId]??[],contacts:parsed.contacts.filter(c=>c.owner===characterId).map(c=>({id:c.id,name:c.name})),aliases:parsed.prefs[characterId]?.aliases??{},messages:[...parsed.messages.filter(m=>(m.from===characterId||m.to===characterId)&&!m.hiddenFor?.includes(characterId)),...(parsed.groupMessages??[]).filter(m=>groups.some(g=>g.id===m.groupId)&&!m.hiddenFor?.includes(characterId)).map(m=>({...m,to:m.groupId,readAt:m.readBy?.includes(characterId)?m.date:undefined}))],pinned:[...(parsed.prefs[characterId]?.pinned??[]),...(parsed.groupPins?.[characterId]??[])],allowed:active,typing:!!peerId&&active.includes(peerId)&&(textTyping.get(typingKey(owner,universeId,peerId,characterId))??0)>now,typingMembers:peerId&&allowedGroups.some(g=>g.id===peerId)?groups.find(g=>g.id===peerId)!.members.filter(id=>id!==characterId&&(textTyping.get(typingKey(owner,universeId,id,peerId))??0)>now):[]});
+ const typingGroup=allowedGroups.find(g=>g.id===peerId);const typingActors=peerId&&active.includes(peerId)?await textPresence(owner,universeId,characterId,peerId,typingGroup?.members):[];
+ res.setHeader('Cache-Control','private, no-store');res.json({groups,blocked:parsed.textBlocks?.[characterId]??[],contacts:parsed.contacts.filter(c=>c.owner===characterId).map(c=>({id:c.id,name:c.name})),aliases:parsed.prefs[characterId]?.aliases??{},messages:[...parsed.messages.filter(m=>(m.from===characterId||m.to===characterId)&&!m.hiddenFor?.includes(characterId)),...(parsed.groupMessages??[]).filter(m=>groups.some(g=>g.id===m.groupId)&&!m.hiddenFor?.includes(characterId)).map(m=>({...m,to:m.groupId,readAt:m.readBy?.includes(characterId)?m.date:undefined}))],pinned:[...(parsed.prefs[characterId]?.pinned??[]),...(parsed.groupPins?.[characterId]??[])],allowed:active,typing:!typingGroup&&typingActors.length>0,typingMembers:typingGroup?typingActors:[]});
  }catch{res.status(502).json({error:'TEXTS_UNAVAILABLE'});}
 });
 router.post('/character-phone/texts',requireAuth,async(req,res)=>{
@@ -287,20 +306,20 @@ router.post('/character-phone/texts',requireAuth,async(req,res)=>{
  }else if(group){if(!group.members.includes(characterId)){res.sendStatus(404);return;}const allowed=groupAllowed(s,group,activeIds);const messages=s.groupMessages??[];const existing=messages.find(m=>m.id===id&&m.groupId===peerId);const stamp=new Date().toISOString();
  if(action==='send'&&existing){if(existing.from!==characterId||existing.text!==(text??'')||existing.audioRef!==audioRef){res.sendStatus(409);return;}res.json({message:{...existing,to:peerId}});return;}
  if(['send','typing','edit'].includes(action)&&!allowed){res.status(403).json({error:'TEXTS_GROUP_PERMISSION'});return;}
- if(action==='typing'){const k=typingKey(owner,universeId,characterId,peerId);if(typing){if(textTyping.size>=5000)for(const [key,v] of textTyping)if(v<=Date.now())textTyping.delete(key);if(textTyping.size<5000||textTyping.has(k))textTyping.set(k,Date.now()+8000);}else textTyping.delete(k);res.json({ok:true});return;}
+ if(action==='typing'){await setTextTyping(owner,universeId,characterId,peerId,typing===true);res.json({ok:true});return;}
  if(action==='send'){if(!id||(!text&&!audioRef)||messages.length>=3000||messages.some(m=>m.id===id)){res.sendStatus(400);return;}const m={id,groupId:peerId,from:characterId,text:text??'',date:stamp,...(audioRef?{audioRef}:{}),readBy:[characterId]};next={...s,groupMessages:[m,...messages]};reply={message:{...m,to:peerId}};}
  else if(action==='read'){const ids=new Set(readIds??[]);next={...s,groupMessages:messages.map(m=>m.groupId===peerId&&ids.has(m.id)&&!m.hiddenFor?.includes(characterId)&&!m.readBy?.includes(characterId)?{...m,readBy:[...(m.readBy??[]),characterId]}:m)};}
  else if(action==='pin'){const old=s.groupPins?.[characterId]??[];next={...s,groupPins:{...s.groupPins,[characterId]:pinned?[...new Set([...old,peerId])]:old.filter(x=>x!==peerId)}};}
  else if(action==='hide'||action==='edit'){if(!existing||existing.hiddenFor?.includes(characterId)){res.sendStatus(404);return;}if(action==='edit'&&(existing.from!==characterId||existing.audioRef||!text||existing.text!==expectedText)){res.sendStatus(409);return;}next={...s,groupMessages:messages.map(m=>m.id===existing.id?action==='hide'?{...m,hiddenFor:[...new Set([...(m.hiddenFor??[]),characterId])]}:{...m,originalText:m.originalText??m.text,text:text!,editedAt:stamp}:m)};}
  }
  if(JSON.stringify(next)===JSON.stringify(s)){res.json(reply);return;}
- const data=JSON.stringify(next);const result=row?await db.execute(sql`UPDATE echo_phone_comms SET state=${data}::jsonb,revision=revision+1,updated_at=now() WHERE owner_id=${owner} AND universe_id=${universeId} AND revision=${Number(row.revision)} RETURNING revision`):await db.execute(sql`INSERT INTO echo_phone_comms(owner_id,universe_id,state) VALUES (${owner},${universeId},${data}::jsonb) ON CONFLICT DO NOTHING RETURNING revision`);if(result.rows[0]){if(action==='send')textTyping.delete(typingKey(owner,universeId,characterId,peerId));res.json(reply);return;}continue;
+ const data=JSON.stringify(next);const result=row?await db.execute(sql`UPDATE echo_phone_comms SET state=${data}::jsonb,revision=revision+1,updated_at=now() WHERE owner_id=${owner} AND universe_id=${universeId} AND revision=${Number(row.revision)} RETURNING revision`):await db.execute(sql`INSERT INTO echo_phone_comms(owner_id,universe_id,state) VALUES (${owner},${universeId},${data}::jsonb) ON CONFLICT DO NOTHING RETURNING revision`);if(result.rows[0]){if(action==='send')await setTextTyping(owner,universeId,characterId,peerId,false).catch(()=>{});res.json(reply);return;}continue;
  }
  if(action==='block'){if(!activePeer||typeof blocked!=='boolean'){res.sendStatus(400);return;}const old=s.textBlocks?.[characterId]??[];const list=blocked?[...new Set([...old,peerId])]:old.filter(x=>x!==peerId);if(list.length>500){res.sendStatus(400);return;}const data=JSON.stringify({...s,textBlocks:{...s.textBlocks,[characterId]:list}});if(!row){res.sendStatus(404);return;}const result=await db.execute(sql`UPDATE echo_phone_comms SET state=${data}::jsonb,revision=revision+1,updated_at=now() WHERE owner_id=${owner} AND universe_id=${universeId} AND revision=${Number(row.revision)} RETURNING revision`);if(result.rows[0]){res.json({ok:true});return;}continue;}
  const existing=s.messages.find(m=>m.id===id);const pair=(m:z.infer<typeof commMessage>)=>m.from===characterId&&m.to===peerId||m.to===characterId&&m.from===peerId;
  if(action==='send'&&existing){if(existing.from!==characterId||existing.to!==peerId||existing.text!==(text??'')||existing.audioRef!==audioRef){res.sendStatus(409);return;}res.json({message:existing});return;}
  if(action==='send'||action==='typing'){if(!activePeer||!canText(s,characterId,peerId)){res.status(403).json({error:'TEXTS_CONTACT_PERMISSION'});return;}}
- if(action==='typing'){const k=typingKey(owner,universeId,characterId,peerId);if(typing){if(textTyping.size>=5000)for(const [key,v] of textTyping)if(v<=Date.now())textTyping.delete(key);if(textTyping.size<5000||textTyping.has(k))textTyping.set(k,Date.now()+8000);}else textTyping.delete(k);res.json({ok:true});return;}
+ if(action==='typing'){await setTextTyping(owner,universeId,characterId,peerId,typing===true);res.json({ok:true});return;}
  let message:z.infer<typeof commMessage>|undefined;let messages=s.messages;let prefs=s.prefs;const stamp=new Date().toISOString();
  if(action==='send'){if(!id||(!text&&!audioRef)||messages.length>=3000){res.sendStatus(400);return;}message={id,from:characterId,to:peerId,text:text??'',date:stamp,...(audioRef?{audioRef}:{})};messages=[message,...messages];}
  else if(action==='pin'){if(!activePeer&&!s.contacts.some(c=>c.id===peerId&&c.owner===characterId)){res.sendStatus(404);return;}const p=s.prefs[characterId]??{pinned:[],favorites:[],aliases:{}};const next=pinned?[...new Set([...p.pinned,peerId])]:p.pinned.filter(x=>x!==peerId);if(next.length>200){res.sendStatus(400);return;}prefs={...s.prefs,[characterId]:{...p,pinned:next}};}
@@ -309,7 +328,7 @@ router.post('/character-phone/texts',requireAuth,async(req,res)=>{
  else if(action==='hide'){if(!existing||!pair(existing)){res.sendStatus(404);return;}messages=messages.map(m=>m.id===id?{...m,hiddenFor:[...new Set([...(m.hiddenFor??[]),characterId])]}:m);}
  if(JSON.stringify(messages)===JSON.stringify(s.messages)&&prefs===s.prefs){res.json({ok:true});return;}
  const data=JSON.stringify({...s,messages,prefs});const result=row?await db.execute(sql`UPDATE echo_phone_comms SET state=${data}::jsonb,revision=revision+1,updated_at=now() WHERE owner_id=${owner} AND universe_id=${universeId} AND revision=${Number(row.revision)} RETURNING revision`):await db.execute(sql`INSERT INTO echo_phone_comms(owner_id,universe_id,state) VALUES (${owner},${universeId},${data}::jsonb) ON CONFLICT DO NOTHING RETURNING revision`);
- if(result.rows[0]){if(action==='send')textTyping.delete(typingKey(owner,universeId,characterId,peerId));res.json({ok:true,message});return;}
+ if(result.rows[0]){if(action==='send')await setTextTyping(owner,universeId,characterId,peerId,false).catch(()=>{});res.json({ok:true,message});return;}
  }
  res.status(409).json({error:'TEXTS_CONFLICT'});
  }catch{res.status(502).json({error:'TEXTS_UNAVAILABLE'});}
