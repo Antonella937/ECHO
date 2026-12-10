@@ -447,9 +447,9 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
 
         {canRepost && <button type="button" disabled={reposting} onClick={() => setRepostComposerOpen(true)} className="absolute right-4 top-24 z-20 rounded-full border border-white/30 bg-black/65 px-4 py-2 text-xs font-semibold text-white backdrop-blur disabled:opacity-50" data-testid="button-story-repost">{reposting ? 'Compartiendo…' : 'Agregar a mi historia'}</button>}
         {showShare && <div className="absolute inset-0 z-40 flex items-end justify-center bg-black/70 p-3 sm:items-center" role="dialog" aria-modal="true" aria-label={t('Compartir historia')}>
-          <div className="flex max-h-[75dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl bg-card p-4 text-foreground" data-testid="story-share-picker">
+          <div className="flex max-h-[75dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-border/50 bg-card/95 p-4 text-foreground backdrop-blur-xl" data-testid="story-share-picker">
             <div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-semibold">{t('Compartir historia')}</h2><button type="button" className="grid h-10 w-10 place-items-center rounded-full hover:bg-secondary" onClick={() => setShowShare(false)} aria-label={t('Cerrar')}><X size={20}/></button></div>
-            <input value={shareSearch} onChange={e => setShareSearch(e.target.value)} placeholder={t('Buscar personaje')} aria-label={t('Buscar personaje')} className="mb-3 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm" />
+            <input value={shareSearch} onChange={e => setShareSearch(e.target.value)} placeholder={t('Buscar personaje')} aria-label={t('Buscar personaje')} className="mb-3 h-11 w-full rounded-full border border-border/50 bg-secondary/70 px-4 text-base" />
             <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">{shareTargets.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">{t('No hay personajes disponibles para compartir esta historia.')}</p> : shareTargets.map(target => <button type="button" key={target.id} onClick={() => void shareWith(target.id)} className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-secondary" data-testid={`share-story-with-${target.id}`}><CharacterAvatar character={target} size={40}/><span className="min-w-0 flex-1 truncate text-sm font-medium">{target.name} <span className="text-muted-foreground">@{target.handle}</span></span><Send size={18} className="text-primary"/></button>)}</div>
             <p className="mt-3 text-xs text-muted-foreground">{t('Solo aparecen personajes que se siguen mutuamente y pueden ver esta historia.')}</p>
           </div>
@@ -576,7 +576,7 @@ function Viewer({ groups, startIndex, onClose }: { groups: StoryGroup[]; startIn
                   }
                 }}
                 placeholder={`${t("Responder a")} ${group.author.name.split(' ')[0]}…`}
-                className="min-h-12 min-w-0 flex-1 resize-none overflow-y-auto rounded-3xl border border-[hsl(0_0%_100%/0.3)] bg-transparent px-5 py-3 text-[15px] leading-6 text-foreground placeholder:text-foreground/60 focus:border-foreground/70 focus:outline-none"
+                className="min-h-12 min-w-0 flex-1 resize-none overflow-y-auto rounded-3xl border border-[hsl(0_0%_100%/0.3)] bg-transparent px-5 py-3 text-base leading-6 text-foreground placeholder:text-foreground/60 focus:border-foreground/70 focus:outline-none"
                 data-testid="input-story-reply"
                 aria-label={t("Responder a la historia")}
               />
