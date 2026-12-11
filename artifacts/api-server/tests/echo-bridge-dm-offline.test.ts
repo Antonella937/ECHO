@@ -110,3 +110,33 @@ test("autonomous note reuse is short and excludes annotations, links and mention
  assert.equal(noteFromCaption("  Studio today.  "), "Studio today.");
  for(const bad of ["","x".repeat(61),"https://example.com","@someone","[private]","*narration*","#tag",null])assert.equal(noteFromCaption(bad),null);
 });
+
+
+import {createSeedState} from "../../echo/src/store/seed";
+import {defaultCharacterConfig} from "../../echo/src/domain/character-core";
+import {SaveUniverseBody} from "@workspace/api-zod";
+import {buildCharacterContext} from "../src/ai-engine/context";
+import {previewDecision} from "../src/ai-engine/engine";
+import type {TextProvider} from "../src/ai-engine/contracts";
+test("native DM keeps the original prompt when the generic character context exceeds its budget",async()=>{
+ const seed=createSeedState(), actor=seed.characters.find(c=>c.id==="mar")!;
+ actor.configuration=defaultCharacterConfig(actor);
+ const state=SaveUniverseBody.parse({state:seed,expectedRevision:1}).state;
+ const mar=state.characters.find(c=>c.id==="mar")!,owner=state.primaryCharacterId;
+ assert.ok(owner);
+ const now=new Date("2026-12-10T01:00:00Z");
+ mar.configuration!.memory.permanent=Array.from({length:30},(_,i)=>({id:"huge-"+i,text:"x".repeat(5900),targetId:null,kind:"manual" as const,createdAt:now.toISOString(),updatedAt:now.toISOString(),sourceId:null,promotedTo:null}));
+ state.messages.push({id:"native-target",threadId:owner+"__mar",senderId:owner,recipientId:"mar",text:"Hola Mar!",createdAt:now,storyId:null,postId:null,readBy:[owner],origin:"user"});
+ const target={characterId:"mar",situation:"dm" as const,recipientId:owner,messageId:"native-target"};
+ const original=structuredClone(state);
+ assert.throws(()=>buildCharacterContext(state,target),/CONTEXT_BUDGET_EXCEEDED/);
+ let calls=0;
+ const provider:TextProvider={name:"kindroid",nativeDmPrompt:"Hola Mar!",async complete(r){
+  calls++;assert.equal(r.context,"Hola Mar!");
+  return {text:JSON.stringify({action:"draft",situation:"dm",text:"Hola!",reason:"Native reply",suggestedDelayMinutes:0,galleryPhotoId:null,reaction:null,contextSections:[]}),model:"kindroid"};
+ }};
+ const result=await previewDecision(provider,state,target,1,now,"persisted_owner_universe",undefined,[],"live_dm_reply");
+ assert.equal(calls,1);assert.equal(result.decision.text,"Hola!");assert.deepEqual(state,original);
+ state.messages.find(m=>m.id==="native-target")!.hiddenForIds=["mar"];
+ assert.throws(()=>buildCharacterContext(state,target,now,undefined,[],false,"Hola Mar!"),/INVALID_NATIVE_DM_CONTEXT/);
+});
