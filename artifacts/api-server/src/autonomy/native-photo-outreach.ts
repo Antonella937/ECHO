@@ -33,7 +33,7 @@ async function checkScope(q:Query,p:NativePhotoPilot,kinId:string){
  ON alias.owner_id=r.owner_id AND alias.universe_id=r.universe_id AND alias.character_id=r.character_id
  WHERE r.owner_id=c.owner_id AND r.universe_id=c.universe_id AND alias.kin_id=k.kin_id
  AND alias.enabled=true AND r.status='running' AND r.idempotency_key<>${nativePhotoKey(p)} AND r.updated_at>now()-interval '15 minutes')
- LIMIT 1`);
+ LIMIT 1 FOR SHARE OF o,c,k`);
  return controls.rows.length===1;
 }
 async function getContext(p:NativePhotoPilot){
@@ -88,6 +88,8 @@ async function commit(p:NativePhotoPilot,job:Job){
   const pending=await tx.execute(sql`SELECT status FROM echo_native_photo_outreach WHERE owner_id=${p.ownerId}
    AND universe_id=${p.universeId} AND job_key=${nativePhotoKey(p)} AND status='saved' FOR UPDATE`);
   if(!pending.rows.length||!await checkScope(tx,p,ctx.kinId))err("PHOTO_OUTREACH_PERMISSION_CHANGED");
+  const journal=await tx.execute(sql`SELECT content FROM echo_world_journals WHERE id=${p.journalId}::uuid AND owner_id=${p.ownerId} AND universe_id=${p.universeId} AND category='secret' AND status='published' AND truth_status='confirmed' AND knowledge_scope='selected' AND known_character_ids=ARRAY[${p.characterId}]::text[] FOR SHARE`);
+  if(typeof journal.rows[0]?.content!=="string"||photoHash(nativePhotoPrompt(journal.rows[0].content,ctx.photo.note,ctx.photo.scene))!==ctx.promptHash)err("PHOTO_OUTREACH_CANON_CHANGED");
   const photo=await claimChatPhoto(tx,p.ownerId,p.universeId,p.characterId,ctx.state,p.photoId,[p.recipientId],usedPaths(ctx.state,p));
   if(!photo||photo.url!==ctx.photo.path)err("PHOTO_OUTREACH_PHOTO_UNAVAILABLE");
   const updated=await tx.execute(sql`UPDATE echo_ai_autonomy_runs SET status='executed',action='draft',situation='dm',target_id=${p.recipientId},
@@ -118,7 +120,8 @@ async function run(p:NativePhotoPilot){
   if(!inserted.rows.length)return;
   job=await readJob(p);
  }
- if(!job||!matches(job,ctx))return;
+ if(!job)return;
+ if(!matches(job,ctx)){await finish(p,job,"blocked","PHOTO_OUTREACH_CONTEXT_CHANGED");return;}
  let dispatched=false;
  try{
   const provider=kindroidDmProvider(ctx.prompt,ctx.kinId,"",undefined,"dm",p.characterId,{
