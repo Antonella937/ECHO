@@ -42,3 +42,20 @@ test('does not select archived characters or match names inside longer words', (
   const mar = { id: 'b', name: 'Mar', archived: true };
   assert.deepEqual(resolveSceneCharacters('Nela en el mar', active, [active, mar]).map(p => p.id), ['a']);
 });
+
+
+test('ECHO RAW everyday modes preserve natural lighting and scene overrides for solo and group photos', () => {
+  for (const style of ['natural', 'phone', 'analog'] as const) {
+    const scene = 'Cool daylight in a lived-in kitchen';
+    const single = buildCharacterImagePrompt({ name: 'Nela', scene, style, identity: {} });
+    const group = buildMultiCharacterImagePrompt({ characters: [{ name: 'Nela', identity: {} }, { name: 'Mar', identity: {} }], scene, style });
+    for (const prompt of [single, group]) {
+      assert.match(prompt, /ECHO RAW/);
+      assert.match(prompt, /shadows?/);
+      assert.match(prompt, /Follow explicit scene lighting and composition/);
+      assert.match(prompt, /Cool daylight in a lived-in kitchen/);
+    }
+  }
+  assert.doesNotMatch(imageStyleInstructions.editorial, /ECHO RAW/);
+  assert.doesNotMatch(imageStyleInstructions.cinematic, /ECHO RAW/);
+});
