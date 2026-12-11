@@ -3,6 +3,8 @@ import type { CharacterContextAudit } from '@workspace/api-zod';
 /** Provider boundary: text in, text out. No social mutation capability. */
 export interface TextProvider {
   readonly name: string;
+  /** Exact prebuilt native DM prompt; never set for providers that consume generic ECHO context. */
+  readonly nativeDmPrompt?: string;
   complete(input: { system: string; context: string; outputSchema: Record<string, unknown>; validate?: (text: string) => void; conversationMode?: 'natural' | 'narrative' }): Promise<{
     text: string; model: string; usage?: EngineUsage; attempts?: EngineAttempt[];
   }>;
