@@ -18,3 +18,12 @@ For remote rehearsal, keep the web port bound to loopback; use an SSH tunnel. Pr
 - Verify backup restoration independently, set up HTTPS and configure origins/auth redirects/PWA scope. Then move traffic; keep old system read-only until verified. Rollback must reconcile any post-cutover writes before reopening old production.
 ## Backup safety
 Do not store credentials, raw dumps or media in Git. Use encrypted backups in a separate failure domain, not just a snapshot of the same VPS. Test restore regularly. The helper below is only for the rehearsal database, not a complete backup of production.
+
+## Portable media export (read-only)
+In a trusted local checkout with pnpm installed, set DATABASE_URL to the source, ECHO_EXPORT_DIR to an absolute **new** private directory, and source storage credentials in the environment (prefer restricted read-only R2 credentials). Run:
+```sh
+pnpm --filter @workspace/api-server run export:portable-media
+```
+The tool iterates registered objects, verifies bytes, writes a manifest and returns nonzero if any object could not be retrieved. It does not retrieve credentials from Render, change source data or delete objects. Keep this export private and encrypt it before copying off the machine. Counts in the DB alone cannot establish whether old Supabase files are still available. For a complete production backup, freeze writes and all workers, drain outstanding native receipts, use PostgreSQL 18 pg_dump, copy all media and verify a restore of both. A missing file must be resolved or explicitly accepted before cutover.
+
+The local media reader can preserve existing logical /objects/r2 and /objects/uploads keys. It is opt-in (ECHO_STORAGE_PROVIDER=local and ECHO_LOCAL_MEDIA_ROOT pointing to an absolute private directory). The export's objects directory follows that layout. Do not enable this mode in production yet: signed uploads, video playback tickets, generated audio, music and every other provider-specific storage writer still require integration testing. Do not expose the media directory through Caddy. Existing API authorization remains the only read path.
