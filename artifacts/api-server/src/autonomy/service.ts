@@ -1,3 +1,4 @@
+import {peerPilot,peerPilotPair} from "../ai-engine/native-peer-pilot-policy";
 import {orderedBridgeTurnMatches} from "../ai-engine/echo-bridge-dm";
 import {bridgeTargetAnswered} from "../ai-engine/bridge-order";
 import { characterEngine, supportsCharacterEngine } from '../ai-engine/character-engine';
@@ -553,6 +554,13 @@ export async function runAutonomyLiveCycle(
         status, sourceRevision: snapshot.revision, lastErrorCode: null,
       }, universeId);
       return { status, reasonCode: opportunity.reasonCode, characterId: character.id, runId, model: null };
+    }
+
+    // The explicitly authorized two-turn peer pilot owns this pair while
+    // active. Do not interleave probabilistic legacy peer generation.
+    if(opportunity.situation==="dm"&&opportunity.recipientId&&peerPilotPair(peerPilot(),ownerId,universeId,character.id,opportunity.recipientId)){
+      await dependencies.repository.complete(ownerId,runId,{status:"no_action",sourceRevision:snapshot.revision,lastErrorCode:null},universeId);
+      return {status:"no_action",reasonCode:"NATIVE_PEER_PILOT_OWNS_PAIR",characterId:character.id,runId,model:null};
     }
 
     // Scene presence affects unsolicited social outreach only. Incoming DM replies

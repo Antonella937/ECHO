@@ -181,3 +181,38 @@ test("private photo outreach never overtakes an unanswered human turn or another
  state.messages[1]!.text="Edited";
  assert.notEqual(nativePhotoThread(state,p),hash);
 });
+
+
+import {MAR,NOAH,PEER_GROUP,peerPilot,peerJobKey,peerPilotPair,peerThreadHash,peerAnswer,peerContext} from "../src/ai-engine/native-peer-pilot-policy";
+test("native peer pilot is exact owner, pair, group, source and expiry scoped",()=>{
+ const p={ownerId:scope.ownerId,universeId:"primary",sourceId:"bridge_reply_"+"a".repeat(40),expiresAt:"2026-12-10T02:00:00Z"};
+ const now=Date.parse("2026-12-10T01:00:00Z");
+ const e={...env,ECHO_BRIDGE_DM_GENERATION:"native",ECHO_NATIVE_DM_LINKS_JSON:JSON.stringify({[MAR]:{kinId:"mar-kin-123",cutoverAt:p.expiresAt},[NOAH]:{kinId:"noah-kin-123",cutoverAt:p.expiresAt}}),ECHO_NATIVE_PEER_PILOT_JSON:JSON.stringify(p)};
+ assert.deepEqual(peerPilot(e,now),p);
+ assert.equal(peerPilot(e,now+3600000),undefined);
+ assert.equal(peerPilot({...e,ECHO_NATIVE_PEER_PILOT_JSON:undefined},now),undefined);
+ assert.equal(peerPilot({...e,ECHO_KINDROID_PEER_GROUPS_JSON:JSON.stringify({[[MAR,NOAH].sort().join(":")]:"another-group"})},now),undefined);
+ assert.equal(peerPilotPair(p,p.ownerId,p.universeId,MAR,NOAH),true);
+ assert.equal(peerPilotPair(p,p.ownerId,p.universeId,NOAH,MAR),true);
+ assert.equal(peerPilotPair(p,p.ownerId,p.universeId,MAR,"nela"),false);
+ assert.equal(peerPilotPair(p,"other",p.universeId,MAR,NOAH),false);
+ assert.equal(peerJobKey(p),peerJobKey({...p,expiresAt:"2026-12-10T03:00:00Z"}));
+ assert.ok(peerContext.length<=1500);
+ assert.match(peerContext,/No photo is being transferred/);
+ assert.equal(peerAnswer(JSON.stringify({action:"draft",situation:"dm",text:"[Direct Message] Hi!"})),"Hi!");
+ assert.equal(peerAnswer(JSON.stringify({action:"draft",situation:"dm",text:"https://example.com"})),undefined);
+});
+test("peer anchor excludes unrelated messages and rejects missing source",()=>{
+ const state=SaveUniverseBody.parse({state:createSeedState(),expectedRevision:1}).state;
+ state.primaryCharacterId="nela";
+ state.characters.find(c=>c.id==="mar")!.id=MAR;
+ state.characters.find(c=>c.id==="noah")!.id=NOAH;
+ const p={ownerId:"owner",universeId:"primary",sourceId:"bridge_reply_"+"a".repeat(40),expiresAt:"2026-12-10T02:00:00Z"};
+ const row:Message={id:p.sourceId,threadId:"owner",senderId:MAR,recipientId:"nela",text:"I will tell Noah",createdAt:new Date("2026-12-10T01:00:00Z"),storyId:null,postId:null,readBy:[MAR],origin:"autonomy"};
+ const pair={...row,id:"peer-msg",threadId:"peer",recipientId:NOAH};
+ state.messages=[row,pair];
+ const hash=peerThreadHash(state,p);assert.ok(hash);
+ state.messages.push({...row,id:"other",senderId:NOAH});assert.equal(peerThreadHash(state,p),hash);
+ pair.text="edited";assert.notEqual(peerThreadHash(state,p),hash);
+ state.messages.shift();assert.equal(peerThreadHash(state,p),undefined);
+});
