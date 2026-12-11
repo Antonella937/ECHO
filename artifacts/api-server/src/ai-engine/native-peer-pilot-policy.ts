@@ -39,3 +39,13 @@ export function peerAnswer(raw:string):string|undefined{
  return t.trim().replace(/^\[Direct Message\]\s*/i,"").trim()||undefined;
  }catch{return;}
 }
+
+/** The linked spectator group is the only durable destination for a native peer turn. */
+export const PEER_ECHO_GROUP="group_kindroid_mar_noah";
+export function peerSourceAvailable(state:SocialState,p:PeerPilot){
+ return state.characters.some(c=>c.id===MAR&&!c.archived)&&state.characters.some(c=>c.id===NOAH&&!c.archived)&&
+ state.messages.some(m=>m.id===p.sourceId&&m.senderId===MAR&&m.recipientId===state.primaryCharacterId&&!m.storyId&&!m.hiddenForIds?.includes(MAR));
+}
+export function peerGroupHash(rows:readonly {id:unknown;sender_id:unknown;body:unknown;created_at:unknown;attachments?:unknown}[]){
+ return peerHash(JSON.stringify(rows.map(r=>[String(r.id),String(r.sender_id),String(r.body),new Date(String(r.created_at)).getTime(),r.attachments??[]])));
+}
