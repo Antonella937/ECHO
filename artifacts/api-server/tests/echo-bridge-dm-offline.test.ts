@@ -141,3 +141,43 @@ test("native DM keeps the original prompt when the generic character context exc
  state.messages.find(m=>m.id==="native-target")!.hiddenForIds=["mar"];
  assert.throws(()=>buildCharacterContext(state,target,now,undefined,[],false,"Hola Mar!"),/INVALID_NATIVE_DM_CONTEXT/);
 });
+
+
+import {nativePhotoPilot,nativePhotoKey,nativePhotoThread,nativePhotoPrompt,validNativePhotoAnswer} from "../src/ai-engine/native-photo-outreach-policy";
+test("private native photo outreach requires exact expiring pilot scope and stable photo identity",()=>{
+ const p={ownerId:scope.ownerId,universeId:"primary",characterId:scope.characterId,recipientId:"nela",photoId:"12345678-1234-4234-8234-123456789abc",journalId:"22345678-1234-4234-8234-123456789abc",expiresAt:"2026-12-10T02:00:00Z"};
+ const now=Date.parse("2026-12-10T01:00:00Z");
+ const e={...env,ECHO_BRIDGE_DM_GENERATION:"native",ECHO_NATIVE_PHOTO_OUTREACH_JSON:JSON.stringify(p)};
+ assert.deepEqual(nativePhotoPilot(e,now),p);
+ assert.equal(nativePhotoPilot({...e,ECHO_NATIVE_PHOTO_OUTREACH_JSON:undefined},now),undefined);
+ assert.equal(nativePhotoPilot(e,now+3600000),undefined);
+ for(const bad of [{...p,recipientId:"other"},{...p,characterId:"public"},{...p,ownerId:"other"},{...p,universeId:"other"},{...p,photoId:"invalid"}])assert.equal(nativePhotoPilot({...e,ECHO_NATIVE_PHOTO_OUTREACH_JSON:JSON.stringify(bad)},now),undefined);
+ assert.equal(nativePhotoKey(p),nativePhotoKey({...p,expiresAt:"2026-12-10T03:00:00Z"}));
+ assert.notEqual(nativePhotoKey(p),nativePhotoKey({...p,photoId:p.journalId}));
+ const prompt=nativePhotoPrompt("New haircut before Buenos Aires","Authorized mirror selfie","Black tank top; short sides");
+ assert.match(prompt,/not a message from Nela/);assert.match(prompt,/New haircut before Buenos Aires/);assert.match(prompt,/Black tank top/);
+ assert.ok(prompt.length<=2800);
+ assert.throws(()=>nativePhotoPrompt("canon","note",""),/PHOTO_OUTREACH_CONTEXT_UNAVAILABLE/);
+ assert.equal(validNativePhotoAnswer("*I smile at my phone.* Baby..."),true);
+ assert.equal(validNativePhotoAnswer("https://example.com/photo"),false);
+});
+
+test("private photo outreach never overtakes an unanswered human turn or another account",()=>{
+ const seed=createSeedState();
+ const state=SaveUniverseBody.parse({state:seed,expectedRevision:1}).state;
+ state.primaryCharacterId="nela";
+ const actor=state.characters.find(c=>c.id==="mar")!;
+ actor.handle="hyunnn";
+ const p={ownerId:"owner",universeId:"primary",characterId:actor.id,recipientId:"nela",photoId:"12345678-1234-4234-8234-123456789abc",journalId:"22345678-1234-4234-8234-123456789abc",expiresAt:"2026-12-10T02:00:00Z"};
+ const first:Message={id:"photo-incoming",threadId:"private",senderId:"nela",recipientId:actor.id,text:"Hello",createdAt:new Date("2026-12-10T01:00:00Z"),storyId:null,postId:null,readBy:["nela"],origin:"user"};
+ const reply:Message={...first,id:"photo-reply",senderId:actor.id,recipientId:"nela",text:"Hi!",createdAt:new Date("2026-12-10T01:00:01Z"),origin:"autonomy"};
+ state.messages=[first,reply];
+ const hash=nativePhotoThread(state,p);
+ assert.ok(hash);
+ assert.equal(nativePhotoThread(state,{...p,recipientId:"noah"}),undefined);
+ state.messages.push({...first,id:"new-human",createdAt:new Date("2026-12-10T01:00:02Z")});
+ assert.equal(nativePhotoThread(state,p),undefined);
+ state.messages.pop();
+ state.messages[1]!.text="Edited";
+ assert.notEqual(nativePhotoThread(state,p),hash);
+});
