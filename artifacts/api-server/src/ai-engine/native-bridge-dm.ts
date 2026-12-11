@@ -121,7 +121,7 @@ export function runNativeBridgeJob(s:Scope,messageId:string,kinId:string):Promis
  active.set(id,task);return task;
 }
 export function nativeBridgeProvider(s:Scope & {messageId:string;kinId:string;createdAt:Date|string;message:string;beforeSubmit:(payload:string,jobId:string)=>Promise<void>}):TextProvider{
- return {name:"kindroid",async complete(input){
+ return {name:"kindroid",nativeDmPrompt:s.message,async complete(input){
   if(kindroidEnginePolicy("direct_reply").engine!=="native"||!nativeBridgeEnabled()||!orderedBridgeTurnMatches(s,s.createdAt))throw new EngineError("NATIVE_BRIDGE_SCOPE_INVALID",503);
   const payload=nativeBridgePayload(s.message);
   await s.beforeSubmit(payload,bridgeJobId(s,s.messageId));
