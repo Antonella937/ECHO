@@ -1,3 +1,4 @@
+import "./lib/selfHostedRehearsalGuard";
 import { reconcileActiveKindroidGroups } from "./routes/group-dms";
 import app from "./app";
 import { recoverConfiguredKindroidDms } from "./lib/kindroid-dm-recovery";
@@ -8,7 +9,8 @@ import { AUTONOMY_LIVE_EXECUTION_ENABLED } from "./autonomy/constants";
 
 // The worker is wired into the API process but remains dormant while the
 // source-level live execution switch is false.
-const autonomyWorker = AUTONOMY_LIVE_EXECUTION_ENABLED ? startAutonomyBackgroundWorker() : { stop() {} };
+const rehearsal = process.env.ECHO_SELF_HOSTED_REHEARSAL === "true";
+const autonomyWorker = !rehearsal && AUTONOMY_LIVE_EXECUTION_ENABLED ? startAutonomyBackgroundWorker() : { stop() {} };
 
 const rawPort = process.env["PORT"];
 
@@ -39,8 +41,8 @@ process.on("SIGTERM", () => autonomyWorker.stop());
 process.on("SIGINT", () => autonomyWorker.stop());
 
 // Independent of the AI autonomy switch: scheduled posts are explicit owner instructions.
-const scheduledInterval = setInterval(() => { void publishDueScheduledPosts(); }, 300000);
-void publishDueScheduledPosts();
+const scheduledInterval = rehearsal ? undefined : setInterval(() => { void publishDueScheduledPosts(); }, 300000);
+if (!rehearsal) void publishDueScheduledPosts();
 process.on("SIGTERM", () => clearInterval(scheduledInterval));
 process.on("SIGINT", () => clearInterval(scheduledInterval));
 
@@ -53,7 +55,7 @@ async function pollKindroidGroupHistory() {
   catch (error) { logger.warn({ kind: error instanceof Error ? error.name : "unknown" }, "Kindroid history poll skipped"); }
   finally { kindroidSyncRunning = false; }
 }
-const kindroidSyncInterval = setInterval(() => { void pollKindroidGroupHistory(); }, 60_000);
-void recoverConfiguredKindroidDms().finally(() => { void pollKindroidGroupHistory(); });
+const kindroidSyncInterval = rehearsal ? undefined : setInterval(() => { void pollKindroidGroupHistory(); }, 60_000);
+if (!rehearsal) void recoverConfiguredKindroidDms().finally(() => { void pollKindroidGroupHistory(); });
 process.on("SIGTERM", () => clearInterval(kindroidSyncInterval));
 process.on("SIGINT", () => clearInterval(kindroidSyncInterval));
