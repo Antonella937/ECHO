@@ -1777,6 +1777,7 @@ test("expanded native DM scopes keep Ask pilot, owner, Kin and cutover isolated"
 
 test("native DM dispatch is not blocked by an oversized generic ECHO context", async () => {
   const {state,mar} = fixture();
+  state.primaryCharacterId="nela";
   const owner = state.primaryCharacterId;
   assert.ok(owner);
   mar.configuration!.memory.permanent = Array.from({length:30},(_,i)=>({
