@@ -1,0 +1,60 @@
+# Isolated rehearsal, bound to localhost. Never point at the production database.
+name: echo-staging
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: echo
+      POSTGRES_DB: echo_staging
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a unique staging password}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U echo -d echo_staging"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/self-hosted/Dockerfile
+      target: api
+      args:
+        VITE_CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:?Use a separate Clerk test instance}
+    restart: unless-stopped
+    env_file: ./staging.env
+    environment:
+      NODE_ENV: production
+      PORT: "8080"
+      DATABASE_URL: postgresql://echo:${POSTGRES_PASSWORD}@db:5432/echo_staging
+      ECHO_SELF_HOSTED_REHEARSAL: "true"
+      ECHO_AUTONOMY_LIVE_ENABLED: "false"
+      ECHO_AUTONOMY_PRIVATE_BETA_ENABLED: "false"
+      ECHO_PAID_IMAGE_GENERATION_ENABLED: "false"
+      ECHO_PUBLIC_LAUNCH_APPROVED: "false"
+      ECHO_ACCESS_MODE: private_beta
+      ECHO_ALLOWED_ORIGINS: http://localhost:8080
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:8080/api/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+  web:
+    build:
+      context: ../..
+      dockerfile: deploy/self-hosted/Dockerfile
+      target: web
+      args:
+        VITE_CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:?Use a separate Clerk test instance}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+volumes:
+  postgres_data:
