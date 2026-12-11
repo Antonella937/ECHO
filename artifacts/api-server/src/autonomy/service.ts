@@ -463,6 +463,23 @@ export async function runAutonomyLiveCycle(
           (permissionFor(peer.id)?.allowed_peer_ids as string[]).includes(character.id)
         )))).map(peer => peer.id));
     }
+    // A linked two-member spectator group is the canonical peer DM channel.
+    // Never create a second individual ECHO thread for the same pair. The
+    // group scheduler and explicit avatar turns own generation and delivery.
+    if (liveAllowedDmRecipientIds && kindroidLinked) {
+      const groups = await db.execute(sql`SELECT participant_ids FROM echo_group_conversations
+        WHERE owner_id=${ownerId} AND universe_id=${universeId}
+          AND kindroid_group_id IS NOT NULL AND scene_observer_enabled=true
+          AND jsonb_array_length(participant_ids)=2 AND participant_ids ? ${character.id}`);
+      const filtered = new Set(liveAllowedDmRecipientIds);
+      for (const group of groups.rows) {
+        if (!Array.isArray(group.participant_ids)) continue;
+        for (const id of group.participant_ids) {
+          if (typeof id === "string" && id !== character.id && id !== state.primaryCharacterId) filtered.delete(id);
+        }
+      }
+      liveAllowedDmRecipientIds = filtered;
+    }
     // Hybrid peer channels need explicit dedicated binding in BOTH directions.
     // Bound autonomous exchanges so the two engines cannot reply indefinitely.
     if(liveAllowedDmRecipientIds && supportsCharacterEngine(ownerId,universeId)){
