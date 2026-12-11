@@ -14,7 +14,7 @@ const visionKey = (entityType: VisionEntityType, entityId: string, mediaId: stri
 /** Builds text-only context from an already owner-scoped persisted snapshot.
  * Never includes file URLs/bytes, provider IDs, credentials or unrelated DMs.
  */
-export function buildCharacterContext(state: SocialState, input: CharacterDecisionInput, now = new Date(), vision: VisionContext = noVision, historical: HistoricalRecall[] = [], excludePrivateRecall = false) {
+export function buildCharacterContext(state: SocialState, input: CharacterDecisionInput, now = new Date(), vision: VisionContext = noVision, historical: HistoricalRecall[] = [], excludePrivateRecall = false, nativeDmPrompt?: string) {
   const actor = state.characters.find(c => c.id === input.characterId && !c.archived);
   if (!actor) throw new EngineError('CHARACTER_NOT_FOUND', 404);
   const post = input.postId ? state.posts.find(p => p.id === input.postId) : undefined;
@@ -91,6 +91,29 @@ export function buildCharacterContext(state: SocialState, input: CharacterDecisi
   if (input.situation === 'dm_reaction' && message &&
     (message.senderId === actor.id || message.recipientId !== actor.id)) {
     throw new EngineError('INVALID_DM_REACTION_TARGET');
+  }
+  // The native DM transport already built the actual prompt and owns its memory.
+  // Validate the same target first, then audit the exact prompt without constructing
+  // the unused generic personality/social/memory context.
+  if (nativeDmPrompt !== undefined) {
+    if (input.situation !== 'dm' || input.storyId || !message || !recipient ||
+        recipient.id !== state.primaryCharacterId || message.origin !== 'user' ||
+        message.historyOnly || message.hiddenForIds?.includes(actor.id) ||
+        !nativeDmPrompt.trim() || nativeDmPrompt.length > 2800) {
+      throw new EngineError('INVALID_NATIVE_DM_CONTEXT');
+    }
+    return {
+      serialized: nativeDmPrompt,
+      availableSections: [] as (typeof sections)[number][],
+      warnings: ['NATIVE_DM_CONTEXT: prebuilt prompt; character memory remains with Kindroid'],
+      audit: {
+        contextHash: createHash('sha256').update(nativeDmPrompt).digest('hex'),
+        sections: sections.map(name => ({name, hasContent: false, recordCount: 0, fields: [] as string[]})),
+        recentCounts: {posts: 0, comments: 0, stories: 0, messages: 0},
+        privateDmScope: 'actor_and_recipient_only' as const,
+        visionMediaIncluded: 0, visionPostSummariesIncluded: 0,
+      },
+    };
   }
   // Linked accounts share one canonical persona configuration, but retain separate
   // social audiences, galleries, threads and publication history.

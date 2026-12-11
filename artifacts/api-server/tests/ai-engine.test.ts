@@ -218,3 +218,33 @@ test('older recorded memories are recalled by topic without rewriting the stored
   assert.equal(memories.length, 13);
   assert.equal(before.characters.find(c => c.id === 'mar')!.configuration!.memory.recent.length, 0);
 });
+
+
+test('native incoming DM uses the exact prebuilt prompt without oversized generic context', async () => {
+  const s = fixture();
+  s.primaryCharacterId='nela';
+  const actor = s.characters.find(c => c.id === 'mar')!;
+  actor.configuration!.memory.permanent = Array.from({length: 30}, (_,i) => ({
+    id: 'oversized-'+i, text: 'x'.repeat(5900), targetId: null, kind: 'manual' as const,
+    createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), sourceId: null, promotedTo: null,
+  }));
+  s.messages.push({id:'native-incoming',threadId:'mar__nela',senderId:'nela',recipientId:'mar',
+    text:'Hola Mar!',createdAt:new Date().toISOString(),storyId:null,postId:null,readBy:['nela'],origin:'user'});
+  const input = {characterId:'mar',situation:'dm' as const,recipientId:'nela',messageId:'native-incoming'};
+  const before = structuredClone(s);
+  assert.throws(() => buildCharacterContext(s,input), /CONTEXT_BUDGET_EXCEEDED/);
+  let calls=0;
+  const native: TextProvider = {name:'kindroid',nativeDmPrompt:'Hola Mar!',async complete(request){
+    calls++;
+    assert.equal(request.context,'Hola Mar!');
+    assert.ok(!request.context.includes('UNRELATED_PRIVATE_SENTINEL'));
+    return {text:JSON.stringify(result('dm',{contextSections:[],suggestedDelayMinutes:0})),model:'kindroid'};
+  }};
+  const preview = await previewDecision(native,s,input,1,new Date(),'persisted_owner_universe',undefined,[],'live_dm_reply');
+  assert.equal(calls,1);
+  assert.equal(preview.decision.action,'draft');
+  assert.deepEqual(s,before);
+  assert.throws(() => buildCharacterContext(s,{...input,messageId:'private'},new Date(),undefined,[],false,'Hola Mar!'), /INVALID_DM_TARGET/);
+  s.messages.find(m=>m.id==='native-incoming')!.hiddenForIds=['mar'];
+  assert.throws(() => buildCharacterContext(s,input,new Date(),undefined,[],false,'Hola Mar!'), /INVALID_NATIVE_DM_CONTEXT/);
+});

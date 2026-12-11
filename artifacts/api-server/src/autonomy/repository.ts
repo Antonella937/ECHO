@@ -7,6 +7,7 @@ import {
   echoAutonomyRunsTable,
   echoUniversesTable,
 } from "@workspace/db";
+import { orderedBridgeScopeMatches } from "../ai-engine/echo-bridge-dm";
 import { DEFAULT_CHARACTER_CONTROL, isAutonomyLiveExecutionEnabled, isAutonomyOwnerAuthorized } from "./constants";
 
 export { DEFAULT_CHARACTER_CONTROL } from "./constants";
@@ -225,7 +226,15 @@ export async function reserveDryRun(
       }
       // Retry a persisted failed DM reservation within the universe's attempt limit. A new attempt
       // still rechecks the saved conversation before contacting the provider.
-      if (lane === "dm" && (!kindroidLinked || existing.lastErrorCode === "KINDROID_RATE_LIMITED") && (existing.status === "provider_failed" || existing.status === "live_failed" || (universeId === "94a3f816-b207-4bb6-9e08-c3db955a82e8" && existing.status === "stale_revision")) && existing.attemptCount < dmAttemptLimit &&
+      // The old generic context budget error occurs before any native receipt
+      // or provider dispatch. The ordered runtime checks for receipts before
+      // reserving, and the native provider claims a durable receipt before sending.
+      // Only this explicit pre-dispatch error is reclaimable; never replay ambiguity.
+      const nativeContextRetry = kindroidLinked && existing.status === "provider_failed" &&
+        existing.lastErrorCode === "CONTEXT_BUDGET_EXCEEDED" &&
+        process.env.ECHO_BRIDGE_DM_GENERATION === "native" &&
+        orderedBridgeScopeMatches({ownerId,universeId,characterId});
+      if (lane === "dm" && (!kindroidLinked || existing.lastErrorCode === "KINDROID_RATE_LIMITED" || nativeContextRetry) && (existing.status === "provider_failed" || existing.status === "live_failed" || (universeId === "94a3f816-b207-4bb6-9e08-c3db955a82e8" && existing.status === "stale_revision")) && existing.attemptCount < dmAttemptLimit &&
           Date.now() - existing.updatedAt.getTime() >= (universeId === "94a3f816-b207-4bb6-9e08-c3db955a82e8" ? 60_000 : 120_000)) {
         const [reclaimed] = await tx.update(echoAutonomyRunsTable).set({
           status: "running", sourceRevision, updatedAt: new Date(),

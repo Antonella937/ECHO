@@ -1773,3 +1773,32 @@ test("expanded native DM scopes keep Ask pilot, owner, Kin and cutover isolated"
  assert.deepEqual(orderedBridgeCharacterIds(env),["pilot","mar","noah"]);
  assert.deepEqual(orderedBridgeCharacterIds({...env,ECHO_NATIVE_DM_LINKS_JSON:"not json"}),["pilot"]);
 });
+
+
+test("native DM dispatch is not blocked by an oversized generic ECHO context", async () => {
+  const {state,mar} = fixture();
+  state.primaryCharacterId="nela";
+  const owner = state.primaryCharacterId;
+  assert.ok(owner);
+  mar.configuration!.memory.permanent = Array.from({length:30},(_,i)=>({
+    id:"native-budget-"+i,text:"x".repeat(5900),targetId:null,kind:"manual" as const,
+    createdAt:NOW.toISOString(),updatedAt:NOW.toISOString(),sourceId:null,promotedTo:null,
+  }));
+  state.messages.push({id:"native-budget-dm",threadId:owner+"__"+mar.id,senderId:owner,recipientId:mar.id,
+    text:"Hola Mar!",createdAt:NOW.toISOString(),storyId:null,postId:null,readBy:[owner],origin:"user"});
+  const input={characterId:mar.id,situation:"dm" as const,recipientId:owner,messageId:"native-budget-dm"};
+  const before=structuredClone(state);
+  assert.throws(()=>buildCharacterContext(state,input),/CONTEXT_BUDGET_EXCEEDED/);
+  let calls=0;
+  const provider:TextProvider={name:"kindroid",nativeDmPrompt:"Hola Mar!",async complete(request){
+    calls++;
+    assert.equal(request.context,"Hola Mar!");
+    return {text:JSON.stringify({action:"draft",situation:"dm",text:"Hola!",reason:"Native reply",suggestedDelayMinutes:0,galleryPhotoId:null,reaction:null,contextSections:[]}),model:"kindroid"};
+  }};
+  const preview=await previewDecision(provider,state,input,1,NOW,"persisted_owner_universe",undefined,[],"live_dm_reply");
+  assert.equal(calls,1);
+  assert.equal(preview.decision.text,"Hola!");
+  assert.deepEqual(state,before);
+  state.messages[0]!.hiddenForIds=[mar.id];
+  assert.throws(()=>buildCharacterContext(state,input,NOW,undefined,[],false,"Hola Mar!"),/INVALID_NATIVE_DM_CONTEXT/);
+});
