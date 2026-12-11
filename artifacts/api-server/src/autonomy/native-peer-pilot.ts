@@ -1,22 +1,20 @@
-import {randomUUID} from "node:crypto";
 import {db} from "@workspace/db";
 import {sql} from "drizzle-orm";
-import {SaveUniverseBody,type CharacterDecision} from "@workspace/api-zod";
-import {readUniverse,writeUniverse} from "../lib/universeRepository";
+import {SaveUniverseBody} from "@workspace/api-zod";
+import {readUniverse} from "../lib/universeRepository";
 import {kindroidPeerGroupProvider} from "../ai-engine/kindroid";
 import {sendKindroidSocialGroupContext,withGroupLock} from "../ai-engine/kindroid-social-group";
 import {orderedBridgeKinId} from "../ai-engine/echo-bridge-dm";
-import {MAR,NOAH,PEER_GROUP,peerPilot,peerJobKey,peerThreadHash,peerContext,peerAnswer,peerHash,type PeerPilot} from "../ai-engine/native-peer-pilot-policy";
+import {MAR,NOAH,PEER_GROUP,peerPilot,peerJobKey,peerSourceAvailable,peerGroupHash,PEER_ECHO_GROUP,peerContext,peerAnswer,peerHash,type PeerPilot} from "../ai-engine/native-peer-pilot-policy";
 import {AUTONOMY_LIVE_EXECUTION_ENABLED,isAutonomyOwnerAuthorized} from "./constants";
 import {reserveDryRun} from "./repository";
-import {applyAutonomyDecision} from "./executor";
+import {notifyNewGroupMessage} from "../lib/group-push-dispatch";
 
 type Job={phase:number;status:string;thread_hash:string;run_id:number|null;answer:string|null;updated_at:Date|string};
 type Query=Pick<typeof db,"execute">;
 const scope=(p:PeerPilot,characterId:string)=>({...p,characterId});
 const runKey=(p:PeerPilot,phase:number)=>"native-peer-pilot:"+peerJobKey(p)+":"+phase;
 const actor=(phase:number)=>phase===0?MAR:NOAH;
-const receiver=(phase:number)=>phase===0?NOAH:MAR;
 function enabled(p:PeerPilot){
  const current=peerPilot();
  return !!current&&peerJobKey(current)===peerJobKey(p)&&AUTONOMY_LIVE_EXECUTION_ENABLED&&isAutonomyOwnerAuthorized(p.ownerId);
@@ -38,15 +36,23 @@ async function allowed(q:Query,p:PeerPilot,ownRun:number|null=null){
  LIMIT 1 FOR SHARE OF o,m,n,pm,pn`);
  return result.rows.length===1;
 }
+async function groupHistory(q:Query,p:PeerPilot){
+ const g=await q.execute(sql`SELECT id FROM echo_group_conversations WHERE owner_id=${p.ownerId} AND universe_id=${p.universeId} AND id=${PEER_ECHO_GROUP} AND kindroid_group_id=${PEER_GROUP}
+ AND scene_observer_enabled=true AND jsonb_array_length(participant_ids)=2 AND participant_ids ? ${MAR} AND participant_ids ? ${NOAH} AND (autonomy_claim_until IS NULL OR autonomy_claim_until<now()) FOR UPDATE`);
+ if(g.rows.length!==1)return;
+ const r=await q.execute(sql`SELECT id,sender_id,body,created_at,attachments FROM echo_group_messages WHERE owner_id=${p.ownerId} AND universe_id=${p.universeId} AND group_id=${PEER_ECHO_GROUP} ORDER BY created_at DESC,id DESC LIMIT 32`);
+ return peerGroupHash(r.rows as Array<{id:unknown;sender_id:unknown;body:unknown;created_at:unknown;attachments?:unknown}>);
+}
 async function context(p:PeerPilot,ownRun:number|null=null){
  if(!await allowed(db,p,ownRun))return;
  const snapshot=await readUniverse(p.ownerId,p.universeId);
  if((snapshot.state as {settings?:{autonomyPaused?:boolean}}|null)?.settings?.autonomyPaused)return;
  const parsed=SaveUniverseBody.safeParse({state:snapshot.state,expectedRevision:snapshot.revision});
  if(!parsed.success)return;
- const state=parsed.data.state,hash=peerThreadHash(state,p);
+ if(!peerSourceAvailable(parsed.data.state,p))return;
+ const hash=await groupHistory(db,p);
  if(!hash)return;
- return {state,revision:snapshot.revision,hash};
+ return {revision:snapshot.revision,hash};
 }
 async function readJob(p:PeerPilot){
  const q=await db.execute(sql`SELECT phase,status,thread_hash,run_id,answer,updated_at FROM echo_native_peer_pilot WHERE owner_id=${p.ownerId} AND universe_id=${p.universeId} AND job_key=${peerJobKey(p)}`);
@@ -67,19 +73,29 @@ async function deliver(p:PeerPilot,j:Job){
  const ctx=await context(p,j.run_id);
  if(!ctx)return; // permission or pending unrelated turn: keep checkpoint, never regenerate
  if(ctx.hash!==j.thread_hash){await stop(p,j,"blocked","PEER_THREAD_CHANGED");return;}
- const decision:CharacterDecision={action:"draft",situation:"dm",text:j.answer,reason:"Native private peer DM",suggestedDelayMinutes:0,galleryPhotoId:null,reaction:null,contextSections:[]};
  const messageId="peer_pilot_"+peerHash(peerJobKey(p)+":"+j.phase).slice(0,40);
- let first=true;
- const mutation=applyAutonomyDecision(ctx.state,actor(j.phase),{situation:"dm",recipientId:receiver(j.phase),reasonCode:"OPPORTUNITY_SELECTED",reason:"Authorized native peer pilot",localHour:0,timezone:"UTC"},decision,new Date(),()=>{if(first){first=false;return messageId;}return randomUUID();});
- const nextHash=peerThreadHash(mutation.state,p);
- if(!mutation.changed||!nextHash||!mutation.state.messages.some(m=>m.id===messageId))throw Error("PEER_MUTATION_INVALID");
- await writeUniverse(p.ownerId,mutation.state as unknown as Record<string,unknown>,ctx.revision,p.universeId,async tx=>{
+ const committed=await db.transaction(async tx=>{
   const row=await tx.execute(sql`SELECT 1 FROM echo_native_peer_pilot WHERE owner_id=${p.ownerId} AND universe_id=${p.universeId} AND job_key=${peerJobKey(p)} AND phase=${j.phase} AND status='saved' FOR UPDATE`);
-  if(!row.rows.length||!await allowed(tx,p,j.run_id))throw Error("PEER_SCOPE_CHANGED");
-  const run=await tx.execute(sql`UPDATE echo_ai_autonomy_runs SET status='executed',action='draft',situation='dm',target_id=${receiver(j.phase)},model='kindroid',context_hash=${j.thread_hash},finished_at=now(),updated_at=now() WHERE owner_id=${p.ownerId} AND universe_id=${p.universeId} AND id=${j.run_id} AND character_id=${actor(j.phase)} AND status='running' RETURNING id`);
+  if(!row.rows.length||!await allowed(tx,p,j.run_id))return false;
+  const currentHash=await groupHistory(tx,p);
+  if(!currentHash||currentHash!==j.thread_hash)return false;
+  const universe=await tx.execute(sql`SELECT state,revision FROM echo_universes WHERE owner_id=${p.ownerId} AND universe_id=${p.universeId} AND archived_at IS NULL AND deleted_at IS NULL FOR SHARE`);
+  const saved=universe.rows[0];
+  const parsed=SaveUniverseBody.safeParse({state:saved?.state,expectedRevision:saved?.revision});
+  if(!parsed.success||!peerSourceAvailable(parsed.data.state,p)||(saved?.state as {settings?:{autonomyPaused?:boolean}})?.settings?.autonomyPaused)return false;
+  const inserted=await tx.execute(sql`INSERT INTO echo_group_messages(owner_id,universe_id,id,group_id,sender_id,body,read_by,attachments)
+  VALUES(${p.ownerId},${p.universeId},${messageId},${PEER_ECHO_GROUP},${actor(j.phase)},${j.answer},${JSON.stringify([actor(j.phase)])}::jsonb,'[]'::jsonb)
+  ON CONFLICT DO NOTHING RETURNING id`);
+  if(!inserted.rows.length)throw Error("PEER_MESSAGE_ALREADY_EXISTS");
+  const nextHash=await groupHistory(tx,p);
+  if(!nextHash)throw Error("PEER_GROUP_UNAVAILABLE");
+  const run=await tx.execute(sql`UPDATE echo_ai_autonomy_runs SET status='executed',action='draft',situation='group_dm',target_id=${messageId},model='kindroid',context_hash=${j.thread_hash},finished_at=now(),updated_at=now() WHERE owner_id=${p.ownerId} AND universe_id=${p.universeId} AND id=${j.run_id} AND character_id=${actor(j.phase)} AND status='running' RETURNING id`);
   if(!run.rows.length)throw Error("PEER_RUN_UNAVAILABLE");
   await tx.execute(sql`UPDATE echo_native_peer_pilot SET phase=phase+1,status=${j.phase===1?"committed":"ready"},thread_hash=${nextHash},answer=NULL,run_id=NULL,updated_at=now() WHERE owner_id=${p.ownerId} AND universe_id=${p.universeId} AND job_key=${peerJobKey(p)} AND phase=${j.phase} AND status='saved'`);
+  await tx.execute(sql`UPDATE echo_group_conversations SET last_autonomy_at=now(),updated_at=now() WHERE owner_id=${p.ownerId} AND universe_id=${p.universeId} AND id=${PEER_ECHO_GROUP}`);
+  return true;
  });
+ if(committed)void notifyNewGroupMessage({ownerId:p.ownerId,universeId:p.universeId,groupId:PEER_ECHO_GROUP,senderId:actor(j.phase),messageId}).catch(()=>{});
 }
 async function run(p:PeerPilot){
  let j=await readJob(p);
