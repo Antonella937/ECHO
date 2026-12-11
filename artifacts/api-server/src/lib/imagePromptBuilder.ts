@@ -1,9 +1,9 @@
 import type { ImageGenerationStyle } from './imageGenerationProvider';
 
 export const imageStyleInstructions: Record<ImageGenerationStyle, string> = {
-  natural: 'Natural candid photorealism, subtle authentic skin texture and fine pores, even believable skin rendering, soft natural tonal transitions and believable lighting.',
-  phone: 'Photorealistic smartphone snapshot, spontaneous framing, realistic flash or ambient light, subtle digital noise.',
-  analog: 'Photorealistic 35mm film photography, fine film grain, organic colors, authentic analog exposure.',
+  natural: 'ECHO RAW: candid everyday documentary photograph, subtle authentic skin texture and fine pores, directional available light, natural tonal variation, physically plausible deep shadows and depth when the scene calls for them. Prefer scene-appropriate white balance and a lived-in environment rather than staged decor; avoid default golden warmth, magazine-perfect retouching and uniformly bright studio lighting. Follow explicit scene lighting and composition.',
+  phone: 'ECHO RAW: photorealistic smartphone snapshot, spontaneous framing, ordinary lived-in backgrounds, realistic direct flash or ambient light with natural shadow falloff, subtle digital noise and occasional optical softness when plausible. Avoid automatic warm grading, studio fill light, beauty filters and excessive background blur. Follow explicit scene lighting and composition.',
+  analog: 'ECHO RAW: photorealistic 35mm documentary film photography, fine organic film grain, scene-appropriate colors, authentic analog exposure, directional light and dimensional shadows. No automatic sepia or warm filter, glossy commercial retouching or artificial vintage damage. Follow explicit scene lighting and composition.',
   editorial: 'Photorealistic editorial fashion photography, professional but believable lighting, realistic skin and anatomy.',
   cinematic: 'Photorealistic cinematic still, dramatic naturalistic light, deep shadows, realistic proportions.',
 };
