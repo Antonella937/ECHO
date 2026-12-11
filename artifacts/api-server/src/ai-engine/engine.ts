@@ -34,7 +34,7 @@ export async function previewDecision(provider: TextProvider, state: SocialState
   const dialogueLanguage = typeof characterLanguage === 'string' && ['es','en','pt','fr','de','it','ko','ja','zh'].includes(characterLanguage)
     ? characterLanguage : language;
   const excludePrivateRecall = allowTextPublication && !["dm", "dm_reaction"].includes(input.situation);
-  const context = buildCharacterContext(state, parsedInput.data, now, vision, historical, excludePrivateRecall);
+  const context = buildCharacterContext(state, parsedInput.data, now, vision, historical, excludePrivateRecall, mode === 'live_dm_reply' && provider.name === 'kindroid' ? provider.nativeDmPrompt : undefined);
   // A narrowly scoped, opt-in media affordance. The model chooses whether it fits;
   // never instruct other characters to offer images, and never promise an attachment
   // while the paid sketch feature is disabled.
