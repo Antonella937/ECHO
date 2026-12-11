@@ -234,3 +234,15 @@ test("native peer spectator history is independent of individual DM storage",()=
  state.messages=[];
  assert.equal(peerSourceAvailable(state,p),false);
 });
+
+
+import {narratedCameraShot,cameraScene} from "../src/autonomy/dm-camera-policy";
+test("narrated native selfie is detected with immediate visual context but not a promise or forwarded media",()=>{
+ const reply="*I lean back in the practice room hallway.*\n\nOkay.\n\n*I run my hand over the shaved line.*\n\n*I add a quick selfie of me winking, feeling infinitely more confident now.*\n\nChairman approves.";
+ assert.match(narratedCameraShot(reply)??"",/selfie of me winking/);
+ assert.match(cameraScene(reply)??"",/practice room hallway/);
+ assert.match(cameraScene(reply)??"",/shaved line/);
+ for(const s of ["I will send a selfie tomorrow.","I might take a selfie.","I wish I took a selfie.","I forward a mirror selfie.","I send an old selfie.","I send a selfie from my gallery.","*I add a quick gif of a puppy.*","You take a selfie.","I send a photo.","Should I take a selfie?","I took a selfie yesterday."])assert.equal(narratedCameraShot(s),null,s);
+ assert.ok(narratedCameraShot("*I snap a quick mirror selfie.*"));
+ assert.ok(narratedCameraShot("*Me saco una selfie.*"));
+});
