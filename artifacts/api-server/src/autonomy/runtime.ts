@@ -1,3 +1,4 @@
+import {scanGroupCamera} from "./group-camera-delivery";
 import {scanNarratedNativeDmPhotos} from "./dm-camera-delivery";
 import {scanNativePeerPilot} from "./native-peer-pilot";
 import {scanNativePhotoOutreach} from "./native-photo-outreach";
@@ -711,7 +712,7 @@ export function startAutonomyBackgroundWorker() {
   const cameraWorker=startAutonomyWorker({
     enabled: AUTONOMY_LIVE_EXECUTION_ENABLED && !!process.env.ECHO_NARRATED_NATIVE_PHOTOS_CUTOVER_AT,
     intervalMs: 30_000,
-    tick: async()=>{await scanNarratedNativeDmPhotos();return {status:"completed",evaluated:0,executed:0,noAction:0,failed:0};},
+    tick: async()=>{await scanNarratedNativeDmPhotos().catch(()=>logger.warn("Native DM camera scan unavailable"));await scanGroupCamera().catch(()=>logger.warn("Native group camera scan unavailable"));return {status:"completed",evaluated:0,executed:0,noAction:0,failed:0};},
     onError: code=>logger.warn({code},"Native DM photo worker failed"),
   });
   return { started: socialWorker.started || dmWorker.started || cameraWorker.started, stop: () => { socialWorker.stop(); dmWorker.stop(); cameraWorker.stop(); } };

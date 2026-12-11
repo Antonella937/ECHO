@@ -246,3 +246,18 @@ test("narrated native selfie is detected with immediate visual context but not a
  assert.ok(narratedCameraShot("*I snap a quick mirror selfie.*"));
  assert.ok(narratedCameraShot("*Me saco una selfie.*"));
 });
+
+
+import {existingPhotoIntent,selectExistingChatPhoto,defaultCameraPermissions} from "../src/autonomy/dm-gallery-selection";
+test("existing photo selection never guesses or substitutes a new capture",()=>{
+ const old="*I send a saved mirror selfie from my gallery.*";
+ assert.ok(existingPhotoIntent(old));
+ assert.equal(existingPhotoIntent("*I add a quick selfie of me winking.*"),null);
+ assert.equal(existingPhotoIntent("*I forward an old mirror selfie.*"),null);
+ const base={id:"a",path:"/objects/r2/example",kind:"chat_gallery" as const,note:"Mirror selfie",scene:"A person takes a selfie in a mirror",setting:"",activities:[]};
+ assert.equal(selectExistingChatPhoto(old,[base])?.id,"a");
+ assert.equal(selectExistingChatPhoto(old,[base,{...base,id:"b"}]),null);
+ assert.equal(selectExistingChatPhoto(old,[{...base,kind:"published_memory"}]),null);
+ assert.equal(selectExistingChatPhoto(old,[{...base,note:"coffee",scene:"coffee"}]),null);
+ assert.deepEqual(defaultCameraPermissions,{galleryEnabled:false,generationEnabled:false});
+});

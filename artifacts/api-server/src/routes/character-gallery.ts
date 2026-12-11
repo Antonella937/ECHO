@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { z } from "zod";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db, echoCharacterGalleryTable, echoUniversesTable, echoMediaTable } from "@workspace/db";
 import { requireAuth } from "../middlewares/requireAuth";
 import { visionService } from "../vision/service";
@@ -18,6 +18,25 @@ async function belongs(ownerId: string, universeId: string, characterId: string)
   const rows = await db.select({ state: echoUniversesTable.state }).from(echoUniversesTable).where(and(eq(echoUniversesTable.ownerId, ownerId),eq(echoUniversesTable.universeId, universeId))).limit(1);
   return Array.isArray(rows[0]?.state?.characters) && (rows[0].state.characters as Array<{id?:string;archived?:boolean}>).some(c => c.id === characterId && !c.archived);
 }
+const cameraSettings=scope.extend({galleryEnabled:z.boolean(),generationEnabled:z.boolean()}).strict();
+router.get("/character-gallery/camera-settings",async(req,res):Promise<void>=>{
+ const p=scope.safeParse(req.query);if(!p.success){res.status(400).json({error:"INVALID_CAMERA_SCOPE"});return;}
+ try{
+  const {universeId,characterId}=p.data,ownerId=req.userId!;
+  if(!await belongs(ownerId,universeId,characterId)){res.status(404).json({error:"CHARACTER_NOT_FOUND"});return;}
+  const r=await db.execute(sql`SELECT gallery_enabled,generation_enabled FROM echo_character_camera_preferences WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId}`);
+  res.setHeader("Cache-Control","private, no-store");res.json({galleryEnabled:r.rows[0]?.gallery_enabled===true,generationEnabled:r.rows[0]?.generation_enabled===true});
+ }catch{res.status(503).json({error:"CAMERA_SETTINGS_UNAVAILABLE"});}
+});
+router.put("/character-gallery/camera-settings",async(req,res):Promise<void>=>{
+ const p=cameraSettings.safeParse(req.body);if(!p.success){res.status(400).json({error:"INVALID_CAMERA_SETTINGS"});return;}
+ try{
+  const {universeId,characterId,galleryEnabled,generationEnabled}=p.data,ownerId=req.userId!;
+  if(!await belongs(ownerId,universeId,characterId)){res.status(404).json({error:"CHARACTER_NOT_FOUND"});return;}
+  await db.execute(sql`INSERT INTO echo_character_camera_preferences(owner_id,universe_id,character_id,gallery_enabled,generation_enabled) VALUES(${ownerId},${universeId},${characterId},${galleryEnabled},${generationEnabled}) ON CONFLICT(owner_id,universe_id,character_id) DO UPDATE SET gallery_enabled=excluded.gallery_enabled,generation_enabled=excluded.generation_enabled,updated_at=now()`);
+  res.json({galleryEnabled,generationEnabled});
+ }catch{res.status(503).json({error:"CAMERA_SETTINGS_UNAVAILABLE"});}
+});
 router.get("/character-gallery", async (req,res):Promise<void> => {
   const parsed=scope.safeParse(req.query);
   if(!parsed.success){res.status(400).json({error:"INVALID_GALLERY_SCOPE"});return;}

@@ -1,3 +1,4 @@
+import {enqueueGroupCamera} from "./group-camera-delivery";
 import {approvedPublicCanon,directPublicEvidence} from "../lib/public-web-canon";
 import { groupSharedMediaEvidence, sharedMediaAttachments, withSharedMediaEvidence } from "../ai-engine/hybrid-media";
 import { sharedChannel, generateSharedKindroid, hasSharedChannelBinding } from "../ai-engine/hybrid-shared-channel";
@@ -299,6 +300,7 @@ export async function runGroupAutonomyOnce(ownerId: string, universeId: string, 
       ))
       RETURNING id`);
       if(attachment&&!result.rows.length)throw Error("STALE_CONVERSATION");
+      if(result.rows.length&&linkedKinId&&kindroidGroupId&&!mixed&&!attachment)await enqueueGroupCamera(tx,{ownerId,universeId,groupId,messageId:String(result.rows[0].id),characterId:speakerId},text,participantIds);
       return result;
     });
     if (!inserted.rows.length) return { status: "skipped", reason: "STALE_CONVERSATION" };
