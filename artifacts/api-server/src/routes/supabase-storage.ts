@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { logger } from "../lib/logger";
+import {localMediaEnabled,fetchLocalMedia} from "../lib/localMediaStorage";
 import { configuredR2, signR2Request } from "../lib/cloudflareR2";
 import { Router, type IRouter } from "express";
 import { db, echoMediaTable, pool } from "@workspace/db";
@@ -23,6 +24,7 @@ const validPath = (path: string) => /^\/objects\/(?:uploads|r2)\/[0-9a-f-]{36}$/
 const isR2Path = (path: string) => path.startsWith("/objects/r2/");
 const useR2 = () => process.env.ECHO_STORAGE_PROVIDER === "r2";
 export const fetchStored = (path: string, range?: string, timeoutMs = 30000) => {
+  if (localMediaEnabled()) return fetchLocalMedia(path,range);
   if (isR2Path(path)) {
     const config = configuredR2();
     if (!config) throw Error("R2_NOT_CONFIGURED");
@@ -199,6 +201,9 @@ export function createSupabaseStorageRouter(): IRouter {
       res.status(400).json({ error: "INVALID_MEDIA", reason }); return;
     }
     try {
+      // Local signed-upload support must be enabled separately after validation.
+      // Never silently send a local deployment upload to legacy cloud storage.
+      if (localMediaEnabled()) {res.status(503).json({error:"LOCAL_UPLOAD_NOT_READY"});return;}
       if (useR2()) {
         const r2 = configuredR2();
         if (!r2) throw Error("R2_NOT_CONFIGURED");
@@ -381,6 +386,7 @@ export function createSupabaseStorageRouter(): IRouter {
       // video to download through the photo queue. Issue an object-specific,
       // short-lived signed GET only AFTER the existing authorization checks.
       if (query.playback === "video") {
+        if(localMediaEnabled()){res.status(422).json({error:"NATIVE_VIDEO_UNAVAILABLE"});return;}
         if (!isR2Path(objectPath)) { res.status(422).json({error:"NATIVE_VIDEO_UNAVAILABLE"}); return; }
         const r2 = configuredR2();
         if (!r2) throw Error("R2_NOT_CONFIGURED");
@@ -395,7 +401,7 @@ export function createSupabaseStorageRouter(): IRouter {
       // Opt-in direct R2 delivery: authorization above still runs on every API
       // request, but the large response body bypasses Render bandwidth.
       // Keep disabled until R2 GET CORS and Safari/desktop tests pass.
-      if (isR2Path(objectPath) && process.env.ECHO_R2_DIRECT_READS === "true") {
+      if (!localMediaEnabled() && isR2Path(objectPath) && process.env.ECHO_R2_DIRECT_READS === "true") {
         const r2 = configuredR2();
         if (!r2) throw Error("R2_NOT_CONFIGURED");
         res.setHeader("Cache-Control", "private, no-store");

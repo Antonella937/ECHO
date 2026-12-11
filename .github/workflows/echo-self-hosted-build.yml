@@ -3,6 +3,11 @@ on:
   pull_request:
     paths:
       - 'deploy/self-hosted/**'
+      - 'artifacts/api-server/src/lib/localMediaStorage.ts'
+      - 'artifacts/api-server/src/scripts/export-portable-media.ts'
+      - 'artifacts/api-server/src/routes/supabase-storage.ts'
+      - 'artifacts/api-server/src/lib/generatedImageStorage.ts'
+      - 'artifacts/api-server/tests/local-media-storage.test.ts'
       - '.dockerignore'
       - '.github/workflows/echo-self-hosted-build.yml'
       - 'artifacts/api-server/src/index.ts'
@@ -30,3 +35,7 @@ jobs:
           cd deploy/self-hosted
           docker compose --env-file staging.env run --rm --no-deps --entrypoint sh api -c 'test -s /app/artifacts/api-server/dist/index.mjs'
           docker compose --env-file staging.env run --rm --no-deps --entrypoint sh web -c 'test -s /srv/index.html && test -s /srv/sw.js'
+      - name: Run offline local storage tests
+        run: |
+          cd deploy/self-hosted
+          docker compose --env-file staging.env run --rm --no-deps --entrypoint sh api -c 'pnpm --filter @workspace/api-server run test:local-media'

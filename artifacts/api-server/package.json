@@ -21,7 +21,9 @@
     "test:world-journals": "tsx --test tests/world-journal-audience.test.ts",
     "test:message-sync": "tsx --test tests/message-deletion-sync.test.ts",
     "test:autonomy": "tsx --test tests/autonomy.test.ts",
-    "test:kindroid-groups": "tsx --test tests/kindroid-groups.test.ts"
+    "test:kindroid-groups": "tsx --test tests/kindroid-groups.test.ts",
+    "test:local-media": "tsx --test tests/local-media-storage.test.ts",
+    "export:portable-media": "tsx src/scripts/export-portable-media.ts"
   },
   "dependencies": {
     "@clerk/express": "^2.1.86",
