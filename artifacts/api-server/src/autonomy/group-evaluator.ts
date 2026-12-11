@@ -44,7 +44,11 @@ export async function evaluateGroupAutonomy(ownerId: string, universeId: string,
     (previousReply ? (last?.id !== previousReply.id || last.sender_id !== previousReply.speakerId || replies.some(row=>row.sender_id===primaryId)) : ownerIndex!==0))) {
     return { speakerId: null, reason: "GROUP_MESSAGE_SUPERSEDED" };
   }
-  const linkedSpeakers = replyToMessageId && !useKyrune && !mixed ? await db.execute(sql`SELECT character_id FROM echo_kindroid_character_links
+  // Explicit avatar taps in an observer-enabled, manually controlled native group
+  // can use the direct-reply opt-in without enabling background autonomy.
+  const manualNativeAvatar = sceneMode && !!preferredSpeakerId && group.scene_turn_mode === "manual" &&
+    typeof group.kindroid_group_id === "string" && !useKyrune && !mixed;
+  const linkedSpeakers = (replyToMessageId || manualNativeAvatar) && !useKyrune && !mixed ? await db.execute(sql`SELECT character_id FROM echo_kindroid_character_links
     WHERE owner_id = ${ownerId} AND universe_id = ${universeId} AND enabled = true`) : null;
   const linkedIds = linkedSpeakers && new Set(linkedSpeakers.rows.map(row => row.character_id));
   const candidates = (state.characters ?? []).filter(c =>
@@ -54,7 +58,7 @@ export async function evaluateGroupAutonomy(ownerId: string, universeId: string,
       id: c.id, archived: c.archived, // An explicitly started spectator scene opts the GROUP into conversation.
       // It must not depend on unrelated spontaneous feed/DM opt-ins.
       // Preserve explicit character-level autonomy disablement (e.g. the owner's avatar).
-      enabled: sceneMode || replyToMessageId ? control?.enabled !== false : control?.enabled === true,
+      enabled: manualNativeAvatar ? (control?.enabled !== false || control?.directReplyEnabled === true) : sceneMode || replyToMessageId ? control?.enabled !== false : control?.enabled === true,
       // An explicit group turn is governed by scene and character participation.
       dmEnabled: sceneMode || Boolean(replyToMessageId) || (ownerTurn ? control?.enabled === true : control?.dmEnabled === true),
       sleeping: !replyToMessageId && /\b(sleep|sleeping|dormir|durmiendo|descansando)\b/i.test(c.configuration?.currentState?.activity ?? ""),
