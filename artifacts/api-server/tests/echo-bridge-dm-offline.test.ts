@@ -122,6 +122,7 @@ test("native DM keeps the original prompt when the generic character context exc
  const seed=createSeedState(), actor=seed.characters.find(c=>c.id==="mar")!;
  actor.configuration=defaultCharacterConfig(actor);
  const state=SaveUniverseBody.parse({state:seed,expectedRevision:1}).state;
+ state.primaryCharacterId="nela";
  const mar=state.characters.find(c=>c.id==="mar")!,owner=state.primaryCharacterId;
  assert.ok(owner);
  const now=new Date("2026-12-10T01:00:00Z");
