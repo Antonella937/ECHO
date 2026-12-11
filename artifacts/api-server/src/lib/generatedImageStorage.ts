@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { db, echoMediaTable } from '@workspace/db';
+import { localMediaEnabled,saveLocalMedia } from './localMediaStorage';
 import { validMediaHeader } from './mediaSafety';
 import { configuredR2, signR2Request } from './cloudflareR2';
 
@@ -8,6 +9,13 @@ type ImageMime = 'image/png' | 'image/jpeg' | 'image/webp';
 /** Private generated image storage. Called only after an authenticated, budgeted generation. */
 export async function saveGeneratedImage(ownerId: string, bytes: Buffer, mimeType: ImageMime): Promise<string> {
   validateGeneratedImage(bytes, mimeType);
+  if (localMediaEnabled()) {
+    // Keep the existing logical path format for clients and database references.
+    const objectPath = `/objects/r2/${randomUUID()}`;
+    await saveLocalMedia(objectPath, bytes, mimeType);
+    await db.insert(echoMediaTable).values({ownerId, objectPath});
+    return objectPath;
+  }
   if (process.env.ECHO_STORAGE_PROVIDER === 'r2') {
     const r2 = configuredR2();
     if (!r2) throw Error('R2_NOT_CONFIGURED');
