@@ -222,6 +222,7 @@ test('older recorded memories are recalled by topic without rewriting the stored
 
 test('native incoming DM uses the exact prebuilt prompt without oversized generic context', async () => {
   const s = fixture();
+  s.primaryCharacterId='nela';
   const actor = s.characters.find(c => c.id === 'mar')!;
   actor.configuration!.memory.permanent = Array.from({length: 30}, (_,i) => ({
     id: 'oversized-'+i, text: 'x'.repeat(5900), targetId: null, kind: 'manual' as const,
