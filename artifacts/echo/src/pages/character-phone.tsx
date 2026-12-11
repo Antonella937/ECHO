@@ -368,7 +368,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
                 <span className="block truncate text-xs text-white/70">{displayTrack ? displayTrack.artistName||(playing?(es?'Reproduciendo':'Now playing'):(es?'Último tema':'Last played')) : (es ? 'Biblioteca' : 'Library')}</span></span>
               </button>
       ),
-      pulse: tile(titles.pulse, <span aria-hidden="true" className="phone-app-letter">p</span>, 'pulse', dock),
+      pulse: tile(titles.pulse, <svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d="M7.5 20V5.5m0 5.5a5 5 0 1 1 10 0 5 5 0 0 1-10 0"/></svg>, 'pulse', dock),
       notes: tile(titles.notes, <StickyNote size={20} />, 'notes', dock),
       diary: tile(titles.diary, <LockKeyhole size={20} />, 'diary', dock),
       calendar: tile(titles.calendar, <CalendarDays size={20} />, 'calendar', dock),
@@ -387,7 +387,7 @@ function PhoneView({ account, ownerKey, universeId, isActive }: {
       mood: tile(titles.mood, <Smile size={20}/>, 'mood', dock),
       countdown: tile(titles.countdown, <Heart size={20}/>, 'countdown', dock),
       pregnancy: tile(titles.pregnancy,<Moon size={20}/>,'pregnancy',dock),
-      echo: <button type="button" aria-label="ECHO" className="flex w-full min-w-0 flex-col items-center gap-1.5 text-center" onClick={()=>{if(!isActive) actions.switchIdentity(account.id); navigate('/');}}><span className={appIcon}><span aria-hidden="true" className="phone-app-letter">e</span></span>{!dock&&<span className="text-xs">ECHO</span>}</button>,
+      echo: <button type="button" aria-label="ECHO" className="flex w-full min-w-0 flex-col items-center gap-1.5 text-center" onClick={()=>{if(!isActive) actions.switchIdentity(account.id); navigate('/');}}><span className={appIcon}><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d="M6.5 12h11a5.5 5.5 0 1 0-1.6 4.4"/></svg></span>{!dock&&<span className="text-xs">ECHO</span>}</button>,
       gallery: tile(titles.gallery, <Image size={21} />, 'gallery', dock),
       music: tile(titles.music, <Music2 size={20} />, 'music', dock),
     };
