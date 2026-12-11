@@ -183,7 +183,7 @@ test("private photo outreach never overtakes an unanswered human turn or another
 });
 
 
-import {MAR,NOAH,PEER_GROUP,peerPilot,peerJobKey,peerPilotPair,peerThreadHash,peerAnswer,peerContext} from "../src/ai-engine/native-peer-pilot-policy";
+import {MAR,NOAH,PEER_GROUP,peerPilot,peerJobKey,peerPilotPair,peerThreadHash,peerAnswer,peerContext,peerGroupHash,peerSourceAvailable,PEER_ECHO_GROUP} from "../src/ai-engine/native-peer-pilot-policy";
 test("native peer pilot is exact owner, pair, group, source and expiry scoped",()=>{
  const p={ownerId:scope.ownerId,universeId:"primary",sourceId:"bridge_reply_"+"a".repeat(40),expiresAt:"2026-12-10T02:00:00Z"};
  const now=Date.parse("2026-12-10T01:00:00Z");
@@ -215,4 +215,22 @@ test("peer anchor excludes unrelated messages and rejects missing source",()=>{
  state.messages.push({...row,id:"other",senderId:NOAH});assert.equal(peerThreadHash(state,p),hash);
  pair.text="edited";assert.notEqual(peerThreadHash(state,p),hash);
  state.messages.shift();assert.equal(peerThreadHash(state,p),undefined);
+});
+
+test("native peer spectator history is independent of individual DM storage",()=>{
+ const state=SaveUniverseBody.parse({state:createSeedState(),expectedRevision:1}).state;
+ state.primaryCharacterId="nela";
+ state.characters.find(c=>c.id==="mar")!.id=MAR;
+ state.characters.find(c=>c.id==="noah")!.id=NOAH;
+ const p={ownerId:"owner",universeId:"primary",sourceId:"bridge_reply_"+"a".repeat(40),expiresAt:"2026-12-10T02:00:00Z"};
+ state.messages=[{id:p.sourceId,threadId:"owner",senderId:MAR,recipientId:"nela",text:"I will tell Noah",createdAt:new Date("2026-12-10T01:00:00Z"),storyId:null,postId:null,readBy:[MAR],origin:"autonomy"}];
+ assert.equal(PEER_ECHO_GROUP,"group_kindroid_mar_noah");
+ assert.equal(peerSourceAvailable(state,p),true);
+ assert.equal(peerThreadHash(state,p),undefined);
+ const rows=[{id:"group-turn",sender_id:MAR,body:"Hi",created_at:"2026-12-10T01:01:00Z",attachments:[]}];
+ const hash=peerGroupHash(rows);
+ assert.notEqual(peerGroupHash([...rows,{...rows[0],id:"reply",sender_id:NOAH}]),hash);
+ assert.notEqual(peerGroupHash([{...rows[0],body:"Edited"}]),hash);
+ state.messages=[];
+ assert.equal(peerSourceAvailable(state,p),false);
 });
