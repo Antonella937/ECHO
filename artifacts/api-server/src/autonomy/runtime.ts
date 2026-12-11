@@ -1,3 +1,4 @@
+import {scanNarratedNativeDmPhotos} from "./dm-camera-delivery";
 import {scanNativePeerPilot} from "./native-peer-pilot";
 import {scanNativePhotoOutreach} from "./native-photo-outreach";
 import {scanAutonomousAffection} from "./phone-affection-runtime";
@@ -707,5 +708,11 @@ export function startAutonomyBackgroundWorker() {
     },
     onError: (code) => logger.warn({ code }, "Autonomy worker tick failed"),
   });
-  return { started: socialWorker.started || dmWorker.started, stop: () => { socialWorker.stop(); dmWorker.stop(); } };
+  const cameraWorker=startAutonomyWorker({
+    enabled: AUTONOMY_LIVE_EXECUTION_ENABLED && !!process.env.ECHO_NARRATED_NATIVE_PHOTOS_CUTOVER_AT,
+    intervalMs: 30_000,
+    tick: async()=>{await scanNarratedNativeDmPhotos();return {status:"completed",evaluated:0,executed:0,noAction:0,failed:0};},
+    onError: code=>logger.warn({code},"Native DM photo worker failed"),
+  });
+  return { started: socialWorker.started || dmWorker.started || cameraWorker.started, stop: () => { socialWorker.stop(); dmWorker.stop(); cameraWorker.stop(); } };
 }
