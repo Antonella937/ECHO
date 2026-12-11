@@ -7,6 +7,8 @@ import { paidImageGenerationActivated } from "../lib/imageGenerationActivation";
 import { generateCharacterImage } from "../lib/imageGenerationService";
 import { buildCharacterImagePrompt } from "../lib/imagePromptBuilder";
 import { cameraScene } from "./dm-camera-policy";
+import { existingPhotoIntent,selectExistingChatPhoto } from "./dm-gallery-selection";
+import { loadChatPhotoChoices,claimChatPhoto } from "../lib/chat-photo-choices";
 import { isAutonomyLiveExecutionEnabled,isAutonomyOwnerAuthorized } from "./constants";
 import { orderedBridgeKinId } from "../ai-engine/echo-bridge-dm";
 import { createHash } from "node:crypto";
@@ -14,8 +16,7 @@ import { createHash } from "node:crypto";
 export async function deliverNarratedDmPhoto(input: {
   ownerId: string; universeId: string; characterId: string; messageId: string;
 }) {
-  if (process.env.ECHO_NARRATED_DM_PHOTOS_OWNER_ID !== input.ownerId ||
-      !canGenerateImages(input.ownerId) || !paidImageGenerationActivated() || !process.env.FAL_KEY) return;
+  if (process.env.ECHO_NARRATED_DM_PHOTOS_OWNER_ID !== input.ownerId || !isAutonomyLiveExecutionEnabled() || !isAutonomyOwnerAuthorized(input.ownerId)) return;
   const { ownerId, universeId, characterId, messageId } = input;
   const scope = and(eq(echoUniversesTable.ownerId, ownerId), eq(echoUniversesTable.universeId, universeId));
   const [universe] = await db.select().from(echoUniversesTable).where(scope).limit(1);
@@ -26,8 +27,9 @@ export async function deliverNarratedDmPhoto(input: {
   const message = parsed.data.messages.find(item => item.id === messageId && item.senderId === characterId &&
     item.recipientId === parsed.data.primaryCharacterId && item.origin === "autonomy");
   if (!sender || !message || message.storyId || message.historyOnly || message.hiddenForIds?.includes(message.recipientId) || message.attachments?.some(item => item.type === "image")) return;
-  const scene = cameraScene(message.text);
-  if (!scene) return;
+  const existing = existingPhotoIntent(message.text);
+  const scene = existing ? null : cameraScene(message.text);
+  if (!existing && !scene) return;
   const linked = await db.execute(sql`SELECT 1 FROM echo_kindroid_character_links k JOIN echo_ai_autonomy_owners o ON o.owner_id=k.owner_id
     JOIN echo_ai_autonomy_characters c ON c.owner_id=k.owner_id AND c.universe_id=k.universe_id AND c.character_id=k.character_id
     WHERE k.owner_id=${ownerId} AND k.universe_id=${universeId} AND k.character_id=${characterId} AND k.enabled=true
@@ -35,6 +37,31 @@ export async function deliverNarratedDmPhoto(input: {
     AND NOT EXISTS(SELECT 1 FROM echo_dm_request_decisions d WHERE d.owner_id=k.owner_id AND d.universe_id=k.universe_id AND d.actor_id=${message.recipientId} AND d.sender_id=k.character_id AND d.status='blocked')
     AND NOT EXISTS(SELECT 1 FROM echo_character_blocks b WHERE b.blocker_owner_id=k.owner_id AND b.blocked_owner_id=k.owner_id AND b.blocker_universe_id=k.universe_id AND b.blocked_universe_id=k.universe_id AND ((b.blocker_character_id=k.character_id AND b.blocked_character_id=${message.recipientId}) OR (b.blocker_character_id=${message.recipientId} AND b.blocked_character_id=k.character_id))) LIMIT 1`);
   if (!linked.rows.length) return;
+  const preferences=await db.execute(sql`SELECT gallery_enabled,generation_enabled FROM echo_character_camera_preferences WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId}`);
+  if(existing){
+    if(preferences.rows[0]?.gallery_enabled!==true)return;
+    const used=new Set(parsed.data.messages.filter(m=>m.senderId===characterId&&m.recipientId===message.recipientId).flatMap(m=>(m.attachments??[]).filter(a=>a.type==="image").map(a=>a.url)));
+    const selected=selectExistingChatPhoto(existing,await loadChatPhotoChoices(ownerId,universeId,characterId,parsed.data,[message.recipientId],used));
+    if(!selected)return;
+    await db.transaction(async tx=>{
+      const [fresh]=await tx.select().from(echoUniversesTable).where(scope).for("update").limit(1);
+      if(!fresh||fresh.archivedAt||fresh.deletedAt||(fresh.state as {settings?:{autonomyPaused?:boolean}})?.settings?.autonomyPaused)return;
+      const current=SaveUniverseBody.shape.state.safeParse(fresh.state);if(!current.success)return;
+      const target=current.data.messages.find(m=>m.id===messageId&&m.senderId===characterId&&m.recipientId===current.data.primaryCharacterId&&m.origin==="autonomy");
+      if(!target||target.text!==message.text||target.storyId||target.historyOnly||target.hiddenForIds?.includes(target.recipientId)||target.attachments?.some(a=>a.type==="image"))return;
+      const permission=await tx.execute(sql`SELECT 1 FROM echo_character_camera_preferences p JOIN echo_kindroid_character_links k ON k.owner_id=p.owner_id AND k.universe_id=p.universe_id AND k.character_id=p.character_id JOIN echo_ai_autonomy_owners o ON o.owner_id=p.owner_id JOIN echo_ai_autonomy_characters c ON c.owner_id=p.owner_id AND c.universe_id=p.universe_id AND c.character_id=p.character_id WHERE p.owner_id=${ownerId} AND p.universe_id=${universeId} AND p.character_id=${characterId} AND p.gallery_enabled=true AND k.enabled=true AND o.kill_switch_engaged=false AND c.direct_reply_enabled=true AND NOT EXISTS(SELECT 1 FROM echo_dm_request_decisions d WHERE d.owner_id=p.owner_id AND d.universe_id=p.universe_id AND d.actor_id=${target.recipientId} AND d.sender_id=p.character_id AND d.status='blocked') FOR SHARE OF p,k,o,c`);
+      if(!permission.rows.length)return;
+      const usedNow=new Set(current.data.messages.filter(m=>m.senderId===characterId&&m.recipientId===target.recipientId).flatMap(m=>(m.attachments??[]).filter(a=>a.type==="image").map(a=>a.url)));
+      const candidate=selectExistingChatPhoto(existing,await loadChatPhotoChoices(ownerId,universeId,characterId,current.data,[target.recipientId],usedNow,tx));
+      if(candidate?.id!==selected.id)return;
+      const photo=await claimChatPhoto(tx,ownerId,universeId,characterId,current.data,selected.id,[target.recipientId],usedNow);
+      if(!photo)return;
+      const raw=fresh.state as Record<string,unknown>,messages=raw.messages as Array<Record<string,unknown>>;
+      await tx.update(echoUniversesTable).set({state:{...raw,messages:messages.map(m=>m.id===messageId?{...m,attachments:[...(Array.isArray(m.attachments)?m.attachments:[]),{...photo,id:"camera-"+messageId}]}:m)},revision:sql`${echoUniversesTable.revision}+1`,updatedAt:new Date()}).where(scope);
+    });
+    return;
+  }
+  if(!scene||preferences.rows[0]?.generation_enabled!==true||!canGenerateImages(ownerId)||!paidImageGenerationActivated()||!process.env.FAL_KEY)return;
   const reserved = await db.transaction(async tx => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${ownerId}), 482906)`);
     const count = await tx.execute(sql`SELECT count(*)::int AS attempts FROM echo_dm_camera_attempts
@@ -75,6 +102,8 @@ export async function deliverNarratedDmPhoto(input: {
         !current.data.characters.some(c=>c.id===characterId&&!c.archived)) return false;
       const permission=await tx.execute(sql`SELECT 1 FROM echo_kindroid_character_links k JOIN echo_ai_autonomy_owners o ON o.owner_id=k.owner_id JOIN echo_ai_autonomy_characters c ON c.owner_id=k.owner_id AND c.universe_id=k.universe_id AND c.character_id=k.character_id WHERE k.owner_id=${ownerId} AND k.universe_id=${universeId} AND k.character_id=${characterId} AND k.enabled=true AND o.kill_switch_engaged=false AND c.direct_reply_enabled=true AND NOT EXISTS(SELECT 1 FROM echo_dm_request_decisions d WHERE d.owner_id=k.owner_id AND d.universe_id=k.universe_id AND d.actor_id=${target.recipientId} AND d.sender_id=k.character_id AND d.status='blocked') AND NOT EXISTS(SELECT 1 FROM echo_character_blocks b WHERE b.blocker_owner_id=k.owner_id AND b.blocked_owner_id=k.owner_id AND b.blocker_universe_id=k.universe_id AND b.blocked_universe_id=k.universe_id AND ((b.blocker_character_id=k.character_id AND b.blocked_character_id=${target.recipientId}) OR (b.blocker_character_id=${target.recipientId} AND b.blocked_character_id=k.character_id))) LIMIT 1`);
       if(!permission.rows.length)return false;
+      const optIn=await tx.execute(sql`SELECT 1 FROM echo_character_camera_preferences WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId} AND generation_enabled=true FOR SHARE`);
+      if(!optIn.rows.length)return false;
       const attachment = { id: `camera-${messageId}`, type: "image" as const, url: generated.objectPath, mimeType: generated.mimeType };
       const raw=fresh.state as Record<string,unknown>;
       const messages=raw.messages as Array<Record<string,unknown>>;
@@ -94,9 +123,10 @@ export async function deliverNarratedDmPhoto(input: {
 export async function scanNarratedNativeDmPhotos(){
  const ownerId=process.env.ECHO_NARRATED_DM_PHOTOS_OWNER_ID;
  const cutover=Date.parse(process.env.ECHO_NARRATED_NATIVE_PHOTOS_CUTOVER_AT??"");
- if(!ownerId||!Number.isFinite(cutover)||!isAutonomyLiveExecutionEnabled()||!isAutonomyOwnerAuthorized(ownerId)||!canGenerateImages(ownerId)||!paidImageGenerationActivated()||!process.env.FAL_KEY)return;
+ if(!ownerId||!Number.isFinite(cutover)||!isAutonomyLiveExecutionEnabled()||!isAutonomyOwnerAuthorized(ownerId))return;
  const rows=await db.execute(sql`SELECT u.universe_id,m->>'id' AS message_id,m->>'senderId' AS character_id,m->>'text' AS body
  FROM echo_universes u CROSS JOIN LATERAL jsonb_array_elements(u.state->'messages') m
+ JOIN echo_character_camera_preferences p ON p.owner_id=u.owner_id AND p.universe_id=u.universe_id AND p.character_id=m->>'senderId' AND (p.gallery_enabled OR p.generation_enabled)
  WHERE u.owner_id=${ownerId} AND u.universe_id='primary' AND u.archived_at IS NULL AND u.deleted_at IS NULL
  AND coalesce(u.state->'settings'->>'autonomyPaused','false')<>'true'
  AND m->>'origin'='autonomy' AND m->>'recipientId'=u.state->>'primaryCharacterId'
@@ -107,7 +137,7 @@ export async function scanNarratedNativeDmPhotos(){
  ORDER BY (m->>'createdAt')::timestamptz DESC LIMIT 30`);
  for(const r of rows.rows){
   const characterId=String(r.character_id),universeId=String(r.universe_id);
-  if(!orderedBridgeKinId({ownerId,universeId,characterId})||typeof r.body!=="string"||!cameraScene(r.body))continue;
+  if(!orderedBridgeKinId({ownerId,universeId,characterId})||typeof r.body!=="string"||(!cameraScene(r.body)&&!existingPhotoIntent(r.body)))continue;
   await deliverNarratedDmPhoto({ownerId,universeId,characterId,messageId:String(r.message_id)});
   break;
  }
