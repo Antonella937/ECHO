@@ -1,0 +1,32 @@
+name: ECHO self-hosted container build
+on:
+  pull_request:
+    paths:
+      - 'deploy/self-hosted/**'
+      - '.dockerignore'
+      - '.github/workflows/echo-self-hosted-build.yml'
+      - 'artifacts/api-server/src/index.ts'
+      - 'artifacts/api-server/src/lib/selfHostedRehearsalGuard.ts'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  container-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate isolated compose configuration
+        run: |
+          cd deploy/self-hosted
+          cp staging.env.example staging.env
+          docker compose --env-file staging.env config --quiet
+      - name: Build API and web images
+        run: |
+          cd deploy/self-hosted
+          docker compose --env-file staging.env build api web
+      - name: Verify built API and frontend artifacts
+        run: |
+          cd deploy/self-hosted
+          docker compose --env-file staging.env run --rm --no-deps --entrypoint sh api -c 'test -s /app/artifacts/api-server/dist/index.mjs'
+          docker compose --env-file staging.env run --rm --no-deps --entrypoint sh web -c 'test -s /srv/index.html && test -s /srv/sw.js'
