@@ -1,3 +1,4 @@
+import {scanNativePeerPilot} from "./native-peer-pilot";
 import {scanNativePhotoOutreach} from "./native-photo-outreach";
 import {scanAutonomousAffection} from "./phone-affection-runtime";
 import {scanAutonomousPublicCanon} from "./public-canon-runtime";
@@ -525,6 +526,7 @@ export function startAutonomyBackgroundWorker() {
       await scanOrderedBridgeDm().catch(()=>logger.warn("Ordered bridge DM queue unavailable"));
       await scanPendingKindroidDms();
       await scanNativePhotoOutreach().catch(()=>logger.warn("Native private photo outreach unavailable"));
+      await scanNativePeerPilot().catch(()=>logger.warn("Native peer DM pilot unavailable"));
       await scanPendingSecondaryKyruneDms().catch(error=>logger.warn({code:error instanceof Error?error.name:"UNKNOWN"},"Secondary Kyrune DM recovery failed"));
       await recoverNativeGroupQueue().catch(error=>logger.warn({code:error instanceof Error?error.name:'UNKNOWN'},'Native group queue recovery failed'));
       await recoverLongKindroidGroupTurn().catch(error=>logger.warn({code:error instanceof Error?error.message:"UNKNOWN"},"Long Kindroid group recovery failed"));
