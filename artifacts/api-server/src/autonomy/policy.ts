@@ -42,7 +42,7 @@ export type Opportunity = {
   timezone: string;
 };
 
-export const SOCIAL_PERMISSION_KEYS = ["feedPublishing", "storyPublishing", "feedComments", "feedLikes", "storyInteractions", "dmReactions"] as const;
+export const SOCIAL_PERMISSION_KEYS = ["feedPublishing", "storyPublishing", "feedComments", "feedLikes", "storyInteractions", "dmReactions", "secondaryActions"] as const;
 export type SocialPermissionKey = typeof SOCIAL_PERMISSION_KEYS[number];
 export type SocialPermissions = Record<SocialPermissionKey, boolean>;
 export function resolveSocialPermissions(value: unknown): SocialPermissions {
