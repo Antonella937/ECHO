@@ -1149,7 +1149,7 @@ test("persisted feed-only permissions are isolated and checked again at commit",
   await insertSyntheticUniverse(ownerId, alternate, now, 1, "studio");
   await updateCharacterControl(ownerId, mar.id, true, "studio");
   const permissions = { feedPublishing: false, storyPublishing: false, feedComments: true,
-    feedLikes: true, storyInteractions: false, dmReactions: false };
+    feedLikes: true, storyInteractions: false, dmReactions: false, secondaryActions: false };
   await updateSocialPermissions(ownerId, mar.id, "primary", permissions);
   const current = (await readOwnerControls(ownerId, "primary")).characters.get(mar.id);
   assert.deepEqual(current?.socialPermissions, permissions);
