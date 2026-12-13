@@ -23,7 +23,7 @@ import {
   echoCharacterGalleryTable,
 } from "@workspace/db";
 import { DEFAULT_CHARACTER_CONTROL, isAutonomyLiveExecutionEnabled, isAutonomyOwnerAuthorized } from "./constants";
-import { AUTONOMOUS_STORIES_PER_DAY, socialOpportunityAllowed, type Opportunity } from "./policy";
+import { AUTONOMOUS_STORIES_PER_DAY, socialOpportunityAllowed, resolveSocialPermissions, type Opportunity } from "./policy";
 import { recordAutonomyEvent } from "./event-memory";
 import { repairUniverseJson } from "../lib/universeRepository";
 import { displacedMemories } from "../lib/memoryArchive";
@@ -411,7 +411,9 @@ export async function executeAutonomyDecision(input: {
       return { status: "disabled", reasonCode: "OPT_IN_OR_KILL_SWITCH" };
     }
 
-    if (!socialOpportunityAllowed(characterControl?.socialPermissions, input.opportunity)) {
+    if (!socialOpportunityAllowed(characterControl?.socialPermissions, input.opportunity) ||
+        (input.opportunity.situation === "dm" && (!input.opportunity.messageId || !!input.opportunity.storyId) &&
+         !resolveSocialPermissions(characterControl?.socialPermissions).secondaryActions)) {
       await tx.update(echoAutonomyRunsTable).set({
         status: "blocked", lastErrorCode: "SOCIAL_ACTION_DISABLED", finishedAt: now, updatedAt: now,
       }).where(eq(echoAutonomyRunsTable.id, run.id));
