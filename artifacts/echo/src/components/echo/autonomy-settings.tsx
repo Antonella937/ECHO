@@ -4,7 +4,7 @@ import { useAdvancedSettingsText } from '@/lib/advanced-settings-translations';
 import { useState } from "react";
 import { useEffect } from "react";
 import { useUser } from "@clerk/react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getGetAutonomySettingsQueryKey,
   useGetAutonomySettings,
@@ -110,34 +110,40 @@ type SocialPermissions = Record<SocialAction, boolean>;
 function SocialActionPermissions({ universeId, characterId, masterEnabled, spanish }: {
   universeId: string; characterId: string; masterEnabled: boolean; spanish: boolean;
 }) {
-  const [permissions, setPermissions] = useState<SocialPermissions | null>(null);
-  const [error, setError] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let active = true;
-    setPermissions(null); setError(false);
-    customFetch<{ characters: Array<{ characterId: string; permissions: SocialPermissions }> }>(
+  type Response = { characters: Array<{ characterId: string; permissions: SocialPermissions }> };
+  const client = useQueryClient();
+  const queryKey = ["autonomy-social-permissions", universeId] as const;
+  const query = useQuery({
+    queryKey,
+    queryFn: () => customFetch<Response>(
       `/api/autonomy/social-permissions?${new URLSearchParams({ universeId })}`,
       { method: "GET", responseType: "json", cache: "no-store" },
-    ).then(data => {
-      if (active) setPermissions(data.characters.find(c => c.characterId === characterId)?.permissions ?? null);
-    }).catch(() => { if (active) setError(true); });
-    return () => { active = false; };
-  }, [universeId, characterId, attempt]);
+    ),
+    staleTime: 30_000,
+    retry: false,
+  });
+  const permissions = query.data?.characters.find(c => c.characterId === characterId)?.permissions;
+  const [saveError, setSaveError] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const error = query.isError || saveError;
   const change = async (next: SocialPermissions) => {
-    setSaving(true); setError(false);
+    setSaving(true); setSaveError(false);
     try {
       const result = await customFetch<{ permissions: SocialPermissions }>("/api/autonomy/social-permissions", {
         method: "PUT", responseType: "json", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ universeId, characterId, permissions: next }),
       });
-      setPermissions(result.permissions);
-    } catch { setError(true); }
+      client.setQueryData<Response>(queryKey, previous => previous && ({
+        ...previous,
+        characters: previous.characters.map(c => c.characterId === characterId ? {...c, permissions: result.permissions} : c),
+      }));
+    } catch { setSaveError(true); }
     finally { setSaving(false); }
   };
+  // The human-operated identity deliberately has no social permission record.
+  if (query.isSuccess && !permissions) return null;
   return <details className="px-4 pb-3"><summary className="cursor-pointer text-xs text-muted-foreground">{spanish ? "Permisos por acción" : "Action permissions"}</summary>
-    {error && <p role="alert" className="py-2 text-xs text-destructive">{spanish ? "No se pudieron cargar o guardar los permisos." : "Could not load or save permissions."} <button onClick={() => setAttempt(a => a+1)} className="underline">{spanish ? "Reintentar" : "Retry"}</button></p>}
+    {error && <p role="alert" className="py-2 text-xs text-destructive">{spanish ? "No se pudieron cargar o guardar los permisos." : "Could not load or save permissions."} <button onClick={() => {setSaveError(false); void query.refetch();}} className="underline">{spanish ? "Reintentar" : "Retry"}</button></p>}
     {!permissions && !error && <p className="py-2 text-xs text-muted-foreground">{spanish ? "Cargando permisos…" : "Loading permissions…"}</p>}
     {permissions && <div className="space-y-3 pt-3">
       {!masterEnabled && <p className="text-xs text-muted-foreground">{spanish ? "La autonomía social está apagada. Podés configurar permisos sin activarla." : "Social autonomy is off. You can configure permissions without enabling it."}</p>}
