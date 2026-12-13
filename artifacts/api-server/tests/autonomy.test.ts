@@ -35,6 +35,7 @@ import {
   listLiveOptInTargets,
   getExecutedActionHistory,
   updateCharacterControl,
+  updateSocialPermissions,
   updateOwnerKillSwitch,
   readOwnerControls,
   reserveDryRun,
@@ -1138,6 +1139,28 @@ test("PostgreSQL controls, idempotency, and execution history are isolated by un
 
   const eligible = (await listLiveOptInTargets()).filter((target) => target.ownerId === ownerId);
   assert.deepEqual(eligible, [{ ownerId, universeId: "studio", characterId: "mar" }]);
+});
+
+test("persisted feed-only permissions are isolated and checked again at commit", async () => {
+  const ownerId = syntheticOwnerId();
+  const now = new Date();
+  const { mar, runId } = await setupExecutorOwner({ ownerId, now });
+  const alternate = fixture().state;
+  await insertSyntheticUniverse(ownerId, alternate, now, 1, "studio");
+  await updateCharacterControl(ownerId, mar.id, true, "studio");
+  const permissions = { feedPublishing: false, storyPublishing: false, feedComments: true,
+    feedLikes: true, storyInteractions: false, dmReactions: false };
+  await updateSocialPermissions(ownerId, mar.id, "primary", permissions);
+  const current = (await readOwnerControls(ownerId, "primary")).characters.get(mar.id);
+  assert.deepEqual(current?.socialPermissions, permissions);
+  assert.equal(current?.enabled, true);
+  assert.equal((await readOwnerControls(ownerId, "studio")).characters.get(mar.id)?.socialPermissions?.feedPublishing, true);
+  const blocked = await executeAutonomyDecision({
+    ownerId, runId, characterId: mar.id, sourceRevision: 1,
+    opportunity: postOpportunity, decision: postDecision(), liveEnabled: true, now,
+  });
+  assert.deepEqual(blocked, { status: "blocked", reasonCode: "SOCIAL_ACTION_DISABLED" });
+  assert.equal((await readUniverse(ownerId, "primary")).revision, 1);
 });
 
 test("pausing one universe excludes only its worker targets and controls", async () => {
