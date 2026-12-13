@@ -356,7 +356,8 @@ export async function runAutonomyLiveCycle(
   const controls = await dependencies.repository.readControls(ownerId, universeId);
   const control = controls.characters.get(character.id) ?? DEFAULT_CHARACTER_CONTROL;
   const directReplyEnabled=control.directReplyEnabled===true;
-  const storyReplyEnabled=control.storyReplyEnabled===true;
+  const secondaryAllowed = resolveSocialPermissions(control.socialPermissions).secondaryActions;
+   const storyReplyEnabled=control.storyReplyEnabled===true && secondaryAllowed;
   const targetIncoming=state.messages.find(m=>m.id===dependencies.targetIncomingMessageId);
   if(targetIncoming && targetIncoming.senderId===state.primaryCharacterId && (!directReplyEnabled || targetIncoming.historyOnly))return {status:'disabled',reasonCode:'DIRECT_REPLY_DISABLED',characterId:character.id,runId:null,model:null};
   // Answering an explicitly received DM is not autonomous outreach. A character
@@ -534,7 +535,7 @@ export async function runAutonomyLiveCycle(
       allowFeedComments: socialPermissions.feedComments,
       allowFeedLikes: socialPermissions.feedLikes,
       allowDmReactions: socialPermissions.dmReactions,
-      allowSpontaneousOutreach: !atelier && (control.dmEnabled || peerDmEnabled),
+      allowSpontaneousOutreach: secondaryAllowed && !atelier && (control.dmEnabled || peerDmEnabled),
       allowOwnerStoryReplies: storyReplyEnabled,
       allowOwnerIncomingReplies: directReplyEnabled,
       linkedStoryPeerId: atelierSocial ? bridge?.peerId : undefined,
@@ -733,7 +734,7 @@ export async function runAutonomyLiveCycle(
     // Optional private sketch: Hyun must organically offer to share his drawing in the DM.
     // The delivery adapter revalidates identity, recipient, message ownership and
     // the persisted image budget before any provider request.
-    if (outcome.status === "executed" && opportunity.situation === "dm" &&
+    if (secondaryAllowed && outcome.status === "executed" && opportunity.situation === "dm" &&
         preview.decision.action === "draft" && dependencies.sketchDelivery &&
         ownerId === "user_3LeoBfUicTthDVixNbkPlqXFkdZ" &&
         character.id === "account_mw7bvivjs2rpd" && opportunity.recipientId === "nela" &&
