@@ -281,6 +281,16 @@ export async function runGroupAutonomyOnce(ownerId: string, universeId: string, 
     const text = cleanGroupSpeakerPrefix(parsedCompletion.text, speaker.name ?? "");
     if (!text) return { status: "skipped", reason: "EMPTY_GROUP_REPLY" };
     const inserted = await db.transaction(async tx=>{
+      // A permission change during generation must also prevent background delivery.
+      if (!sceneMode && !replyToMessageId) {
+        const allowed = await tx.execute(sql`SELECT 1 FROM echo_ai_autonomy_characters c
+          JOIN echo_ai_autonomy_owners o ON o.owner_id=c.owner_id
+          WHERE c.owner_id=${ownerId} AND c.universe_id=${universeId} AND c.character_id=${speakerId}
+          AND c.enabled=true AND NOT o.kill_switch_engaged
+          AND COALESCE(c.social_permissions->>'secondaryActions','true')<>'false'
+          FOR SHARE OF c,o`);
+        if (!allowed.rows.length) return allowed;
+      }
       const attachment=useKyrune&&!mixed&&state&&typeof parsedCompletion.galleryPhotoId==="string"?await claimChatPhoto(tx,ownerId,universeId,speakerId,state as unknown as SocialState,parsedCompletion.galleryPhotoId,participantIds,usedPhotoPaths):null;
       if(parsedCompletion.galleryPhotoId&&!attachment)throw Error("CHAT_PHOTO_UNAVAILABLE");
       const result=await tx.execute(sql`INSERT INTO echo_group_messages
