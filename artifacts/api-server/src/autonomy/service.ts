@@ -19,7 +19,7 @@ import { sql } from "drizzle-orm";
 import { previewForOwner } from "../ai-engine/service";
 import { visionService } from "../vision/service";
 import type { TextProvider } from "../ai-engine/contracts";
-import { chooseAutonomyOpportunity, liveEligibility, type ExecutedAutonomyAction } from "./policy";
+import { chooseAutonomyOpportunity, liveEligibility, resolveSocialPermissions, type ExecutedAutonomyAction } from "./policy";
 import {
   AUTONOMY_LIVE_EXECUTION_ENABLED,
   DEFAULT_CHARACTER_CONTROL,
@@ -48,7 +48,7 @@ export interface AutonomyRepository {
   readControls(ownerId: string, universeId?: string): Promise<{
     globalKillSwitchEngaged: boolean;
     liveExecutionEnabled: boolean;
-    characters: Map<string, { enabled: boolean; dmEnabled?: boolean; directReplyEnabled?: boolean; storyReplyEnabled?: boolean; dmFrequency?: "rarely" | "sometimes" | "frequently"; dmMediaPreference?: "text" | "mixed" | "voice"; dmInstructions?: string; maxActionsPerDay: number; minCooldownMinutes: number }>;
+    characters: Map<string, { enabled: boolean; socialPermissions?: Record<string, boolean>; dmEnabled?: boolean; directReplyEnabled?: boolean; storyReplyEnabled?: boolean; dmFrequency?: "rarely" | "sometimes" | "frequently"; dmMediaPreference?: "text" | "mixed" | "voice"; dmInstructions?: string; maxActionsPerDay: number; minCooldownMinutes: number }>;
   }>;
   getExecutedHistory(ownerId: string, characterId: string, since: Date, universeId?: string): Promise<ExecutedAutonomyAction[]>;
   reserve(ownerId: string, characterId: string, idempotencyKey: string, sourceRevision: number, universeId?: string, lane?: "dm" | "social"): Promise<
@@ -510,7 +510,8 @@ export async function runAutonomyLiveCycle(
     }
     // Read the permission from persisted JSON: legacy Zod universe parsing may
     // strip settings extensions from the in-memory state projection.
-    const allowStoryInteractions = dependencies.lane === 'dm' ? storyReplyEnabled : control.enabled;
+    const socialPermissions = resolveSocialPermissions(control.socialPermissions);
+    const allowStoryInteractions = dependencies.lane === 'dm' ? storyReplyEnabled : control.enabled && socialPermissions.storyInteractions;
     const dispatchedKindroidStories = new Set<string>();
     if (kindroidLinked) {
       const dispatched = await db.execute(sql`SELECT situation,target_id FROM echo_ai_autonomy_runs
@@ -528,6 +529,11 @@ export async function runAutonomyLiveCycle(
       allowedDmRecipientIds: atelier ? new Set<string>() : liveAllowedDmRecipientIds,
       allowStoryInteractions,
       allowSocialActions: control.enabled,
+      allowFeedPublishing: socialPermissions.feedPublishing,
+      allowStoryPublishing: socialPermissions.storyPublishing,
+      allowFeedComments: socialPermissions.feedComments,
+      allowFeedLikes: socialPermissions.feedLikes,
+      allowDmReactions: socialPermissions.dmReactions,
       allowSpontaneousOutreach: !atelier && (control.dmEnabled || peerDmEnabled),
       allowOwnerStoryReplies: storyReplyEnabled,
       allowOwnerIncomingReplies: directReplyEnabled,
