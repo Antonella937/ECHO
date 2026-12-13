@@ -104,6 +104,7 @@ const SOCIAL_ACTIONS = [
   ["storyPublishing", "Historias autónomas", "Autonomous stories"],
   ["storyInteractions", "Vistas y reacciones a historias", "Story views and reactions"],
   ["dmReactions", "Reacciones a mensajes", "Message reactions"],
+  ["secondaryActions", "Otras autonomías (teléfono, mundo, grupos e imágenes)", "Other autonomy (phone, world, groups and images)"],
 ] as const;
 type SocialAction = typeof SOCIAL_ACTIONS[number][0];
 type SocialPermissions = Record<SocialAction, boolean>;
@@ -147,7 +148,7 @@ function SocialActionPermissions({ universeId, characterId, masterEnabled, spani
     {!permissions && !error && <p className="py-2 text-xs text-muted-foreground">{spanish ? "Cargando permisos…" : "Loading permissions…"}</p>}
     {permissions && <div className="space-y-3 pt-3">
       {!masterEnabled && <p className="text-xs text-muted-foreground">{spanish ? "La autonomía social está apagada. Podés configurar permisos sin activarla." : "Social autonomy is off. You can configure permissions without enabling it."}</p>}
-      <button type="button" disabled={saving} className="text-xs font-medium text-primary" onClick={() => void change({feedLikes:true,feedComments:true,feedPublishing:false,storyPublishing:false,storyInteractions:false,dmReactions:false})}>{spanish ? "Solo likes y comentarios" : "Likes and comments only"}</button>
+      <button type="button" disabled={saving} className="text-xs font-medium text-primary" onClick={() => void change({feedLikes:true,feedComments:true,feedPublishing:false,storyPublishing:false,storyInteractions:false,dmReactions:false,secondaryActions:false})}>{spanish ? "Solo likes y comentarios" : "Likes and comments only"}</button>
       {SOCIAL_ACTIONS.map(([key, es, en]) => <label key={key} className="flex items-center justify-between gap-3 text-xs"><span>{spanish ? es : en}</span><Switch checked={permissions[key]} disabled={saving} onCheckedChange={value => void change({...permissions,[key]:value})} aria-label={spanish ? es : en}/></label>)}
     </div>}
   </details>;
