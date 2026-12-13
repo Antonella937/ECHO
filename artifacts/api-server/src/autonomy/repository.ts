@@ -10,6 +10,8 @@ import {
 import { orderedBridgeScopeMatches } from "../ai-engine/echo-bridge-dm";
 import { DEFAULT_CHARACTER_CONTROL, isAutonomyLiveExecutionEnabled, isAutonomyOwnerAuthorized } from "./constants";
 
+import { resolveSocialPermissions, type SocialPermissions } from "./policy";
+
 export { DEFAULT_CHARACTER_CONTROL } from "./constants";
 
 export async function readOwnerControls(ownerId: string, universeId = "primary") {
@@ -29,6 +31,7 @@ export async function readOwnerControls(ownerId: string, universeId = "primary")
     liveExecutionEnabled: isAutonomyLiveExecutionEnabled() && isAutonomyOwnerAuthorized(ownerId),
     characters: new Map(characters.map((row) => [row.characterId, {
       enabled: row.enabled,
+      socialPermissions: resolveSocialPermissions(row.socialPermissions),
       dmEnabled: row.dmEnabled,
       directReplyEnabled: row.directReplyEnabled,
       storyReplyEnabled: row.storyReplyEnabled,
@@ -64,6 +67,11 @@ export async function updateCharacterControl(ownerId: string, characterId: strin
     });
 }
 
+export async function updateSocialPermissions(ownerId: string, characterId: string, universeId: string, socialPermissions: SocialPermissions) {
+  await db.insert(echoAutonomyCharactersTable).values({ ownerId, universeId, characterId, socialPermissions })
+    .onConflictDoUpdate({ target: [echoAutonomyCharactersTable.ownerId, echoAutonomyCharactersTable.universeId, echoAutonomyCharactersTable.characterId], set: { socialPermissions, updatedAt: new Date() } });
+}
+
 export async function updateDmPreferences(ownerId: string, characterId: string, universeId: string, preferences: { dmFrequency: "rarely" | "sometimes" | "frequently"; dmMediaPreference: "text" | "mixed" | "voice"; dmInstructions: string }) {
   await db.insert(echoAutonomyCharactersTable).values({ ownerId, universeId, characterId, ...preferences })
     .onConflictDoUpdate({ target: [echoAutonomyCharactersTable.ownerId, echoAutonomyCharactersTable.universeId, echoAutonomyCharactersTable.characterId], set: { ...preferences, updatedAt: new Date() } });
@@ -91,6 +99,7 @@ export async function listLiveOptInTargets() {
     universeId: echoAutonomyCharactersTable.universeId,
     characterId: echoAutonomyCharactersTable.characterId,
     socialEnabled: echoAutonomyCharactersTable.enabled,
+    socialPermissions: echoAutonomyCharactersTable.socialPermissions,
     dmEnabled: echoAutonomyCharactersTable.dmEnabled,
     storyEnabled: echoAutonomyCharactersTable.storyReplyEnabled,
     directReplyEnabled: echoAutonomyCharactersTable.directReplyEnabled,
