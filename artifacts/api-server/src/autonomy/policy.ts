@@ -42,6 +42,25 @@ export type Opportunity = {
   timezone: string;
 };
 
+export const SOCIAL_PERMISSION_KEYS = ["feedPublishing", "storyPublishing", "feedComments", "feedLikes", "storyInteractions", "dmReactions"] as const;
+export type SocialPermissionKey = typeof SOCIAL_PERMISSION_KEYS[number];
+export type SocialPermissions = Record<SocialPermissionKey, boolean>;
+export function resolveSocialPermissions(value: unknown): SocialPermissions {
+  const record = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  return Object.fromEntries(SOCIAL_PERMISSION_KEYS.map(key => [key, record[key] !== false])) as SocialPermissions;
+}
+export function socialOpportunityAllowed(value: unknown, opportunity: Opportunity): boolean {
+  const p = resolveSocialPermissions(value);
+  switch (opportunity.situation) {
+    case "post": return opportunity.publishStory ? p.storyPublishing : p.feedPublishing;
+    case "comment": return p.feedComments;
+    case "like_post": case "like_comment": return p.feedLikes;
+    case "story_reaction": return p.storyInteractions;
+    case "dm_reaction": return p.dmReactions;
+    default: return true;
+  }
+}
+
 export const AUTONOMOUS_STORIES_PER_DAY = 2;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const frequencyWeight = (value: unknown) =>
