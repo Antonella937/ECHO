@@ -42,6 +42,25 @@ export type Opportunity = {
   timezone: string;
 };
 
+export const SOCIAL_PERMISSION_KEYS = ["feedPublishing", "storyPublishing", "feedComments", "feedLikes", "storyInteractions", "dmReactions", "secondaryActions"] as const;
+export type SocialPermissionKey = typeof SOCIAL_PERMISSION_KEYS[number];
+export type SocialPermissions = Record<SocialPermissionKey, boolean>;
+export function resolveSocialPermissions(value: unknown): SocialPermissions {
+  const record = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  return Object.fromEntries(SOCIAL_PERMISSION_KEYS.map(key => [key, record[key] !== false])) as SocialPermissions;
+}
+export function socialOpportunityAllowed(value: unknown, opportunity: Opportunity): boolean {
+  const p = resolveSocialPermissions(value);
+  switch (opportunity.situation) {
+    case "post": return opportunity.publishStory ? p.storyPublishing : p.feedPublishing;
+    case "comment": return p.feedComments;
+    case "like_post": case "like_comment": return p.feedLikes;
+    case "story_reaction": return p.storyInteractions;
+    case "dm_reaction": return p.dmReactions;
+    default: return true;
+  }
+}
+
 export const AUTONOMOUS_STORIES_PER_DAY = 2;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const frequencyWeight = (value: unknown) =>
@@ -210,6 +229,12 @@ export function chooseAutonomyOpportunity(input: {
   allowStoryInteractions?: boolean;
   /** Feed posting, comments and likes require social autonomy opt-in. */
   allowSocialActions?: boolean;
+  /** Optional per-action restrictions; omission preserves existing behavior. */
+  allowFeedPublishing?: boolean;
+  allowStoryPublishing?: boolean;
+  allowFeedComments?: boolean;
+  allowFeedLikes?: boolean;
+  allowDmReactions?: boolean;
   /** Story-only opt-in must not authorize unrelated cold DMs. */
   allowSpontaneousOutreach?: boolean;
   /** Story replies may reach the owner without spontaneous outreach permission. */
@@ -479,16 +504,16 @@ export function chooseAutonomyOpportunity(input: {
   const commentCount = state.comments.filter((item) => item.authorId === character.id && item.origin === "autonomy" && recentDate(item.createdAt)).length;
   const actionCount = (situation: AutonomySituation) => history.filter(item => item.situation === situation).length;
   const weights = [
-    ...(input.allowSocialActions !== false && postCount < 1 ? [{ situation: "post" as const, weight: frequencyWeight(social?.postsFrequency), publishStory: false }] : []),
-    ...(input.allowSocialActions !== false && storyCount < AUTONOMOUS_STORIES_PER_DAY ? [{ situation: "post" as const, weight: 2 * frequencyWeight(social?.storiesFrequency), publishStory: true }] : []),
-    ...(input.allowSocialActions !== false && comment && commentCount < 3 ? [{ situation: "comment" as const, weight: frequencyWeight(social?.commentsFrequency) }] : []),
-    ...(input.allowSocialActions !== false && targetPost && actionCount("like_post") < 3
+    ...(input.allowSocialActions !== false && input.allowFeedPublishing !== false && postCount < 1 ? [{ situation: "post" as const, weight: frequencyWeight(social?.postsFrequency), publishStory: false }] : []),
+    ...(input.allowSocialActions !== false && input.allowStoryPublishing !== false && storyCount < AUTONOMOUS_STORIES_PER_DAY ? [{ situation: "post" as const, weight: 2 * frequencyWeight(social?.storiesFrequency), publishStory: true }] : []),
+    ...(input.allowSocialActions !== false && input.allowFeedComments !== false && comment && commentCount < 3 ? [{ situation: "comment" as const, weight: frequencyWeight(social?.commentsFrequency) }] : []),
+    ...(input.allowSocialActions !== false && input.allowFeedLikes !== false && targetPost && actionCount("like_post") < 3
       ? [{ situation: "like_post" as const, weight: frequencyWeight(social?.likesFrequency) }] : []),
-    ...(input.allowSocialActions !== false && targetComment && actionCount("like_comment") < 3
+    ...(input.allowSocialActions !== false && input.allowFeedLikes !== false && targetComment && actionCount("like_comment") < 3
       ? [{ situation: "like_comment" as const, weight: frequencyWeight(social?.likesFrequency) }] : []),
     ...(input.allowStoryInteractions !== false && targetStory && actionCount("story_reaction") < 2
       ? [{ situation: "story_reaction" as const, weight: frequencyWeight(social?.storiesFrequency) }] : []),
-    ...(input.allowSocialActions !== false && targetMessage && actionCount("dm_reaction") < 2
+    ...(input.allowSocialActions !== false && input.allowDmReactions !== false && targetMessage && actionCount("dm_reaction") < 2
       ? [{ situation: "dm_reaction" as const, weight: frequencyWeight(social?.likesFrequency) }] : []),
   ];
   if (weights.length === 0) {

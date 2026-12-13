@@ -6,6 +6,7 @@ import {sql} from 'drizzle-orm';
 import {readUniverse} from '../lib/universeRepository';
 import {commState,textKinRoute,draftIsolatedText} from '../routes/character-phone';
 import {listLiveOptInTargets,readOwnerControls} from './repository';
+import {resolveSocialPermissions} from './policy';
 import {z} from 'zod';
 import {verifiedNativeGroupReply,type NativeHistoryItem} from '../ai-engine/native-group-history';
 import {claimKindroidHistoryRead,backoffKindroidHistory} from '../lib/kindroid-history-budget';
@@ -17,7 +18,7 @@ async function read(r:Route){const row=(await db.execute(sql`SELECT revision,sta
 async function write(r:Route,revision:number,state:State){const v=JSON.stringify(state);const row=(await db.execute(sql`UPDATE echo_phone_comms SET state=${v}::jsonb,revision=revision+1,updated_at=now() WHERE owner_id=${r.ownerId} AND universe_id=${r.universeId} AND revision=${revision} RETURNING revision`)).rows[0];return !!row;}
 async function eligible(r:Route){
  const controls=await readOwnerControls(r.ownerId,r.universeId);
- if(!controls.liveExecutionEnabled||controls.globalKillSwitchEngaged||!controls.characters.get(r.actor)?.enabled)return false;
+ if(!controls.liveExecutionEnabled||controls.globalKillSwitchEngaged||!controls.characters.get(r.actor)?.enabled||!resolveSocialPermissions(controls.characters.get(r.actor)?.socialPermissions).secondaryActions)return false;
  const u=await readUniverse(r.ownerId,r.universeId);const w=u.state as {primaryCharacterId?:string;characters?:{id:string;archived?:boolean}[]}|null;
  return !!w&&w.primaryCharacterId!==r.actor&&w.characters?.some(c=>c.id===r.actor&&!c.archived)&&(r.group||w.characters?.some(c=>c.id===r.peer&&!c.archived));
 }

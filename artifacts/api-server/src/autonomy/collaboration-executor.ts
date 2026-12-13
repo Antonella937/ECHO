@@ -4,6 +4,7 @@ import { db, echoUniversesTable } from "@workspace/db";
 import { FreeModelProvider } from "../ai-engine/free-models";
 import { MeteredTextProvider } from "../lib/metered-ai";
 import { readOwnerControls } from "./repository";
+import { resolveSocialPermissions } from "./policy";
 
 const schema = {
   type: "object", additionalProperties: false, required: ["accept"],
@@ -31,7 +32,7 @@ export async function runCollaborationAutonomyOnce(ownerId: string, universeId: 
     .find(({ post, characterId }: { post: any; characterId: string }) => {
       const control = controls.characters.get(characterId);
       const character = characters.find((c: any) => c.id === characterId && !c.archived);
-      return !!character && control?.enabled === true &&
+      return !!character && control?.enabled === true && resolveSocialPermissions(control.socialPermissions).feedPublishing &&
         post.authorId !== characterId && characters.some((c: any) => c.id === post.authorId) &&
         !post.collaboratorIds?.includes(characterId);
     });

@@ -35,6 +35,7 @@ import {
   listLiveOptInTargets,
   getExecutedActionHistory,
   updateCharacterControl,
+  updateSocialPermissions,
   updateOwnerKillSwitch,
   readOwnerControls,
   reserveDryRun,
@@ -387,6 +388,43 @@ test("planner considers non-repeating post/comment likes and text-based story/DM
   }, NOW).serialized) as { target: { message: { text: string } }; recentSocial: { messages: Array<{ id: string }> } };
   assert.equal(dmContext.target.message.text, "Llegué al ensayo");
   assert.ok(dmContext.recentSocial.messages.some(item => item.id === "reactable-message"));
+});
+
+test("feed-only social permissions exclude publishing, stories and DM reactions", () => {
+  const { state, mar } = fixture();
+  const noah = state.characters.find(character => character.id === "noah")!;
+  addNoahRelationship(mar, noah.id);
+  const restrictions = {
+    allowFeedPublishing: false,
+    allowStoryPublishing: false,
+    allowStoryInteractions: false,
+    allowDmReactions: false,
+  };
+  const plan = (overrides: { allowFeedLikes?: boolean; allowFeedComments?: boolean } = {}) =>
+    chooseAutonomyOpportunity({ state, character: mar, history: [], now: NOW,
+      lane: "social", random: () => 0, ...restrictions, ...overrides });
+  assert.equal(plan().situation, null);
+  state.stories.push({
+    id: "feed-only-story", authorId: noah.id, image: "asset:test", caption: "Ensayo",
+    createdAt: new Date(NOW.getTime() - 30 * 60_000), seenBy: [], reactions: [], origin: "user",
+  });
+  state.messages.push({
+    id: "feed-only-dm", threadId: "thread-1", senderId: noah.id, recipientId: mar.id,
+    text: "Ensayo", createdAt: new Date(NOW.getTime() - 30 * 60_000), storyId: null,
+    postId: null, readBy: [mar.id], reactions: [], origin: "user",
+  });
+  assert.equal(plan().situation, null);
+  state.posts.push({
+    id: "feed-only-post", authorId: noah.id, caption: "New music", location: "",
+    createdAt: new Date(NOW.getTime() - 60 * 60_000), likes: [], savedBy: [], commentsEnabled: true,
+  } as unknown as (typeof state.posts)[number]);
+  assert.equal(plan({ allowFeedLikes: false }).situation, "comment");
+  assert.equal(plan({ allowFeedComments: false }).situation, "like_post");
+  assert.equal(plan({ allowFeedLikes: false, allowFeedComments: false }).situation, null);
+  const reply = chooseAutonomyOpportunity({ state, character: mar, history: [], now: NOW,
+    lane: "dm", random: () => 0, ...restrictions, allowSpontaneousOutreach: false });
+  assert.equal(reply.situation, "dm");
+  assert.equal(reply.messageId, "feed-only-dm");
 });
 
 test("per-type caps and executed target history prevent repetitive likes", () => {
@@ -1101,6 +1139,28 @@ test("PostgreSQL controls, idempotency, and execution history are isolated by un
 
   const eligible = (await listLiveOptInTargets()).filter((target) => target.ownerId === ownerId);
   assert.deepEqual(eligible, [{ ownerId, universeId: "studio", characterId: "mar" }]);
+});
+
+test("persisted feed-only permissions are isolated and checked again at commit", async () => {
+  const ownerId = syntheticOwnerId();
+  const now = new Date();
+  const { mar, runId } = await setupExecutorOwner({ ownerId, now });
+  const alternate = fixture().state;
+  await insertSyntheticUniverse(ownerId, alternate, now, 1, "studio");
+  await updateCharacterControl(ownerId, mar.id, true, "studio");
+  const permissions = { feedPublishing: false, storyPublishing: false, feedComments: true,
+    feedLikes: true, storyInteractions: false, dmReactions: false, secondaryActions: false };
+  await updateSocialPermissions(ownerId, mar.id, "primary", permissions);
+  const current = (await readOwnerControls(ownerId, "primary")).characters.get(mar.id);
+  assert.deepEqual(current?.socialPermissions, permissions);
+  assert.equal(current?.enabled, true);
+  assert.equal((await readOwnerControls(ownerId, "studio")).characters.get(mar.id)?.socialPermissions?.feedPublishing, true);
+  const blocked = await executeAutonomyDecision({
+    ownerId, runId, characterId: mar.id, sourceRevision: 1,
+    opportunity: postOpportunity, decision: postDecision(), liveEnabled: true, now,
+  });
+  assert.deepEqual(blocked, { status: "blocked", reasonCode: "SOCIAL_ACTION_DISABLED" });
+  assert.equal((await readUniverse(ownerId, "primary")).revision, 1);
 });
 
 test("pausing one universe excludes only its worker targets and controls", async () => {

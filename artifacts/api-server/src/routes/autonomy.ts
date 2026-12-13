@@ -30,13 +30,14 @@ import {
   reserveDryRun,
   updateCharacterControl,
   updateDmPreferences,
+  updateSocialPermissions,
   updateOwnerKillSwitch,
   completeDryRun,
 } from "../autonomy/repository";
 import { isAutonomyDmTyping,runAutonomyDryRun } from "../autonomy/service";
 import { triggerImmediateDmReply } from "../autonomy/runtime";
 import { executeAutonomyDecision } from "../autonomy/executor";
-import type { Opportunity } from "../autonomy/policy";
+import { SOCIAL_PERMISSION_KEYS, resolveSocialPermissions, type Opportunity, type SocialPermissions } from "../autonomy/policy";
 import { MeteredTextProvider } from "../lib/metered-ai";
 import { db, echoAutonomyRunsTable, echoUniversesTable } from "@workspace/db";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
@@ -413,6 +414,48 @@ for(const lane of ["direct","story"] as const){
   }catch{res.status(500).json({error:"REPLY_PERMISSION_UPDATE_FAILED"});}
  });
 }
+
+// Separate endpoint keeps the existing generated client contract compatible.
+router.get("/autonomy/social-permissions", requireAuth, async (req, res): Promise<void> => {
+  try {
+    const universeId = requestedUniverseId(req.query.universeId);
+    const snapshot = await readUniverse(req.userId!, universeId);
+    if (!snapshot.state) { res.status(404).json({ error: "UNIVERSE_NOT_FOUND" }); return; }
+    const state = snapshot.state as { characters?: Array<{ id: string; archived?: boolean }>; primaryCharacterId?: string };
+    const controls = await readOwnerControls(req.userId!, universeId);
+    res.json({ universeId, characters: (state.characters ?? []).filter(c => !c.archived && c.id !== state.primaryCharacterId).map(c => ({
+      characterId: c.id, permissions: resolveSocialPermissions(controls.characters.get(c.id)?.socialPermissions),
+    })) });
+  } catch (error) {
+    const safe = error instanceof EngineError ? error : new EngineError("SOCIAL_PERMISSIONS_FAILED", 500);
+    res.status(safe.status).json({ error: safe.code });
+  }
+});
+router.put("/autonomy/social-permissions", requireAuth, async (req, res): Promise<void> => {
+  try {
+    const ownerId = req.userId!;
+    const { universeId: requestedId, characterId, permissions } = req.body ?? {};
+    const universeId = requestedUniverseId(requestedId);
+    if (typeof characterId !== "string" || !characterId || characterId.length > 120 ||
+        !permissions || typeof permissions !== "object" || Array.isArray(permissions) ||
+        Object.keys(permissions).length !== SOCIAL_PERMISSION_KEYS.length ||
+        !SOCIAL_PERMISSION_KEYS.every(key => typeof permissions[key] === "boolean")) {
+      res.status(400).json({ error: "INVALID_SOCIAL_PERMISSIONS" }); return;
+    }
+    if (!isAutonomyOwnerAuthorized(ownerId)) { res.status(403).json({ error: "AUTONOMY_OWNER_NOT_AUTHORIZED" }); return; }
+    const snapshot = await readUniverse(ownerId, universeId);
+    const state = snapshot.state as { characters?: Array<{ id: string; archived?: boolean }>; primaryCharacterId?: string } | null;
+    if (!state || characterId === state.primaryCharacterId || !state.characters?.some(c => c.id === characterId && !c.archived)) {
+      res.status(404).json({ error: "CHARACTER_NOT_FOUND" }); return;
+    }
+    const sanitized: SocialPermissions = resolveSocialPermissions(permissions);
+    await updateSocialPermissions(ownerId, characterId, universeId, sanitized);
+    res.json({ universeId, characterId, permissions: sanitized });
+  } catch (error) {
+    const safe = error instanceof EngineError ? error : new EngineError("SOCIAL_PERMISSIONS_UPDATE_FAILED", 500);
+    res.status(safe.status).json({ error: safe.code });
+  }
+});
 
 router.get("/autonomy/settings", requireAuth, async (req, res): Promise<void> => {
   try {

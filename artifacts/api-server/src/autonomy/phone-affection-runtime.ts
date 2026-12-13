@@ -4,17 +4,18 @@ import {randomUUID} from 'node:crypto';
 import {readUniverse} from '../lib/universeRepository';
 import {wellnessState} from '../routes/character-phone';
 import {listLiveOptInTargets,readOwnerControls} from './repository';
+import {resolveSocialPermissions} from './policy';
 import {affectionPair,type AffectionTurn} from './phone-affection-policy';
 // No external provider, no intimate inference, no public or model context.
 export async function scanAutonomousAffection(){
  if(process.env.ECHO_AUTONOMOUS_AFFECTION_ENABLED!=='true')return;
- const targets=(await listLiveOptInTargets()).filter(t=>t.dmEnabled&&t.socialEnabled);
+ const targets=(await listLiveOptInTargets()).filter(t=>t.dmEnabled&&t.socialEnabled&&resolveSocialPermissions(t.socialPermissions).secondaryActions);
  for(const t of targets.slice(0,100)){
  const {ownerId,universeId,characterId}=t;
  const row=(await db.execute(sql`SELECT revision,state FROM echo_phone_wellness WHERE owner_id=${ownerId} AND universe_id=${universeId} AND character_id=${characterId}`)).rows[0];
  const parsed=wellnessState.safeParse(row?.state);if(!parsed.success)continue;
  const state=parsed.data,q=state.intimacy,a=q.auto;if(!q.enabled||!a?.enabled||!a.peers.length||q.entries.length>=500||a.seen.length>=1998)continue;
- const controls=await readOwnerControls(ownerId,universeId);if(!controls.liveExecutionEnabled||controls.globalKillSwitchEngaged||!controls.characters.get(characterId)?.enabled||!controls.characters.get(characterId)?.dmEnabled)continue;
+ const controls=await readOwnerControls(ownerId,universeId);if(!controls.liveExecutionEnabled||controls.globalKillSwitchEngaged||!controls.characters.get(characterId)?.enabled||!controls.characters.get(characterId)?.dmEnabled||!resolveSocialPermissions(controls.characters.get(characterId)?.socialPermissions).secondaryActions)continue;
  const u=await readUniverse(ownerId,universeId),w=u.state as {primaryCharacterId?:string;characters?:{id:string;name:string;archived?:boolean;configuration?:{routine?:{timezone?:string}}}[];messages?:AffectionTurn[]}|null;
  const actor=w?.characters?.find(c=>c.id===characterId&&!c.archived);if(!actor||actor.id===w?.primaryCharacterId)continue;
  const permissions=(await db.execute(sql`SELECT character_id,enabled,allowed_peer_ids FROM echo_character_dm_permissions WHERE owner_id=${ownerId} AND universe_id=${universeId}`)).rows;

@@ -29,6 +29,7 @@ async function allowed(q:Query,p:PeerPilot,ownRun:number|null=null){
  JOIN echo_character_dm_permissions pm ON pm.owner_id=o.owner_id AND pm.universe_id=m.universe_id AND pm.character_id=m.character_id AND pm.enabled=true AND pm.allowed_peer_ids ? ${NOAH}
  JOIN echo_character_dm_permissions pn ON pn.owner_id=o.owner_id AND pn.universe_id=n.universe_id AND pn.character_id=n.character_id AND pn.enabled=true AND pn.allowed_peer_ids ? ${MAR}
  WHERE o.owner_id=${p.ownerId} AND o.kill_switch_engaged=false
+ AND NOT EXISTS (SELECT 1 FROM echo_ai_autonomy_characters c WHERE c.owner_id=o.owner_id AND c.universe_id=m.universe_id AND c.character_id IN (${MAR},${NOAH}) AND c.social_permissions->>'secondaryActions'='false')
  AND NOT EXISTS (SELECT 1 FROM echo_scenes s WHERE s.owner_id=o.owner_id AND s.universe_id=m.universe_id AND s.status='active' AND (s.participant_ids ? ${MAR} OR s.participant_ids ? ${NOAH}))
  AND NOT EXISTS (SELECT 1 FROM echo_dm_request_decisions d WHERE d.owner_id=o.owner_id AND d.universe_id=m.universe_id AND d.status='blocked' AND ((d.actor_id=${MAR} AND d.sender_id=${NOAH}) OR (d.actor_id=${NOAH} AND d.sender_id=${MAR})))
  AND NOT EXISTS (SELECT 1 FROM echo_character_blocks b WHERE b.blocker_owner_id=o.owner_id AND b.blocked_owner_id=o.owner_id AND b.blocker_universe_id=m.universe_id AND b.blocked_universe_id=m.universe_id AND ((b.blocker_character_id=${MAR} AND b.blocked_character_id=${NOAH}) OR (b.blocker_character_id=${NOAH} AND b.blocked_character_id=${MAR})))
