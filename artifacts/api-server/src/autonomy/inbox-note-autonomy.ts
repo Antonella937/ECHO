@@ -13,7 +13,7 @@ export async function scanAutonomousInboxNote(){
  JOIN echo_ai_autonomy_characters c ON c.owner_id=p.owner_id AND c.universe_id=p.universe_id AND c.character_id=p.character_id
  JOIN echo_ai_autonomy_owners o ON o.owner_id=p.owner_id
  WHERE p.owner_id=${ownerId} AND p.universe_id='primary' AND p.preferences->'inboxNoteAuto'='true'::jsonb
- AND u.archived_at IS NULL AND u.deleted_at IS NULL AND NOT o.kill_switch_engaged AND c.enabled=true
+ AND u.archived_at IS NULL AND u.deleted_at IS NULL AND NOT o.kill_switch_engaged AND c.enabled=true AND COALESCE(c.social_permissions->>'secondaryActions','true')<>'false'
  AND COALESCE(u.state->'settings'->>'autonomyPaused','false')<>'true'
  AND p.character_id<>u.state->>'primaryCharacterId'
  AND EXISTS(SELECT 1 FROM jsonb_array_elements(u.state->'characters') ch WHERE ch->>'id'=p.character_id AND COALESCE(ch->>'archived','false')<>'true' AND COALESCE(ch->>'privateAccount','false')<>'true')
@@ -32,7 +32,7 @@ export async function scanAutonomousInboxNote(){
    AND COALESCE(p.preferences->>'inboxNoteLastSource','')<>${row.source_id}
    AND COALESCE((p.preferences->>'inboxNoteLastAt')::bigint,0)<${at-86400000}
    AND COALESCE((p.preferences->'inboxNote'->>'at')::bigint,0)<${at-86400000}
-   AND EXISTS(SELECT 1 FROM echo_universes u JOIN echo_ai_autonomy_characters c ON c.owner_id=u.owner_id AND c.universe_id=u.universe_id AND c.character_id=p.character_id JOIN echo_ai_autonomy_owners o ON o.owner_id=u.owner_id WHERE u.owner_id=p.owner_id AND u.universe_id=p.universe_id AND u.archived_at IS NULL AND u.deleted_at IS NULL AND NOT o.kill_switch_engaged AND c.enabled=true AND COALESCE(u.state->'settings'->>'autonomyPaused','false')<>'true' AND EXISTS(SELECT 1 FROM jsonb_array_elements(u.state->'posts') post WHERE post->>'id'=${row.source_id} AND post->>'authorId'=p.character_id AND post->>'origin'='autonomy' AND post->>'caption'=${String(row.caption)}) AND EXISTS(SELECT 1 FROM jsonb_array_elements(u.state->'characters') ch WHERE ch->>'id'=p.character_id AND COALESCE(ch->>'archived','false')<>'true' AND COALESCE(ch->>'privateAccount','false')<>'true'))
+   AND EXISTS(SELECT 1 FROM echo_universes u JOIN echo_ai_autonomy_characters c ON c.owner_id=u.owner_id AND c.universe_id=u.universe_id AND c.character_id=p.character_id JOIN echo_ai_autonomy_owners o ON o.owner_id=u.owner_id WHERE u.owner_id=p.owner_id AND u.universe_id=p.universe_id AND u.archived_at IS NULL AND u.deleted_at IS NULL AND NOT o.kill_switch_engaged AND c.enabled=true AND COALESCE(c.social_permissions->>'secondaryActions','true')<>'false' AND COALESCE(u.state->'settings'->>'autonomyPaused','false')<>'true' AND EXISTS(SELECT 1 FROM jsonb_array_elements(u.state->'posts') post WHERE post->>'id'=${row.source_id} AND post->>'authorId'=p.character_id AND post->>'origin'='autonomy' AND post->>'caption'=${String(row.caption)}) AND EXISTS(SELECT 1 FROM jsonb_array_elements(u.state->'characters') ch WHERE ch->>'id'=p.character_id AND COALESCE(ch->>'archived','false')<>'true' AND COALESCE(ch->>'privateAccount','false')<>'true'))
    RETURNING character_id`);
   if(updated.rows.length)return;
  }
