@@ -97,6 +97,56 @@ function PeerDmPermissions({ universeId, characterId, characters }: { universeId
   </div>;
 }
 
+const SOCIAL_ACTIONS = [
+  ["feedLikes", "Likes en publicaciones y comentarios", "Likes on posts and comments"],
+  ["feedComments", "Comentarios en el feed", "Feed comments"],
+  ["feedPublishing", "Publicaciones autónomas", "Autonomous posts"],
+  ["storyPublishing", "Historias autónomas", "Autonomous stories"],
+  ["storyInteractions", "Vistas y reacciones a historias", "Story views and reactions"],
+  ["dmReactions", "Reacciones a mensajes", "Message reactions"],
+] as const;
+type SocialAction = typeof SOCIAL_ACTIONS[number][0];
+type SocialPermissions = Record<SocialAction, boolean>;
+function SocialActionPermissions({ universeId, characterId, masterEnabled, spanish }: {
+  universeId: string; characterId: string; masterEnabled: boolean; spanish: boolean;
+}) {
+  const [permissions, setPermissions] = useState<SocialPermissions | null>(null);
+  const [error, setError] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setPermissions(null); setError(false);
+    customFetch<{ characters: Array<{ characterId: string; permissions: SocialPermissions }> }>(
+      `/api/autonomy/social-permissions?${new URLSearchParams({ universeId })}`,
+      { method: "GET", responseType: "json", cache: "no-store" },
+    ).then(data => {
+      if (active) setPermissions(data.characters.find(c => c.characterId === characterId)?.permissions ?? null);
+    }).catch(() => { if (active) setError(true); });
+    return () => { active = false; };
+  }, [universeId, characterId, attempt]);
+  const change = async (next: SocialPermissions) => {
+    setSaving(true); setError(false);
+    try {
+      const result = await customFetch<{ permissions: SocialPermissions }>("/api/autonomy/social-permissions", {
+        method: "PUT", responseType: "json", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ universeId, characterId, permissions: next }),
+      });
+      setPermissions(result.permissions);
+    } catch { setError(true); }
+    finally { setSaving(false); }
+  };
+  return <details className="px-4 pb-3"><summary className="cursor-pointer text-xs text-muted-foreground">{spanish ? "Permisos por acción" : "Action permissions"}</summary>
+    {error && <p role="alert" className="py-2 text-xs text-destructive">{spanish ? "No se pudieron cargar o guardar los permisos." : "Could not load or save permissions."} <button onClick={() => setAttempt(a => a+1)} className="underline">{spanish ? "Reintentar" : "Retry"}</button></p>}
+    {!permissions && !error && <p className="py-2 text-xs text-muted-foreground">{spanish ? "Cargando permisos…" : "Loading permissions…"}</p>}
+    {permissions && <div className="space-y-3 pt-3">
+      {!masterEnabled && <p className="text-xs text-muted-foreground">{spanish ? "La autonomía social está apagada. Podés configurar permisos sin activarla." : "Social autonomy is off. You can configure permissions without enabling it."}</p>}
+      <button type="button" disabled={saving} className="text-xs font-medium text-primary" onClick={() => void change({feedLikes:true,feedComments:true,feedPublishing:false,storyPublishing:false,storyInteractions:false,dmReactions:false})}>{spanish ? "Solo likes y comentarios" : "Likes and comments only"}</button>
+      {SOCIAL_ACTIONS.map(([key, es, en]) => <label key={key} className="flex items-center justify-between gap-3 text-xs"><span>{spanish ? es : en}</span><Switch checked={permissions[key]} disabled={saving} onCheckedChange={value => void change({...permissions,[key]:value})} aria-label={spanish ? es : en}/></label>)}
+    </div>}
+  </details>;
+}
+
 export function AutonomySettingsSection() {
   const t = useAdvancedSettingsText();
   const { user } = useUser();
@@ -201,7 +251,7 @@ export function AutonomySettingsSection() {
           <p className="mt-1 text-xs text-muted-foreground">{t("Elegí quién puede publicar en el feed, subir historias, comentar, dar likes y reaccionar o responder historias por su cuenta.")}</p>
         </div>
         {settings?.characters.map((character) => (
-          <div key={`social-${character.characterId}`} className="flex items-center gap-3 p-4">
+          <div key={`social-${character.characterId}`}><div className="flex items-center gap-3 p-4">
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-semibold">{character.displayName}</div>
               <div className="mt-1 text-xs text-muted-foreground">@{character.username}</div>
@@ -213,6 +263,8 @@ export function AutonomySettingsSection() {
               aria-label={`${t("Autonomía social para")} ${character.displayName}`}
               data-testid={`switch-autonomy-character-${character.characterId}`}
             />
+          </div>
+          <SocialActionPermissions key={`${universeId}:${character.characterId}`} universeId={universeId} characterId={character.characterId} masterEnabled={character.enabled} spanish={t("Autonomía social") === "Autonomía social"} />
           </div>
         ))}
         </div></details>
