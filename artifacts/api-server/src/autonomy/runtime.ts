@@ -38,6 +38,7 @@ import { SaveUniverseBody } from "@workspace/api-zod";
 import { canCharacterViewCloseFriendsStory } from "../lib/storySharePolicy";
 import { runGroupAutonomyOnce } from "./group-executor";
 import { runCollaborationAutonomyOnce } from "./collaboration-executor";
+import { resolveSocialPermissions } from "./policy";
 import { db } from "@workspace/db";
 import { sql } from "drizzle-orm";
 import { dispatchAutonomousVoice, getVoiceOwnerControls, resolveAutonomousVoiceId } from "./voice-adapter";
@@ -71,7 +72,7 @@ async function runPassiveStoryViews() {
   const targets = await listLiveOptInTargets();
   const now = Date.now();
   for (const target of targets) {
-    if (!target.socialEnabled || !atelierAllowsSocial(target, true)) continue;
+    if (!target.socialEnabled || !resolveSocialPermissions(target.socialPermissions).storyInteractions || !atelierAllowsSocial(target, true)) continue;
     // Not every character checks stories every half hour.
     if (Math.random() >= 0.38) continue;
     try {
@@ -119,7 +120,7 @@ async function prewarmSocialVision() {
     const candidates=state.stories.filter(st=>st.image?.startsWith("/objects/") && (retryStories.has(st.id)||Date.now()-new Date(st.createdAt).getTime()<24*60*60_000) && new Date(st.createdAt).getTime()<=Date.now())
       .sort((a,b)=>new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime());
     for(const story of candidates) {
-      const viewer=targets.find(t=>t.ownerId===target.ownerId && t.universeId===target.universeId && t.characterId!==story.authorId && (state.follows[t.characterId]??[]).includes(story.authorId) && canCharacterViewCloseFriendsStory(state,story,t.characterId));
+      const viewer=targets.find(t=>resolveSocialPermissions(t.socialPermissions).storyInteractions && t.ownerId===target.ownerId && t.universeId===target.universeId && t.characterId!==story.authorId && (state.follows[t.characterId]??[]).includes(story.authorId) && canCharacterViewCloseFriendsStory(state,story,t.characterId));
       if(!viewer) continue;
       const input={universeId:target.universeId,characterId:viewer.characterId,situation:"dm" as const,storyId:story.id,recipientId:story.authorId};
       const cached=await visionService.loadContext(target.ownerId,state,input,target.universeId);
@@ -679,7 +680,7 @@ export function startAutonomyBackgroundWorker() {
         lastCollaborationSlotAttempted = socialSlot;
         try {
           const targets = await listLiveOptInTargets();
-          const unique = [...new Map(targets.filter(t => t.socialEnabled)
+          const unique = [...new Map(targets.filter(t => t.socialEnabled && resolveSocialPermissions(t.socialPermissions).feedPublishing)
             .map(t => [`${t.ownerId}:${t.universeId}`, t])).values()];
           // Limit AI usage: at most one collaboration decision per global tick.
           for (const target of unique) {
