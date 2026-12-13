@@ -389,6 +389,43 @@ test("planner considers non-repeating post/comment likes and text-based story/DM
   assert.ok(dmContext.recentSocial.messages.some(item => item.id === "reactable-message"));
 });
 
+test("feed-only social permissions exclude publishing, stories and DM reactions", () => {
+  const { state, mar } = fixture();
+  const noah = state.characters.find(character => character.id === "noah")!;
+  addNoahRelationship(mar, noah.id);
+  const restrictions = {
+    allowFeedPublishing: false,
+    allowStoryPublishing: false,
+    allowStoryInteractions: false,
+    allowDmReactions: false,
+  };
+  const plan = (overrides: { allowFeedLikes?: boolean; allowFeedComments?: boolean } = {}) =>
+    chooseAutonomyOpportunity({ state, character: mar, history: [], now: NOW,
+      lane: "social", random: () => 0, ...restrictions, ...overrides });
+  assert.equal(plan().situation, null);
+  state.stories.push({
+    id: "feed-only-story", authorId: noah.id, image: "asset:test", caption: "Ensayo",
+    createdAt: new Date(NOW.getTime() - 30 * 60_000), seenBy: [], reactions: [], origin: "user",
+  });
+  state.messages.push({
+    id: "feed-only-dm", threadId: "thread-1", senderId: noah.id, recipientId: mar.id,
+    text: "Ensayo", createdAt: new Date(NOW.getTime() - 30 * 60_000), storyId: null,
+    postId: null, readBy: [mar.id], reactions: [], origin: "user",
+  });
+  assert.equal(plan().situation, null);
+  state.posts.push({
+    id: "feed-only-post", authorId: noah.id, caption: "New music", location: "",
+    createdAt: new Date(NOW.getTime() - 60 * 60_000), likes: [], savedBy: [], commentsEnabled: true,
+  } as unknown as (typeof state.posts)[number]);
+  assert.equal(plan({ allowFeedLikes: false }).situation, "comment");
+  assert.equal(plan({ allowFeedComments: false }).situation, "like_post");
+  assert.equal(plan({ allowFeedLikes: false, allowFeedComments: false }).situation, null);
+  const reply = chooseAutonomyOpportunity({ state, character: mar, history: [], now: NOW,
+    lane: "dm", random: () => 0, ...restrictions, allowSpontaneousOutreach: false });
+  assert.equal(reply.situation, "dm");
+  assert.equal(reply.messageId, "feed-only-dm");
+});
+
 test("per-type caps and executed target history prevent repetitive likes", () => {
   const { state, mar } = fixture();
   const noah = state.characters.find((character) => character.id === "noah")!;
