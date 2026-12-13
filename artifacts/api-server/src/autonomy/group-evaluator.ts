@@ -4,6 +4,7 @@ import { sharedChannel, hasSharedChannelBinding } from "../ai-engine/hybrid-shar
 import { and, eq, sql } from "drizzle-orm";
 import { db, echoUniversesTable } from "@workspace/db";
 import { readOwnerControls } from "./repository";
+import { resolveSocialPermissions } from "./policy";
 import { chooseGroupSpeaker, eligibleGroupSpeakers, namedGroupParticipants, chooseOwnerTurnSpeaker } from "./group-policy";
 import { isApartment4BKyruneUniverse } from "../ai-engine/kyrune";
 import { groupImageAttachments } from "./group-context";
@@ -58,7 +59,7 @@ export async function evaluateGroupAutonomy(ownerId: string, universeId: string,
       id: c.id, archived: c.archived, // An explicitly started spectator scene opts the GROUP into conversation.
       // It must not depend on unrelated spontaneous feed/DM opt-ins.
       // Preserve explicit character-level autonomy disablement (e.g. the owner's avatar).
-      enabled: manualNativeAvatar ? (control?.enabled !== false || control?.directReplyEnabled === true) : sceneMode || replyToMessageId ? control?.enabled !== false : control?.enabled === true,
+      enabled: manualNativeAvatar ? (control?.enabled !== false || control?.directReplyEnabled === true) : sceneMode || replyToMessageId ? control?.enabled !== false : control?.enabled === true && resolveSocialPermissions(control.socialPermissions).secondaryActions,
       // An explicit group turn is governed by scene and character participation.
       dmEnabled: sceneMode || Boolean(replyToMessageId) || (ownerTurn ? control?.enabled === true : control?.dmEnabled === true),
       sleeping: !replyToMessageId && /\b(sleep|sleeping|dormir|durmiendo|descansando)\b/i.test(c.configuration?.currentState?.activity ?? ""),
