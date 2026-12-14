@@ -9,6 +9,7 @@ import { loadUniverse } from '@/store/persistence';
 import { TopBar, useBack } from '@/components/echo/top-bar';
 import { AccountManager } from '@/components/echo/account-manager';
 import { UniverseSelector } from '@/components/echo/universe-selector';
+import { AiCenter } from '@/components/echo/ai-center';
 import { AutonomySettingsSection } from '@/components/echo/autonomy-settings';
 import { MessageSoundSettings } from '@/components/echo/message-sound-settings';
 import { MusicConnectionsSection } from '@/components/echo/music-connections-section';
@@ -494,6 +495,8 @@ export default function SettingsPage() {
             <AutonomySettingsSection />
           </div>
         </details>
+
+        {user?.id && <AiCenter key={user.id} spanish={language === 'es'} />}
 
         <Link href="/creator-hub" className="mt-4 flex min-h-14 items-center justify-between rounded-2xl border border-border bg-card/60 px-4 text-sm font-semibold lg:hidden" data-testid="link-creator-hub-mobile"><span className="flex items-center gap-3"><Palette className="h-5 w-5 text-primary" /> Creator Hub</span><span className="text-xs text-muted-foreground">{st("Tu perfil de creador ›")}</span></Link>
 

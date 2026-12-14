@@ -12,7 +12,9 @@ router.use('/ai-engine/gateway',requireAuth,(req,res,next)=>{
     req.userId!==process.env.ECHO_AI_GATEWAY_OWNER){res.status(404).json({error:'NOT_FOUND'});return;}
   next();
 });
+router.get('/ai-engine/gateway/access',(_req,res)=>{res.set('Cache-Control','no-store');res.json({allowed:true});});
 router.get('/ai-engine/gateway/status',async(_req,res)=>{
+  res.set('Cache-Control','no-store');
   try{const r=await request('/v1/status');res.status(r.status===200?200:503).json(r.status===200?r.data:{error:'GATEWAY_UNAVAILABLE'});}
   catch{res.status(503).json({error:'GATEWAY_UNAVAILABLE'});}
 });

@@ -31,3 +31,6 @@ jobs:
           cp artifacts/api-server/src/ai-engine/gateway-client.ts "$RUNNER_TEMP/echo-gateway/src/ai-engine/"
           sed "s|../src/ai-engine/gateway-client'|../src/ai-engine/gateway-client.ts'|" artifacts/api-server/tests/gateway-client.test.ts > "$RUNNER_TEMP/echo-gateway/tests/gateway-client.test.ts"
           node --experimental-strip-types --experimental-default-type=module --test "$RUNNER_TEMP/echo-gateway/tests/gateway-client.test.ts"
+      - name: AI Center status contract
+        working-directory: artifacts/echo/src/components/echo
+        run: node --experimental-strip-types --experimental-default-type=module --test ai-center-status.test.ts
