@@ -1,3 +1,4 @@
+import { configuredModelFetch } from '../ai-engine/model-unix-transport';
 import { Router } from 'express';
 import { z } from 'zod';
 import { SaveUniverseBody } from '@workspace/api-zod';
@@ -54,7 +55,7 @@ frankPreviewRouter.post('/ai-engine/frank-preview',requireAuth,async(req,res)=>{
     if(!state.characters.some(c=>c.id===characterId&&!c.archived)||!state.characters.some(c=>c.id===recipientId&&!c.archived)){
       res.status(404).json({error:'FRANK_TRIAL_CHARACTER_UNAVAILABLE'});return;
     }
-    generate??=localCompletion({url:process.env.ECHO_FRANK_COMPLETIONS_URL,model:process.env.ECHO_FRANK_MODEL,maxTokens:512});
+    generate??=localCompletion({url:process.env.ECHO_FRANK_COMPLETIONS_URL,model:process.env.ECHO_FRANK_MODEL,maxTokens:512,request:configuredModelFetch('a10')});
     const result=await runFrankTrialWithJournal({
       scope:{ownerId:owner,universeId,characterId},channel:'dm',mode:'preview',query,
       preferences:DEFAULT_DM_CONVERSATION_PREFERENCES,media:{kind:'none'},
