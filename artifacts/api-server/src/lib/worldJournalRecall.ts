@@ -1,10 +1,11 @@
 import { sql } from "drizzle-orm";
 import { db } from "@workspace/db";
+import { rankApprovedJournals, type E5Embed } from "./journalSemanticRank";
 
 /** Returns only approved facts visible to this specific character in this owner/universe.
  * Relevance ranking is deterministic, bounded and free of additional model calls.
  */
-export async function relevantWorldJournals(ownerId: string, universeId: string, characterId: string, query: string) {
+export async function relevantWorldJournals(ownerId: string, universeId: string, characterId: string, query: string, semantic?: { embed: E5Embed; minSimilarity?: number; timeoutMs?: number; onMethod?: (method: 'semantic'|'keyword'|'none') => void }) {
   if (!ownerId || !universeId || !characterId) return [];
   // Limit recall for blank prompts and prevent unexpectedly large text processing.
   query = typeof query === 'string' ? query.slice(0,4000) : '';
@@ -20,6 +21,20 @@ export async function relevantWorldJournals(ownerId: string, universeId: string,
     AND ((knowledge_scope='everyone' AND category <> 'secret')
       OR (knowledge_scope='selected' AND ${characterId}=ANY(known_character_ids)))
     ORDER BY updated_at DESC LIMIT 200`);
+  // Keep the existing deterministic behavior for all existing callers.
+  // Only Frank opts into semantic ranking. All candidates were filtered by SQL
+  // for published status, active actor and audience BEFORE any embedder sees them.
+  const candidates=rows.rows.map(row=>({
+    title:String(row.title??'').slice(0,180),
+    content:String(row.content??'').slice(0,1800),
+    keywords:Array.isArray(row.keywords)?row.keywords.map(String):[],
+    truthStatus:String(row.truth_status??'unknown'),
+  }));
+  if (semantic) {
+    const result=await rankApprovedJournals(query,candidates,semantic);
+    semantic.onMethod?.(result.method);
+    return result.entries.map(({title,content,truthStatus})=>({title,content,truthStatus}));
+  }
   const terms = [...new Set((query.toLocaleLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []))]
     .filter(t=>!['this','that','with','what','about','para','como','esta','este','sobre','porque'].includes(t));
   return rows.rows.map(row=>{
