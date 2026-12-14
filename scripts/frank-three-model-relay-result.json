@@ -1,0 +1,39 @@
+{
+  "status": "passed_manual_relay",
+  "synthetic_only": true,
+  "production_changed": false,
+  "extractor": {
+    "model": "Qwen3-8B",
+    "candidate": {
+      "title": "Thursday Rehearsal Cancellation and Friday Rescheduling",
+      "content": "Mara announced that the Thursday rehearsal has been cancelled and confirmed that the group will rehearse on Friday at 8 PM instead.",
+      "truthStatus": "confirmed"
+    }
+  },
+  "retrieval": {
+    "model": "Xenova/multilingual-e5-small",
+    "query": "When is the band rehearsal now?",
+    "scores": [
+      0.8359562160581244,
+      0.7257075665229021,
+      0.6738205802300334
+    ],
+    "selectedIndex": 0
+  },
+  "completion": {
+    "model": "frank-a10",
+    "adapter_sha256": "44f5180add87a60ff6ffe5ec29438bc72cb9efb0f532218d827d8b03676bff7d",
+    "http_health_passed": true,
+    "wrong_model_status": 400,
+    "reply": "Friday, eight PM. Thursday got cancelled.",
+    "finish_reason": "stop",
+    "seconds": 1.199,
+    "cold_load_seconds": 133.67
+  },
+  "gpu_stopped": true,
+  "limitations": [
+    "Manual transfer of a fictional memory fixture between hosts; no automated private tunnel or ECHO API invocation.",
+    "Single short text-only scenario; not a production quality benchmark.",
+    "Synthetic approval only, not a database write or validation of real journal permissions."
+  ]
+}
