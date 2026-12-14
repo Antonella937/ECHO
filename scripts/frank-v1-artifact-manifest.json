@@ -1,0 +1,26 @@
+{
+  "status": "verified_artifacts_not_deployed",
+  "candidate": "a10",
+  "base": {
+    "model": "Qwen3.5-9B",
+    "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a"
+  },
+  "adapter": {
+    "path": "echo-mind/qwen35-v32-prep/results-frank-final-a-01/checkpoint-010",
+    "bytes": 116429720,
+    "sha256": "44f5180add87a60ff6ffe5ec29438bc72cb9efb0f532218d827d8b03676bff7d"
+  },
+  "e5": {
+    "model": "Xenova/multilingual-e5-small",
+    "revision": "761b726dd34fb83930e26aab4e9ac3899aa1fa78",
+    "dimensions": 384,
+    "threshold": 0.74,
+    "calibration": {
+      "synthetic_queries": 7,
+      "positive_top1": 6,
+      "unrelated_below_threshold": 1
+    },
+    "limits": "Small synthetic sample; not a production threshold validation."
+  },
+  "next": "Load exact base and A10 adapter for read-only inference; no retraining or provider change."
+}
