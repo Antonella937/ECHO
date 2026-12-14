@@ -16,9 +16,10 @@ def encode(value, limit):
     return s
 
 class Gateway:
-    def __init__(self, path, config, clock=time.time):
+    def __init__(self, path, config, clock=time.time, balance_guard=None):
         self.path, self.clock = path, clock
         self.coordinator=WorkerCoordinator(clock)
+        self.balance_guard=balance_guard
         config=validate_config(config)
         self.daily, self.monthly = config["daily_usd_micros"], config["monthly_usd_micros"]
         self.engines = config["engines"]
@@ -90,7 +91,8 @@ class Gateway:
             return {"engines":{name:{"configured":name in self.engines,"version":self.engines.get(name,{}).get("version")} for name in ENGINES},
                     "daily_reserved_usd_micros":d,"monthly_reserved_usd_micros":m,
                     "daily_limit_usd_micros":self.daily,"monthly_limit_usd_micros":self.monthly,"counts":counts,
-                    "dispatch_wait_reason":self.coordinator.reason}
+                    "dispatch_wait_reason":self.coordinator.reason,
+                    "balance_protection":self.balance_guard.status() if self.balance_guard else None}
     def recover(self):
         # A crash between remote submission and saving its ID is ambiguous.
         with self.tx() as db:
@@ -135,6 +137,8 @@ class Gateway:
             return
         if candidate["state"]=="queued":
             if not self.coordinator.allow(provider,candidate["endpoint"],endpoints):
+                return
+            if self.balance_guard and not self.balance_guard.allow(provider,candidate["reserve"]):
                 return
         r=self.claim(expected_id=candidate["id"])
         if not r:

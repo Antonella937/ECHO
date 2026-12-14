@@ -3,6 +3,7 @@ import argparse, fcntl, json, os, pathlib, re, signal, socketserver, stat, threa
 from http.server import BaseHTTPRequestHandler
 from gateway import Gateway, MAX_PAYLOAD
 from runpod_provider import Runpod
+from balance_guard import BalanceGuard
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
@@ -61,7 +62,10 @@ def main():
     with open(state/"gateway.lock","a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         config=json.loads(pathlib.Path(args.config).read_text())
-        g=Gateway(str(state/"jobs.db"),config); provider=Runpod(os.environ.get("RUNPOD_API_KEY"))
+        floor=os.environ.get("ECHO_AI_BALANCE_FLOOR_MICROS")
+        if config.get("engines") and not floor:raise SystemExit("Balance protection required for enabled engines")
+        guard=BalanceGuard(int(floor)) if floor else None
+        g=Gateway(str(state/"jobs.db"),config,balance_guard=guard); provider=Runpod(os.environ.get("RUNPOD_API_KEY"))
         g.recover()
         path=pathlib.Path(args.socket)
         if not path.is_absolute() or path.is_symlink(): raise SystemExit("Invalid socket")

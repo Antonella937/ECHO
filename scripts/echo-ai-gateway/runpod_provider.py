@@ -22,6 +22,12 @@ class Runpod:
             if len(raw)>2_200_000:
                 raise ValueError("RESPONSE_LIMIT")
             return json.loads(raw)
+    def balance(self):
+        req=urllib.request.Request("https://api.runpod.io/v2/billing/balance",headers={"Authorization":"Bearer "+self.token,"Accept":"application/json"})
+        with self.opener.open(req,timeout=10) as response:
+            raw=response.read(4097)
+            if len(raw)>4096:raise ValueError("BALANCE_RESPONSE_LIMIT")
+            return json.loads(raw)
     def health(self,endpoint):
         return self.request(endpoint,"/health")
     def submit(self,endpoint,payload):
