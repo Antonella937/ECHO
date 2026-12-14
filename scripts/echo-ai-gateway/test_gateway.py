@@ -4,7 +4,7 @@ from gateway import Gateway
 
 class Fake:
     def __init__(self):
-        self.submits=[]; self.reply={"status":"COMPLETED","output":{"text":"Friday at eight."}}
+        self.submits=[]; self.reply={"status":"COMPLETED","output":{"model":"frank-a10","choices":[{"message":{"content":"Friday at eight."},"finish_reason":"stop"}]}}
     def submit(self,endpoint,payload):
         self.submits.append((endpoint,payload)); return "job-1"
     def status(self,endpoint,remote):
@@ -69,6 +69,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(self.state(ident),"budget_denied")
     def test_config_changed(self):
         ident=self.add(); self.config["engines"]["frank"]["version"]="v2"
+        self.g=Gateway(self.path,self.config,lambda:self.now)
         self.g.tick(self.f); self.assertEqual(self.state(ident),"failed")
     def test_unknown_engine(self):
         with self.assertRaisesRegex(ValueError,"ENGINE_UNAVAILABLE"): self.add(engine="video")
@@ -77,4 +78,23 @@ class Tests(unittest.TestCase):
         self.g.tick(self.f); self.assertEqual(self.state(ident),"failed")
         self.assertEqual(self.g.status()["daily_reserved_usd_micros"],60)
 
+    def test_invalid_output_not_completed(self):
+        ident=self.add(); self.g.tick(self.f)
+        self.f.reply={"status":"COMPLETED","output":{"error":"worker failed"}}
+        self.g.tick(self.f)
+        self.assertEqual(self.state(ident),"failed")
+        self.assertEqual(self.g.get("owner",ident)["error"],"INVALID_OUTPUT")
+    def test_music_result_metadata_and_routing(self):
+        ident=self.add("song","music")
+        self.g.tick(self.f)
+        self.assertEqual(self.f.submits[0][1]["engine"],"music")
+        art={"path":"echo-ai-results/"+ident+"/track.wav","mime":"audio/wav","bytes":12345,"sha256":"a"*64}
+        self.f.reply={"status":"COMPLETED","output":{"engine":"music","version":"v1","request_id":ident,"artifacts":[art]}}
+        self.g.tick(self.f)
+        self.assertEqual(self.state(ident),"completed")
+        self.assertEqual(self.g.get("owner",ident)["result"]["artifacts"],[art])
+    def test_other_engine_output_rejected(self):
+        ident=self.add("song","music"); self.g.tick(self.f); self.g.tick(self.f)
+        self.assertEqual(self.state(ident),"failed")
 if __name__=="__main__": unittest.main()
+

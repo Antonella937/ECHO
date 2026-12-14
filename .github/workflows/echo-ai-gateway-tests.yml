@@ -1,7 +1,7 @@
 name: ECHO AI Gateway isolated tests
 on:
   push:
-    branches: [feat/echo-ai-gateway-v1]
+    branches: [feat/echo-ai-gateway-v1, feat/echo-ai-gateway-model-registry]
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,7 +19,7 @@ jobs:
           node-version: '22'
       - name: Durable gateway tests
         working-directory: scripts/echo-ai-gateway
-        run: python -m unittest -v test_gateway
+        run: python -m unittest -v test_gateway test_model_registry
       - name: Worker request contract
         working-directory: scripts/echo-ai-gateway/worker
         run: |

@@ -2,7 +2,7 @@
 import json, os, re, sqlite3, time, uuid, hashlib, datetime
 from contextlib import contextmanager
 
-ENGINES = ("frank", "music", "images", "video", "gif")
+from model_registry import ENGINES, validate_config, validate_output
 ACTIVE = ("submitting", "running", "uncertain")
 TERMINAL = ("completed", "failed", "budget_denied", "cancelled")
 MAX_PAYLOAD = 160_000
@@ -17,20 +17,9 @@ def encode(value, limit):
 class Gateway:
     def __init__(self, path, config, clock=time.time):
         self.path, self.clock = path, clock
+        config=validate_config(config)
         self.daily, self.monthly = config["daily_usd_micros"], config["monthly_usd_micros"]
         self.engines = config["engines"]
-        for n in (self.daily, self.monthly):
-            if type(n) is not int or n <= 0:
-                raise ValueError("INVALID_BUDGET")
-        for name, engine in self.engines.items():
-            if name not in ENGINES or not isinstance(engine.get("version"), str) or not engine["version"]:
-                raise ValueError("INVALID_ENGINE")
-            if not re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", engine.get("endpoint", "")):
-                raise ValueError("INVALID_ENDPOINT")
-            if type(engine.get("reserve_usd_micros")) is not int or engine["reserve_usd_micros"] <= 0:
-                raise ValueError("INVALID_RESERVE")
-            if type(engine.get("timeout_seconds")) is not int or not 1 <= engine["timeout_seconds"] <= 3600:
-                raise ValueError("INVALID_TIMEOUT")
         with self.tx() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS jobs (
             id TEXT PRIMARY KEY, owner TEXT NOT NULL, idem TEXT NOT NULL,
@@ -146,7 +135,7 @@ class Gateway:
             state=response.get("status")
             if state=="COMPLETED":
                 try:
-                    result=encode(response["output"],MAX_OUTPUT)
+                    result=encode(validate_output(r["engine"],r["version"],ident,response["output"]),MAX_OUTPUT)
                 except (ValueError,KeyError,TypeError):
                     self.update(ident,"running","failed",error="INVALID_OUTPUT")
                     return
