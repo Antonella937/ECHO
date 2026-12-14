@@ -19,7 +19,7 @@ jobs:
           node-version: '22'
       - name: Durable gateway tests
         working-directory: scripts/echo-ai-gateway
-        run: python -m unittest -v test_gateway test_model_registry test_worker_coordinator test_media_importer test_balance_backup
+        run: python -m unittest -v test_gateway test_model_registry test_worker_coordinator test_media_importer test_balance_backup test_global_pull
       - name: Worker request contract
         working-directory: scripts/echo-ai-gateway/worker
         run: |
