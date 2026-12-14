@@ -4,9 +4,11 @@ import { sql } from "drizzle-orm";
 import { db } from "@workspace/db";
 import { requireAuth } from "../middlewares/requireAuth";
 import { validJournalAudience } from "../lib/worldJournalAudience";
+import { localCompletion } from "../ai-engine/local-completion";
 import { suggestWorldJournal } from "../lib/worldJournalProposal";
 
 const router: IRouter = Router();
+let memoryGenerate:ReturnType<typeof localCompletion>|undefined;
 router.use("/universe/:universeId/journals", requireAuth);
 const params = z.object({ universeId: z.string().min(1).max(100) });
 const entrySchema = z.object({
@@ -249,7 +251,13 @@ router.post("/universe/:universeId/journals/suggest",async(req,res):Promise<void
   if(!world){res.status(404).json({error:"UNIVERSE_NOT_FOUND"});return;}
   const characters=world.state.characters.filter(c=>!c.archived && c.id).map(c=>({id:c.id!,name:c.id!}));
   try{
-    const candidate=await suggestWorldJournal(body.data.excerpt,characters);
+    // Explicit owner/universe-scoped pilot for manual suggestions only.
+    // Existing background proposals and other universes retain their current provider.
+    const useLocal=process.env.ECHO_MEMORY_TRIAL_ENABLED==='true' &&
+      req.userId===process.env.ECHO_FRANK_TRIAL_OWNER && p.data.universeId===process.env.ECHO_FRANK_TRIAL_UNIVERSE;
+    if(useLocal)memoryGenerate??=localCompletion({url:process.env.ECHO_MEMORY_COMPLETIONS_URL,
+      model:process.env.ECHO_MEMORY_MODEL,json:true,maxTokens:1024});
+    const candidate=await suggestWorldJournal(body.data.excerpt,characters,useLocal?memoryGenerate:undefined);
     res.setHeader("Cache-Control","private, no-store");
     res.json({candidate});
   }catch{
