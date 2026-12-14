@@ -1,5 +1,5 @@
 """Serverless adapter for exact Frank A10. No ECHO credentials or direct data access."""
-import importlib.util, pathlib, threading, json, os
+import importlib.util, pathlib, threading, json, os, time
 from http.server import HTTPServer
 import urllib.request
 
@@ -27,22 +27,35 @@ def validate(job):
     if len(json.dumps(data,ensure_ascii=False).encode())>160000: raise ValueError("PAYLOAD_LIMIT")
     return data
 
+def metric(phase,started,**fields):
+    # Never log prompts, generated text, credentials or character context.
+    print(json.dumps({"event":"frank_timing","phase":phase,"seconds":round(time.monotonic()-started,3),**fields}),flush=True)
+
 class FrankRuntime:
     def __init__(self):
         self.server=None
         self.lock=threading.Lock()
+    def preload(self):
+        with self.lock:
+            if self.server is None:self.start()
     def start(self):
+        started=time.monotonic()
         spec=importlib.util.spec_from_file_location("a10",pathlib.Path(__file__).with_name("frank-a10-worker.py"))
         a10=importlib.util.module_from_spec(spec); spec.loader.exec_module(a10)
         if a10.EXPECTED_SHA!=SHA: raise RuntimeError("WORKER_ARTIFACT_MISMATCH")
         if not (BASE/'model.safetensors.index.json').is_file() or not (ADAPTER/'adapter_model.safetensors').is_file():
             raise RuntimeError('PERSISTENT_MODEL_NOT_MOUNTED')
+        load_started=time.monotonic()
         model,tokenizer=a10.load(BASE,ADAPTER)
+        metric('model_load',load_started)
         self.server=HTTPServer(("127.0.0.1",0),a10.create_handler(model,tokenizer))
         threading.Thread(target=self.server.serve_forever,daemon=True).start()
+        metric('runtime_ready',started)
     def infer(self,data):
         with self.lock:
-            if self.server is None: self.start()
+            cold=self.server is None
+            if cold:self.start()
+            started=time.monotonic()
             url="http://127.0.0.1:"+str(self.server.server_port)
             req=urllib.request.Request(url+"/v1/chat/completions",data=json.dumps(data,ensure_ascii=False).encode(),headers={"Content-Type":"application/json"})
             with urllib.request.urlopen(req,timeout=85) as r:
@@ -50,6 +63,7 @@ class FrankRuntime:
                 if len(raw)>512000: raise RuntimeError("OUTPUT_LIMIT")
                 out=json.loads(raw)
             if out.get("model")!="frank-a10": raise RuntimeError("MODEL_MISMATCH")
+            metric('inference',started,cold=cold)
             return out
 
 runtime=FrankRuntime()
@@ -57,6 +71,12 @@ def handler(job):
     data=validate(job)
     return runtime.infer(data)
 
+def boot(worker_start,preload=None):
+    if preload is None:preload=os.environ.get("ECHO_FRANK_PRELOAD","0")
+    if preload not in ("0","1"):raise ValueError("INVALID_PRELOAD_FLAG")
+    if preload=="1":runtime.preload()
+    worker_start({"handler":handler})
+
 if __name__=="__main__":
     import runpod
-    runpod.serverless.start({"handler":handler})
+    boot(runpod.serverless.start)
