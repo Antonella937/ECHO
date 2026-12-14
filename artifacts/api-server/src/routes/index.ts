@@ -36,11 +36,14 @@ import { interfaceLanguageRouter } from "./interface-language";
 import { createOwnerConsentRouter } from "./owner-consent";
 import { createConsentSafetyGate } from "../middlewares/consentSafety";
 
+import frankLabRouter from "./frank-lab";
+
 const router: IRouter = Router();
 router.use(createConsentSafetyGate());
 router.use(createOwnerConsentRouter());
 
 router.use(healthRouter);
+router.use(frankLabRouter);
 router.use(communityCommentsRouter);
 router.use(characterPhoneRouter);
 router.use(groupDmsRouter);
