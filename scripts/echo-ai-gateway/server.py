@@ -17,6 +17,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
     def do_POST(self):
         # Only the trusted API service gets filesystem access to this socket.
+        if self.server.status_only:
+            self.reply(403,{"error":"STATUS_ONLY"});return
         try:
             n=int(self.headers.get("Content-Length","0"))
             if not 1<=n<=MAX_PAYLOAD+2048: raise ValueError("SIZE_LIMIT")
@@ -51,6 +53,7 @@ def main():
     p.add_argument("--config",required=True)
     p.add_argument("--state-dir",required=True)
     p.add_argument("--socket",required=True)
+    p.add_argument("--status-only",action="store_true",help="Empty registry, no credentials, no dispatcher or provider calls")
     args=p.parse_args()
     if os.environ.get("ECHO_AI_GATEWAY_ENABLED")!="true":
         raise SystemExit("Gateway disabled")
@@ -62,17 +65,25 @@ def main():
     with open(state/"gateway.lock","a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         config=json.loads(pathlib.Path(args.config).read_text())
+        if args.status_only and config.get("engines"):
+            raise SystemExit("Status-only mode requires an empty engine registry")
         floor=os.environ.get("ECHO_AI_BALANCE_FLOOR_MICROS")
         if config.get("engines") and not floor:raise SystemExit("Balance protection required for enabled engines")
         guard=BalanceGuard(int(floor)) if floor else None
-        g=Gateway(str(state/"jobs.db"),config,balance_guard=guard); provider=Runpod(os.environ.get("RUNPOD_API_KEY"))
-        g.recover()
+        g=Gateway(str(state/"jobs.db"),config,balance_guard=guard)
+        if args.status_only:
+            if g.status()["counts"]:
+                raise SystemExit("Status-only mode requires an isolated fresh database")
+            provider=None
+        else:
+            provider=Runpod(os.environ.get("RUNPOD_API_KEY"));g.recover()
         path=pathlib.Path(args.socket)
         if not path.is_absolute() or path.is_symlink(): raise SystemExit("Invalid socket")
         # Never remove arbitrary files or a live socket. Operator removes stale socket.
         if path.exists(): raise SystemExit("Socket already exists")
         with Server(str(path),Handler) as server:
             server.gateway=g
+            server.status_only=args.status_only
             os.chmod(path,0o660)
             stop=threading.Event()
             def worker():
@@ -80,14 +91,17 @@ def main():
                     try: g.tick(provider)
                     except Exception: pass # next iteration retries local reads only
                     stop.wait(2)
-            t=threading.Thread(target=worker,daemon=True); t.start()
+            t=None
+            if not args.status_only:
+                t=threading.Thread(target=worker,daemon=True);t.start()
             def finish(*_): stop.set()
             signal.signal(signal.SIGTERM,finish); signal.signal(signal.SIGINT,finish)
             server.timeout=0.5
             try:
                 while not stop.is_set(): server.handle_request()
             finally:
-                stop.set(); t.join(timeout=20)
+                stop.set()
+                if t is not None:t.join(timeout=20)
                 if path.exists() and stat.S_ISSOCK(path.lstat().st_mode): path.unlink()
 
 if __name__=="__main__": main()

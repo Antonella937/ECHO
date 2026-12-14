@@ -1,0 +1,36 @@
+# Review and install as root only after inspecting actual production group mapping.
+# This isolated service has no credentials, network or paid dispatch.
+[Unit]
+Description=ECHO AI Gateway status-only pilot
+After=local-fs.target
+
+[Service]
+Type=simple
+User=echo-ai
+Group=echo-ai
+Environment=ECHO_AI_GATEWAY_ENABLED=true
+RuntimeDirectory=echo-ai
+RuntimeDirectoryMode=0750
+StateDirectory=echo-ai-status
+StateDirectoryMode=0700
+UMask=0077
+WorkingDirectory=/opt/echo-ai
+ExecStart=/usr/bin/python3 /opt/echo-ai/server.py --status-only --config /etc/echo-ai/status-only.json --state-dir /var/lib/echo-ai-status --socket /run/echo-ai/gateway.sock
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateNetwork=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+LockPersonality=true
+MemoryMax=256M
+TasksMax=16
+
+[Install]
+WantedBy=multi-user.target
