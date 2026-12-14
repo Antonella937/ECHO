@@ -1,3 +1,4 @@
+import { configuredModelFetch } from '../ai-engine/model-unix-transport';
 import { Router, type IRouter } from "express";
 import { z } from "zod";
 import { sql } from "drizzle-orm";
@@ -256,7 +257,7 @@ router.post("/universe/:universeId/journals/suggest",async(req,res):Promise<void
     const useLocal=process.env.ECHO_MEMORY_TRIAL_ENABLED==='true' &&
       req.userId===process.env.ECHO_FRANK_TRIAL_OWNER && p.data.universeId===process.env.ECHO_FRANK_TRIAL_UNIVERSE;
     if(useLocal)memoryGenerate??=localCompletion({url:process.env.ECHO_MEMORY_COMPLETIONS_URL,
-      model:process.env.ECHO_MEMORY_MODEL,json:true,maxTokens:1024});
+      model:process.env.ECHO_MEMORY_MODEL,json:true,maxTokens:1024,request:configuredModelFetch('memory')});
     const candidate=await suggestWorldJournal(body.data.excerpt,characters,useLocal?memoryGenerate:undefined);
     res.setHeader("Cache-Control","private, no-store");
     res.json({candidate});
