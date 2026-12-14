@@ -108,7 +108,7 @@ class Gateway:
             active=db.execute("SELECT * FROM jobs WHERE state IN ('submitting','running','uncertain') LIMIT 1").fetchone()
             if active:
                 return dict(active) if active["state"]=="running" else None
-            r=db.execute("SELECT * FROM jobs WHERE state='queued' ORDER BY CASE engine WHEN 'frank' THEN 0 ELSE 1 END,created,id LIMIT 1").fetchone()
+            r=db.execute("SELECT * FROM jobs WHERE state='queued' ORDER BY CASE engine WHEN 'frank' THEN 0 ELSE 1 END,created,rowid LIMIT 1").fetchone()
             if not r:
                 return None
             e=self.engines.get(r["engine"])
