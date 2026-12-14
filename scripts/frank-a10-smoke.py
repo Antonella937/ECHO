@@ -1,4 +1,7 @@
-import pathlib,hashlib,re,json,time,torch
+import pathlib,hashlib,re,json,time,torch,signal
+# A separate deadline for each generation; cold load has its own outer watchdog.
+def timed_out(signum,frame): raise TimeoutError('generation deadline exceeded')
+signal.signal(signal.SIGALRM,timed_out)
 from transformers import AutoTokenizer,Qwen3_5ForConditionalGeneration
 from peft import PeftModel,LoraConfig
 p=pathlib.Path('/workspace/echo-mind/qwen35-v32-prep/results-frank-final-a-01/checkpoint-010')
@@ -16,7 +19,10 @@ cases=[('memory','You are Mara, a dry-witted fictional drummer. Text-only DM, no
 for i,(name,system,user) in enumerate(cases):
  x=tok.apply_chat_template([{'role':'system','content':system},{'role':'user','content':user}],tokenize=True,return_dict=True,return_tensors='pt',add_generation_prompt=True,enable_thinking=False).to('cuda')
  torch.manual_seed(34001+i);t=time.monotonic()
- with torch.inference_mode():g=m.generate(**x,max_new_tokens=128,eos_token_id=[248044,248046],do_sample=True,temperature=.72,top_p=.9,top_k=40,repetition_penalty=1.03,pad_token_id=tok.eos_token_id)
+ signal.alarm(45)
+ try:
+  with torch.inference_mode():g=m.generate(**x,max_new_tokens=128,eos_token_id=[248044,248046],do_sample=True,temperature=.72,top_p=.9,top_k=40,repetition_penalty=1.03,pad_token_id=tok.eos_token_id)
+ finally: signal.alarm(0)
  new=g[0,x['input_ids'].shape[1]:]
  print(json.dumps({'case':name,'reply':tok.decode(new,skip_special_tokens=True).strip(),'tokens':len(new),'seconds':round(time.monotonic()-t,2)},ensure_ascii=False),flush=True)
 print('COMPLETE',flush=True)
