@@ -3,7 +3,8 @@ import { sql } from 'drizzle-orm';
 import { parseDmConversationPreferences } from './dm-conversation-preferences';
 import type { FrankScope, FrankTrialInput } from './frank-trial-context';
 
-type Settings = Pick<FrankTrialInput,'preferences'|'perspective'|'italicActions'|'internalThoughts'>;
+type Keys = 'preferences'|'perspective'|'italicActions'|'internalThoughts';
+type Settings = { -readonly [K in Keys]: FrankTrialInput[K] };
 
 /** Call only AFTER server authorization of the exact trial actor.
  * This is read-only, and never changes a character's provider or history.
