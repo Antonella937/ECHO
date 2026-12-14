@@ -6,7 +6,7 @@ class Fake:
         self.starts=0;self.stops=0;self.bad_deadline=False;self.ambiguous=False
     def pod(self):return dict(self.p)
     def endpoint(self):return {"id":ENDPOINT_ID,"workers":{"max":0}}
-    def workers(self):return {"workers":[],"summary":{"total":0},"pagination":{"hasNextPage":False}}
+    def workers(self):return {"workers":[],"summary":dict.fromkeys(("idle","initializing","running","throttled","unhealthy","total"),0),"pagination":{"hasNextPage":False}}
     def pods(self):return [self.p]
     def balance(self):return {"billingMode":"PREPAID","balanceAmount":5.94}
     def start(self,d):
@@ -46,3 +46,20 @@ class Tests(unittest.TestCase):
     def test_max_duration(self):
         with self.assertRaises(ValueError):start_bounded(self.f,self.deadline,lambda:self.now-1)
         self.assertEqual(self.f.starts,0)
+
+    def test_real_empty_workers_without_pagination(self):
+        w=self.f.workers();w.pop("pagination")
+        self.f.workers=lambda:w
+        self.assertEqual(preflight(self.f)["status"],"EXITED")
+    def test_nonzero_count_even_with_empty_list(self):
+        w=self.f.workers();w["summary"]["initializing"]=1;w.pop("pagination")
+        self.f.workers=lambda:w
+        with self.assertRaisesRegex(ValueError,"SERVERLESS_WORKERS_PRESENT"):preflight(self.f)
+    def test_partial_worker_page(self):
+        w=self.f.workers();w["pagination"]["hasNextPage"]=True
+        self.f.workers=lambda:w
+        with self.assertRaisesRegex(ValueError,"SERVERLESS_WORKER_LIST_INCOMPLETE"):preflight(self.f)
+    def test_missing_worker_count(self):
+        w=self.f.workers();w["summary"].pop("idle")
+        self.f.workers=lambda:w
+        with self.assertRaisesRegex(ValueError,"SERVERLESS_WORKERS_PRESENT"):preflight(self.f)

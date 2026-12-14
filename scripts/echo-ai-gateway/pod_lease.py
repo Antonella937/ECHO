@@ -66,7 +66,14 @@ def preflight(api):
     e=api.endpoint()
     if e.get("id")!=ENDPOINT_ID or e.get("workers",{}).get("max")!=0:raise ValueError("SERVERLESS_NOT_PAUSED")
     w=api.workers()
-    if w.get("workers")!=[] or w.get("summary",{}).get("total")!=0 or w.get("pagination",{}).get("hasNextPage") is not False:raise ValueError("SERVERLESS_WORKERS_PRESENT")
+    # The actual REST response may omit pagination when returning all workers.
+    # Require an explicitly empty list and every documented count to be zero.
+    summary=w.get("summary")
+    if w.get("workers")!=[] or not isinstance(summary,dict) or any(type(summary.get(k)) is not int or summary[k]!=0 for k in ("idle","initializing","running","throttled","unhealthy","total")):
+        raise ValueError("SERVERLESS_WORKERS_PRESENT")
+    page=w.get("pagination")
+    if page is not None and (not isinstance(page,dict) or page.get("hasNextPage") is not False or page.get("nextCursor")):
+        raise ValueError("SERVERLESS_WORKER_LIST_INCOMPLETE")
     pods=api.pods()
     ids=[r.get("id") for r in pods]
     if len(ids)!=len(set(ids)) or POD_ID not in ids or any(r.get("status") not in ("EXITED","TERMINATED") for r in pods):raise ValueError("OTHER_PODS_PRESENT")
