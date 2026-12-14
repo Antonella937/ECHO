@@ -22,6 +22,8 @@ class Runpod:
             if len(raw)>2_200_000:
                 raise ValueError("RESPONSE_LIMIT")
             return json.loads(raw)
+    def health(self,endpoint):
+        return self.request(endpoint,"/health")
     def submit(self,endpoint,payload):
         return self.request(endpoint,"/run",{"input":payload})["id"]
     def status(self,endpoint,remote):

@@ -5,6 +5,8 @@ from gateway import Gateway
 class Fake:
     def __init__(self):
         self.submits=[]; self.reply={"status":"COMPLETED","output":{"model":"frank-a10","choices":[{"message":{"content":"Friday at eight."},"finish_reason":"stop"}]}}
+    def health(self,endpoint):
+        return {"workers":{k:0 for k in ('idle','initializing','ready','running','throttled','unhealthy')},"jobs":{"inQueue":0,"inProgress":0}}
     def submit(self,endpoint,payload):
         self.submits.append((endpoint,payload)); return "job-1"
     def status(self,endpoint,remote):

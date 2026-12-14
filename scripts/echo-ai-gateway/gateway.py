@@ -3,6 +3,7 @@ import json, os, re, sqlite3, time, uuid, hashlib, datetime
 from contextlib import contextmanager
 
 from model_registry import ENGINES, validate_config, validate_output
+from worker_coordinator import WorkerCoordinator
 ACTIVE = ("submitting", "running", "uncertain")
 TERMINAL = ("completed", "failed", "budget_denied", "cancelled")
 MAX_PAYLOAD = 160_000
@@ -17,6 +18,7 @@ def encode(value, limit):
 class Gateway:
     def __init__(self, path, config, clock=time.time):
         self.path, self.clock = path, clock
+        self.coordinator=WorkerCoordinator(clock)
         config=validate_config(config)
         self.daily, self.monthly = config["daily_usd_micros"], config["monthly_usd_micros"]
         self.engines = config["engines"]
@@ -87,18 +89,30 @@ class Gateway:
             counts={r[0]:r[1] for r in db.execute("SELECT state,count(*) FROM jobs GROUP BY state")}
             return {"engines":{name:{"configured":name in self.engines,"version":self.engines.get(name,{}).get("version")} for name in ENGINES},
                     "daily_reserved_usd_micros":d,"monthly_reserved_usd_micros":m,
-                    "daily_limit_usd_micros":self.daily,"monthly_limit_usd_micros":self.monthly,"counts":counts}
+                    "daily_limit_usd_micros":self.daily,"monthly_limit_usd_micros":self.monthly,"counts":counts,
+                    "dispatch_wait_reason":self.coordinator.reason}
     def recover(self):
         # A crash between remote submission and saving its ID is ambiguous.
         with self.tx() as db:
             db.execute("UPDATE jobs SET state='uncertain',payload=NULL,error='SUBMIT_UNCONFIRMED' WHERE state='submitting'")
-    def claim(self):
+    def peek(self):
+        with self.tx() as db:
+            active=db.execute("SELECT * FROM jobs WHERE state IN ('submitting','running','uncertain') LIMIT 1").fetchone()
+            if active:
+                return dict(active),[]
+            r=db.execute("SELECT * FROM jobs WHERE state='queued' ORDER BY CASE engine WHEN 'frank' THEN 0 ELSE 1 END,created,rowid LIMIT 1").fetchone()
+            endpoints={e["endpoint"] for e in self.engines.values()}
+            endpoints.update(row[0] for row in db.execute("SELECT DISTINCT endpoint FROM jobs WHERE dispatched IS NOT NULL"))
+            return (dict(r) if r else None),sorted(endpoints)
+    def claim(self,expected_id=None):
         with self.tx() as db:
             active=db.execute("SELECT * FROM jobs WHERE state IN ('submitting','running','uncertain') LIMIT 1").fetchone()
             if active:
                 return dict(active) if active["state"]=="running" else None
             r=db.execute("SELECT * FROM jobs WHERE state='queued' ORDER BY CASE engine WHEN 'frank' THEN 0 ELSE 1 END,created,rowid LIMIT 1").fetchone()
             if not r:
+                return None
+            if expected_id is not None and r["id"]!=expected_id:
                 return None
             e=self.engines.get(r["engine"])
             if not e or any(r[col]!=e[key] for col,key in (("version","version"),("endpoint","endpoint"),("reserve","reserve_usd_micros"),("timeout","timeout_seconds"))):
@@ -116,11 +130,18 @@ class Gateway:
             db.execute("UPDATE jobs SET state=?,remote=coalesce(?,remote),result=?,error=?,payload=NULL WHERE id=? AND state=?",
                        (state,remote,result,error,ident,expected))
     def tick(self,provider):
-        r=self.claim()
+        candidate,endpoints=self.peek()
+        if not candidate or candidate["state"] in ("submitting","uncertain"):
+            return
+        if candidate["state"]=="queued":
+            if not self.coordinator.allow(provider,candidate["endpoint"],endpoints):
+                return
+        r=self.claim(expected_id=candidate["id"])
         if not r:
             return
         ident=r["id"]
         if r["state"]=="submitting":
+            self.coordinator.reset()
             try:
                 remote=provider.submit(r["endpoint"],{"engine":r["engine"],"version":r["version"],"request_id":ident,"payload":json.loads(r["payload"])})
                 if not isinstance(remote,str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,200}",remote):
