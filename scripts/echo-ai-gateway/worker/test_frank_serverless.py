@@ -54,5 +54,26 @@ class Tests(unittest.TestCase):
                 self.assertEqual(requests,[("/v1/chat/completions",data)]*2)
             finally:
                 server.shutdown();thread.join()
+    def test_preload_before_worker_start(self):
+        events=[]
+        with patch.object(w.runtime,"preload",side_effect=lambda:events.append("model")):
+            w.boot(lambda _:events.append("worker"),"1")
+        self.assertEqual(events,["model","worker"])
+    def test_default_lazy_mode_preserved(self):
+        with patch.object(w.runtime,"preload") as preload:
+            w.boot(lambda _:None,"0");preload.assert_not_called()
+    def test_preload_failure_prevents_worker_ready(self):
+        with patch.object(w.runtime,"preload",side_effect=RuntimeError("load failed")):
+            with self.assertRaises(RuntimeError):w.boot(lambda _:self.fail("started"),"1")
+    def test_preload_is_idempotent(self):
+        runtime=w.FrankRuntime()
+        with patch.object(runtime,"start",side_effect=lambda:setattr(runtime,"server",object())) as start:
+            runtime.preload();runtime.preload();start.assert_called_once()
+    def test_metrics_do_not_include_request_content(self):
+        with patch("builtins.print") as printer:
+            w.metric("inference",w.time.monotonic(),cold=False)
+            data=json.loads(printer.call_args.args[0])
+            self.assertEqual(set(data),{"event","phase","seconds","cold"})
+            self.assertFalse(data["cold"])
 if __name__=="__main__": unittest.main()
 
