@@ -1,0 +1,29 @@
+{
+  "status": "complete",
+  "candidate": "a10",
+  "adapter_sha256": "44f5180add87a60ff6ffe5ec29438bc72cb9efb0f532218d827d8b03676bff7d",
+  "gpu": "NVIDIA A40",
+  "cold_load_seconds": 104.01,
+  "results": [
+    {
+      "case": "memory",
+      "reply": "Thursday at seven.",
+      "tokens": 5,
+      "seconds": 0.97
+    },
+    {
+      "case": "missing_media",
+      "reply": "I can't see an attachment. Could you send it again?",
+      "tokens": 14,
+      "seconds": 0.96
+    }
+  ],
+  "limitations": [
+    "Two short synthetic text-only prompts; memory was supplied directly, not retrieved by E5 in this run.",
+    "No actual image, HTTP worker, or ECHO database integration exercised.",
+    "Reference PyTorch kernels used; optional optimized kernels not installed."
+  ],
+  "weights_changed": false,
+  "production_changed": false,
+  "pod_stopped": true
+}
