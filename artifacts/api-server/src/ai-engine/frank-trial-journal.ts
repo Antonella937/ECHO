@@ -36,7 +36,7 @@ export async function runFrankTrialWithJournal(input: FrankTrialInput, dependenc
         return relevantWorldJournals(scope.ownerId,scope.universeId,scope.characterId,query);
       }
       return relevantWorldJournals(scope.ownerId,scope.universeId,scope.characterId,query,{
-        embed,minSimilarity:dependencies.minSimilarity,
+        embed,minSimilarity:dependencies.minSimilarity ?? 0.74, // provisional: six bilingual synthetic queries
         onMethod:method=>{recallMethod=method;},
       });
     },
