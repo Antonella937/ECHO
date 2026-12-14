@@ -1,0 +1,28 @@
+name: Frank isolated unit tests
+on:
+  push:
+    branches: [feat/frank-v1-isolated-context]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run pure tests with native TypeScript stripping
+        working-directory: artifacts/api-server
+        run: |
+          set -eu
+          tmp="$(mktemp -d)"
+          mkdir -p "$tmp/src/ai-engine" "$tmp/src/lib" "$tmp/tests"
+          cp src/ai-engine/frank-trial-context.ts src/ai-engine/frank-local-e5.ts "$tmp/src/ai-engine/"
+          cp src/lib/journalSemanticRank.ts "$tmp/src/lib/"
+          cp tests/frank-trial-context.test.ts tests/frank-local-e5.test.ts tests/journal-semantic-rank.test.ts "$tmp/tests/"
+          # These temporary copies use explicit extensions for Node's native TS loader.
+          sed -i "s|frank-trial-context';|frank-trial-context.ts';|;s|frank-local-e5';|frank-local-e5.ts';|;s|journalSemanticRank';|journalSemanticRank.ts';|" "$tmp"/tests/*.ts
+          node --experimental-strip-types --test "$tmp"/tests/*.test.ts
