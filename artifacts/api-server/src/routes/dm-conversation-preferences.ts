@@ -34,7 +34,7 @@ dmConversationPreferencesRouter.get("/dm/conversation-preferences", async (req, 
     if (!await ownsCharacter(req.userId!, universeId, characterId)) { res.status(403).json({ error: "CHARACTER_NOT_ACCESSIBLE" }); return; }
     const result = await db.execute(sql`SELECT preferences FROM echo_dm_conversation_preferences WHERE owner_id = ${req.userId!} AND universe_id = ${universeId} AND character_id = ${characterId} LIMIT 1`);
     const saved = result.rows[0]?.preferences;
-    const valid = preferences.safeParse(saved && typeof saved === "object" ? Object.fromEntries(Object.entries(saved).filter(([key]) => key !== "appearance")) : saved);
+    const valid = preferences.safeParse(saved && typeof saved === "object" ? Object.fromEntries(Object.entries(saved).filter(([key]) => ["style","responseTiming","responseLength","autonomousInitiative"].includes(key))) : saved);
     if (valid.success) { res.json({ preferences: valid.data, inherited: false }); return; }
     res.json({ preferences: defaults, inherited: false });
   } catch (error) {
@@ -53,7 +53,7 @@ dmConversationPreferencesRouter.put("/dm/conversation-preferences", async (req, 
     const payload = JSON.stringify(parsed.data.preferences);
     await db.execute(sql`INSERT INTO echo_dm_conversation_preferences (owner_id, universe_id, character_id, preferences)
       VALUES (${req.userId!}, ${universeId}, ${characterId}, ${payload}::jsonb)
-      ON CONFLICT (owner_id, universe_id, character_id) DO UPDATE SET preferences = EXCLUDED.preferences || CASE WHEN echo_dm_conversation_preferences.preferences ? 'appearance' THEN jsonb_build_object('appearance', echo_dm_conversation_preferences.preferences->'appearance') ELSE '{}'::jsonb END, updated_at = now()`);
+      ON CONFLICT (owner_id, universe_id, character_id) DO UPDATE SET preferences = COALESCE(echo_dm_conversation_preferences.preferences, '{}'::jsonb) || EXCLUDED.preferences, updated_at = now()`);
     res.json({ preferences: parsed.data.preferences });
   } catch (error) {
     console.error("DM preferences operation failed", error);
@@ -157,4 +157,47 @@ dmConversationPreferencesRouter.put("/dm/appearance",async(req,res)=>{
    preferences=jsonb_set(COALESCE(echo_dm_conversation_preferences.preferences,'{}'::jsonb),'{appearanceByIdentity}',COALESCE(echo_dm_conversation_preferences.preferences->'appearanceByIdentity','{}'::jsonb) || jsonb_build_object(${identityId}::text,${payload}::jsonb),true),updated_at=now()`);
   res.json({appearance:parsed.data.appearance});
  }catch(error){console.error("[dm-appearance] save failed",error);res.status(503).json({error:"DM_APPEARANCE_UNAVAILABLE"});}
+});
+
+
+// Frank's additional expression controls are an independent JSON sub-object in
+// the existing owner/universe/character preferences row. Never change the
+// selected engine, wallpaper, legacy style, permissions or autonomous settings.
+const frankExpression = z.object({
+  perspective: z.enum(["first","third"]),
+  italicActions: z.boolean(),
+  internalThoughts: z.boolean(),
+}).strict();
+const frankExpressionDefaults = { perspective:"first", italicActions:true, internalThoughts:false } as const;
+dmConversationPreferencesRouter.use("/dm/frank-expression", requireAuth);
+dmConversationPreferencesRouter.get("/dm/frank-expression", async(req,res)=>{
+  res.setHeader("Cache-Control","private, no-store");
+  if(process.env.ECHO_FRANK_TRIAL_ENABLED!=="true"){res.status(404).json({error:"FRANK_TRIAL_DISABLED"});return;}
+  const p=scope.strict().safeParse(req.query);
+  if(!p.success){res.status(400).json({error:"INVALID_QUERY"});return;}
+  const {universeId,characterId}=p.data;
+  try{
+    if(!await ownsCharacter(req.userId!,universeId,characterId)){res.status(403).json({error:"CHARACTER_NOT_ACCESSIBLE"});return;}
+    const r=await db.execute(sql`SELECT preferences->'frankExpression' AS expression FROM echo_dm_conversation_preferences
+      WHERE owner_id=${req.userId!} AND universe_id=${universeId} AND character_id=${characterId} LIMIT 1`);
+    const parsed=frankExpression.safeParse(r.rows[0]?.expression);
+    res.json({expression:parsed.success?parsed.data:frankExpressionDefaults});
+  }catch{res.status(503).json({error:"FRANK_EXPRESSION_UNAVAILABLE"});}
+});
+dmConversationPreferencesRouter.put("/dm/frank-expression",async(req,res)=>{
+  res.setHeader("Cache-Control","private, no-store");
+  if(process.env.ECHO_FRANK_TRIAL_ENABLED!=="true"){res.status(404).json({error:"FRANK_TRIAL_DISABLED"});return;}
+  const p=scope.extend({expression:frankExpression}).strict().safeParse(req.body);
+  if(!p.success){res.status(400).json({error:"INVALID_FRANK_EXPRESSION"});return;}
+  const {universeId,characterId,expression}=p.data;
+  try{
+    if(!await ownsCharacter(req.userId!,universeId,characterId)){res.status(403).json({error:"CHARACTER_NOT_ACCESSIBLE"});return;}
+    const payload=JSON.stringify(expression);
+    const initial=JSON.stringify(defaults);
+    await db.execute(sql`INSERT INTO echo_dm_conversation_preferences(owner_id,universe_id,character_id,preferences)
+      VALUES(${req.userId!},${universeId},${characterId},${initial}::jsonb || jsonb_build_object('frankExpression',${payload}::jsonb))
+      ON CONFLICT(owner_id,universe_id,character_id) DO UPDATE SET
+      preferences=COALESCE(echo_dm_conversation_preferences.preferences,'{}'::jsonb) || jsonb_build_object('frankExpression',${payload}::jsonb),updated_at=now()`);
+    res.json({expression});
+  }catch{res.status(503).json({error:"FRANK_EXPRESSION_UNAVAILABLE"});}
 });
