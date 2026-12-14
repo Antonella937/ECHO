@@ -20,6 +20,7 @@ import { VisualIdentity } from '@/components/characters/visual-identity';
 import type { IdentityReference } from '@/domain/types';
 import { IdentitySection } from '@/components/characters/identity-section';
 import { PersonalitySection } from '@/components/characters/personality-section';
+import { FrankPreviewPanel } from '@/components/characters/frank-preview-panel';
 import { FrankExpressionPanel } from '@/components/characters/frank-expression-panel';
 import { RelationshipsSection } from '@/components/characters/relationships-section';
 import { RoutineSection } from '@/components/characters/routine-section';
@@ -272,6 +273,7 @@ export default function CharacterEditorPage() {
           </button>
         )}
         {account && kindroidEligible && <KindroidLinkPanel characterId={account.id} />}
+        {account && <FrankPreviewPanel key={universeId+':'+account.id} universeId={universeId} characterId={account.id} />}
         {account && <AccountActions account={account} dirty={dirty} />}
         {account && <Link href={`/profile/${account.id}`} className="mt-4 grid h-11 place-items-center text-sm text-muted-foreground underline" data-testid="link-character-profile">{t("Ver perfil")}</Link>}
       </div>
