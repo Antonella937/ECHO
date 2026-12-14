@@ -1,3 +1,4 @@
+import { configuredModelFetch } from './model-unix-transport';
 import { readFrankExpression } from './frank-expression-settings';
 import { localE5Embedder } from './frank-local-e5';
 import { relevantWorldJournals } from '../lib/worldJournalRecall';
@@ -23,7 +24,7 @@ export async function runFrankTrialWithJournal(input: FrankTrialInput, dependenc
   const configuredInput = {...input,...settings};
   let embed = dependencies.embed;
   if (!embed && process.env.ECHO_FRANK_TRIAL_ENABLED === 'true') {
-    try { embed = localE5Embedder(process.env.ECHO_E5_EMBEDDINGS_URL, process.env.ECHO_E5_MODEL); }
+    try { embed = localE5Embedder(process.env.ECHO_E5_EMBEDDINGS_URL, process.env.ECHO_E5_MODEL,configuredModelFetch('e5')); }
     catch { /* invalid server configuration: use local keyword fallback */ }
   }
   let recallMethod: 'semantic'|'keyword'|'none' = 'none';
