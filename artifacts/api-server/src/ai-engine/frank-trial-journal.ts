@@ -1,20 +1,32 @@
 import { relevantWorldJournals } from '../lib/worldJournalRecall';
+import type { E5Embed } from '../lib/journalSemanticRank';
 import { runFrankTrial, type FrankTrialInput } from './frank-trial-context';
 
-type Dependencies = Omit<Parameters<typeof runFrankTrial>[1], 'recallApproved'>;
+type Dependencies = Omit<Parameters<typeof runFrankTrial>[1], 'recallApproved'> & {
+  // The existing local E5 service must be supplied by a trusted server adapter.
+  // Never use a user-provided URL or silently send private journals externally.
+  embed?: E5Embed;
+  minSimilarity?: number;
+};
 
-/**
- * Production-side seam for the isolated trial. Reuse the existing published
- * journal and character audience checks; do not create a second memory store.
- * The current recall implementation is keyword-ranked. E5 semantic ranking
- * should be introduced inside that same permission-filtered repository.
- *
- * No route is mounted here, and inference remains explicitly injected.
+/** Only approved, audience-scoped journal records are eligible for ranking.
+ * No production route is mounted, and generation remains explicitly injected.
  */
 export async function runFrankTrialWithJournal(input: FrankTrialInput, dependencies: Dependencies) {
-  return runFrankTrial(input, {
+  let recallMethod: 'semantic'|'keyword'|'none' = 'none';
+  const result=await runFrankTrial(input, {
     ...dependencies,
-    recallApproved: (scope, query) => relevantWorldJournals(
-      scope.ownerId, scope.universeId, scope.characterId, query),
+    recallApproved: (scope, query) => {
+      if (!query.trim()) return Promise.resolve([]);
+      if (!dependencies.embed) {
+        recallMethod='keyword';
+        return relevantWorldJournals(scope.ownerId,scope.universeId,scope.characterId,query);
+      }
+      return relevantWorldJournals(scope.ownerId,scope.universeId,scope.characterId,query,{
+        embed:dependencies.embed,minSimilarity:dependencies.minSimilarity,
+        onMethod:method=>{recallMethod=method;},
+      });
+    },
   });
+  return {...result,recallMethod};
 }
