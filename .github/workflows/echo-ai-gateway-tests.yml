@@ -1,0 +1,33 @@
+name: ECHO AI Gateway isolated tests
+on:
+  push:
+    branches: [feat/echo-ai-gateway-v1]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Durable gateway tests
+        working-directory: scripts/echo-ai-gateway
+        run: python -m unittest -v test_gateway
+      - name: Worker request contract
+        working-directory: scripts/echo-ai-gateway/worker
+        run: |
+          cp ../../frank-a10-worker.py .
+          python -m unittest -v test_frank_serverless
+      - name: TypeScript Unix socket tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/echo-gateway/src/ai-engine" "$RUNNER_TEMP/echo-gateway/tests"
+          cp artifacts/api-server/src/ai-engine/gateway-client.ts "$RUNNER_TEMP/echo-gateway/src/ai-engine/"
+          sed "s|../src/ai-engine/gateway-client'|../src/ai-engine/gateway-client.ts'|" artifacts/api-server/tests/gateway-client.test.ts > "$RUNNER_TEMP/echo-gateway/tests/gateway-client.test.ts"
+          node --experimental-strip-types --experimental-default-type=module --test "$RUNNER_TEMP/echo-gateway/tests/gateway-client.test.ts"
