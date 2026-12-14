@@ -1,0 +1,15 @@
+# Frank Lab (experimental, off by default)
+
+This branch adds a separate, owner-only route at /settings/frank-lab and /api/frank-lab. It does not change the regular engine selector, connect test profiles to existing characters, import live conversations, or use the production universe store. All histories are in the API process's ephemeral map, scoped to the authenticated owner and random session ID. They expire on inactivity (six hours, checked on the next lab request) or process restart. A session fixes the adapter; compare with a new session. No background generation, fan interactions, push, social actions, external calls or fallback providers.
+
+## Private deployment (not enabled by committing)
+- Provision the private worker on the GPU volume with the verified base and adapters. The private JSON profile file is not tracked in Git. The worker accepts exactly three synthetic IDs, lab-p1, lab-p2 and lab-p3; each profile has name, description, persona, activity, relationships. Root JSON has world and profiles.
+- Worker environment: FRANK_LAB_TOKEN (random secret, at least 32 characters). Start worker.py with --root pointing to qwen35-v32-prep and --profiles pointing to the private JSON. Default bind is loopback. Only expose behind a trusted authenticated HTTPS reverse proxy if needed; never expose a raw insecure listener. Do not log tokens, profile prompts or conversations. Limit worker access and stop GPU compute outside explicit test sessions.
+- ECHO API environment: ECHO_FRANK_LAB_ENABLED=true, ECHO_FRANK_LAB_OWNER_ID (the one authorized Clerk user), ECHO_FRANK_LAB_ORIGIN (trusted HTTPS origin, no path), ECHO_FRANK_LAB_TOKEN (same worker secret). Configure as server-side secrets only. The existing account and consent gates remain active; all other users see a disabled route. These settings are absent by default, so no GPU call is attempted.
+- No secrets or real user IDs in frontend, repository, or browser state. Use the protected /settings/frank-lab route directly. There is no production profile or engine switch.
+
+## Initial scope
+Text DMs and a manually stepped group chat. Separate checkpoint sessions for MM010, A10 and A20. The worker uses the pinned LoRA files over one model, max 4096 input tokens and 512 new tokens; a failed or incomplete generation returns an error, not a different model. Group observer turns require prior history and manually selected speaker. Existing memory retrieval, image upload, live calls, feed, scheduled jobs and actions are deliberately excluded until isolation and text quality are proven.
+
+## Required before deployment
+Build/typecheck the actual target deployment from this branch or port the changes into a separate staging checkout. Check the current VPS version against the branch base. Verify authenticated owner access and denial for a second account, session isolation, failure handling, refresh, checkpoint independence, and no calls to any production provider or database conversation writes. Do not enable on main or production as part of this branch. Deployment and persistent lab storage are not included.
