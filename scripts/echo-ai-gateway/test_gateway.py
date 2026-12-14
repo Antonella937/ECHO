@@ -7,6 +7,14 @@ class Fake:
         self.submits=[]; self.reply={"status":"COMPLETED","output":{"model":"frank-a10","choices":[{"message":{"content":"Friday at eight."},"finish_reason":"stop"}]}}
     def health(self,endpoint):
         return {"workers":{k:0 for k in ('idle','initializing','ready','running','throttled','unhealthy')},"jobs":{"inQueue":0,"inProgress":0}}
+    def workers(self,endpoint):
+        h=self.health(endpoint)["workers"]
+        rows=[]
+        for k in ("idle","ready","running","initializing","throttled","unhealthy"):
+            for i in range(h.get(k,0)):
+                rows.append({"id":k+str(i),"status":"IDLE" if k=="ready" else k.upper(),"gpuCount":1,"isStale":False})
+        counts={k:sum(r["status"]==k.upper() for r in rows) for k in ("idle","running","initializing","throttled","unhealthy")}
+        return {"workers":rows,"summary":{**counts,"total":len(rows)}}
     def submit(self,endpoint,payload):
         self.submits.append((endpoint,payload)); return "job-1"
     def status(self,endpoint,remote):

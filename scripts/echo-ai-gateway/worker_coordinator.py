@@ -12,6 +12,21 @@ def checked_health(data):
     if set(workers)!=WORKER_KEYS: raise ValueError("UNKNOWN_WORKER_STATE")
     return workers,jobs
 
+DETAIL_STATES={"IDLE","RUNNING","INITIALIZING","THROTTLED","UNHEALTHY"}
+def checked_workers(data):
+    if not isinstance(data,dict):raise ValueError("INVALID_WORKER_LIST")
+    rows,summary=data.get("workers"),data.get("summary")
+    if not isinstance(rows,list) or not isinstance(summary,dict) or len(rows)>100:raise ValueError("INVALID_WORKER_LIST")
+    page=data.get("pagination")
+    if page is not None and (not isinstance(page,dict) or page.get("hasNextPage") is not False):raise ValueError("INCOMPLETE_WORKER_LIST")
+    counts={k.lower():0 for k in DETAIL_STATES};ids=set()
+    for row in rows:
+        if not isinstance(row,dict) or not isinstance(row.get("id"),str) or not row["id"] or row["id"] in ids or row.get("status") not in DETAIL_STATES or type(row.get("gpuCount")) is not int or row["gpuCount"]<0 or type(row.get("isStale")) is not bool:raise ValueError("INVALID_WORKER")
+        ids.add(row["id"]);counts[row["status"].lower()]+=1
+    expected={**counts,"total":len(rows)}
+    if any(type(summary.get(k)) is not int or summary[k]!=v for k,v in expected.items()):raise ValueError("WORKER_SUMMARY_MISMATCH")
+    return rows
+
 class WorkerCoordinator:
     def __init__(self,clock=time.monotonic,settle_seconds=5):
         self.clock=clock
@@ -28,6 +43,18 @@ class WorkerCoordinator:
         self.clear_since={k:v for k,v in self.clear_since.items() if k in other}
         try:
             all_health={e:checked_health(provider.health(e)) for e in sorted(other|{target})}
+            details={e:checked_workers(provider.workers(e)) for e in sorted(other|{target})}
+            for e,(w,j) in all_health.items():
+                rows=details[e]
+                # Treat idle/ready as equivalent only for one warm worker.
+                # A zero/nonzero disagreement, duplicate worker or busy state
+                # must not authorize dispatch.
+                count=sum(w.values())
+                if count!=len(rows):
+                    self.reset();self.reason="WORKER_STATE_DISAGREEMENT";return False
+                if e==target and any(row["isStale"] or row["gpuCount"]!=1 or row["status"]!="IDLE" for row in rows):
+                    self.reset();self.reason="TARGET_BUSY";return False
+                if e!=target and rows:self.clear_since.pop(e,None)
         except Exception:
             self.reset();self.reason="PROVIDER_HEALTH_UNCONFIRMED";return False
         now=self.clock()

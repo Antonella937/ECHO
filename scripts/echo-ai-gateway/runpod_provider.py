@@ -28,6 +28,15 @@ class Runpod:
             raw=response.read(4097)
             if len(raw)>4096:raise ValueError("BALANCE_RESPONSE_LIMIT")
             return json.loads(raw)
+    def workers(self,endpoint):
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}",endpoint):
+            raise ValueError("INVALID_ENDPOINT")
+        req=urllib.request.Request("https://api.runpod.io/v2/serverless/"+endpoint+"/workers",
+            headers={"Authorization":"Bearer "+self.token,"Accept":"application/json"})
+        with self.opener.open(req,timeout=10) as response:
+            raw=response.read(262145)
+            if len(raw)>262144:raise ValueError("WORKER_RESPONSE_LIMIT")
+            return json.loads(raw)
     def health(self,endpoint):
         return self.request(endpoint,"/health")
     def submit(self,endpoint,payload):
