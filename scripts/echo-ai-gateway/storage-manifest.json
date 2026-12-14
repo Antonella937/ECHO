@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "storage": {
+    "provider": "runpod",
+    "existing_global_volume": "cmxjvd7tv000007ibdoqx4mh8",
+    "name": "echo-image-lab-storage",
+    "mount": "/workspace",
+    "note": "Existing artifact paths remain unchanged; endpoint mount not yet verified."
+  },
+  "engines": {
+    "frank": {
+      "version": "a10-44f5180a",
+      "status": "artifact_verified_serverless_pending",
+      "base": "echo-mind/qwen35-v3/official-checkpoint",
+      "base_revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+      "adapter": "echo-mind/qwen35-v32-prep/results-frank-final-a-01/checkpoint-010",
+      "adapter_sha256": "44f5180add87a60ff6ffe5ec29438bc72cb9efb0f532218d827d8b03676bff7d"
+    },
+    "music": {
+      "status": "pending_migration"
+    },
+    "images": {
+      "status": "pending_model_selection"
+    },
+    "video": {
+      "status": "pending_model_selection"
+    },
+    "gif": {
+      "status": "pending_model_selection"
+    }
+  },
+  "pilot": {
+    "minimum_workers": 0,
+    "maximum_workers": 1,
+    "idle_seconds": 60,
+    "execution_timeout_seconds": 420,
+    "gpu_pool": "AMPERE_48",
+    "enabled": false
+  }
+}
