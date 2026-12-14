@@ -1,0 +1,26 @@
+name: Frank integration typecheck
+on:
+  push:
+    branches: [feat/frank-v1-isolated-context]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pnpm
+        run: npm install --global pnpm@10
+      - name: Install locked workspace dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck libraries
+        run: pnpm run typecheck:libs
+      - name: Typecheck server
+        run: pnpm --filter @workspace/api-server run typecheck
+      - name: Typecheck frontend
+        run: pnpm --filter @workspace/echo run typecheck
