@@ -4,8 +4,9 @@
     "provider": "runpod",
     "existing_global_volume": "cmxjvd7tv000007ibdoqx4mh8",
     "name": "echo-image-lab-storage",
-    "mount": "/workspace",
-    "note": "Existing artifact paths remain unchanged; endpoint mount not yet verified."
+    "mount": "/runpod-volume",
+    "note": "Serverless mount is documented, not live verified. Existing artifact paths remain unchanged.",
+    "pod_mount": "/workspace"
   },
   "engines": {
     "frank": {

@@ -1,0 +1,8 @@
+**
+!scripts/
+!scripts/frank-a10-worker.py
+!scripts/echo-ai-gateway/
+!scripts/echo-ai-gateway/worker/
+!scripts/echo-ai-gateway/worker/requirements.txt
+!scripts/echo-ai-gateway/worker/frank_serverless.py
+!scripts/echo-ai-gateway/worker/test_frank_serverless.py

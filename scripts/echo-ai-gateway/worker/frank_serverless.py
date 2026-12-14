@@ -4,7 +4,7 @@ from http.server import HTTPServer
 import urllib.request
 
 VERSION="a10-44f5180a"
-ROOT=pathlib.Path(os.environ.get("ECHO_MODEL_ROOT","/workspace"))
+ROOT=pathlib.Path(os.environ.get("ECHO_MODEL_ROOT","/runpod-volume"))
 BASE=ROOT/"echo-mind/qwen35-v3/official-checkpoint"
 ADAPTER=ROOT/"echo-mind/qwen35-v32-prep/results-frank-final-a-01/checkpoint-010"
 SHA="44f5180add87a60ff6ffe5ec29438bc72cb9efb0f532218d827d8b03676bff7d"
@@ -35,6 +35,8 @@ class FrankRuntime:
         spec=importlib.util.spec_from_file_location("a10",pathlib.Path(__file__).with_name("frank-a10-worker.py"))
         a10=importlib.util.module_from_spec(spec); spec.loader.exec_module(a10)
         if a10.EXPECTED_SHA!=SHA: raise RuntimeError("WORKER_ARTIFACT_MISMATCH")
+        if not (BASE/'model.safetensors.index.json').is_file() or not (ADAPTER/'adapter_model.safetensors').is_file():
+            raise RuntimeError('PERSISTENT_MODEL_NOT_MOUNTED')
         model,tokenizer=a10.load(BASE,ADAPTER)
         self.server=HTTPServer(("127.0.0.1",0),a10.create_handler(model,tokenizer))
         threading.Thread(target=self.server.serve_forever,daemon=True).start()

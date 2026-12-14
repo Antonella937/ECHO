@@ -1,4 +1,6 @@
 import unittest
+import pathlib, tempfile, json, threading
+from http.server import HTTPServer, BaseHTTPRequestHandler
 from unittest.mock import patch
 import frank_serverless as w
 class Tests(unittest.TestCase):
@@ -29,4 +31,28 @@ class Tests(unittest.TestCase):
     def test_reject_token_limit(self):
         self.job["input"]["payload"]["max_tokens"]=513
         with self.assertRaises(ValueError): w.handler(self.job)
+    def test_missing_storage_fails_before_model_load(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(w,"BASE",pathlib.Path(tmp)/"missing"), patch.object(w,"ADAPTER",pathlib.Path(tmp)/"missing"):
+            with self.assertRaisesRegex(RuntimeError,"PERSISTENT_MODEL_NOT_MOUNTED"):
+                w.FrankRuntime().start()
+    def test_actual_loopback_request(self):
+        requests=[]
+        class Fake(BaseHTTPRequestHandler):
+            def log_message(self,*args): pass
+            def do_POST(self):
+                requests.append((self.path,json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+                body=b'{"model":"frank-a10","choices":[{"message":{"content":"Friday at eight."},"finish_reason":"stop"}]}'
+                self.send_response(200);self.send_header("Content-Length",str(len(body)));self.end_headers();self.wfile.write(body)
+        runtime=w.FrankRuntime()
+        with HTTPServer(("127.0.0.1",0),Fake) as server:
+            runtime.server=server
+            thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+            try:
+                data=self.job["input"]["payload"]
+                for _ in range(2):
+                    self.assertEqual(runtime.infer(data)["choices"][0]["message"]["content"],"Friday at eight.")
+                self.assertEqual(requests,[("/v1/chat/completions",data)]*2)
+            finally:
+                server.shutdown();thread.join()
 if __name__=="__main__": unittest.main()
+
