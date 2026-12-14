@@ -20,6 +20,7 @@ import { VisualIdentity } from '@/components/characters/visual-identity';
 import type { IdentityReference } from '@/domain/types';
 import { IdentitySection } from '@/components/characters/identity-section';
 import { PersonalitySection } from '@/components/characters/personality-section';
+import { FrankExpressionPanel } from '@/components/characters/frank-expression-panel';
 import { RelationshipsSection } from '@/components/characters/relationships-section';
 import { RoutineSection } from '@/components/characters/routine-section';
 import { SocialSection } from '@/components/characters/social-section';
@@ -74,7 +75,7 @@ export default function CharacterEditorPage() {
   };
   const params = useParams<{ id?: string }>();
   const isNew = !params.id || params.id === 'new';
-  const { state, character, actions } = useSocial();
+  const { state, character, actions, universeId } = useSocial();
   const [, navigate] = useLocation();
   const back = useBack();
   const account = isNew ? undefined : character(params.id!);
@@ -153,7 +154,7 @@ export default function CharacterEditorPage() {
     const p = { config, set };
     switch (k) {
       case 'identity': return <IdentitySection {...p} />;
-      case 'personality': return <PersonalitySection {...p} />;
+      case 'personality': return <><PersonalitySection {...p} />{account && <FrankExpressionPanel key={universeId+':'+account.id} universeId={universeId} characterId={account.id}/>}</>;
       case 'relationships': return <RelationshipsSection {...p} selfId={account?.id} />;
       case 'routine': return <RoutineSection {...p} />;
       case 'social': return <SocialSection {...p} />;
