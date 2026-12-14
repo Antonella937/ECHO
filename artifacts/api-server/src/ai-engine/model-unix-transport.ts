@@ -26,7 +26,7 @@ export function unixModelFetch(socketPath:string, path:'/v1/chat/completions'|'/
         res.on('end',()=>{
           const status=res.statusCode??503;
           if(status>=300&&status<400){reject(Error('MODEL_SOCKET_REDIRECT'));return;}
-          try{resolve(new Response(Buffer.concat(parts),{status,headers:{'Content-Type':'application/json'}}));}
+          try{resolve(new Response(Buffer.concat(parts).toString('utf8'),{status,headers:{'Content-Type':'application/json'}}));}
           catch(error){reject(error);}
         });
       });
