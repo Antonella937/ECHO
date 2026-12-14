@@ -37,6 +37,7 @@ import HashtagPage from '@/pages/hashtag';
 import SearchPage from '@/pages/search';
 import { RouteLoading, InitialLoading } from '@/components/echo/skeletons';
 import HomePage from '@/pages/home';
+const FrankLabPage = lazy(() => import("@/pages/frank-lab"));
 const CharacterPhonePage = lazy(() => import('@/pages/character-phone'));
 import ProfilePage from '@/pages/profile';
 import PostPage from '@/pages/post';
@@ -325,6 +326,7 @@ function ProtectedRouter() {
           <Route path="/shared/:token" component={SharedPreviewPage} />
           <Route path="/collaboration/:ownerId/:universeId" component={CollaborationPage} />
           <Route path="/settings" component={SettingsPage} />
+          <Route path="/settings/frank-lab" component={FrankLabPage} />
           <Route path="/settings/image-storage-diagnostic" component={ImageStorageDiagnosticPage} />
           <Route path="/music" component={EchoMusicPage} />
           <Route path="/video" component={EchoVideoPage} />
