@@ -18,7 +18,7 @@ def initialize(model='turbo'):
         models=None; gc.collect(); torch.cuda.empty_cache()
     if not torch.cuda.is_available(): raise RuntimeError('CUDA required')
     dit=AceStepHandler(); llm=LLMHandler()
-    kw=dict(project_root=str(ROOT),config_path='acestep-v15-'+model,device='cuda')
+    kw=dict(project_root=str(ROOT),config_path='acestep-v15-turbo',device='cuda')
     for k,v in dict(use_flash_attention=False,compile_model=False,offload_to_cpu=False,offload_dit_to_cpu=False,quantization=None).items():
         if k in inspect.signature(dit.initialize_service).parameters: kw[k]=v
     result=dit.initialize_service(**kw)
@@ -51,7 +51,7 @@ def handler(event):
             if d.get('vocalDescription'): caption=caption[:1350]+', vocal timbre and performance: '+d['vocalDescription'][:600]
         yield {'kind':'stage','stage':'generating'}
         torch.cuda.reset_peak_memory_stats(); start=time.monotonic()
-        params=GenerationParams(caption=caption,lyrics='[Instrumental]' if instrumental else lyrics,bpm=bpm,duration=duration,vocal_language='en',keyscale=key,timesignature='4',thinking=False,inference_steps=50 if edit['model']=='base' else 8,shift=3.0,**extra)
+        params=GenerationParams(caption=caption,lyrics='[Instrumental]' if instrumental else lyrics,bpm=bpm,duration=duration,vocal_language='en',keyscale=key,timesignature='4',thinking=False,inference_steps=8,shift=3.0,**extra)
         result=generate_music(dit,llm,params,GenerationConfig(batch_size=1,audio_format='wav'),save_dir=td)
         if not result.success or len(result.audios)!=1: raise RuntimeError('Generation failed')
         output=Path(result.audios[0]['path']).resolve()

@@ -1,8 +1,8 @@
 """Pure editor request validation; no storage credentials or public source URLs."""
 import base64, math
 TRACKS={"woodwinds","brass","fx","synth","strings","percussion","keyboard","guitar","bass","drums","backing_vocals","vocals"}
-ADVANCED={"extract","lego","complete"}
-MODES={"text2music","repaint","cover","extend"}|ADVANCED
+ADVANCED=set()
+MODES={"text2music","repaint","cover"}
 MAX_SOURCE=6*1024*1024
 
 def number(v,lo,hi):

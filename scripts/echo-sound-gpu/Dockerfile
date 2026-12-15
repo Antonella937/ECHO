@@ -10,7 +10,6 @@ RUN uv python install 3.11 && uv sync --frozen --no-dev --python 3.11
 RUN uv pip install --python /app/.venv/bin/python 'runpod>=1.7.7,<2'
 ARG MODEL_REVISION=066d57904366d65ef77848d43eca198d3753aea9
 RUN /app/.venv/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='ACE-Step/Ace-Step1.5', revision='${MODEL_REVISION}', local_dir='/app/checkpoints',allow_patterns=['acestep-v15-turbo/*','vae/*','Qwen3-Embedding-0.6B/*','*.json','*.pt'])"
-RUN /app/.venv/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='ACE-Music/acestep-v15-base', revision='e432212', local_dir='/app/checkpoints/acestep-v15-base')"
 COPY echo_editor.py /app/echo_editor.py
 ENV ACESTEP_DEVICE=cuda ACESTEP_INIT_LLM=false ACESTEP_LM_BACKEND=pt HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 TOKENIZERS_PARALLELISM=false
 COPY handler.py /app/echo_sound_handler.py
