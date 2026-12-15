@@ -1,0 +1,35 @@
+name: Frank Vision candidate build
+on:
+  push:
+    branches:
+      - feat/frank-vision-isolated-v1
+    paths:
+      - '.github/workflows/frank-vision-candidate.yml'
+      - 'scripts/frank-a10-worker.py'
+      - 'scripts/echo-ai-gateway/worker/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: frank-vision-candidate
+  cancel-in-progress: false
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check available disk
+        run: df -h
+      - name: Build isolated worker and run Dockerfile tests
+        run: docker build --file scripts/echo-ai-gateway/worker/Dockerfile --tag ghcr.io/antonella937/echo-frank-vision:vision1 .
+      - name: Publish candidate to GitHub Container Registry
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+          docker push ghcr.io/antonella937/echo-frank-vision:vision1
+          docker logout ghcr.io
