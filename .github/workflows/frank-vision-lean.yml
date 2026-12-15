@@ -1,0 +1,32 @@
+name: Frank Vision lean candidate
+on:
+  push:
+    branches:
+      - feat/frank-vision-isolated-v1
+    paths:
+      - '.github/workflows/frank-vision-lean.yml'
+      - 'scripts/echo-ai-gateway/Dockerfile.frank-lean'
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: frank-vision-lean
+  cancel-in-progress: false
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build lean candidate and run regression tests
+        run: docker build --platform linux/amd64 --provenance=false --sbom=false --label org.opencontainers.image.source=https://github.com/Antonella937/ECHO --label org.opencontainers.image.revision=${GITHUB_SHA} --file scripts/echo-ai-gateway/Dockerfile.frank-lean --tag ghcr.io/antonella937/echo-frank-vision:vision1-lean .
+      - name: Publish separate candidate
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+          docker push ghcr.io/antonella937/echo-frank-vision:vision1-lean
+          docker logout ghcr.io
