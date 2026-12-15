@@ -3,3 +3,4 @@ peft==0.22.0
 accelerate==1.16.0
 safetensors==0.8.0
 runpod==1.7.12
+Pillow>=11.3,<13

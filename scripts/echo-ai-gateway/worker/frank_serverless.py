@@ -2,6 +2,7 @@
 import importlib.util, pathlib, threading, json, os, time
 from http.server import HTTPServer
 import urllib.request
+from frank_vision_input import validate_payload
 
 VERSION="a10-44f5180a"
 ROOT=pathlib.Path(os.environ.get("ECHO_MODEL_ROOT","/runpod-volume"))
@@ -16,15 +17,7 @@ def validate(job):
     if p["engine"]!="frank" or p["version"]!=VERSION: raise ValueError("UNSUPPORTED_ENGINE_VERSION")
     if not isinstance(p["request_id"],str) or len(p["request_id"])!=32 or any(c not in "0123456789abcdef" for c in p["request_id"]): raise ValueError("INVALID_REQUEST_ID")
     data=p["payload"]
-    if not isinstance(data,dict) or not set(data)<= {"model","messages","max_tokens","stream"}: raise ValueError("INVALID_PAYLOAD")
-    if data.get("model")!="frank-a10" or data.get("stream",False) is not False: raise ValueError("INVALID_MODEL")
-    messages=data.get("messages")
-    if not isinstance(messages,list) or len(messages)!=2: raise ValueError("INVALID_MESSAGES")
-    for msg,role in zip(messages,("system","user")):
-        if not isinstance(msg,dict) or set(msg)!={"role","content"} or msg["role"]!=role or not isinstance(msg["content"],str): raise ValueError("INVALID_MESSAGES")
-    cap=data.get("max_tokens",512)
-    if type(cap) is not int or not 1<=cap<=512: raise ValueError("INVALID_TOKEN_LIMIT")
-    if len(json.dumps(data,ensure_ascii=False).encode())>160000: raise ValueError("PAYLOAD_LIMIT")
+    validate_payload(data)
     return data
 
 def metric(phase,started,**fields):
@@ -46,9 +39,9 @@ class FrankRuntime:
         if not (BASE/'model.safetensors.index.json').is_file() or not (ADAPTER/'adapter_model.safetensors').is_file():
             raise RuntimeError('PERSISTENT_MODEL_NOT_MOUNTED')
         load_started=time.monotonic()
-        model,tokenizer=a10.load(BASE,ADAPTER)
+        model,tokenizer,processor=a10.load(BASE,ADAPTER)
         metric('model_load',load_started)
-        self.server=HTTPServer(("127.0.0.1",0),a10.create_handler(model,tokenizer))
+        self.server=HTTPServer(("127.0.0.1",0),a10.create_handler(model,tokenizer,processor))
         threading.Thread(target=self.server.serve_forever,daemon=True).start()
         metric('runtime_ready',started)
     def infer(self,data):
