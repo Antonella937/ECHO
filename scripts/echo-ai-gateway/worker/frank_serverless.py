@@ -4,7 +4,7 @@ from http.server import HTTPServer
 import urllib.request
 from frank_vision_input import validate_payload
 
-VERSION="a10-44f5180a"
+VERSION="a10-44f5180a-vision1"
 ROOT=pathlib.Path(os.environ.get("ECHO_MODEL_ROOT","/runpod-volume"))
 BASE=ROOT/"echo-mind/qwen35-v3/official-checkpoint"
 ADAPTER=ROOT/"echo-mind/qwen35-v32-prep/results-frank-final-a-01/checkpoint-010"
