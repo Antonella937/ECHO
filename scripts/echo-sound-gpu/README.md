@@ -1,0 +1,3 @@
+# ECHO Sound CUDA worker
+
+Experimental RunPod queue worker; no production deployment. Uses ACE-Step 1.5 Turbo, no CPU fallback. Model revision pinned for this pilot, not yet compared to VPS revision. Output streamed as bounded WAV chunks plus SHA-256 manifest. Build verifies imports, not CUDA inference. No user audio, lyrics, account identifiers, or credentials included in repository. Test with a synthetic 15-second instrumental before using a personal vocal reference. Use min workers 0, max 1 only during tests; disable if tests fail. Keep original files and production queue on VPS. Do not route production requests until the live GPU and transfer tests pass.
