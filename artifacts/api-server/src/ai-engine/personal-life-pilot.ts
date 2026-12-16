@@ -114,7 +114,11 @@ export async function analyzePhoneLife(input: {
   infer: (system: string, context: string) => Promise<unknown>;
 }): Promise<LifeCandidate[]> {
   if (!input.enabled) return [];
-  const sources = selectLifeSources(input.identity,input.messages,input.now);
+  if (input.scope.characterId !== input.identity.canonicalId) throw Error("INVALID_PHONE_SCOPE");
+  const recent = selectLifeSources(input.identity,input.messages,input.now,40);
+  // Bound prompt size for local inference; keep newest messages and full source fingerprints.
+  let budget = 16000;
+  const sources = [...recent].reverse().filter(s => { const cost = s.text.length + 300; if (cost > budget) return false; budget -= cost; return true; }).reverse();
   if (!sources.length) return [];
   const output = await input.infer(LIFE_SYSTEM_PROMPT,JSON.stringify({
     date:input.now.toISOString(), personality:input.personality.slice(0,4000),
