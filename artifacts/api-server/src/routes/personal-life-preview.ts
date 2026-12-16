@@ -8,7 +8,7 @@ const id=z.string().min(1).max(120);
 const configuration=z.object({ownerId:id,universeId:id,canonicalId:id,profileIds:z.array(id).length(2)}).strict();
 const request=z.object({universeId:id,characterId:id}).strict();
 type Profile={id:string;archived?:boolean;name?:string;occupation?:string;configuration?:{personality?:unknown;routine?:unknown;voice?:{outputLanguage?:string}}};
-type World={characters?:Profile[];primaryCharacterId?:string;settings?:{autonomyPaused?:boolean};messages?:Array<Omit<ConversationMessage,"createdAt">&{createdAt:string|Date}>};
+type World={characters?:Profile[];primaryCharacterId?:string;settings?:{autonomyPaused?:boolean};messages?:Array<Omit<ConversationMessage,"createdAt">&{createdAt:string|Date;historyOnly?:boolean}>};
 type Infer=(system:string,context:string)=>Promise<unknown>;
 function config(){
  if(process.env.ECHO_FRANK_PERSONAL_LIFE_PILOT!=="preview")return;
@@ -17,7 +17,7 @@ function config(){
 function snapshot(world:World,identity:PhoneIdentity){
  const account=world.characters?.find(c=>c.id===identity.canonicalId&&!c.archived);
  if(!account||identity.profileIds.includes(world.primaryCharacterId??""))throw Error("PILOT_IDENTITY_INVALID");
- const messages=(world.messages??[]).filter(m=>typeof m.createdAt==="string"||m.createdAt instanceof Date).map(m=>({...m,createdAt:m.createdAt instanceof Date?m.createdAt.toISOString():m.createdAt}));
+ const messages=(world.messages??[]).filter(m=>!m.historyOnly&&(typeof m.createdAt==="string"||m.createdAt instanceof Date)).map(m=>({...m,createdAt:m.createdAt instanceof Date?m.createdAt.toISOString():m.createdAt}));
  return {account,messages};
 }
 /** Mount only on the owner's authenticated private API. This intentionally
@@ -32,7 +32,7 @@ export function personalLifePreviewRouter(infer:Infer){
   try {
    const u=await readUniverse(scope.ownerId,scope.universeId),world=u.state as World|null;
    if(!world){res.sendStatus(404);return;}
-   const identity=resolvePhoneIdentity(q.data.characterId,(world.characters??[]).filter(c=>!c.archived).map(c=>c.id),[scope]);
+   const identity=resolvePhoneIdentity(q.data.characterId,(world.characters??[]).filter(c=>!c.archived).map(c=>c.id),[{canonicalId:scope.canonicalId,profileIds:scope.profileIds}]);
    snapshot(world,identity);
    res.setHeader("Cache-Control","private, no-store");res.json(identity);
   }catch{res.sendStatus(409);}
@@ -46,7 +46,7 @@ export function personalLifePreviewRouter(infer:Infer){
   try {
    const first=await readUniverse(scope.ownerId,scope.universeId),world=first.state as World|null;
    if(!world||world.settings?.autonomyPaused===true){res.sendStatus(409);return;}
-   const identity=resolvePhoneIdentity(q.data.characterId,(world.characters??[]).filter(c=>!c.archived).map(c=>c.id),[scope]);
+   const identity=resolvePhoneIdentity(q.data.characterId,(world.characters??[]).filter(c=>!c.archived).map(c=>c.id),[{canonicalId:scope.canonicalId,profileIds:scope.profileIds}]);
    const {account,messages}=snapshot(world,identity);
    const now=new Date();lastAttempt=Date.now();
    const candidates=await analyzePhoneLife({scope:{ownerId:scope.ownerId,universeId:scope.universeId,characterId:identity.canonicalId},identity,messages,now,enabled:true,personality:JSON.stringify({name:account.name,occupation:account.occupation,personality:account.configuration?.personality,routine:account.configuration?.routine,language:account.configuration?.voice?.outputLanguage}),infer});
