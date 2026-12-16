@@ -19,3 +19,8 @@ jobs:
           cp artifacts/api-server/tests/personal-life-pilot-offline.test.ts artifacts/api-server/tests/personal-life-pilot.node.test.ts
           sed -i 's|../src/ai-engine/personal-life-pilot"|../src/ai-engine/personal-life-pilot.ts"|' artifacts/api-server/tests/personal-life-pilot.node.test.ts
           node --experimental-strip-types --test artifacts/api-server/tests/personal-life-pilot.node.test.ts
+      - name: Check learning runner syntax without accessing private data
+        run: |
+          python3 -m py_compile deploy/frank-hyun-learning.py
+          python3 -c 'import runpy; print(runpy.run_path("deploy/frank-hyun-learning.py")["JS"])' > /tmp/learning-check.cjs
+          node --check /tmp/learning-check.cjs
