@@ -1,0 +1,21 @@
+name: Personal Life pilot tests
+on:
+  push:
+    branches: [frank-personal-life-pilot]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test isolated pilot without installing project dependencies
+        run: |
+          cp artifacts/api-server/tests/personal-life-pilot-offline.test.ts artifacts/api-server/tests/personal-life-pilot.node.test.ts
+          sed -i 's|../src/ai-engine/personal-life-pilot"|../src/ai-engine/personal-life-pilot.ts"|' artifacts/api-server/tests/personal-life-pilot.node.test.ts
+          node --experimental-strip-types --test artifacts/api-server/tests/personal-life-pilot.node.test.ts
