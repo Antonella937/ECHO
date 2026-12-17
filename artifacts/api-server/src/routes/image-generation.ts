@@ -9,7 +9,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { saveGeneratedImage } from '../lib/generatedImageStorage';
 import { imageGenerationAvailability } from '../lib/imageGenerationProvider';
 import { buildCharacterImagePrompt, imageStyleInstructions } from '../lib/imagePromptBuilder';
-import { prepareImageScene } from '../lib/imageScenePreparation';
+import { prepareImageSceneWithContext } from '../lib/imageVisualContextRepository';
 import { imageGenerationAccessStatus } from '../lib/imageGenerationAccess';
 import { paidImageGenerationActivated } from '../lib/imageGenerationActivation';
 import { generateCharacterImage } from '../lib/imageGenerationService';
@@ -70,7 +70,7 @@ router.post('/ai-engine/images/prepare', requireAuth, async (req, res) => {
     const identity = character.identity ?? {};
     const selected = typeof state.imageStyle === 'string' && state.imageStyle in imageStyleInstructions
       ? state.imageStyle as keyof typeof imageStyleInstructions : 'natural';
-    const scene = prepareImageScene(input.data.prompt, character, characters, selected, input.data.selectedCharacterIds, input.data.selectedReferencePaths);
+    const scene = await prepareImageSceneWithContext(req.userId!, input.data.universeId, input.data.prompt, character, characters, selected, input.data.selectedCharacterIds, input.data.selectedReferencePaths);
     const references = scene.referencePaths;
     // Only count reference objects registered to the authenticated owner.
     // Actual bytes will be fetched server-side when paid generation is enabled.
@@ -91,6 +91,7 @@ router.post('/ai-engine/images/prepare', requireAuth, async (req, res) => {
       characterName: character.name,
       recognizedCharacters: scene.people,
       referenceAssignments: scene.referenceAssignments,
+      visualContext: scene.visualContext,
       style: selected,
       referenceCount: verifiedReferenceCount,
       ignoredUnverifiedReferences: references.length - verifiedReferenceCount,
@@ -215,7 +216,7 @@ router.post('/ai-engine/images/generate', requireAuth, async (req, res) => {
     const identity = character.identity ?? {};
     const selected = typeof state.imageStyle === 'string' && state.imageStyle in imageStyleInstructions
       ? state.imageStyle as keyof typeof imageStyleInstructions : 'natural';
-    const scene = prepareImageScene(input.data.prompt, character, characters, selected, input.data.selectedCharacterIds, input.data.selectedReferencePaths);
+    const scene = await prepareImageSceneWithContext(req.userId!, input.data.universeId, input.data.prompt, character, characters, selected, input.data.selectedCharacterIds, input.data.selectedReferencePaths, !input.data.sourceObjectPath);
     const referencePaths = scene.referencePaths;
     const preparedPrompt = scene.preparedPrompt;
     const creditOperation = randomUUID();
