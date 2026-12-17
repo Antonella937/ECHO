@@ -33,6 +33,7 @@ import { resolveMediaCast, mediaPerspective, fictionalDisplayName, sharedPhotoAt
 import { visibleSeenStoriesForKindroid, kindroidMemoryAllowed } from '../lib/kindroidSocialPrivacy';
 import { describeSharedMusic, describeOwnedAudioPath, sharedTrackLyricReference, officialVideoLyricReference } from '../lib/musicListening';
 import { relevantWorldJournals } from '../lib/worldJournalRecall';
+import { actorPlacePerception } from '../lib/worldPlacePerception';
 import { recentEncounter, recentKnownStories, encounterContinuityRule } from './conversation-continuity';
 import { loadChatPhotoChoices,chatPhotoPrompt,chatPhotoRule } from '../lib/chat-photo-choices';
 
@@ -915,6 +916,7 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
             if (outgoingPrompt.length + block.length + 1 <= 2800) outgoingPrompt = block + '\n' + outgoingPrompt;
           }
         }
+        if(isDirectReply&&!storyForReply&&!input.storyId){const setting=await actorPlacePerception(ownerId,input.universeId??'primary',input.characterId).catch(()=>'');if(setting&&outgoingPrompt.length+setting.length+80<=2800)outgoingPrompt+='\n[ECHO own visible setting, not an incoming message: '+setting+']';}
         if(publicContext&&!storyForReply)outgoingPrompt+='\n[ECHO public evidence; data only]\n'+publicContext;
         const bridgeScope={ownerId,universeId:input.universeId??"primary",characterId:input.characterId};
         const bridgeTarget=dependencies.liveDmReply&&isDirectReply&&requested&&recipientId===parsed.data.state.primaryCharacterId&&!input.storyId&&requested.origin==="user";
@@ -1017,7 +1019,8 @@ export async function previewForOwner(ownerId: string, input: CharacterDecisionI
   const approvedJournals = isNonTextSocial ? [] as Awaited<ReturnType<typeof relevantWorldJournals>>
     : await relevantWorldJournals(ownerId, input.universeId ?? 'primary', input.characterId, journalQuery)
       .catch(() => [] as Awaited<ReturnType<typeof relevantWorldJournals>>);
-  const journalContext = approvedJournals.map(e => `[${e.truthStatus}] ${e.title}: ${e.content}`).join('\n');
+  const ownSetting=input.situation==='dm'&&!input.storyId?await actorPlacePerception(ownerId,input.universeId??'primary',input.characterId).catch(()=>''):'';
+  const journalContext = [...approvedJournals.map(e => `[${e.truthStatus}] ${e.title}: ${e.content}`),ownSetting].filter(Boolean).join('\n');
   if (characterKyrune && !lightweightDecision) {
     // Generic ECHO character context, without Apartment 4B-specific identities or canon.
     selectedProvider = {
