@@ -1,0 +1,6 @@
+refs/
+results/
+outputs/
+*.safetensors
+.env
+__pycache__/
