@@ -15,6 +15,7 @@ import { paidImageGenerationActivated } from '../lib/imageGenerationActivation';
 import { generateCharacterImage } from '../lib/imageGenerationService';
 import { readImageBudgetReadiness } from '../lib/imageBudgetReadiness';
 import { probeFalImagePricing } from '../lib/falProviderPreflight';
+import { usesEchoImage, echoImageConfigured, type EchoImageProgress } from '../lib/echoImageTransport';
 
 /**
  * Image generation preparation. Strictly NO provider calls, no paid operations.
@@ -29,11 +30,27 @@ const Input = z.object({
   selectedReferencePaths: z.record(z.string().min(1).max(120), z.string().regex(/^\/objects\/uploads\/[0-9a-f-]{36}$/i)).optional(),
 }).strict();
 const GenerateInput = Input.extend({
-  imageTransferAcknowledgement: z.literal('image-transfer-preview-v1'),
+  imageTransferAcknowledgement: z.enum(['image-transfer-preview-v1', 'runpod-transfer-preview-v1']),
+  echoImageMode: z.enum(['preview', 'studio']).optional(),
   sourceObjectPath: z.string().regex(/^\/objects\/uploads\/[0-9a-f-]{36}$/i).optional(),
 });
 
 const router: IRouter = Router();
+// Private single-process pilot queue. The database-backed budget reservation
+// stays authoritative. Never retry a lost or ambiguous job automatically.
+type PilotJob = {ownerId: string; created: number; status: 'pending' | 'generated' | 'failed'; progress: EchoImageProgress; objectPath?: string; error?: string};
+const pilotJobs = new Map<string, PilotJob>();
+function prunePilotJobs() {
+  for (const [id, job] of pilotJobs) if (job.status !== 'pending' && Date.now() - job.created > 3_600_000) pilotJobs.delete(id);
+}
+router.get('/ai-engine/images/jobs/:id', requireAuth, (req,res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  prunePilotJobs();
+  const job = pilotJobs.get(String(req.params.id));
+  if (!job || job.ownerId !== req.userId) { res.status(404).json({error:'IMAGE_JOB_NOT_FOUND'}); return; }
+  res.json({status:job.status, progress:job.progress, objectPath:job.objectPath, error:job.error});
+});
+
 
 router.post('/ai-engine/images/prepare', requireAuth, async (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store');
@@ -127,6 +144,7 @@ router.get('/ai-engine/images/provider-check', requireAuth, async (req, res) => 
     res.status(403).json({ error: 'IMAGE_GENERATION_ACCOUNT_NOT_ALLOWED' });
     return;
   }
+  if (usesEchoImage()) { res.json({ verified: echoImageConfigured(), paidRequestMade: false, provider: 'runpod', note: 'Configuration only; not an inference test.' }); return; }
   const key = process.env.FAL_KEY;
   if (!key) {
     res.status(503).json({ verified: false, error: 'FAL_KEY_MISSING' });
@@ -179,6 +197,13 @@ router.post('/ai-engine/images/generate', requireAuth, async (req, res) => {
   }
   const input = GenerateInput.safeParse(req.body);
   if (!input.success) { res.status(400).json({ error: 'IMAGE_TRANSFER_ACKNOWLEDGEMENT_REQUIRED_OR_INVALID_REQUEST' }); return; }
+  const runpod = usesEchoImage();
+  if (input.data.imageTransferAcknowledgement !== (runpod ? 'runpod-transfer-preview-v1' : 'image-transfer-preview-v1')) {
+    res.status(400).json({error:'IMAGE_PROVIDER_ACKNOWLEDGEMENT_REQUIRED'}); return;
+  }
+  if (runpod && (!echoImageConfigured() || !process.env.ECHO_IMAGE_GENERATION_ALLOWED_USER_IDS?.split(',').map(v => v.trim()).includes(req.userId!))) {
+    res.status(503).json({error:'ECHO_IMAGE_PRIVATE_PILOT_NOT_ALLOWED'}); return;
+  }
   try {
     const { state } = await readUniverse(req.userId!, input.data.universeId);
     if (!state) { res.status(404).json({ error: 'UNIVERSE_NOT_FOUND' }); return; }
@@ -198,6 +223,43 @@ router.post('/ai-engine/images/generate', requireAuth, async (req, res) => {
     const charge = await spendCredits(req.userId!, 'photo', cost, creditOperation);
     if (!charge.charged) {
       res.status(402).json({ error: 'INSUFFICIENT_PHOTO_CREDITS', requiredCredits: cost });
+      return;
+    }
+    if (runpod) {
+      const ownerId = req.userId!;
+      prunePilotJobs();
+      if ([...pilotJobs.values()].some(j => j.ownerId === ownerId && j.status === 'pending')) {
+        await refundCredits(ownerId, creditOperation);
+        res.status(409).json({error:'IMAGE_JOB_ALREADY_RUNNING'}); return;
+      }
+      if (pilotJobs.size >= 200) {
+        await refundCredits(ownerId, creditOperation);
+        res.status(503).json({error:'IMAGE_JOB_QUEUE_FULL'}); return;
+      }
+      const id = randomUUID();
+      const job: PilotJob = {ownerId, created:Date.now(), status:'pending', progress:{stage:'preparing'}};
+      pilotJobs.set(id, job);
+      res.status(202).json({status:'pending', jobId:id});
+      // The private application worker owns the task, not the browser connection.
+      void (async () => {
+        try {
+          const result = await generateCharacterImage({
+            ownerId, universeId: input.data.universeId,
+            characterId: character.id, preparedPrompt, style: selected, referencePaths,
+            echoImageMode: input.data.echoImageMode ?? 'preview',
+            onProgress: p => {job.progress = p;},
+            ...(input.data.sourceObjectPath ? {edit:{sourcePath:input.data.sourceObjectPath,instruction:input.data.prompt}} : {}),
+          });
+          job.objectPath = result.objectPath;
+          job.status = 'generated';
+        } catch (err) {
+          job.status = 'failed';
+          const code = err instanceof Error ? err.message : '';
+          job.error = code === 'IMAGE_MONTHLY_BUDGET_EXHAUSTED_OR_DISABLED' ? 'IMAGE_MONTHLY_BUDGET_EXHAUSTED' : 'IMAGE_GENERATION_UNAVAILABLE';
+          await refundCredits(ownerId, creditOperation).catch(e => req.log.error({err:e},'Image credit refund failed'));
+          req.log.error({reason:code},'Echo Image pilot failed');
+        }
+      })();
       return;
     }
     let result: Awaited<ReturnType<typeof generateCharacterImage>>;
