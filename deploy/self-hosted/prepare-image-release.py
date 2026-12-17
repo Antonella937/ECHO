@@ -19,19 +19,27 @@ def docker(*args):
         raise RuntimeError("DOCKER_CHECK_FAILED: "+args[0]+" (details withheld to protect secrets)")
     return p.stdout
 def current(service):
-    ids=docker("ps","--filter","label=com.docker.compose.service="+service,"--format","{{.ID}}").splitlines()
+    ids=docker("ps","--format","{{.ID}} {{.Names}}").splitlines()
     matches=[]
-    for id in ids:
+    for row in ids:
+        id,name=row.split(maxsplit=1)
+        if not re.fullmatch(r"echo-recovery(?:-[a-zA-Z0-9_-]+)?-"+service+r"-1",name): continue
         c=json.loads(docker("inspect",id))[0]
-        if c["Config"]["Labels"].get("com.docker.compose.project")=="echo-recovery": matches.append(c)
+        if c["Config"]["Labels"].get("com.docker.compose.project") and c["Config"]["Labels"].get("com.docker.compose.service"): matches.append(c)
     assert len(matches)==1,"Expected one running echo-recovery "+service
     return matches[0]
 try:
     api,web=current("api"),current("web")
     labels=api["Config"]["Labels"]
+    project=labels["com.docker.compose.project"]
+    assert web["Config"]["Labels"]["com.docker.compose.project"]==project,"API_WEB_PROJECT_MISMATCH"
+    service_names={"api":labels["com.docker.compose.service"],"web":web["Config"]["Labels"]["com.docker.compose.service"]}
+    assert service_names["api"]!=service_names["web"]
+    print("COMPOSE_PROJECT",project,flush=True)
+    print("COMPOSE_SERVICES",service_names,flush=True)
     files=labels["com.docker.compose.project.config_files"].split(",")
     work=labels["com.docker.compose.project.working_dir"]
-    cmd=["compose","--project-directory",work,"-p","echo-recovery"]
+    cmd=["compose","--project-directory",work,"-p",project]
     for ef in labels.get("com.docker.compose.project.environment_file","").split(","):
         if ef: cmd.extend(["--env-file",ef])
     for f in files: cmd.extend(["-f",f])
@@ -40,7 +48,7 @@ try:
     args={}
     running_env=dict(x.split("=",1) for x in api["Config"]["Env"] if "=" in x)
     for service in ("api","web"):
-        b=services[service].get("build") or {}
+        b=services[service_names[service]].get("build") or {}
         if isinstance(b,dict):
             for k,v in (b.get("args") or {}).items():
                 if k in ("VITE_CLERK_PUBLISHABLE_KEY","VITE_CLERK_PROXY_URL") and v:
@@ -69,16 +77,16 @@ try:
     overrides={k:v for k,v in cfg.items() if k!="ECHO_IMAGE_RUNPOD_KEY"}
     # The secret is supplied by a private env file. Refuse a competing explicit
     # variable rather than accidentally using a stale provider credential.
-    assert "ECHO_IMAGE_RUNPOD_KEY" not in (services["api"].get("environment") or {}),"EXISTING_KEY_OVERRIDE"
-    overlay.write_text(json.dumps({"services":{"api":{"image":"echo-image-candidate-api:pilot02","pull_policy":"never","env_file":[str(envfile)],"environment":overrides},"web":{"image":"echo-image-candidate-web:pilot02","pull_policy":"never"}}},indent=2))
+    assert "ECHO_IMAGE_RUNPOD_KEY" not in (services[service_names["api"]].get("environment") or {}),"EXISTING_KEY_OVERRIDE"
+    overlay.write_text(json.dumps({"services":{service_names["api"]:{"image":"echo-image-candidate-api:pilot02","pull_policy":"never","env_file":[str(envfile)],"environment":overrides},service_names["web"]:{"image":"echo-image-candidate-web:pilot02","pull_policy":"never"}}},indent=2))
     overlay.chmod(0o600)
     checked=json.loads(docker(*cmd,"-f",str(overlay),"config","--format","json"))
-    e=checked["services"]["api"]["environment"]
+    e=checked["services"][service_names["api"]]["environment"]
     assert e["ECHO_IMAGE_RUNPOD_KEY"]==cfg["ECHO_IMAGE_RUNPOD_KEY"]
     for k in ("ECHO_PAID_IMAGE_GENERATION_ENABLED","ECHO_IMAGE_PROVIDER_CONTRACT_VERIFIED","ECHO_IMAGE_RUNPOD_POLICY_VERIFIED"): assert str(e[k]).lower()=="false"
-    for s in ("api","web"): assert checked["services"][s]["image"]=="echo-image-candidate-"+s+":pilot02"
+    for s in ("api","web"): assert checked["services"][service_names[s]]["image"]=="echo-image-candidate-"+s+":pilot02"
     # Keep only command options and image IDs, not the resolved environment.
-    (stage/"release-plan.json").write_text(json.dumps({"compose":cmd,"overlay":str(overlay),"previous":{"api":api["Image"],"web":web["Image"]}},indent=2))
+    (stage/"release-plan.json").write_text(json.dumps({"compose":cmd,"services":service_names,"overlay":str(overlay),"previous":{"api":api["Image"],"web":web["Image"]}},indent=2))
     print("RELEASE_CANDIDATES_READY")
     print("No service restarted. Image generation remains disabled in the candidate.")
 except Exception as e:
