@@ -9,9 +9,27 @@ export function echoImageConfigured(env: NodeJS.ProcessEnv = process.env) {
   return usesEchoImage(env) && /^[a-z0-9]{8,40}$/i.test(env.ECHO_IMAGE_RUNPOD_ENDPOINT ?? '') &&
     Boolean(env.ECHO_IMAGE_RUNPOD_KEY) && env.ECHO_IMAGE_RUNPOD_POLICY_VERIFIED === 'true';
 }
+// Only the authenticated server selects registered adapter IDs. Never accept URLs or
+// file paths from a browser, model prompt, or character message.
+export type EchoImageAdapters = { identity?: string; style?: string };
+export function selectEchoImageAdapters(input: {ownerId:string; universeId:string; characterId:string}, env: NodeJS.ProcessEnv = process.env): EchoImageAdapters {
+  const raw = env.ECHO_IMAGE_LORA_PROFILES_JSON;
+  if (!raw) return {};
+  const rows: unknown = JSON.parse(raw);
+  if (!Array.isArray(rows) || rows.length > 500) throw Error('ECHO_IMAGE_INVALID_ADAPTER_REGISTRY');
+  const valid = (v: unknown): v is string => typeof v === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(v);
+  const found = rows.filter(r => r && r.ownerId === input.ownerId && r.universeId === input.universeId);
+  const exact = found.filter(r => r.characterId === input.characterId);
+  const defaults = found.filter(r => r.characterId === null);
+  if (exact.length > 1 || defaults.length > 1) throw Error('ECHO_IMAGE_DUPLICATE_ADAPTER_PROFILE');
+  const identity = exact[0]?.identity;
+  const style = exact[0]?.style ?? defaults[0]?.style;
+  if ((identity !== undefined && !valid(identity)) || (style !== undefined && !valid(style))) throw Error('ECHO_IMAGE_INVALID_ADAPTER_ID');
+  return {identity, style};
+}
 export async function requestEchoImage(input: {
   prompt: string; references: ImageGenerationReference[]; mode: EchoImageMode;
-  maximumUsd: number; onProgress?: (progress: EchoImageProgress) => void;
+  maximumUsd: number; adapters?: EchoImageAdapters; onProgress?: (progress: EchoImageProgress) => void;
 }): Promise<ImageGenerationResult> {
   if (!echoImageConfigured()) throw Error('ECHO_IMAGE_NOT_CONFIGURED');
   const base = 'https://api.runpod.ai/v2/' + process.env.ECHO_IMAGE_RUNPOD_ENDPOINT;
@@ -22,7 +40,7 @@ export async function requestEchoImage(input: {
     method: 'POST', headers, signal: AbortSignal.timeout(20_000),
     body: JSON.stringify({ input: { prompt: input.prompt, mode: input.mode,
       references: input.references.map(r => r.bytes.toString('base64')),
-      referenceAuthorization: 'owner-authorized-v1' } }),
+      referenceAuthorization: 'owner-authorized-v1', adapters: input.adapters ?? {} } }),
   });
   if (!submitted.ok) throw Error('ECHO_IMAGE_SUBMIT_FAILED');
   const job = await submitted.json() as { id?: string };
