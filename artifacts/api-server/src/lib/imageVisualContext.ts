@@ -7,11 +7,10 @@ const norm=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLower
 const contains=(text:string,value:string)=>!!norm(value)&&(' '+norm(text)+' ').includes(' '+norm(value)+' ');
 export function chooseVisualPlace(prompt:string,places:VisualPlace[],currentId?:string):VisualPlace|undefined{
  const full=places.filter(p=>contains(prompt,p.name)).sort((a,b)=>b.name.length-a.name.length);
- if(full.length===1)return full[0];
- if(full.length>1)return undefined;
  const alias=places.filter(p=>{const token=norm(p.name).split(' ')[0];return token.length>=4&&contains(prompt,token)&&places.filter(x=>norm(x.name).split(' ')[0]===token).length===1;});
- if(alias.length===1)return alias[0];
- if(alias.length>1)return undefined;
+ const matched=[...new Map([...full,...alias].map(p=>[p.id,p])).values()];
+ if(matched.length===1)return matched[0];
+ if(matched.length>1)return undefined;
  // Never infer an unspecified destination from another person's position.
  // A current-place reference is safe only when the request explicitly says here/current location.
  if(/\b(aqui|aca|here|current location|lugar actual|donde esta)\b/.test(norm(prompt)))return places.find(p=>p.id===currentId);
