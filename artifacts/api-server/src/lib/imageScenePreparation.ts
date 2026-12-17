@@ -1,7 +1,6 @@
 import { buildCharacterImagePrompt, buildMultiCharacterImagePrompt, imageStyleInstructions, resolveSceneCharacters } from './imagePromptBuilder';
 
-const isPrivatePath = (value: unknown): value is string =>
-  typeof value === 'string' && /^\/objects\/uploads\/[0-9a-f-]{36}$/i.test(value);
+import { isPrivateVisualPath as isPrivatePath, visualContextText, type SceneVisualContext } from './imageVisualContext';
 
 export interface SceneCharacter {
   id: string;
@@ -24,6 +23,7 @@ export function prepareImageScene(
   style: keyof typeof imageStyleInstructions,
   selectedCharacterIds?: string[],
   selectedReferencePaths?: Record<string, string>,
+  context?: SceneVisualContext,
 ) {
   // Explicit selection is authoritative; never silently substitute another character.
   const people = selectedCharacterIds?.length
@@ -54,7 +54,15 @@ export function prepareImageScene(
     }
   };
   perPerson.forEach((refs, i) => { if (refs[0]) add(refs[0], people[i].name); });
+  // Preserve the first identity for every person. Reserve a second identity for solo scenes.
+  if(context){
+    if(people.length===1&&perPerson[0][1])add(perPerson[0][1],people[0].name);
+    const location=context.location?.reference;
+    if(location)add(location.mediaRef,'location only: '+context.location!.name);
+    for(const outfit of context.outfits??[]){if(outfit.referencePaths[0])add(outfit.referencePaths[0],'clothing only: '+outfit.name);}
+  }
   perPerson.forEach((refs, i) => refs.slice(1).forEach(path => add(path, people[i].name)));
+  if(context)for(const outfit of context.outfits??[])outfit.referencePaths.slice(1).forEach(path=>add(path,'clothing only: '+outfit.name));
   const preparedPrompt = (people.length === 1
     ? buildCharacterImagePrompt({ name: people[0].name, scene, style, identity: people[0].identity ?? {} })
     : buildMultiCharacterImagePrompt({
@@ -62,11 +70,12 @@ export function prepareImageScene(
       scene, style,
     })) + (referenceAssignments.length ? '\nReference image order: ' +
       referenceAssignments.map((name, i) => `image ${i + 1} = ${name}`).join('; ') +
-      '. Match each reference ONLY to its named person.' : '');
+      '. Match identity references only to their named person; location references only to the setting and clothing references only to the requested wardrobe.' : '') + (context?visualContextText(context):'');
   return {
     people: people.map(person => ({ id: person.id, name: person.name })),
     referencePaths,
     referenceAssignments,
     preparedPrompt,
+    ...(context?{visualContext:{location:context.location?.name??null,outfits:(context.outfits??[]).map(o=>({characterId:o.characterId,title:o.look.title,day:o.look.day}))}}:{}),
   };
 }
