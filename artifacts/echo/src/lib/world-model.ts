@@ -1,7 +1,7 @@
 export type WorldCity='buenos-aires'|'seoul';
 export type WorldLight='day'|'evening'|'night';
 export type WorldPhotoReference={id:string;mediaRef:string;room:string;light:WorldLight|'any';angle:string;note:string};
-export type WorldPlace={references?:WorldPhotoReference[];id:string;name:string;world:WorldCity;x:number;y:number;kind?:string;lore?:string;rooms?:string[];canon?:string;resident?:string;architecture?:string};
+export type WorldPlace={references?:WorldPhotoReference[];visualDescription?:string;familiarCharacterIds?:string[];id:string;name:string;world:WorldCity;x:number;y:number;kind?:string;lore?:string;rooms?:string[];canon?:string;resident?:string;architecture?:string};
 export type WorldPosition={character:string;from:string|null;to:string;start:number;end:number;route:'streets'|'flight';sourceKey?:string;manualUntil?:number;activity?:{label:string;room:string;at:number;until:number}};
 export type WorldPlan={id:string;character:string;placeId:string;title:string;start:number;end:number;kind:'event'|'flight';originId?:string;eventId?:string};
 export type WorldVisit={id:string;character:string;placeId:string;arrivedAt:number;label?:string};
