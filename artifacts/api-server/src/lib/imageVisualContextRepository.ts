@@ -23,7 +23,7 @@ async function readContext(ownerId:string,universeId:string,prompt:string,active
    const looks=(row?.state as {closet?:{looks?:VisualLook[]}}|undefined)?.closet?.looks;
    const look=latestWorn(Array.isArray(looks)?looks:[],localDay(c?.configuration?.routine?.timezone,now),now);
    if(!look)continue;
-   const ids=[...new Set(look.items.map(g=>g.photoId).filter((id):id is string=>typeof id==='string'&&!!id))].slice(0,20);
+   const ids=[...new Set(look.items.map(g=>g.photoId).filter((id):id is string=>typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)))].slice(0,20);
    const gallery=ids.length?await db.select({id:echoCharacterGalleryTable.id,mediaRef:echoCharacterGalleryTable.mediaRef}).from(echoCharacterGalleryTable).where(and(eq(echoCharacterGalleryTable.ownerId,ownerId),eq(echoCharacterGalleryTable.universeId,universeId),eq(echoCharacterGalleryTable.characterId,person.id),inArray(echoCharacterGalleryTable.id,ids))):[];
    const referencePaths=ids.flatMap(id=>{const path=gallery.find(g=>g.id===id)?.mediaRef;return isPrivateVisualPath(path)?[path]:[];});
    context.outfits!.push({characterId:person.id,name:person.name,look,referencePaths});
