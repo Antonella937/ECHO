@@ -62,10 +62,12 @@ export default function CreatePage() {
   const [aiPrepared, setAiPrepared] = useState<{ preparedPrompt: string; referenceCount: number; style: string } | null>(null);
   const [aiPreparing, setAiPreparing] = useState(false);
   const [aiGenerating, setAiGenerating] = useState(false);
+  const [echoImageMode, setEchoImageMode] = useState<'preview' | 'studio'>('preview');
+  const [echoImageProgress, setEchoImageProgress] = useState<{stage:string;step?:number;total?:number} | null>(null);
   const [aiTransferAcknowledged, setAiTransferAcknowledged] = useState(false);
   const [aiGeneratedPath, setAiGeneratedPath] = useState<string | null>(null);
   const [aiEditSource, setAiEditSource] = useState<string | null>(null);
-  const [aiStatus, setAiStatus] = useState<{ enabled: boolean; reason: string; prerequisites?: { falKeyConfigured: boolean; privateStorageConfigured: boolean; providerValidated: boolean; budgetActivated: boolean } } | null>(null);
+  const [aiStatus, setAiStatus] = useState<{ enabled: boolean; reason: string; provider?: string; prerequisites?: { falKeyConfigured: boolean; privateStorageConfigured: boolean; providerValidated: boolean; budgetActivated: boolean } } | null>(null);
   const [items, setItems] = useState<PostMedia[]>([]);
   const [caption, setCaption] = useState('');
   const [location, setLocation] = useState('');
@@ -180,7 +182,7 @@ export default function CreatePage() {
 
   const checkAiStatus = async () => {
     try {
-      const status = await customFetch<{ enabled: boolean; reason: string; prerequisites?: { falKeyConfigured: boolean; privateStorageConfigured: boolean; providerValidated: boolean; budgetActivated: boolean } }>('/api/ai-engine/images/status', { responseType: 'json' });
+      const status = await customFetch<{ enabled: boolean; reason: string; provider?: string; prerequisites?: { falKeyConfigured: boolean; privateStorageConfigured: boolean; providerValidated: boolean; budgetActivated: boolean } }>('/api/ai-engine/images/status', { responseType: 'json' });
       setAiStatus(status);
     } catch {
       setAiStatus(null);
@@ -190,7 +192,7 @@ export default function CreatePage() {
   useEffect(() => {
     if (mediaSource !== 'ai') return;
     let active = true;
-    void customFetch<{ enabled: boolean; reason: string; prerequisites?: { falKeyConfigured: boolean; privateStorageConfigured: boolean; providerValidated: boolean; budgetActivated: boolean } }>('/api/ai-engine/images/status', { responseType: 'json' })
+    void customFetch<{ enabled: boolean; reason: string; provider?: string; prerequisites?: { falKeyConfigured: boolean; privateStorageConfigured: boolean; providerValidated: boolean; budgetActivated: boolean } }>('/api/ai-engine/images/status', { responseType: 'json' })
       .then((status) => { if (active) setAiStatus(status); })
       .catch(() => { if (active) setAiStatus(null); });
     return () => { active = false; };
@@ -217,17 +219,28 @@ export default function CreatePage() {
   const generateAi = async () => {
     if (!aiPrepared || !aiStatus?.enabled || !aiTransferAcknowledged || aiGenerating || !aiPrompt.trim()) return;
     setAiGenerating(true);
+    setEchoImageProgress({stage:'preparing'});
     setAiGeneratedPath(null);
     setError(null);
     try {
-      const result = await customFetch<{ objectPath: string }>('/api/ai-engine/images/generate', {
+      let result = await customFetch<{ objectPath?: string; status?: string; jobId?: string; progress?: {stage:string;step?:number;total?:number};error?: string }>('/api/ai-engine/images/generate', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ universeId: getActiveUniverseId(user?.id ?? ''), characterId: me.id, prompt: aiPrompt.trim(), ...(!aiEditSource && aiCoStars.length ? { selectedCharacterIds: aiCoStars } : {}), imageTransferAcknowledgement: 'image-transfer-preview-v1', ...(aiEditSource ? { sourceObjectPath: aiEditSource } : {}) }), responseType: 'json',
+        body: JSON.stringify({ universeId: getActiveUniverseId(user?.id ?? ''), characterId: me.id, prompt: aiPrompt.trim(), ...(!aiEditSource && aiCoStars.length ? { selectedCharacterIds: aiCoStars } : {}), ...(!aiEditSource && Object.keys(aiReferenceChoices).length ? { selectedReferencePaths: aiReferenceChoices } : {}), imageTransferAcknowledgement: aiStatus.provider === 'runpod' ? 'runpod-transfer-preview-v1' : 'image-transfer-preview-v1', ...(aiStatus.provider === 'runpod' ? {echoImageMode} : {}), ...(aiEditSource ? { sourceObjectPath: aiEditSource } : {}) }), responseType: 'json',
       });
-      if (!/^\/objects\/uploads\/[0-9a-f-]{36}$/i.test(result.objectPath)) throw Error(t('El generador devolvió una imagen inválida.'));
+      if (result.status === 'pending' && result.jobId) {
+        const jobId = result.jobId;
+        const deadline = Date.now() + 420_000;
+        while (result.status === 'pending' && Date.now() < deadline) {
+          if (result.progress) setEchoImageProgress(result.progress);
+          await new Promise(resolve => setTimeout(resolve, 2500));
+          result = await customFetch<typeof result>('/api/ai-engine/images/jobs/' + encodeURIComponent(jobId), {responseType:'json'});
+        }
+        if (result.status !== 'generated') throw Error(t('La generación no terminó. No se reenvió automáticamente.'));
+      }
+      if (!result.objectPath || !/^\/objects\/(?:uploads|r2)\/[0-9a-f-]{36}$/i.test(result.objectPath)) throw Error(t('El generador devolvió una imagen inválida.'));
       setAiGeneratedPath(result.objectPath);
     } catch (err) { setError((err as Error).message || t('No se pudo generar la imagen.')); }
-    finally { setAiGenerating(false); void checkAiStatus(); }
+    finally { setAiGenerating(false); setEchoImageProgress(null); void checkAiStatus(); }
   };
 
   const acceptAi = () => {
@@ -398,11 +411,18 @@ export default function CreatePage() {
             data-testid="button-ai-image-preview">{t(aiPreparing ? 'Preparando…' : 'Preparar vista previa · gratis')}</button>
           <label className="mt-3 flex items-start gap-3 rounded-xl border border-border bg-background/40 p-3 text-xs leading-relaxed" data-testid="label-ai-transfer-acknowledgement">
             <input type="checkbox" className="mt-0.5" checked={aiTransferAcknowledged} onChange={e => setAiTransferAcknowledged(e.target.checked)} data-testid="checkbox-ai-transfer-acknowledgement" />
-            <span>{t("Entiendo que, si activo una generación real, ECHO enviará mi descripción de la escena y hasta cuatro imágenes privadas de referencia del personaje a fal.ai para crear la imagen. No debo incluir fotografías ajenas sin autorización ni datos sensibles. Esta confirmación es específica de la prueba de imágenes, no reemplaza los documentos legales definitivos ni habilita por sí sola el servicio.")}</span>
+            <span>{t(aiStatus?.provider === "runpod" ? "Autorizo enviar esta escena y hasta cuatro referencias privadas autorizadas al worker de Echo Image alojado en RunPod. No debo usar fotografías ajenas sin autorización ni datos sensibles. La GPU tiene un costo de procesamiento." : "Entiendo que, si activo una generación real, ECHO enviará mi descripción de la escena y hasta cuatro imágenes privadas de referencia del personaje a fal.ai para crear la imagen. No debo incluir fotografías ajenas sin autorización ni datos sensibles. Esta confirmación es específica de la prueba de imágenes, no reemplaza los documentos legales definitivos ni habilita por sí sola el servicio.")}</span>
           </label>
           {aiPreview && aiPrepared && <div className="mt-3 rounded-xl border border-primary/40 bg-primary/5 p-3" data-testid="ai-image-preview">
             <div className="text-sm font-semibold">{t("Vista previa de la solicitud")}</div>
             <p className="mt-1 whitespace-pre-wrap text-xs text-muted-foreground">{aiPrepared.preparedPrompt}</p><p className="mt-2 text-xs text-muted-foreground">{t("Referencias privadas seleccionadas:")} {aiPrepared.referenceCount ?? (aiEditSource ? 1 : 0)} · Estilo: {aiPrepared.style}</p>
+            {aiStatus?.provider === 'runpod' && <div className="mt-3 flex gap-2" aria-label="Echo Image">
+              {(['preview','studio'] as const).map(mode => <button key={mode} type="button" disabled={aiGenerating} aria-pressed={echoImageMode === mode} onClick={() => setEchoImageMode(mode)} className={`flex-1 rounded-xl border p-2 text-xs ${echoImageMode === mode ? 'border-primary font-semibold' : 'border-border'}`}>{mode === 'preview' ? t('Rápida') : t('Studio')}</button>)}
+            </div>}
+            {aiGenerating && aiStatus?.provider === 'runpod' && echoImageProgress && <div className="my-3 rounded-xl border border-border p-3 text-xs" role="status" aria-live="polite">
+              {t(({queued:'En cola / activando GPU',preparing:'Preparando referencias',loading:'Cargando modelo',generating:'Generando imagen',encoding:'Procesando imagen',saving:'Guardando en ECHO'} as Record<string,string>)[echoImageProgress.stage] ?? 'Generando imagen')}
+              {typeof echoImageProgress.step === 'number' && !!echoImageProgress.total && <div className="mt-2"><progress className="w-full" max={echoImageProgress.total} value={echoImageProgress.step} />{echoImageProgress.step}/{echoImageProgress.total}</div>}
+            </div>}
             {aiGeneratedPath ? <div className="mt-3 space-y-3" data-testid="ai-generated-result">
               <img src={resolveMedia(aiGeneratedPath)} alt={t("Imagen generada para revisar")} className="mx-auto max-h-80 w-full rounded-xl object-contain" />
               <div className="grid grid-cols-2 gap-2">
