@@ -70,7 +70,7 @@ export function prepareImageScene(
       scene, style,
     })) + (referenceAssignments.length ? '\nReference image order: ' +
       referenceAssignments.map((name, i) => `image ${i + 1} = ${name}`).join('; ') +
-      '. Match identity references only to their named person; location references only to the setting and clothing references only to the requested wardrobe.' : '') + (context?visualContextText(context):'');
+      (context?'. Match identity references only to their named person; location references only to the setting and clothing references only to the requested wardrobe.':'. Match each reference ONLY to its named person.') : '') + (context?visualContextText(context):'');
   return {
     people: people.map(person => ({ id: person.id, name: person.name })),
     referencePaths,
