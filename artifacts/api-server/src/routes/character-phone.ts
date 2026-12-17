@@ -11,7 +11,7 @@ import { fetchStored } from "./supabase-storage";
 import { validMediaHeader } from "../lib/mediaSafety";
 import { narrateSceneTurn } from "../autonomy/voice-adapter";
 import { canText, groupTextAllowed as groupAllowed } from "../autonomy/phone-text-policy";
-import {ownWorldContext,completedVisit} from "../autonomy/world-policy";
+import {ownWorldContext,completedVisit,ownPlacePerception} from "../autonomy/world-policy";
 import { EngineError, unknownUsage } from "../ai-engine/contracts";
 import { kyruneProvider, isApartment4BKyruneUniverse } from "../ai-engine/kyrune";
 import { atelierLink, isAtelierUniverse, readAtelierMemory } from "../ai-engine/atelier-bridge";
@@ -249,7 +249,7 @@ const contactFields=z.object({name:z.string().trim().min(1).max(80),surname:z.st
 const commPrefs = z.object({pinned:z.array(pulseId).max(200),favorites:z.array(pulseId).max(200),aliases:z.record(pulseId,z.string().max(80)),details:z.record(pulseId,contactFields).optional(),hidden:z.array(pulseId).max(500).optional()}).strict();
 const commMail=z.object({id:pulseId,owner:pulseId,peer:pulseId,subject:z.string().trim().min(1).max(120),text:z.string().trim().min(1).max(3000),date:commDate,outgoing:z.boolean(),folder:z.enum(['inbox','sent','drafts','archive','spam','trash']),read:z.boolean(),starred:z.boolean(),important:z.boolean()}).strict();
 const worldPhotoReference=z.object({id:pulseId,mediaRef:z.string().regex(/^\/objects\/(?:uploads|r2)\/[0-9a-f-]{36}$/i),room:z.string().max(80),light:z.enum(['any','day','evening','night']),angle:z.string().max(80),note:z.string().max(300)}).strict();
-const worldPlace=z.object({references:z.array(worldPhotoReference).max(16).optional(),id:pulseId,name:z.string().trim().min(1).max(80),world:z.enum(['buenos-aires','seoul']),x:z.number().finite().min(0).max(100),y:z.number().finite().min(0).max(100),kind:z.string().max(32).optional(),lore:z.string().max(500).optional(),rooms:z.array(z.string().trim().min(1).max(80)).max(20).optional(),canon:z.string().max(64).optional(),resident:z.string().max(120).optional(),architecture:z.string().max(64).optional()}).strict();
+const worldPlace=z.object({visualDescription:z.string().max(900).optional(),familiarCharacterIds:z.array(pulseId).max(100).optional(),references:z.array(worldPhotoReference).max(16).optional(),id:pulseId,name:z.string().trim().min(1).max(80),world:z.enum(['buenos-aires','seoul']),x:z.number().finite().min(0).max(100),y:z.number().finite().min(0).max(100),kind:z.string().max(32).optional(),lore:z.string().max(500).optional(),rooms:z.array(z.string().trim().min(1).max(80)).max(20).optional(),canon:z.string().max(64).optional(),resident:z.string().max(120).optional(),architecture:z.string().max(64).optional()}).strict();
 const worldPosition=z.object({sourceKey:z.string().max(240).optional(),manualUntil:z.number().int().nonnegative().optional(),character:pulseId,from:pulseId.nullable(),to:pulseId,start:z.number().int().nonnegative(),end:z.number().int().nonnegative(),route:z.enum(['streets','flight']),activity:z.object({label:z.string().trim().min(1).max(120),room:z.string().max(80),at:z.number().int().nonnegative(),until:z.number().int().nonnegative()}).strict().optional()}).strict();
 const worldPlan=z.object({id:pulseId,character:pulseId,placeId:pulseId,title:z.string().trim().min(1).max(120),start:z.number().int().nonnegative(),end:z.number().int().nonnegative(),kind:z.enum(['event','flight']),originId:pulseId.optional(),eventId:z.string().max(240).optional()}).strict();
 const worldVisit=z.object({id:z.string().max(300),character:pulseId,placeId:pulseId,arrivedAt:z.number().int().nonnegative(),label:z.string().max(120).optional()}).strict();
@@ -316,7 +316,7 @@ router.put('/character-phone/world',requireAuth,async(req,res)=>{
  const existingRefs=new Set((old.world?.places??[]).flatMap(p=>(p.references??[]).map(r=>r.mediaRef)));
  const addedRefs=[...new Set(state.places.flatMap(p=>(p.references??[]).map(r=>r.mediaRef)))].filter(ref=>!existingRefs.has(ref));
  if(addedRefs.length>16){res.status(400).json({error:'WORLD_REFERENCE_BATCH_LIMIT'});return;}
- for(const p of state.places){const refs=p.references??[];if(new Set(refs.map(r=>r.id)).size!==refs.length||new Set(refs.map(r=>r.mediaRef)).size!==refs.length||refs.some(r=>r.room&&!p.rooms?.includes(r.room))){res.status(400).json({error:'INVALID_WORLD_REFERENCE'});return;}}
+ for(const p of state.places){if((p.familiarCharacterIds??[]).some(id=>!ids.has(id))||new Set(p.familiarCharacterIds??[]).size!==(p.familiarCharacterIds??[]).length){res.status(400).json({error:'INVALID_WORLD_FAMILIARITY'});return;}const refs=p.references??[];if(new Set(refs.map(r=>r.id)).size!==refs.length||new Set(refs.map(r=>r.mediaRef)).size!==refs.length||refs.some(r=>r.room&&!p.rooms?.includes(r.room))){res.status(400).json({error:'INVALID_WORLD_REFERENCE'});return;}}
  for(const ref of addedRefs)if(!await ownedTextImage(owner,ref)){res.status(403).json({error:'WORLD_REFERENCE_NOT_OWNED_OR_INVALID'});return;}
  // Visit history is derived by the server, never accepted from an editor.
  const visits=[...(old.world?.visits??[])];if(old.world){for(const prior of old.world.positions){if(JSON.stringify(prior)!==JSON.stringify(state.positions.find(p=>p.character===prior.character))){const v=completedVisit({...old.world,visits},prior.character,Date.now());if(v)visits.push(v);}}}state.visits=visits.slice(-1000);
@@ -437,7 +437,7 @@ async function ownPhoneWorldContext(owner:string,universe:string,actor:string){
  const h=(await db.execute(sql`SELECT state FROM echo_phone_hub WHERE owner_id=${owner} AND universe_id=${universe} AND character_id=${actor}`)).rows[0];
  const hub=hubState.safeParse(h?.state);const looks=hub.success?hub.data.closet?.looks.filter(l=>l.day===location.date&&l.mode==='worn')??[]:[];
  // Planned outfits are not canon; ambiguous worn entries are omitted.
- return {...location,...(looks.length===1?{outfit:looks[0].title.slice(0,80),garments:looks[0].items.slice(0,4).map(g=>g.title.slice(0,50))}:{})};
+ return {...location,observedPlace:ownPlacePerception(s.data.world,actor,Date.now()),...(looks.length===1?{outfit:looks[0].title.slice(0,80),garments:looks[0].items.slice(0,4).map(g=>g.title.slice(0,50))}:{})};
 }
 
 export async function draftIsolatedText(owner:string,universe:string,actor:string,peer:string,history:{from:string;text:string;audioRef?:string}[],direction:string,allowSkip=false,isGroup=false,includePublicCanon=true,shortForm=false,beforeGenerate?:(groupId:string,kinId:string)=>Promise<void>){
