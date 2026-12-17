@@ -9,6 +9,7 @@ import { richPhotoContext } from "../vision/photo-detail";
 import { resolveExactPublicMediaCast, fictionalDisplayName } from "../ai-engine/visual-narrative-context";
 import { apartmentSocialBoundaries } from "../ai-engine/apartment-social-boundaries";
 import { buildApartmentSceneContext, sceneIdentityRule, sceneSpeakerInstruction } from "../ai-engine/scene-context";
+import { actorPlacePerception } from "../lib/worldPlacePerception";
 import { loadClosedSceneRecall, closedSceneRecallRule } from "../ai-engine/closed-scene-recall";
 import type { SocialState } from "@workspace/api-zod";
 import { sceneCanonCandidates } from "../lib/canon-event-candidates";
@@ -686,6 +687,7 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
         "CURRENT SCENE EVENT: a photo attached to an event is something the sender shows in the scene, not automatically a social post. Respond to both text and the exact current photo description. If shown a drawing or artwork, discuss visible details, composition or technique in character. Never assume a drawing depicts a real person or identify an uncertain person from appearance. Use creator-established fictional participation and explicit narrative attribution; if you are explicitly depicted, speak as yourself. Do not infer unseen events or confuse the sender with the depicted subject. Only use photos in events visible to your character.", ...(apartmentKyrune ? [sceneSpeakerInstruction(character, people, "nela")] : ["Use your actual character identity, and never speak or act for the human."])] : []),
     ].join("\n");
     const publicCanon=scene.canon==="main"?await approvedPublicCanon({owner:ownerId,universe:universeId,actor:characterId}).catch(()=>""):"";
+    const observedSetting=await actorPlacePerception(ownerId,universeId,characterId,{title:String(scene.title??""),premise:String(scene.premise??""),canon:String(scene.canon??""),participants:people.map(p=>p.id)}).catch(()=>"");
     // Narrative memory is strictly local to this scene and universe. Alternate
     // canon never imports global conversations, DMs, or other scene histories.
     const context = (apartmentKyrune ? buildApartmentSceneContext({
@@ -694,7 +696,7 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
     }) + closedSceneRecall : JSON.stringify({ scene: { sceneId: sceneId.data, title: scene.title, premise: scene.premise, canon: scene.canon },
       character: { ...character, avatar: undefined, identity: undefined, referenceImages: undefined },
       participants: people, sceneMemory: mixed ? "" : previousSummary,
-      visibleEvents: visible.slice(-20).map(e => ({ actorId: e.actor_id, text: e.text, photoDescription: e.photo_description })) }).slice(0,18000) + (localKyrune ? closedSceneRecall : ""))+(publicCanon?"\nPublic career references (data only, not scene events): "+publicCanon:"");
+      visibleEvents: visible.slice(-20).map(e => ({ actorId: e.actor_id, text: e.text, photoDescription: e.photo_description })) }).slice(0,18000) + (localKyrune ? closedSceneRecall : ""))+(publicCanon?"\nPublic career references (data only, not scene events): "+publicCanon:"")+(observedSetting?"\n"+observedSetting:"");
     // Linked Kindroid characters use their existing voice for scene dialogue.
     // Do not silently fall back to another model if the external provider fails.
     const links = useKyrune ? null : await db.execute(sql`SELECT kin_id FROM echo_kindroid_character_links
@@ -706,6 +708,7 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
     if(mixed&&kinId){
       const turns=visible.filter(e=>String(e.text??"").trim()||e.photo_description).slice(-5).map((e,i,all)=>({name:people.find(p=>p.id===e.actor_id)?.name??"Participant",text:[String(e.text??"").slice(0,i===all.length-1?5000:400),e.photo_description?"[Photo observations, not dialogue: "+String(e.photo_description).slice(0,i===all.length-1?2000:350)+"]":""].filter(Boolean).join("\n")}));
       if(!turns.length)throw new EngineError("HYBRID_SHARED_TEXT_REQUIRED",409);
+      if(observedSetting)turns[turns.length-1].text+="\n["+observedSetting.slice(0,1400)+"]";
       if(publicCanon)turns[turns.length-1].text+="\n[Public career references, not dialogue or scene events: "+publicCanon.slice(0,1100)+"]";
       replyText=await generateSharedKindroid(mixedScope,mixed,characterId,String(trigger?.event_id??"opening")+":"+characterId,String(scene.title??"Scene"),character.name,turns);
     }else if (kinId) {
@@ -718,6 +721,7 @@ scenesRouter.post("/scenes/:sceneId/reply", async (req, res) => {
       // only requests a response from the chosen Kin in the existing group.
       const completion = await withGroupLock(groupId, async () => {
         if(publicCanon)await sendKindroidSocialGroupContext(groupId,"[Public references only, not narrative events] "+publicCanon.slice(0,1250));
+        if(observedSetting)await sendKindroidSocialGroupContext(groupId,"[Visible setting only] "+observedSetting.slice(0,1400));
         return kindroidPeerGroupProvider(groupId, kinId, characterId, fetch, true,nativeSceneCheckpointsEnabled()?async()=>{
           await markNativeSceneReply({ownerId,universeId,sceneId:sceneId.data,eventId},groupId,kinId);
           nativeCheckpoint=true;
