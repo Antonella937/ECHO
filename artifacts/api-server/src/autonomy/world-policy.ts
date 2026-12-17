@@ -1,5 +1,5 @@
 // Deterministic fictional movement. No provider calls or inferred locations.
-export type Place={id:string;name:string;world:'buenos-aires'|'seoul';x:number;y:number;kind?:string;rooms?:string[]};
+export type Place={id:string;name:string;world:'buenos-aires'|'seoul';x:number;y:number;kind?:string;rooms?:string[];visualDescription?:string;familiarCharacterIds?:string[];references?:{room?:string;note?:string;angle?:string;light?:string}[]};
 export type Position={character:string;from:string|null;to:string;start:number;end:number;route:'streets'|'flight';activity?:{label:string;room:string;at:number;until:number};sourceKey?:string;manualUntil?:number};
 export type Plan={id:string;character:string;placeId:string;title:string;start:number;end:number;kind:'event'|'flight';originId?:string;eventId?:string};
 export type Visit={id:string;character:string;placeId:string;arrivedAt:number;label?:string};
@@ -52,4 +52,23 @@ export function ownWorldContext(w:World,actor:string,now:number){
  const travelling=!!from&&p.end>now;
  const current=travelling?from!:to;
  return {city:current.world,place:current.name.slice(0,80),...(travelling?{destination:to.name.slice(0,80),transport:p.route,arrival:new Date(p.end).toISOString()}:p.activity&&p.activity.at<=now&&p.activity.until>now?{activity:p.activity.label.slice(0,120),room:p.activity.room.slice(0,80)}:{}),date:local(now,zone(current.world)).date};
+}
+
+/** Actor-specific perception. Never use other characters' positions, visits or private knowledge. */
+export function ownPlacePerception(w:World,actor:string,now:number){
+ const p=w.positions.find(x=>x.character===actor);
+ if(!p||p.start>now||p.end>now)return undefined;
+ const place=w.places.find(x=>x.id===p.to);if(!place)return undefined;
+ const room=p.activity&&p.activity.at<=now&&p.activity.until>now?p.activity.room:'';
+ const previous=(w.visits??[]).some(v=>v.character===actor&&v.placeId===place.id&&v.arrivedAt<p.end&&v.arrivedAt<=now);
+ const familiarity=place.familiarCharacterIds?.includes(actor)||previous?'familiar':'no_prior_visit_recorded';
+ // Only explicitly authored visual descriptions, not secret lore or other rooms.
+ const description=(place.visualDescription??'').trim().slice(0,900);
+ const observations=[...new Set((place.references??[]).filter(r=>room?r.room===room:!r.room).map(r=>(r.note??'').trim()).filter(Boolean))].slice(0,3).join('; ').slice(0,500);
+ return {placeId:place.id,place:place.name,room:room||undefined,familiarity,description,observations};
+}
+export function perceptionText(p:ReturnType<typeof ownPlacePerception>,includeFamiliarity=true){
+ if(!p)return '';
+ const setting=[p.place,p.room,p.description,p.observations].filter(Boolean).join(' — ');
+ return 'Current observed fictional setting (reference facts, not dialogue or actions): '+setting.slice(0,1400)+(includeFamiliarity?(p.familiarity==='familiar'?'. This place is familiar to you.':'. No previous visit is recorded; do not invent memories or assert this must be the first visit.'):'')+'. Use only currently visible details, naturally and when relevant. Never imply this describes another person’s location or private knowledge.';
 }
